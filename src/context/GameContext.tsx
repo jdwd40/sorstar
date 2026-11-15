@@ -5,7 +5,8 @@ import { advanceDay, buyCommodity, sellCommodity } from '../services/marketServi
 import { travel as travelService, type TravelResult } from '../services/travelService'
 import { buyUpgrade } from '../services/playerService'
 import { createNewGame, netWorth, withLog } from '../services/gameService'
-import { COMMODITY_MAP, GAME_TARGET_NET_WORTH, PLANET_MAP } from '../data/gameData'
+import { applyCombatOutcome, repairAtDock, type Battle } from '../services/combatService'
+import { HULL_REPAIR_RATE, COMMODITY_MAP, GAME_TARGET_NET_WORTH, PLANET_MAP, shipMaxHull } from '../data/gameData'
 
 export interface ActionResult {
   ok: boolean
@@ -30,6 +31,8 @@ interface GameContextValue {
   waitDay: () => ActionResult
   travel: (destId: string) => ActionResult
   travelUpgrade: (type: ShipUpgradeType) => ActionResult
+  resolveCombat: (battle: Battle) => void
+  repairHull: () => ActionResult
 }
 
 const GameContext = createContext<GameContextValue | undefined>(undefined)
@@ -248,6 +251,30 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [commit],
   )
 
+  const resolveCombat = useCallback(
+    (battle: Battle): void => {
+      if (!gameRef.current) return
+      const { state, logs } = applyCombatOutcome(gameRef.current, battle)
+      let next = state
+      for (const entry of logs) next = withLog(next, entry.icon, entry.text)
+      commit(next)
+    },
+    [commit],
+  )
+
+  const repairHull = useCallback((): ActionResult => {
+    if (!gameRef.current) return { ok: false, message: 'No active game.' }
+    const state = gameRef.current
+    const missing = shipMaxHull(state.ship.cargoLevel, state.ship.weaponLevel) - state.ship.hull
+    if (missing <= 0) return { ok: false, message: 'Hull already at maximum.' }
+    const cost = missing * HULL_REPAIR_RATE
+    if (cost > state.credits) {
+      return { ok: false, message: `Hull repairs cost ${cost} cr, you have ${state.credits}.` }
+    }
+    commit(withLog(repairAtDock(state) ?? state, '🛠️', `Full hull repair for ${cost} cr at the dock.`))
+    return { ok: true, message: `Hull fully repaired for ${cost} cr.` }
+  }, [commit])
+
   const value = useMemo<GameContextValue>(
     () => ({
       game,
@@ -266,6 +293,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       waitDay,
       travel,
       travelUpgrade,
+      resolveCombat,
+      repairHull,
     }),
     [
       game,
@@ -283,6 +312,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       waitDay,
       travel,
       travelUpgrade,
+      resolveCombat,
+      repairHull,
     ],
   )
 

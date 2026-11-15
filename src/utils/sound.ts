@@ -109,6 +109,18 @@ export const sound = {
     tone(550, 0.1, 0.12)
     tone(660, 0.2, 0.25)
   },
+  fire(): void {
+    tone(880, 0, 0.16, { type: 'square', gain: 0.06, slideTo: 220 })
+    noise(0, 0.1, 2600, 500, 0.06)
+  },
+  hit(): void {
+    noise(0, 0.2, 500, 120, 0.14)
+    tone(90, 0.02, 0.28, { type: 'sine', gain: 0.18, slideTo: 50 })
+  },
+  flee(): void {
+    noise(0, 0.4, 300, 3200, 0.1)
+    tone(140, 0.05, 0.4, { type: 'sawtooth', gain: 0.05, slideTo: 700 })
+  },
   win(): void {
     tone(523.25, 0, 0.14, { type: 'triangle', gain: 0.1 })
     tone(659.25, 0.13, 0.14, { type: 'triangle', gain: 0.1 })

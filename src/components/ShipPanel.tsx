@@ -1,8 +1,11 @@
 import type { GameState, ShipUpgradeType } from '../types/game'
 import {
+  HULL_REPAIR_RATE,
   UPGRADE_META,
   cargoCapacityAtLevel,
   fuelCostAtLevel,
+  shipMaxHull,
+  weaponDamageAtLevel,
 } from '../data/gameData'
 import { isMaxUpgrade, nextUpgradeCost } from '../services/playerService'
 import { carriedGoods, netWorth } from '../services/gameService'
@@ -13,6 +16,7 @@ import type { ActionResult } from '../context/GameContext'
 interface ShipPanelProps {
   game: GameState
   travelUpgrade: (type: ShipUpgradeType) => ActionResult
+  repairHull: () => ActionResult
   resetGame: () => void
 }
 
@@ -46,6 +50,11 @@ function UpgradeCard({ game, type, travelUpgrade }: UpgradeRowProps) {
       level = game.ship.navLevel
       current = game.ship.navLevel >= 1 ? 'Online' : 'Offline'
       next = maxed ? 'MAX' : 'Online'
+      break
+    case 'weapons':
+      level = game.ship.weaponLevel
+      current = `${weaponDamageAtLevel(game.ship.weaponLevel)} dmg`
+      next = maxed ? 'MAX' : `${weaponDamageAtLevel(game.ship.weaponLevel + 1)} dmg`
       break
   }
 
@@ -88,7 +97,7 @@ function UpgradeCard({ game, type, travelUpgrade }: UpgradeRowProps) {
   )
 }
 
-export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelProps) {
+export default function ShipPanel({ game, travelUpgrade, repairHull, resetGame }: ShipPanelProps) {
   const used = cargoUsed(game)
   const free = cargoFree(game)
   const invested = game.stats.upgradesInvested
@@ -96,6 +105,8 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
   const cargoTotal = goods.reduce((sum, g) => sum + g.realized, 0)
   const cargoProfit = goods.reduce((sum, g) => sum + g.realized - g.breakEven, 0)
   const nw = netWorth(game)
+  const hullMax = shipMaxHull(game.ship.cargoLevel, game.ship.weaponLevel)
+  const repairCost = (hullMax - game.ship.hull) * HULL_REPAIR_RATE
 
   return (
     <div className="space-y-6">
@@ -130,6 +141,31 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
             <div className="text-xs text-slate-500">{free} free</div>
           </div>
           <div className="bg-slate-800/50 rounded-lg p-3 text-center">
+            <div className="text-xs uppercase tracking-wider text-slate-400">Hull</div>
+            <div className="text-lg font-bold text-white">
+              {fmt(game.ship.hull)}/{fmt(hullMax)}
+            </div>
+            {repairCost > 0 ? (
+              <button
+                onClick={repairHull}
+                disabled={repairCost > game.credits}
+                title={repairCost > game.credits ? `Need ${fmtMoney(repairCost)} to repair` : 'Repair to full hull at the dock'}
+                className="text-xs text-indigo-300 hover:text-indigo-200 underline underline-offset-2 mt-0.5"
+              >
+                Repair · {fmtMoney(repairCost)}
+              </button>
+            ) : (
+              <div className="text-xs text-slate-500">undamaged</div>
+            )}
+          </div>
+          <div className="bg-slate-800/50 rounded-lg p-3 text-center">
+            <div className="text-xs uppercase tracking-wider text-slate-400">Weapons</div>
+            <div className="text-lg font-bold text-white">
+              {fmt(weaponDamageAtLevel(game.ship.weaponLevel))} dmg
+            </div>
+            <div className="text-xs text-slate-500">cannon array</div>
+          </div>
+          <div className="bg-slate-800/50 rounded-lg p-3 text-center">
             <div className="text-xs uppercase tracking-wider text-slate-400">Engine</div>
             <div className="text-lg font-bold text-white">
               {fuelCostAtLevel(game.ship.engineLevel)} cr/ly
@@ -156,10 +192,15 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
       <div>
         <h3 className="text-lg font-semibold text-indigo-300 mb-3">Upgrades</h3>
         <div className="space-y-4">
-          {(['cargo', 'engine', 'nav'] as ShipUpgradeType[]).map((type) => (
+          {(['cargo', 'engine', 'nav', 'weapons'] as ShipUpgradeType[]).map((type) => (
             <div key={type}><UpgradeCard game={game} type={type} travelUpgrade={travelUpgrade} /></div>
           ))}
         </div>
+        <p className="mt-3 text-xs text-slate-500">
+          ⚔️ Battles: <span className="text-emerald-400 font-semibold">{fmt(game.stats.battlesWon)} won</span>
+          {' · '}<span className="text-red-400 font-semibold">{fmt(game.stats.battlesLost)} lost</span>
+          {' · '}{fmtMoney(game.stats.repairsCost)} spent on repairs
+        </p>
       </div>
 
       <div className="card p-5">

@@ -7,7 +7,7 @@ import type {
 } from '../types/game'
 
 export const GAME_TARGET_NET_WORTH = 100_000
-export const GAME_VERSION = 2
+export const GAME_VERSION = 3
 export const STARTING_CREDITS = 1200
 export const STARTING_PLANET = 'eden'
 export const SAVE_KEY = 'sorstar.save.v2'
@@ -266,6 +266,28 @@ export const NAV_UPGRADES: NavTier[] = [
   { level: 1, cost: 3500 },
 ]
 
+export interface WeaponTier {
+  level: number
+  cost: number
+  damage: number
+}
+
+export const WEAPON_UPGRADES: WeaponTier[] = [
+  { level: 0, cost: 0, damage: 10 },
+  { level: 1, cost: 700, damage: 14 },
+  { level: 2, cost: 1800, damage: 20 },
+  { level: 3, cost: 4200, damage: 28 },
+  { level: 4, cost: 9000, damage: 38 },
+  { level: 5, cost: 18000, damage: 52 },
+]
+
+/** Hull stat lines. */
+export const HULL_BASE = 70
+export const HULL_PER_CARGO_LEVEL = 12
+export const HULL_PER_WEAPON_LEVEL = 8
+/** Credits per point of hull at the repair dock. */
+export const HULL_REPAIR_RATE = 5
+
 export const UPGRADE_META: Record<
   ShipUpgradeType,
   { name: string; description: string; icon: string }
@@ -277,13 +299,18 @@ export const UPGRADE_META: Record<
   },
   engine: {
     name: 'Warp Engine',
-    description: 'Reduces fuel cost per light-year.',
+    description: 'Reduces fuel cost and increases evasion.',
     icon: '🚀',
   },
   nav: {
     name: 'Navigation Array',
     description: 'Unlocks market intelligence across the sector.',
     icon: '🛰️',
+  },
+  weapons: {
+    name: 'Weapon Array',
+    description: 'Upgrades your guns and reinforced hull.',
+    icon: '⚔️',
   },
 }
 
@@ -297,10 +324,26 @@ export function fuelCostAtLevel(level: number): number {
   return tier ? tier.fuelPerLy : ENGINE_UPGRADES[0].fuelPerLy
 }
 
+export function weaponDamageAtLevel(level: number): number {
+  const tier = WEAPON_UPGRADES.find((t) => t.level === level)
+  return tier ? tier.damage : WEAPON_UPGRADES[0].damage
+}
+
+export function shipMaxHull(cargoLevel: number, weaponLevel: number): number {
+  return HULL_BASE + cargoLevel * HULL_PER_CARGO_LEVEL + weaponLevel * HULL_PER_WEAPON_LEVEL
+}
+
+/** Base evasion percentage, improved by the engine. */
+export function playerEvasion(engineLevel: number): number {
+  return 10 + engineLevel * 6
+}
+
 export const STARTING_SHIP = {
   name: 'Starhopper',
   className: 'Light Freighter Mark I',
   cargoLevel: 0,
   engineLevel: 0,
   navLevel: 0,
+  weaponLevel: 0,
+  hull: shipMaxHull(0, 0),
 }

@@ -45,7 +45,7 @@ export interface MarketListing {
 
 export type Markets = Record<string, Record<CommodityId, MarketListing>>
 
-export type ShipUpgradeType = 'cargo' | 'engine' | 'nav'
+export type ShipUpgradeType = 'cargo' | 'engine' | 'nav' | 'weapons'
 
 export interface Ship {
   name: string
@@ -53,6 +53,8 @@ export interface Ship {
   cargoLevel: number
   engineLevel: number
   navLevel: number
+  weaponLevel: number
+  hull: number
 }
 
 export interface Cargo {
@@ -76,6 +78,9 @@ export interface Stats {
   victory: boolean
   victorySeen: boolean
   victoryDay: number | null
+  battlesWon: number
+  battlesLost: number
+  repairsCost: number
 }
 
 export interface LogEntry {

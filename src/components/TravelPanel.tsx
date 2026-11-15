@@ -7,12 +7,15 @@ import { carriedGoods } from '../services/gameService'
 import { fmt, fmtMoney } from '../utils/format'
 import { sound } from '../utils/sound'
 import Modal from './Modal'
+import CombatModal from './CombatModal'
 import type { ActionResult } from '../context/GameContext'
 import type { TravelResult } from '../services/travelService'
+import type { Battle, Encounter } from '../services/combatService'
 
 interface TravelPanelProps {
   game: GameState
   travel: (destId: string) => ActionResult
+  resolveCombat: (battle: Battle) => void
 }
 
 type Phase = 'idle' | 'charging' | 'jumping'
@@ -96,13 +99,14 @@ function ArrivalReport({
   )
 }
 
-export default function TravelPanel({ game, travel }: TravelPanelProps) {
+export default function TravelPanel({ game, travel, resolveCombat }: TravelPanelProps) {
   const current = PLANET_MAP[game.planetId]
   const fuelPerLy = fuelCostAtLevel(game.ship.engineLevel)
   const [confirmDest, setConfirmDest] = useState<Planet | null>(null)
   const [phase, setPhase] = useState<Phase>('idle')
   const [jumpTo, setJumpTo] = useState<Planet | null>(null)
   const [arrival, setArrival] = useState<TravelResult | null>(null)
+  const [encounter, setEncounter] = useState<Encounter | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const jumpTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
@@ -168,8 +172,16 @@ export default function TravelPanel({ game, travel }: TravelPanelProps) {
         setPhase('idle')
         setJumpTo(null)
         setArrival(res.info ?? null)
+        if (res.info?.encounter) {
+          setEncounter(res.info.encounter)
+        }
       }, 1300),
     )
+  }
+
+  const finishCombat = (battle: Battle) => {
+    resolveCombat(battle)
+    setEncounter(null)
   }
 
   const mapX = (x: number) => `${x}%`
@@ -427,7 +439,11 @@ export default function TravelPanel({ game, travel }: TravelPanelProps) {
         </div>
       )}
 
-      {arrival && (
+      {encounter && (
+        <CombatModal game={game} encounter={encounter} onResolve={finishCombat} />
+      )}
+
+      {arrival && !encounter && (
         <ArrivalReport game={game} info={arrival} onClose={() => setArrival(null)} />
       )}
     </div>

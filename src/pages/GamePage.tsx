@@ -33,6 +33,8 @@ export default function GamePage() {
     waitDay,
     travel,
     travelUpgrade,
+    resolveCombat,
+    repairHull,
     resetGame,
     dismissVictory,
   } = useGame()
@@ -220,6 +222,7 @@ export default function GamePage() {
           <TravelPanel
             game={game}
             travel={(id) => runAction(() => travel(id), 'Travel complete.')}
+            resolveCombat={resolveCombat}
           />
         )}
         {tab === 'ship' && (
@@ -228,6 +231,7 @@ export default function GamePage() {
             travelUpgrade={(type) =>
               runAction(() => travelUpgrade(type), 'Upgrade installed.', 'upgrade')
             }
+            repairHull={() => runAction(() => repairHull(), 'Hull repaired.', 'upgrade')}
             resetGame={handleNewGame}
           />
         )}

@@ -1,6 +1,8 @@
 import type { GameState, Planet } from '../types/game'
 import { PLANET_MAP, fuelCostAtLevel } from '../data/gameData'
 import { advanceDay } from './marketService'
+import { rollEncounter } from './combatService'
+import type { Encounter } from './combatService'
 
 export function distanceBetween(a: Planet, b: Planet): number {
   const dx = a.position.x - b.position.x
@@ -39,6 +41,7 @@ export interface TravelResult {
   fuelCost?: number
   days?: number
   arriveDay?: number
+  encounter?: Encounter
 }
 
 export function travel(
@@ -56,6 +59,8 @@ export function travel(
   }
 
   const days = distanceBetween(from, to)
+  const ly = distanceBetween(from, to)
+  const encounter = rollEncounter(state, ly)
   let next: GameState = {
     ...state,
     credits: state.credits - cost,
@@ -73,9 +78,10 @@ export function travel(
     toId: to.id,
     fromName: from.name,
     toName: to.name,
-    distanceLy: distanceBetween(from, to),
+    distanceLy: ly,
     fuelCost: cost,
     days,
     arriveDay: next.day,
+    ...(encounter ? { encounter } : {}),
   }
 }

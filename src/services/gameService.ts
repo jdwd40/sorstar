@@ -54,6 +54,9 @@ export function createNewGame(version = GAME_VERSION): GameState {
       victory: false,
       victorySeen: false,
       victoryDay: null,
+      battlesWon: 0,
+      battlesLost: 0,
+      repairsCost: 0,
     },
     log: [],
   }

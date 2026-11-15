@@ -1,5 +1,5 @@
 import type { GameState, MarketListing } from '../types/game'
-import { GAME_VERSION } from '../data/gameData'
+import { GAME_VERSION, shipMaxHull } from '../data/gameData'
 
 export function migrate(raw: GameState): GameState {
   let state = { ...raw }
@@ -24,6 +24,26 @@ export function migrate(raw: GameState): GameState {
         victory: state.stats.victory ?? false,
         victorySeen: state.stats.victorySeen ?? false,
         victoryDay: state.stats.victoryDay ?? null,
+      },
+    }
+  }
+
+  if (state.version < 3) {
+    const cargoLevel = state.ship.cargoLevel ?? 0
+    const weaponLevel = state.ship.weaponLevel ?? 0
+    state = {
+      ...state,
+      version: 3,
+      ship: {
+        ...state.ship,
+        weaponLevel,
+        hull: state.ship.hull ?? shipMaxHull(cargoLevel, weaponLevel),
+      },
+      stats: {
+        ...state.stats,
+        battlesWon: state.stats.battlesWon ?? 0,
+        battlesLost: state.stats.battlesLost ?? 0,
+        repairsCost: state.stats.repairsCost ?? 0,
       },
     }
   }
