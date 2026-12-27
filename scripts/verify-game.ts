@@ -49,6 +49,7 @@ import { verifySound } from './verify-sound'
 import { verifyRadio } from './verify-radio'
 import { verifyServices } from './verify-services'
 import { verifyFuelWiring } from './verify-fuel'
+import { verifyStations } from './verify-stations'
 import { verifyStops } from './verify-stops'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
@@ -2140,6 +2141,7 @@ await verifyRadio(check)
 const long = process.argv.includes('--long')
 verifyStops(check, long)
 await verifyPatrol(check, long)
+await verifyStations(check, long)
 
 // Prepaid fuel and engine condition: the rules, then the game that uses them.
 verifyServices(check)
