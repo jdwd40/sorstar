@@ -1,3 +1,5 @@
+import { planFlight } from '../../flight'
+
 /**
  * The highway pilot switch.
  *
@@ -7,9 +9,6 @@
  * shown and finished whatever this says.
  */
 const PILOT_KEY = 'sorstar.highway'
-
-/** The worlds joined by a highway so far. Flights run both ways between them. */
-const PILOT_PORTS: readonly string[] = ['eden', 'ironreach']
 
 /** On unless this browser has asked for it to be off. */
 export function readSwitch(): boolean {
@@ -30,7 +29,11 @@ const pilotOn = readSwitch()
 /** Whether this browser has the highway switched on at all. */
 export const highwayOn = pilotOn
 
-/** Whether a trip between these two worlds is flown on the highway rather than jumped. */
+/**
+ * Whether a trip between these two worlds is flown on the highway rather than
+ * jumped. With the switch on that is every pair of worlds a road can be planned
+ * between, in both directions.
+ */
 export function fliesHighway(fromId: string, toId: string): boolean {
-  return pilotOn && fromId !== toId && PILOT_PORTS.includes(fromId) && PILOT_PORTS.includes(toId)
+  return pilotOn && planFlight(fromId, toId).ok
 }

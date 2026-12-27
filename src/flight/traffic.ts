@@ -6,7 +6,14 @@ import {
   LATERAL_SPEED,
 } from './constants'
 import type { FlightInput, FlightReadout } from './progress'
-import { standardMsAtDistance, standardSpeedAtMs, type FlightRoute } from './route'
+import { portProfile, type PortProfile, type RoadKind } from './network'
+import {
+  standardMsAtDistance,
+  standardSpeedAtMs,
+  type FlightRoute,
+  type RouteStage,
+  type StageKind,
+} from './route'
 
 /**
  * Highway traffic and the autopilot that flies through it.
@@ -52,6 +59,12 @@ export interface TrafficVehicle {
   opposing: boolean
   /** True while it is slowing. */
   braking: boolean
+  /**
+   * The world whose trade it carries, for a view that wants to dress it.
+   * Everything highway traffic puts on the road has one; a vehicle made by
+   * hand elsewhere may leave it out.
+   */
+  home?: string | null
 }
 
 type Bound = 'through' | 'port' | 'ramp'
@@ -72,6 +85,7 @@ interface Rail {
   p0: number
   v: number
   bound: Bound
+  home: string | null
   live: boolean
   /** Passed, docked or gone for good. */
   retired: boolean
@@ -80,7 +94,11 @@ interface Rail {
 export type TrafficDensity = 'sparse' | 'normal' | 'busy'
 export type TrafficBlock = 'quiet' | 'single' | 'convoy' | 'blocked' | 'courier'
 
-/** Overrides for fixtures. A journey leaves all of these to its seed. */
+/**
+ * Overrides for fixtures. A journey leaves all of these to its seed and to the
+ * worlds it joins. What a fixture asks for by name is plain traffic, the same
+ * on every road, so a check written against it does not depend on the ports.
+ */
 export interface TrafficOptions {
   density?: TrafficDensity
   /** What each stretch of open cruise holds, repeated along the road. */
@@ -218,34 +236,108 @@ function marks(route: FlightRoute): Marks {
   return m
 }
 
+const DENSITIES: TrafficDensity[] = ['sparse', 'normal', 'busy']
+const shifted = (density: TrafficDensity, by: number): TrafficDensity =>
+  DENSITIES[Math.min(2, Math.max(0, DENSITIES.indexOf(density) + by))]
+
+/** Picks a kind by the weights a port gives them. `r` is a roll from 0 to 1. */
+function pickKind<K extends RoadKind>(mix: Record<RoadKind, number>, among: readonly K[], r: number): K {
+  const total = among.reduce((sum, kind) => sum + mix[kind], 0)
+  let left = r * total
+  for (const kind of among) {
+    if (left < mix[kind]) return kind
+    left -= mix[kind]
+  }
+  return among[0]
+}
+
+/** What a fixture's stretches are made of, whichever worlds the road joins. */
+const PLAIN = {
+  mix: { bulk: 4, freighter: 3, liner: 3, courier: 0 },
+  convoyKind: 'bulk',
+  overtaker: 'bulk',
+  convoy: [3, 4],
+} as const satisfies Pick<PortProfile, 'mix' | 'convoyKind' | 'overtaker' | 'convoy'>
+const EVEN_HAULAGE = { bulk: 1, freighter: 1, liner: 0, courier: 0 } as const
+
+const HAULAGE = ['bulk', 'freighter', 'liner'] as const
+const PORT_BOUND = ['bulk', 'freighter'] as const
+/** Where each kind keeps to on open road. */
+const HOME_LANE: Record<RoadKind, number> = { bulk: 2, freighter: 2, liner: 1, courier: 0 }
+
+/** The stage of the road a point lies in: undefined beside a port, before and after the open cruise. */
+export function stageAt(route: FlightRoute, distance: number): RouteStage | undefined {
+  return route.stages.find((stage) => distance >= stage.start && distance < stage.end)
+}
+
+/**
+ * How likely each kind of stretch is at one place. The journey's own traffic
+ * sets the level; the stage the place lies in and the port it is nearer move
+ * it. A quiet stage is empty, a wave or an interchange is a step busier, and
+ * nobody races past on a patrol stretch.
+ */
+function blockOdds(
+  density: TrafficDensity,
+  stage: StageKind | undefined,
+  port: PortProfile,
+): [number, number, number, number, number] {
+  if (stage === 'quiet') return [100, 0, 0, 0, 0]
+  const by = stage === 'wave' || stage === 'interchange' ? 1 : stage === 'patrol' ? -1 : 0
+  const [quiet, single, convoy, blocked, courier] = BLOCK_ODDS[shifted(density, by + port.busy)]
+  // Couriers come as often as the port's trade calls for, in place of empty road;
+  // convoys as often as it forms them, in place of lone ships.
+  const couriers =
+    stage === 'patrol' ? 0 : Math.max(0, Math.min(quiet + courier - 5, Math.round((courier * port.mix.courier) / 2)))
+  const convoys = Math.min(single + convoy, Math.round(convoy * port.convoys))
+  return [quiet + courier - couriers, single + convoy - convoys, convoys, blocked, couriers]
+}
+
 /** Every vehicle this journey will meet, as rails. Bounded by the length of the road. */
 function layRails(route: FlightRoute, seed: number, density: TrafficDensity, options: TrafficOptions): Rail[] {
   const m = marks(route)
   const rails: Rail[] = []
+  const origin = portProfile(route.fromId)
+  const destination = portProfile(route.toId)
   // A vehicle is placed by where a ship on the timetable would draw level with it.
-  const meet = (kind: VehicleKind, lane: number, at: number, offset = 0, bound: Bound = 'through') => {
+  const meet = (kind: VehicleKind, lane: number, at: number, home: string, offset = 0) => {
     const v = VEHICLE_KINDS[kind].speed
     rails.push({
       kind,
       lane,
       p0: at - (v * standardMsAtDistance(route, at)) / 1000 + offset,
       v,
-      bound,
+      bound: 'through',
+      home,
       live: false,
       retired: false,
     })
   }
 
   const blocks = Math.max(1, Math.floor((m.openEnd - m.openStart) / BLOCK))
-  const odds = BLOCK_ODDS[density]
+  const half = (m.openStart + m.openEnd) / 2
+  // A ship laid `behind` metres back of another is met this much sooner by a ship on the timetable.
+  const sooner = (kind: VehicleKind, behind: number): number =>
+    (behind * CRUISE_SPEED) / (CRUISE_SPEED - VEHICLE_KINDS[kind].speed)
+  // Nothing may trail back into a quiet stage: a group whose tail would be met there starts further on.
+  const clearOfQuiet = (at: number, kind: VehicleKind, behind: number): number => {
+    const tail = stageAt(route, at - sooner(kind, behind))
+    return tail?.kind === 'quiet' ? tail.end + sooner(kind, behind) + 1 : at
+  }
   for (let b = 0; b < blocks; b++) {
+    let at = m.openStart + (b + 0.3 + 0.4 * roll(seed, 2, b)) * BLOCK
+    // Each half of the road carries the traffic of the port it is nearer.
+    const home = at < half ? route.fromId : route.toId
+    const near = at < half ? origin : destination
+    let port: Pick<PortProfile, 'mix' | 'convoyKind' | 'overtaker' | 'convoy'> = near
     let kind: TrafficBlock
     if (options.blocks && options.blocks.length > 0) {
       kind = options.blocks[b % options.blocks.length]
+      port = PLAIN
     } else if (b % 5 === 4) {
       // Every fifth stretch is left empty whatever the seed says: a clear view of space.
       kind = 'quiet'
     } else {
+      const odds = blockOdds(density, stageAt(route, at)?.kind, near)
       let r = roll(seed, 1, b) * 100
       kind = 'quiet'
       for (let i = 0; i < odds.length; i++) {
@@ -256,35 +348,47 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
         r -= odds[i]
       }
     }
-    const at = m.openStart + (b + 0.3 + 0.4 * roll(seed, 2, b)) * BLOCK
     if (kind === 'single') {
-      const r = roll(seed, 3, b)
-      if (r < 0.4) meet('bulk', 2, at)
-      else if (r < 0.7) meet('freighter', 2, at)
-      else meet('liner', 1, at)
+      const one = pickKind(port.mix, HAULAGE, roll(seed, 3, b))
+      meet(one, HOME_LANE[one], at, home)
     } else if (kind === 'convoy') {
-      const count = 3 + Math.floor(roll(seed, 4, b) * 2)
-      for (let i = 0; i < count; i++) meet('bulk', 2, at, -i * 280)
+      const [fewest, most] = port.convoy
+      const count = fewest + Math.floor(roll(seed, 4, b) * (most - fewest + 1))
+      at = clearOfQuiet(at, port.convoyKind, (count - 1) * 280)
+      for (let i = 0; i < count; i++) meet(port.convoyKind, 2, at, home, -i * 280)
     } else if (kind === 'blocked') {
-      meet('bulk', 2, at)
-      meet('bulk', 1, at, -70)
+      at = clearOfQuiet(at, port.overtaker, 70)
+      meet(port.convoyKind, 2, at, home)
+      meet(port.overtaker, 1, at, home, -70)
     } else if (kind === 'courier') {
-      meet('courier', 0, at)
+      meet('courier', 0, at, home)
     }
   }
 
-  // The origin port: an ore hauler already on the slip, easing out ahead.
-  const hauler = options.rampHauler ?? roll(seed, 5, 0) < (density === 'sparse' ? 0.3 : density === 'normal' ? 0.6 : 1)
+  // The origin port: a hauler already on the slip, easing out ahead.
+  const hauler =
+    options.rampHauler ??
+    (origin.hauler !== null && roll(seed, 5, 0) < (density === 'sparse' ? 0.3 : density === 'normal' ? 0.6 : 1))
   if (hauler) {
-    rails.push({ kind: 'bulk', lane: 3, p0: m.mergeStart + 260, v: 0, bound: 'ramp', live: false, retired: false })
+    rails.push({
+      kind: options.rampHauler === undefined ? (origin.hauler ?? 'bulk') : 'bulk',
+      lane: 3,
+      p0: m.mergeStart + 260,
+      v: 0,
+      bound: 'ramp',
+      home: route.fromId,
+      live: false,
+      retired: false,
+    })
   }
 
   // The destination port: ships bound for it, timed to reach the approach a
   // few seconds ahead of a ship on the timetable, so there is a queue to join.
-  const queue = options.queue ?? (density === 'sparse' ? 1 : density === 'normal' ? 2 : 3)
+  const usual = density === 'sparse' ? 1 : density === 'normal' ? 2 : 3
+  const queue = options.queue ?? Math.min(4, Math.max(0, usual + destination.queue))
   const arriveAt = standardMsAtDistance(route, m.approachStart) / 1000
   for (let i = 0; i < queue; i++) {
-    const kind: VehicleKind = roll(seed, 6, i) < 0.5 ? 'bulk' : 'freighter'
+    const kind = pickKind(options.queue === undefined ? destination.mix : EVEN_HAULAGE, PORT_BOUND, roll(seed, 6, i))
     const v = VEHICLE_KINDS[kind].speed
     rails.push({
       kind,
@@ -292,6 +396,7 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
       p0: m.approachStart - v * (arriveAt - 4 * (i + 1)),
       v,
       bound: 'port',
+      home: route.toId,
       live: false,
       retired: false,
     })
@@ -524,6 +629,7 @@ function recycle(route: FlightRoute, traffic: Traffic, ship: ShipBody, resume: b
       from: null,
       cruise: kind.speed,
       bound: rail.bound,
+      home: rail.home,
     }
     vehicle.speed = rail.bound === 'ramp' ? 60 : Math.min(rail.v, wantedSpeed(route, m, vehicle))
     traffic.live.push(vehicle)
@@ -563,17 +669,23 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
           length: VEHICLE_KINDS[kind].length,
           opposing: true,
           braking: false,
+          // Which port's trade it carries is a coin toss that stays tossed.
+          home: roll(traffic.seed, 26 + lane, k) < 0.5 ? route.fromId : route.toId,
         })
       }
     }
   }
   // Tugs work a patch beside each port, out beyond the slip.
   const ports = [0, route.length]
+  const worlds = [route.fromId, route.toId]
   for (let port = 0; port < 2; port++) {
-    const count = traffic.density === 'sparse' ? 2 : traffic.density === 'normal' ? 3 : 4
+    const profile = portProfile(worlds[port])
+    // A port's own number of tugs, one fewer on a sparse day and one more on a busy one. A port without tugs has none.
+    const extra = traffic.density === 'sparse' ? -1 : traffic.density === 'normal' ? 0 : 1
+    const count = profile.tugs === 0 ? 0 : Math.max(1, profile.tugs + extra)
     for (let i = 0; i < count; i++) {
       const home = ports[port] + (port === 0 ? 150 : -900) + i * 260 + roll(traffic.seed, 30 + port, i) * 120
-      const period = 16 + roll(traffic.seed, 32 + port, i) * 10
+      const period = (16 + roll(traffic.seed, 32 + port, i) * 10) / profile.tugPace
       const phase = seconds / period + roll(traffic.seed, 34 + port, i)
       const distance = home + 140 * triangle(phase)
       if (distance < from || distance > to) continue
@@ -587,6 +699,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
         length: VEHICLE_KINDS.tug.length,
         opposing: false,
         braking: false,
+        home: worlds[port],
       })
     }
   }

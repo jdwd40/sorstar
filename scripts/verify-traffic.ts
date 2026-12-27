@@ -207,7 +207,7 @@ function flyThrough(
         if (gap < 0) run.shipHits++
       }
       if (Math.abs(rel) < 500) near = true
-      if (v.kind === 'bulk' && v.lane === 2 && rel > 0 && rel < 1000) convoy++
+      if ((v.kind === 'bulk' || v.kind === 'freighter') && v.lane === 2 && rel > 0 && rel < 1000) convoy++
       if ((v.lane === 3 || v.lane === 4) && rel > 0 && readout.phase === 'approach') queue++
     }
     known = seen
@@ -264,11 +264,11 @@ export function verifyTraffic(check: Check): void {
   {
     const options: TrafficOptions = { density: 'busy', blocks: ['convoy', 'single', 'quiet'], rampHauler: true, queue: 3 }
     const run = flyThrough(pilot, 202, options, FPS60)
-    const bulk = [...run.overtaken].filter((id) => kindOf(run, id) === 'bulk')
+    const bulk = [...run.overtaken].filter((id) => kindOf(run, id) === 'bulk' || kindOf(run, id) === 'freighter')
     check(clean(run), `traffic: busy fixture docks hands-free with no contact (${run.late.toFixed(2)} s late)`)
     check(
       run.convoy >= 3 && bulk.length >= 3,
-      `traffic: busy fixture shows a slow convoy (${run.convoy} bulk carriers together) and the ship passing it (${bulk.length} passed)`,
+      `traffic: busy fixture shows a slow convoy (${run.convoy} haulers together) and the ship passing it (${bulk.length} passed)`,
     )
     check(
       run.lanes[0] === '3>2' && run.mergeGap >= STANDSTILL_GAP && run.rampMerges >= 1,
@@ -408,7 +408,7 @@ export function verifyTraffic(check: Check): void {
     director.follow(readFlight(pilot, flight))
     const traffic = director.traffic!
     traffic.live.length = 0
-    traffic.rails.push({ kind: 'bulk', lane: 2, p0: 0, v: 0, bound: 'through', live: true, retired: false })
+    traffic.rails.push({ kind: 'bulk', lane: 2, p0: 0, v: 0, bound: 'through', home: null, live: true, retired: false })
     traffic.live.push({
       id: traffic.rails.length,
       kind: 'bulk',
@@ -422,6 +422,7 @@ export function verifyTraffic(check: Check): void {
       from: null,
       cruise: 150,
       bound: 'through',
+      home: null,
     })
     let hits = 0
     for (let i = 0; i < 60 * 15 && flight.lane === 3; i++) {

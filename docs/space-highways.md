@@ -28,7 +28,7 @@ All are kept in the browser, not in the save.
 
 Less motion follows the device's reduced-motion setting until it is pressed.
 
-The 3D view has worlds for Eden Prime and Ironreach Colony only (`MODELLED` in `src/components/flight/FlightStage.tsx`); other roads use the simple view.
+The 3D view has worlds for Eden Prime and Ironreach Colony only (`MODELLED` in `src/components/flight/FlightStage.tsx`); other roads use the simple view and have no view button.
 
 Until you choose a view, a browser without graphics acceleration starts on the simple view, and a 3D view running under about 17 frames a second is made smaller and then replaced by the simple view. A view you chose yourself is kept.
 

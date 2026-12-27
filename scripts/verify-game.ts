@@ -40,6 +40,7 @@ import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
+import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
 import { verifySwitch } from './verify-switch'
 import { verifyRoadUsers } from './verify-road-users'
@@ -53,6 +54,7 @@ import { verifyFuelWiring } from './verify-fuel'
 import { verifyStations } from './verify-stations'
 import { verifyStops } from './verify-stops'
 import { verifyGarage } from './verify-garage'
+import { verifyView } from './verify-view'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2134,6 +2136,7 @@ await verifySound(check)
 
 // Highway traffic and the autopilot that flies through it (src/flight/traffic.ts).
 verifyTraffic(check)
+verifyNetwork(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)
@@ -2152,6 +2155,7 @@ await verifyStations(check, long)
 verifyServices(check)
 await verifyFuelWiring(check)
 await verifyGarage(check)
+verifyView(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

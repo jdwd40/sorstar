@@ -23,7 +23,7 @@ const deviceCalm = () => window.matchMedia('(prefers-reduced-motion: reduce)').m
  * Loaded on demand and only ever in flight: everything that imports three.js is
  * behind this file.
  */
-export default function HighwayView({ journey, route, readout, traffic, onFail }: FlightViewProps) {
+export default function HighwayView({ journey, route, readout, traffic, onFail, onFrame, maxPixelRatio = Infinity }: FlightViewProps) {
   const box = useRef<HTMLDivElement>(null)
   const scene = useRef<HighwayScene | null>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
@@ -31,12 +31,21 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
   const [ready, setReady] = useState(false)
   const calm = prefs.calm ?? deviceCalm()
 
-  // The newest callback, without rebuilding the scene when it changes.
   const { seed } = journey
+  // The newest callbacks, without rebuilding the scene when they change.
   const fail = useRef(onFail)
+  const drawn = useRef(onFrame)
   useEffect(() => {
     fail.current = onFail
-  }, [onFail])
+    drawn.current = onFrame
+  }, [onFail, onFrame])
+
+  const sharpest = useRef(maxPixelRatio)
+  const refit = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    sharpest.current = maxPixelRatio
+    refit.current?.()
+  }, [maxPixelRatio])
 
   useEffect(() => {
     const holder = box.current
@@ -65,10 +74,11 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
 
     let drawing = false
     const fit = () => {
-      made?.resize(holder.clientWidth, holder.clientHeight, window.devicePixelRatio)
+      made?.resize(holder.clientWidth, holder.clientHeight, Math.min(window.devicePixelRatio, sharpest.current))
       // Resizing wipes the canvas, so fill it again before it is shown.
       if (drawing && readout.current) made?.draw(readout.current, performance.now())
     }
+    refit.current = fit
     const watcher = new ResizeObserver(fit)
     const next = (at: number) => {
       frame = requestAnimationFrame(next)
@@ -78,6 +88,7 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
           made?.redraw()
         }
         if (readout.current) made?.draw(readout.current, at)
+        drawn.current?.(at)
       } catch (err) {
         giveUp(err)
       }
@@ -122,6 +133,7 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
       roadside?.dispose()
       made?.dispose()
       scene.current = null
+      refit.current = null
       canvas.remove()
     }
   }, [route, readout, traffic, seed])
@@ -187,7 +199,8 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
       >
         {!ready && <RoadView journey={journey} route={route} readout={readout} traffic={traffic} />}
       </div>
-      <div className="flex gap-1.5" role="group" aria-label="View">
+      {/* The room on the right is for FlightStage's Simple view button. */}
+      <div className="flex gap-1.5 pr-16 [&>button]:px-1" role="group" aria-label="View">
         {cameraButton('chase', 'Chase')}
         {cameraButton('forward', 'Forward')}
         <button
