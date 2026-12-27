@@ -4,8 +4,21 @@
  * Run as part of `npm run verify`.
  */
 import { Box3, InstancedMesh, Matrix4, Object3D, Vector3 } from 'three'
+import { BERTH_CENTRE, POST_LATERAL, Roadside, buildStation } from '../src/components/flight/highway/roadside'
+import { Kit } from '../src/components/flight/highway/kit'
+import { stationsOn } from '../src/services/stationService'
 import { FLEET_CAPACITY, Fleet, VEHICLE_SIZE, type Place } from '../src/components/flight/highway/vehicles'
-import { LANE_WIDTH, VEHICLE_KINDS, type TrafficVehicle, type VehicleKind } from '../src/flight'
+import {
+  LANE_WIDTH,
+  SHIP_HALF_WIDTH,
+  VEHICLE_KINDS,
+  createFlight,
+  placePatrols,
+  planFlight,
+  readFlight,
+  type TrafficVehicle,
+  type VehicleKind,
+} from '../src/flight'
 
 type Check = (cond: boolean, label: string) => void
 
@@ -108,4 +121,49 @@ export function verifyRoadUsers(check: Check): void {
   parent.add(fleet.group)
   fleet.dispose()
   check(freed === owned.size && parent.children.length === 0, `road users: everything is freed (${freed} of ${owned.size})`)
+
+  verifyRoadside(check, place, placed)
+}
+
+function verifyRoadside(check: Check, place: Place, placed: { distance: number; lateral: number }[]): void {
+  const plan = planFlight('eden', 'ironreach')
+  if (!plan.ok) return check(false, plan.reason)
+  const { route } = plan
+  const stations = stationsOn(route)
+  const patrols = placePatrols(route, 3)
+  const side = new Roadside(route, patrols, stations)
+  const start = readFlight(route, createFlight(route))
+  const far = new Vector3(0, 500, 0)
+
+  placed.length = 0
+  side.update({ ...start, distance: stations[0].berthDistance }, far, place)
+  check(
+    placed.some((p) => p.distance === stations[0].berthDistance && p.lateral === BERTH_CENTRE) &&
+      placed.some((p) => p.distance === stations[0].exit.signDistance),
+    'road users: the service stop and its sign stand where the rules have them',
+  )
+  side.update({ ...start, distance: patrols[0]?.distance ?? 0 }, far, place)
+  check(
+    patrols.every((patrol) =>
+      Math.abs(patrol.distance - patrols[0].distance) >= 3200 ||
+      placed.some((p) => p.distance === patrol.distance && p.lateral === POST_LATERAL),
+    ),
+    'road users: patrols hold station beyond the shoulder',
+  )
+
+  // Nothing of the stop reaches into the berth or the camera behind and above it.
+  const kit = new Kit()
+  const station = buildStation(kit, stations[0].services)
+  station.updateMatrixWorld(true)
+  const room = new Box3(new Vector3(-SHIP_HALF_WIDTH, -6, -25), new Vector3(SHIP_HALF_WIDTH, 20, 50))
+  const blocked = station.children.some((mesh) => {
+    const points = (mesh as InstancedMesh).geometry.getAttribute('position')
+    const at = new Vector3()
+    for (let i = 0; i < points.count; i++) if (room.containsPoint(at.fromBufferAttribute(points, i))) return true
+    return false
+  })
+  check(!blocked, 'road users: the berth and its camera are clear of the stop')
+  kit.dispose()
+  side.dispose()
+  check(side.group.children.length === 0, 'road users: patrols and stops leave with the view')
 }
