@@ -43,6 +43,7 @@ import { verifyJourney } from './verify-journey'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
 import { verifyRadio } from './verify-radio'
+import { verifyStations } from './verify-stations'
 import { verifyStops } from './verify-stops'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
@@ -2123,6 +2124,7 @@ await verifyRadio(check)
 // version of the rules (`npm run verify -- --long`) tries every route and more traffic.
 verifyStops(check, process.argv.includes('--long'))
 await verifyPatrol(check)
+await verifyStations(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

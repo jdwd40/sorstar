@@ -415,7 +415,7 @@ const exitOf = (route: FlightRoute, exitId: string | null): RouteExit | undefine
   route.exits.find((exit) => exit.id === exitId)
 
 /** The last place a ship can still make an exit from: time to slow, find a gap and cross. */
-export function lastCall(route: FlightRoute, flight: FlightState, exit: RouteExit): number {
+export function lastCall(route: FlightRoute, flight: Pick<FlightState, 'lane' | 'speed'>, exit: RouteExit): number {
   const { laneCentres } = segmentAt(route, exit.distance)
   const crossing = (Math.max(0, laneCentres.length - 1 - flight.lane) * LANE_WIDTH) / LATERAL_SPEED
   return exit.distance - flight.speed * (2 + crossing)

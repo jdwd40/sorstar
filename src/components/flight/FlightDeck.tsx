@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
-import { isManoeuvreStop, readFlight, type FlightInput, type FlightReadout, type Neighbours } from '../../flight'
+import {
+  isManoeuvreStop,
+  readFlight,
+  type FlightInput,
+  type FlightReadout,
+  type ManoeuvreStage,
+  type Neighbours,
+} from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
 import type { Journey } from '../../types/game'
 import { fmt, fmtClock } from '../../utils/format'
@@ -17,8 +24,19 @@ interface FlightDeckProps {
   setPaused: (paused: boolean) => void
   setManual: (manual: boolean) => { ok: boolean }
   releaseStop: (stopId: string) => void
+  /** The next service stop, and the berth once the ship is there. */
+  stops?: (now: FlightReadout) => ReactNode
   /** Whatever goes under the controls, given the figures on show. */
   children?: (now: FlightReadout) => ReactNode
+}
+
+/** The same while a visit to a service stop has the ship. */
+const VISIT_LABEL: Partial<Record<ManoeuvreStage, string>> = {
+  'lining-up': 'Taking the exit',
+  leaving: 'Taking the exit',
+  holding: 'At the berth',
+  waiting: 'Leaving the berth',
+  merging: 'Joining the highway',
 }
 
 const PHASE_LABEL: Record<FlightReadout['phase'], string> = {
@@ -89,6 +107,7 @@ export default function FlightDeck({
   setPaused,
   setManual,
   releaseStop,
+  stops,
   children,
 }: FlightDeckProps) {
   const route = journeyRoute(journey)
@@ -105,19 +124,22 @@ export default function FlightDeck({
     if (!document.activeElement || document.activeElement === document.body) deck.current?.focus()
   }, [])
 
-  // A patrol taking the ship puts the flight controls away. A keyboard that was
-  // on one of them stays with the deck. The browser lets go of a button that
-  // has gone a moment later, so this waits a frame.
+  // A stop puts controls away as it goes on: the flight controls first, the berth
+  // with its Leave button later. A keyboard that was on one of them stays with
+  // the deck. The browser lets go of a button that has gone a moment later, so
+  // this waits a frame.
   const owned = now.roadside?.owned === true
+  const visiting = owned && now.roadside?.owner === 'service'
+  const stage = owned ? now.roadside?.stage : null
   useEffect(() => {
-    if (!owned) return
+    if (!stage) return
     const frame = requestAnimationFrame(() => {
       const { activeElement } = document
       const lost = !activeElement || activeElement === document.body || activeElement.matches(':disabled')
       if (lost) deck.current?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-  }, [owned])
+  }, [stage])
 
   const from = PLANET_MAP[journey.originPlanetId]
   const to = PLANET_MAP[journey.destinationPlanetId]
@@ -126,6 +148,8 @@ export default function FlightDeck({
     ? 'Paused'
     : owned && now.roadside?.owner === 'patrol'
       ? 'Pulled over'
+      : visiting && stage
+        ? VISIT_LABEL[stage]
       : now.holdingStopId
         ? 'Holding at a stop'
         : PHASE_LABEL[now.phase]
@@ -179,7 +203,10 @@ export default function FlightDeck({
 
       <PatrolPanel route={route} now={now} paused={paused} />
 
+      {/* Under the controls while there are any, so they stay put; the berth goes above what is left of them. */}
+      {visiting && stops?.(now)}
       <ManualControls helm={helm} route={route} now={now} paused={paused} />
+      {!visiting && stops?.(now)}
 
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Instrument

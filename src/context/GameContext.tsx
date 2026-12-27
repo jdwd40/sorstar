@@ -56,6 +56,10 @@ interface GameContextValue {
   setJourneyPaused: (paused: boolean) => ActionResult
   setManualControl: (manual: boolean) => ActionResult
   releaseStop: (stopId: string) => ActionResult
+  /** Asks for, gives up and leaves a service stop on the highway. */
+  requestStation: (exitId: string) => ActionResult
+  cancelStation: () => ActionResult
+  leaveStation: () => ActionResult
   /** Takes or turns down a radio call. A call left alone needs neither. */
   answerCall: (callId: string, accept: boolean) => ActionResult
   /** Notes a port to look at later, or clears the note. */
@@ -393,6 +397,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const setJourneyPaused = useCallback((paused: boolean) => session.setJourneyPaused(paused), [session])
   const setManualControl = useCallback((manual: boolean) => session.setManualControl(manual), [session])
   const releaseStop = useCallback((stopId: string) => session.releaseStop(stopId), [session])
+  const requestStation = useCallback((exitId: string) => session.requestStation(exitId), [session])
+  const cancelStation = useCallback(() => session.cancelStation(), [session])
+  const leaveStation = useCallback(() => session.leaveStation(), [session])
   const answerCall = useCallback((id: string, accept: boolean) => session.answerCall(id, accept), [session])
   const markPlanet = useCallback((id: string | null) => session.markPlanet(id), [session])
   const dismissJourneyArrival = useCallback(() => setJourneyArrival(null), [])
@@ -431,6 +438,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setJourneyPaused,
       setManualControl,
       releaseStop,
+      requestStation,
+      cancelStation,
+      leaveStation,
       answerCall,
       markPlanet,
       journeyArrival,
@@ -467,6 +477,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setJourneyPaused,
       setManualControl,
       releaseStop,
+      requestStation,
+      cancelStation,
+      leaveStation,
       answerCall,
       markPlanet,
       journeyArrival,

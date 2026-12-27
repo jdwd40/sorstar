@@ -6,6 +6,7 @@ import { settleContracts } from './contractService'
 import { netWorth } from './gameService'
 import { answerCall } from './radioService'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
+import { cancelStation, leaveStation, requestStation } from './stationService'
 import { marketEventLogEntries } from './marketEventService'
 import { SaveConflictError } from './saveConflict'
 import { IN_FLIGHT, type TravelResult } from './travelService'
@@ -327,6 +328,21 @@ export class GameSession {
 
   releaseStop(stopId: string): ActionResult {
     return this.adjustJourney((state) => releaseStop(state, stopId))
+  }
+
+  /** Asks to call at a service stop ahead, from either control mode. */
+  requestStation(exitId: string): ActionResult {
+    return this.adjustJourney((state) => requestStation(state, exitId))
+  }
+
+  /** Flies on past a stop that was asked for. */
+  cancelStation(): ActionResult {
+    return this.adjustJourney(cancelStation)
+  }
+
+  /** Leaves the berth, for nothing, at the next gap in the traffic. */
+  leaveStation(): ActionResult {
+    return this.adjustJourney(leaveStation)
   }
 
   /** Takes or turns down the radio call on the air. Leaving it alone needs no call here. */

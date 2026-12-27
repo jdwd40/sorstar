@@ -4,7 +4,7 @@ import { segmentAt } from '../../flight'
 import PlanetVisual from '../ui/PlanetVisual'
 import type { FlightViewProps } from './flightView'
 import { journeyPatrols } from '../../services/patrolService'
-import RoadPatrols from './RoadPatrols'
+import Roadside from './Roadside'
 
 /** Pixels per metre: the lights beside the lane, the worlds, and across the lanes. */
 const ROAD_SCALE = 0.9
@@ -13,6 +13,8 @@ const LANE_SCALE = 0.8
 /** The gap between guide lights in pixels, and half a lane in metres. */
 const LIGHT_GAP = 110
 const HALF_LANE = 15
+/** How far across the road the ship may go before the picture follows it, in metres. */
+const STEADY = 45
 
 /**
  * The highway from above, drawn in CSS: light enough for any phone, and enough
@@ -22,6 +24,7 @@ const HALF_LANE = 15
  */
 export default function RoadView({ journey, route, readout }: Omit<FlightViewProps, 'onFail'>) {
   const lights = useRef<HTMLDivElement>(null)
+  const camera = useRef<HTMLDivElement>(null)
   const road = useRef<HTMLDivElement>(null)
   const ship = useRef<HTMLDivElement>(null)
   const flame = useRef<HTMLSpanElement>(null)
@@ -36,6 +39,9 @@ export default function RoadView({ journey, route, readout }: Omit<FlightViewPro
       const now = readout.current
       if (!now) return
       const half = ((segmentAt(route, now.distance).laneCentres.length * HALF_LANE) + 4) * LANE_SCALE
+      if (camera.current) {
+        camera.current.style.transform = `translateY(${-Math.max(0, now.lateral - STEADY) * LANE_SCALE}px)`
+      }
       if (road.current) road.current.style.height = `${half * 2}px`
       if (lights.current && !still) {
         lights.current.style.backgroundPositionX = `${-((now.distance * ROAD_SCALE) % LIGHT_GAP)}px`
@@ -58,22 +64,24 @@ export default function RoadView({ journey, route, readout }: Omit<FlightViewPro
       <div ref={to} className="absolute left-[64%] top-1/2">
         <PlanetVisual planet={PLANET_MAP[journey.destinationPlanetId]} size="xl" />
       </div>
-      <div ref={road} className="flight-road absolute inset-x-0 top-1/2 -translate-y-1/2">
-        <div ref={lights} className="flight-lights absolute inset-0" style={{ backgroundSize: `${LIGHT_GAP}px 100%` }} />
-      </div>
-      <RoadPatrols
-        route={route}
-        patrols={journeyPatrols(route, journey)}
-        readout={readout}
-        roadScale={ROAD_SCALE}
-        laneScale={LANE_SCALE}
-      />
-      <div ref={ship} className="absolute left-[32%] top-1/2">
-        <span ref={flame} className="flight-flame absolute right-full top-1/2 -mt-1 h-2 w-10 origin-right" />
-        <svg viewBox="0 0 48 24" className="h-6 w-12 drop-shadow-[0_0_8px_rgba(165,180,252,0.9)]">
-          <path d="M2 5h12l8 3h12l12 4-12 4H22l-8 3H2l4-7z" fill="#c7d2fe" stroke="#eef2ff" strokeWidth="1" />
-          <path d="M31 10.2 38 12l-7 1.8z" fill="#1e1b4b" />
-        </svg>
+      <div ref={camera} className="absolute inset-0">
+        <div ref={road} className="flight-road absolute inset-x-0 top-1/2 -translate-y-1/2">
+          <div ref={lights} className="flight-lights absolute inset-0" style={{ backgroundSize: `${LIGHT_GAP}px 100%` }} />
+        </div>
+        <Roadside
+          route={route}
+          patrols={journeyPatrols(route, journey)}
+          readout={readout}
+          roadScale={ROAD_SCALE}
+          laneScale={LANE_SCALE}
+        />
+        <div ref={ship} className="absolute left-[32%] top-1/2">
+          <span ref={flame} className="flight-flame absolute right-full top-1/2 -mt-1 h-2 w-10 origin-right" />
+          <svg viewBox="0 0 48 24" className="h-6 w-12 drop-shadow-[0_0_8px_rgba(165,180,252,0.9)]">
+            <path d="M2 5h12l8 3h12l12 4-12 4H22l-8 3H2l4-7z" fill="#c7d2fe" stroke="#eef2ff" strokeWidth="1" />
+            <path d="M31 10.2 38 12l-7 1.8z" fill="#1e1b4b" />
+          </svg>
+        </div>
       </div>
     </div>
   )
