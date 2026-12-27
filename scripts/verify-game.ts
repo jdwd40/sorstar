@@ -40,6 +40,7 @@ import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
+import { verifyHighway } from './verify-highway'
 import { verifyJourney } from './verify-journey'
 import { verifyManual } from './verify-manual'
 import { verifySound } from './verify-sound'
@@ -2111,6 +2112,7 @@ check(
 
 // Highway flight: timing, speed zones and progression (src/flight).
 verifyFlight(check)
+verifyHighway(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)

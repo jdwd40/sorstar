@@ -1,0 +1,187 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import RoadView from '../RoadView'
+import { STAGE_BOX, type FlightViewProps } from '../flightView'
+import { HighwayScene, type CameraMode } from './scene'
+import { readViewPrefs, writeViewPrefs, type ViewPrefs } from './viewPrefs'
+
+const TURN: Record<string, [number, number]> = {
+  ArrowLeft: [-0.12, 0],
+  ArrowRight: [0.12, 0],
+  ArrowUp: [0, 0.08],
+  ArrowDown: [0, -0.08],
+}
+
+const deviceCalm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * The 3D view of a flight, with its camera controls under it.
+ *
+ * Loaded on demand and only ever in flight: everything that imports three.js is
+ * behind this file.
+ */
+export default function HighwayView({ journey, route, readout, traffic, onFail }: FlightViewProps) {
+  const box = useRef<HTMLDivElement>(null)
+  const scene = useRef<HighwayScene | null>(null)
+  const drag = useRef<{ x: number; y: number } | null>(null)
+  const [prefs, setPrefs] = useState(readViewPrefs)
+  const [ready, setReady] = useState(false)
+  const calm = prefs.calm ?? deviceCalm()
+
+  // The newest callback, without rebuilding the scene when it changes.
+  const fail = useRef(onFail)
+  useEffect(() => {
+    fail.current = onFail
+  }, [onFail])
+
+  useEffect(() => {
+    const holder = box.current
+    if (!holder) return
+    // A canvas per mount: a context given up on unmount cannot be had again
+    // from the same element.
+    const canvas = document.createElement('canvas')
+    canvas.className = 'absolute inset-0 h-full w-full'
+    canvas.setAttribute('aria-hidden', 'true')
+    holder.prepend(canvas)
+
+    let frame = 0
+    let made: HighwayScene | null = null
+    let gone = false
+    const giveUp = (reason: unknown) => {
+      console.error('[sorstar] 3D view stopped; flying on instruments:', reason)
+      cancelAnimationFrame(frame)
+      fail.current()
+    }
+    const lost = () => giveUp('WebGL context lost')
+    canvas.addEventListener('webglcontextlost', lost)
+
+    let drawing = false
+    const fit = () => {
+      made?.resize(holder.clientWidth, holder.clientHeight, window.devicePixelRatio)
+      // Resizing wipes the canvas, so fill it again before it is shown.
+      if (drawing && readout.current) made?.draw(readout.current, performance.now())
+    }
+    const watcher = new ResizeObserver(fit)
+    const next = (at: number) => {
+      frame = requestAnimationFrame(next)
+      try {
+        if (readout.current) made?.draw(readout.current, at)
+      } catch (err) {
+        giveUp(err)
+      }
+    }
+    try {
+      made = new HighwayScene(canvas, route)
+      scene.current = made
+      fit()
+      watcher.observe(holder)
+      made.prepare().then(
+        () => {
+          if (gone) return
+          drawing = true
+          // A picture first, then away with the road view: no blank between them.
+          next(performance.now())
+          setReady(true)
+        },
+        (err: unknown) => {
+          if (!gone) giveUp(err)
+        },
+      )
+    } catch (err) {
+      giveUp(err)
+    }
+
+    return () => {
+      gone = true
+      setReady(false)
+      cancelAnimationFrame(frame)
+      watcher.disconnect()
+      canvas.removeEventListener('webglcontextlost', lost)
+      made?.dispose()
+      scene.current = null
+      canvas.remove()
+    }
+  }, [route, readout])
+
+  // After the scene is made, and again whenever a setting changes.
+  useEffect(() => {
+    scene.current?.setCamera(prefs.camera)
+  }, [prefs.camera, route])
+  useEffect(() => {
+    scene.current?.setCalm(calm)
+  }, [calm, route])
+
+  const change = (next: Partial<ViewPrefs>) => {
+    const all = { ...prefs, ...next }
+    setPrefs(all)
+    writeViewPrefs(all)
+  }
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    drag.current = { x: e.clientX, y: e.clientY }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return
+    scene.current?.turnView((e.clientX - drag.current.x) * -0.008, (e.clientY - drag.current.y) * 0.005)
+    drag.current = { x: e.clientX, y: e.clientY }
+  }
+  const endDrag = () => {
+    drag.current = null
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    const turn = TURN[e.key]
+    if (!turn) return
+    e.preventDefault()
+    scene.current?.turnView(...turn)
+  }
+
+  const cameraButton = (mode: CameraMode, label: string) => (
+    <button
+      onClick={() => change({ camera: mode })}
+      aria-pressed={prefs.camera === mode}
+      className={`min-h-10 flex-1 rounded-lg px-2 text-xs font-semibold ${
+        prefs.camera === mode ? 'bg-indigo-500/40 text-white' : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700/70'
+      }`}
+    >
+      {label}
+    </button>
+  )
+
+  return (
+    <div className="space-y-2">
+      <div
+        ref={box}
+        tabIndex={0}
+        role="img"
+        aria-label="View from the ship. Drag or use the arrow keys to look around."
+        className={`${STAGE_BOX} cursor-grab touch-pan-y focus-visible:ring-2 focus-visible:ring-indigo-300 active:cursor-grabbing`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onKeyDown={onKeyDown}
+      >
+        {!ready && <RoadView journey={journey} route={route} readout={readout} traffic={traffic} />}
+      </div>
+      <div className="flex gap-1.5" role="group" aria-label="View">
+        {cameraButton('chase', 'Chase')}
+        {cameraButton('forward', 'Forward')}
+        <button
+          onClick={() => scene.current?.resetCamera()}
+          className="min-h-10 flex-1 rounded-lg bg-slate-800/70 px-2 text-xs font-semibold text-slate-200 hover:bg-slate-700/70"
+        >
+          Reset view
+        </button>
+        <button
+          onClick={() => change({ calm: !calm })}
+          aria-pressed={calm}
+          className={`min-h-10 flex-1 rounded-lg px-2 text-xs font-semibold ${
+            calm ? 'bg-indigo-500/40 text-white' : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700/70'
+          }`}
+        >
+          Less motion
+        </button>
+      </div>
+    </div>
+  )
+}

@@ -73,6 +73,28 @@ function useFlight(
   return [shown, live, traffic]
 }
 
+const BARE_KEY = 'sorstar.flightdeck'
+
+/** Whether the instruments are folded to one line. Remembered in this browser if it can be. */
+function useBareDeck(): [boolean, (bare: boolean) => void] {
+  const [bare, setBare] = useState(() => {
+    try {
+      return window.localStorage.getItem(BARE_KEY) === 'bare'
+    } catch {
+      return false
+    }
+  })
+  const change = (next: boolean) => {
+    setBare(next)
+    try {
+      window.localStorage.setItem(BARE_KEY, next ? 'bare' : 'full')
+    } catch {
+      // Only a preference.
+    }
+  }
+  return [bare, change]
+}
+
 const fmtRoad = (metres: number): string =>
   metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`
 
@@ -100,6 +122,7 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
   const [now, live, traffic] = useFlight(journey, helm)
   const [soundOn, setSoundOn] = useSoundEnabled()
   useEngineSound(journey.paused, live, traffic)
+  const [bare, setBare] = useBareDeck()
   const deck = useRef<HTMLElement>(null)
   // Only a flight still at its berth was launched just now; a reloaded one was not.
   const [launchedAt] = useState(() => (journey.flight.elapsedMs === 0 ? performance.now() : -Infinity))
@@ -122,7 +145,9 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
       ref={deck}
       tabIndex={-1}
       aria-labelledby="flight-title"
-      className="card scroll-mt-28 select-none space-y-3 p-3 outline-none sm:p-4"
+      className={`card flight-deck scroll-mt-28 select-none space-y-3 p-3 outline-none sm:p-4 ${
+        bare ? 'flight-deck-bare' : ''
+      }`}
     >
       <div className="flex items-baseline justify-between gap-3">
         <h1 id="flight-title" className="min-w-0 text-lg font-black leading-tight tracking-wide text-white sm:text-2xl">
@@ -164,33 +189,6 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
 
       <ManualControls helm={helm} route={route} now={now} paused={paused} />
 
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Instrument
-          label="Docks in"
-          value={fmtClock(now.remainingMs)}
-          hint={`on Day ${fmt(journey.departureDay + journey.gameDays)}`}
-        />
-        <Instrument
-          label="Speed"
-          value={`${fmt(paused ? 0 : Math.round(now.speed))} m/s`}
-          hint={`${fmtRoad(now.remainingDistance)} to go`}
-        />
-        <Instrument
-          label="Limit"
-          value={`${fmt(now.speedLimit)} m/s`}
-          hint={
-            limitAhead
-              ? `${fmt(limitAhead.speedLimit)} in ${fmtRoad(limitAhead.distanceAhead)}`
-              : 'to the dock'
-          }
-        />
-        <Instrument
-          label="Control"
-          value={journey.control === 'manual' ? 'Manual' : 'Autopilot'}
-          hint={journey.control === 'manual' ? 'you have the ship' : 'docks by itself'}
-        />
-      </dl>
-
       <div className="flex gap-2">
         {now.holdingStopId && !paused && (
           <button onClick={() => releaseStop(now.holdingStopId!)} className="btn-primary min-h-11 flex-1">
@@ -203,19 +201,56 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
             if (e.detail > 0 && performance.now() - launchedAt < SETTLE_MS) return
             setPaused(!paused)
           }}
-          className={`${paused ? 'btn-primary' : 'btn-ghost'} flex min-h-11 flex-1 items-center justify-center gap-2`}
+          className={`${paused ? 'btn-primary' : 'btn-ghost'} flex min-h-11 flex-1 items-center justify-center gap-2 !px-3 sm:!px-5`}
         >
           {paused ? <IconPlay className="h-4 w-4" /> : <IconPause className="h-4 w-4" />}
           {paused ? 'Resume' : 'Pause'}
         </button>
         <button
           onClick={() => setSoundOn(!soundOn)}
-          className="btn-ghost flex min-h-11 items-center justify-center gap-2"
+          className="btn-ghost flex min-h-11 items-center justify-center gap-2 !px-3 sm:!px-5"
         >
           {soundOn ? <IconSound className="h-4 w-4" /> : <IconMuted className="h-4 w-4" />}
-          {soundOn ? 'Sound on' : 'Sound off'}
+          <span className="sr-only sm:not-sr-only">{soundOn ? 'Sound on' : 'Sound off'}</span>
+        </button>
+        <button onClick={() => setBare(!bare)} className="btn-ghost min-h-11 whitespace-nowrap !px-3 sm:!px-5">
+          {bare ? 'Small view' : 'Big view'}
         </button>
       </div>
+
+      {bare ? (
+        <p className="num text-center text-sm font-semibold text-white">
+          {fmtClock(now.remainingMs)} to dock · {fmt(paused ? 0 : Math.round(now.speed))} m/s · limit{' '}
+          {fmt(now.speedLimit)}
+        </p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Instrument
+            label="Docks in"
+            value={fmtClock(now.remainingMs)}
+            hint={`on Day ${fmt(journey.departureDay + journey.gameDays)}`}
+          />
+          <Instrument
+            label="Speed"
+            value={`${fmt(paused ? 0 : Math.round(now.speed))} m/s`}
+            hint={`${fmtRoad(now.remainingDistance)} to go`}
+          />
+          <Instrument
+            label="Limit"
+            value={`${fmt(now.speedLimit)} m/s`}
+            hint={
+              limitAhead
+                ? `${fmt(limitAhead.speedLimit)} in ${fmtRoad(limitAhead.distanceAhead)}`
+                : 'to the dock'
+            }
+          />
+          <Instrument
+            label="Control"
+            value={journey.control === 'manual' ? 'Manual' : 'Autopilot'}
+            hint={journey.control === 'manual' ? 'you have the ship' : 'docks by itself'}
+          />
+        </dl>
+      )}
 
       <EngineVolume muted={!soundOn} />
 

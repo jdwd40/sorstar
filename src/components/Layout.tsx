@@ -28,6 +28,7 @@ function SyncWarnings() {
   // Without accounts there is no server: the save is in this browser.
   const local = !authAvailable
   const unreadable = local && loadError && game !== null
+  const [tried, setTried] = useState(false)
   return (
     <>
       {unreadable && (
@@ -36,7 +37,13 @@ function SyncWarnings() {
           className="bg-amber-950/95 border-b border-amber-700/50 text-amber-200 text-xs text-center py-1.5 px-3"
         >
           This game is not being saved: the save stored in this browser cannot be read, and it is being left alone.{' '}
-          <button onClick={keepGame} className="font-semibold underline underline-offset-2 hover:text-white">
+          {tried && 'It could not be backed up: this browser’s storage is full or blocked. Free some space and try again. '}
+          <button
+            onClick={() => {
+              keepGame()
+              setTried(true)
+            }}
+            className="font-semibold underline underline-offset-2 hover:text-white">
             Back it up and save this game
           </button>
         </div>

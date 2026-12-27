@@ -354,6 +354,22 @@ input[type='number'] {
   animation: credit-float 1.6s ease-out forwards;
 }
 
+/* How tall the picture is. Folding the instruments gives their room to it. */
+.flight-deck {
+  --stage-h: 10rem;
+}
+.flight-deck-bare {
+  --stage-h: 19rem;
+}
+@media (min-width: 640px) {
+  .flight-deck {
+    --stage-h: 18rem;
+  }
+  .flight-deck-bare {
+    --stage-h: min(30rem, 62vh);
+  }
+}
+
 /* The highway seen from above: lane edges, and guide lights that slide past. */
 .flight-road {
   border-block: 1px solid rgba(165, 180, 252, 0.45);

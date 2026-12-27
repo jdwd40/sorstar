@@ -123,6 +123,12 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
 
   const cancelTravel = useCallback(() => setConfirmDest(null), [])
 
+  // Another tab can launch while this one is still asking.
+  const flying = game.journey !== null
+  useEffect(() => {
+    if (flying) setConfirmDest(null)
+  }, [flying])
+
   const launchFlight = () => {
     if (!confirmDest) return
     setConfirmDest(null)
