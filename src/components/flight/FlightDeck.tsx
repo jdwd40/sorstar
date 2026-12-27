@@ -1,0 +1,205 @@
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { PLANET_MAP } from '../../data/gameData'
+import { readFlight, type FlightReadout } from '../../flight'
+import { journeyRoute } from '../../services/journeyService'
+import type { Journey } from '../../types/game'
+import { fmt, fmtClock } from '../../utils/format'
+import { useSoundEnabled } from '../../utils/useSoundEnabled'
+import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
+import FlightStage from './FlightStage'
+
+interface FlightDeckProps {
+  journey: Journey
+  tick: () => FlightReadout | null
+  setPaused: (paused: boolean) => void
+  releaseStop: (stopId: string) => void
+}
+
+const PHASE_LABEL: Record<FlightReadout['phase'], string> = {
+  departure: 'Leaving port',
+  merge: 'Joining the highway',
+  cruise: 'Cruising',
+  approach: 'On approach',
+  docking: 'Docking',
+  docked: 'Docked',
+}
+
+/** How often the figures change. The view moves every frame; numbers that did could not be read. */
+const FIGURES_MS = 200
+
+/** How long after launch the controls ignore a pointer: the second half of a double click on Launch. */
+const SETTLE_MS = 600
+
+/**
+ * Moves the flight every frame. `live` is always the newest position, for the
+ * view; the value returned follows it a few times a second, for the instruments.
+ */
+function useFlight(journey: Journey, tick: () => FlightReadout | null): [FlightReadout, RefObject<FlightReadout>] {
+  const [shown, setShown] = useState(() => readFlight(journeyRoute(journey), journey.flight))
+  const live = useRef(shown)
+  useEffect(() => {
+    let frame = 0
+    let drawnAt = 0
+    const next = (at: number) => {
+      frame = requestAnimationFrame(next)
+      const now = tick()
+      if (!now) return
+      live.current = now
+      if (at - drawnAt >= FIGURES_MS) {
+        drawnAt = at
+        setShown(now)
+      }
+    }
+    frame = requestAnimationFrame(next)
+    return () => cancelAnimationFrame(frame)
+  }, [tick])
+  return [shown, live]
+}
+
+const fmtRoad = (metres: number): string =>
+  metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`
+
+function Instrument({ label, value, hint }: { label: string; value: ReactNode; hint: ReactNode }) {
+  return (
+    <div className="stat-tile !p-2">
+      <dt className="text-[11px] uppercase tracking-wider text-slate-300">{label}</dt>
+      <dd>
+        <span className="num block text-xl font-bold leading-tight text-white">{value}</span>
+        <span className="num block text-xs text-slate-300">{hint}</span>
+      </dd>
+    </div>
+  )
+}
+
+/**
+ * The bridge, for as long as the save has a flight in it.
+ *
+ * Shown by the page rather than the Travel tab, so no tab can put it away. The
+ * controls sit under the picture and never over the ship.
+ */
+export default function FlightDeck({ journey, tick, setPaused, releaseStop }: FlightDeckProps) {
+  const route = journeyRoute(journey)
+  const [now, live] = useFlight(journey, tick)
+  const [soundOn, setSoundOn] = useSoundEnabled()
+  const deck = useRef<HTMLElement>(null)
+  // Only a flight still at its berth was launched just now; a reloaded one was not.
+  const [launchedAt] = useState(() => (journey.flight.elapsedMs === 0 ? performance.now() : -Infinity))
+
+  // Launching closes the dialog and disables the button it came from, which
+  // would leave the keyboard nowhere.
+  useEffect(() => {
+    if (!document.activeElement || document.activeElement === document.body) deck.current?.focus()
+  }, [])
+
+  const from = PLANET_MAP[journey.originPlanetId]
+  const to = PLANET_MAP[journey.destinationPlanetId]
+  const { paused } = journey
+  const status = paused ? 'Paused' : now.holdingStopId ? 'Holding at a stop' : PHASE_LABEL[now.phase]
+  const percent = Math.round(now.progress * 100)
+  const limitAhead = now.upcomingLimit
+
+  return (
+    <section
+      ref={deck}
+      tabIndex={-1}
+      aria-labelledby="flight-title"
+      className="card scroll-mt-28 select-none space-y-3 p-3 outline-none sm:p-4"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <h1 id="flight-title" className="min-w-0 text-lg font-black leading-tight tracking-wide text-white sm:text-2xl">
+          <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-300">
+            In flight to
+          </span>
+          {to.name}
+        </h1>
+        <span
+          role="status"
+          className={`shrink-0 text-sm font-semibold ${paused ? 'text-amber-300' : 'text-cyan-200'}`}
+        >
+          {status}
+        </span>
+      </div>
+
+      <FlightStage journey={journey} route={route} readout={live} />
+
+      <div>
+        <div
+          className="meter h-2"
+          role="progressbar"
+          aria-label={`Progress to ${to.name}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-300"
+            style={{ width: `${now.progress * 100}%` }}
+          />
+        </div>
+        <div className="num mt-1 flex justify-between gap-2 text-xs text-slate-300">
+          <span>{from.name}</span>
+          <span>{percent}%</span>
+          <span>{to.name}</span>
+        </div>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Instrument
+          label="Docks in"
+          value={fmtClock(now.remainingMs)}
+          hint={`on Day ${fmt(journey.departureDay + journey.gameDays)}`}
+        />
+        <Instrument
+          label="Speed"
+          value={`${fmt(paused ? 0 : Math.round(now.speed))} m/s`}
+          hint={`${fmtRoad(now.remainingDistance)} to go`}
+        />
+        <Instrument
+          label="Limit"
+          value={`${fmt(now.speedLimit)} m/s`}
+          hint={
+            limitAhead
+              ? `${fmt(limitAhead.speedLimit)} in ${fmtRoad(limitAhead.distanceAhead)}`
+              : 'to the dock'
+          }
+        />
+        <Instrument
+          label="Control"
+          value={journey.control === 'manual' ? 'Manual' : 'Autopilot'}
+          hint={journey.control === 'manual' ? 'you have the ship' : 'docks by itself'}
+        />
+      </dl>
+
+      <div className="flex gap-2">
+        {now.holdingStopId && !paused && (
+          <button onClick={() => releaseStop(now.holdingStopId!)} className="btn-primary min-h-11 flex-1">
+            Continue
+          </button>
+        )}
+        <button
+          onClick={(e) => {
+            // `detail` is 0 for a key press, which is never half of a double click.
+            if (e.detail > 0 && performance.now() - launchedAt < SETTLE_MS) return
+            setPaused(!paused)
+          }}
+          className={`${paused ? 'btn-primary' : 'btn-ghost'} flex min-h-11 flex-1 items-center justify-center gap-2`}
+        >
+          {paused ? <IconPlay className="h-4 w-4" /> : <IconPause className="h-4 w-4" />}
+          {paused ? 'Resume' : 'Pause'}
+        </button>
+        <button
+          onClick={() => setSoundOn(!soundOn)}
+          className="btn-ghost flex min-h-11 items-center justify-center gap-2"
+        >
+          {soundOn ? <IconSound className="h-4 w-4" /> : <IconMuted className="h-4 w-4" />}
+          {soundOn ? 'Sound on' : 'Sound off'}
+        </button>
+      </div>
+
+      <p className="text-xs text-slate-300">
+        Trading, contracts and upgrades reopen when you dock. The flight carries on if you switch tabs or close the
+        game.
+      </p>
+    </section>
+  )
+}

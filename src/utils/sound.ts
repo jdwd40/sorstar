@@ -2,6 +2,7 @@ const SOUND_KEY = 'sorstar.sound'
 
 let ctx: AudioContext | null = null
 let enabled = true
+const listeners = new Set<() => void>()
 if (typeof window !== 'undefined') {
   try {
     enabled = window.localStorage.getItem(SOUND_KEY) !== 'off'
@@ -14,8 +15,15 @@ export function soundEnabled(): boolean {
   return enabled
 }
 
+/** Calls back when sound is switched on or off. Returns the way to stop. */
+export function onSoundChange(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
 export function setSoundEnabled(on: boolean): void {
   enabled = on
+  listeners.forEach((listener) => listener())
   try {
     window.localStorage.setItem(SOUND_KEY, on ? 'on' : 'off')
   } catch {

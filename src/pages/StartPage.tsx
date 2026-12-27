@@ -15,14 +15,18 @@ import { StatTile } from '../components/ui/StatusChip'
 import { IconCredits, IconMark, IconShip } from '../components/ui/Icons'
 
 export default function StartPage() {
-  const { game, ready, loadError, retryLoad, startNewGame, resetGame } = useGame()
+  const { game, ready, loadError, authAvailable, retryLoad, startNewGame, resetGame } = useGame()
   const navigate = useNavigate()
   const [confirmReset, setConfirmReset] = useState(false)
   const hasSave = game !== null
 
   const handleNewGame = () => {
     if (hasSave || loadError) {
-      if (!window.confirm('Start a new game? Your current save will be overwritten.')) return
+      const warning =
+        loadError && !authAvailable
+          ? 'Start a new game in place of the save that cannot be read? A copy of the old save will be kept in this browser first, but the game cannot open it.'
+          : 'Start a new game? Your current save will be overwritten.'
+      if (!window.confirm(warning)) return
     }
     startNewGame()
     navigate('/game')
@@ -37,7 +41,7 @@ export default function StartPage() {
     setConfirmReset(false)
   }
 
-  const planet = game ? PLANET_MAP[game.planetId] : null
+  const planet = game ? PLANET_MAP[game.journey?.destinationPlanetId ?? game.planetId] : null
   const nw = game ? netWorth(game) : 0
   const progress = game ? Math.min(1, nw / GAME_TARGET_NET_WORTH) : 0
 
@@ -71,8 +75,18 @@ export default function StartPage() {
           >
             <div className="flex items-center justify-between gap-4">
               <div className="text-sm text-amber-200">
-                <b>Could not load your save.</b> The save server may be unreachable —
-                starting a new game now could overwrite it.
+                {authAvailable ? (
+                  <>
+                    <b>Could not load your save.</b> The save server may be unreachable —
+                    starting a new game now could overwrite it.
+                  </>
+                ) : (
+                  <>
+                    <b>Your save cannot be read.</b> There is a save in this browser, but it is
+                    damaged. It has not been changed. Starting a new game replaces it, after
+                    keeping a copy.
+                  </>
+                )}
               </div>
               <button onClick={retryLoad} className="btn-ghost btn-sm whitespace-nowrap">
                 Retry
@@ -117,7 +131,10 @@ export default function StartPage() {
             <div className="mb-4 flex items-center gap-3 rounded-lg border border-slate-700/70 bg-slate-900/40 p-3">
               <PlanetVisual planet={planet ?? undefined} size="md" highlight="current" className="m-2" />
               <div className="min-w-0">
-                <div className="font-semibold text-white">{planet?.name ?? 'Sector'}</div>
+                <div className="font-semibold text-white">
+                  {game.journey && 'In flight to '}
+                  {planet?.name ?? 'Sector'}
+                </div>
                 <div className="flex items-center gap-1 text-[11px] text-slate-500">
                   <IconShip className="h-3 w-3" />
                   {game.ship.name} · {game.ship.className}

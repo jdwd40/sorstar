@@ -15,7 +15,7 @@ import { acceptContract, settleContracts } from '../src/services/contractService
 import { buyUpgrade } from '../src/services/playerService'
 import { bookJourney, cleanJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 import { CHECKPOINT_MS, GameSession, type ActionResult } from '../src/services/gameSession'
-import { LocalStorageGameStore, type GameStore } from '../src/services/gameStore'
+import { LocalStorageGameStore, UNREADABLE_SAVE_PREFIX, type GameStore } from '../src/services/gameStore'
 import { PocketBaseGameStore } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import type { TravelResult } from '../src/services/travelService'
@@ -159,6 +159,7 @@ export async function verifyJourney(check: Check): Promise<void> {
     await verifyClock(check)
     await verifyDeadlines(check)
     await verifySaving(check)
+    await verifySaveProtection(check)
     await verifyTabs(check)
     await verifyPocketBase(check)
     await verifyOldSaves(check)
@@ -591,6 +592,87 @@ async function verifySaving(check: Check): Promise<void> {
     check(
       warned && tab.persist[tab.persist.length - 1] === false && browser.stored.journey!.flight.elapsedMs > 20_000,
       'journey: a failed save is reported, and the next checkpoint saves the flight',
+    )
+  }
+}
+
+// --- Saves that cannot be written, or cannot be read --------------------------
+
+async function verifySaveProtection(check: Check): Promise<void> {
+  const good = JSON.stringify(createNewGame())
+  const damaged: [string, string][] = [
+    ['cut short', good.slice(0, 200)],
+    ['with nothing in it', '{}'],
+    ['on an unknown planet', JSON.stringify({ ...createNewGame(), planetId: 'nowhere' })],
+  ]
+  const backups = (b: Browser) =>
+    [...b.storage.items].filter(([key]) => key.startsWith(UNREADABLE_SAVE_PREFIX)).map(([, text]) => text)
+
+  for (const key of [SAVE_KEY, 'sorstar.save.v1']) {
+    for (const [what, text] of damaged) {
+      const browser = new Browser()
+      browser.storage.items.set(key, text)
+      const store = new LocalStorageGameStore()
+      const tab = await browser.tab(store)
+      const refused = await Promise.allSettled([store.save(createNewGame()), store.clear()])
+      check(
+        tab.loads.join() === 'false' &&
+          refused.every((r) => r.status === 'rejected') &&
+          browser.storage.getItem(key) === text &&
+          browser.storage.items.size === 1,
+        `journey: a save ${what} in ${key} is reported and left byte for byte`,
+      )
+      tab.session.replace(createNewGame())
+      tab.buy('food', 1)
+      await settle()
+      check(
+        same(backups(browser), [text]) &&
+          browser.stored.cargo.food === 1 &&
+          same(browser.stored, tab.game) &&
+          tab.persist.every((failed) => !failed) &&
+          tab.loads.join() === 'false,true',
+        `journey: a save ${what} in ${key} is copied when replaced, and play is saved in order`,
+      )
+    }
+  }
+  {
+    const browser = new Browser()
+    browser.storage.items.set(SAVE_KEY, '{}')
+    const tab = await browser.tab()
+    browser.storage.full = true
+    tab.session.replace(createNewGame())
+    tab.buy('food', 1)
+    await settle()
+    check(
+      browser.storage.getItem(SAVE_KEY) === '{}' && tab.persist.length > 0 && tab.persist.every(Boolean),
+      'journey: if an unreadable save cannot be copied it is not replaced, and the player is warned',
+    )
+  }
+  {
+    const browser = new Browser()
+    const tab = await browser.tab()
+    tab.session.replace(createNewGame())
+    await settle()
+    browser.storage.full = true
+    tab.buy('food', 1)
+    await settle()
+    const warned = tab.persist[tab.persist.length - 1]
+    browser.storage.full = false
+    tab.buy('food', 1)
+    await settle()
+    check(
+      warned && !tab.persist[tab.persist.length - 1] && browser.stored.cargo.food === 2,
+      'journey: full browser storage warns, and the warning clears once a save lands',
+    )
+  }
+  {
+    const browser = new Browser()
+    browser.storage.items.set('sorstar.save.v1', good)
+    browser.storage.full = true
+    const tab = await browser.tab()
+    check(
+      tab.loads.join() === 'true' && tab.game !== null,
+      'journey: full storage does not stop a readable save from loading',
     )
   }
 }

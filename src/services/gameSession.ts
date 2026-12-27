@@ -156,10 +156,25 @@ export class GameSession {
     this.track(this.store.save(this.game!), 'Failed to save game:')
   }
 
-  /** Replaces the game outright: a new one, or null to wipe the save. */
+  /**
+   * Replaces the game outright: a new one, or null to wipe the save. Only on the
+   * player's word, because this is also what lets go of a save that could not be
+   * read. That one is copied first, and if it cannot be, it is left where it is
+   * and the new game goes unsaved.
+   */
   replace(next: GameState | null): void {
     this.abandonLoad()
     this.show(next)
+    if (this.store.setAside) {
+      try {
+        this.store.setAside()
+      } catch (err) {
+        console.error('Failed to back up the unreadable save:', err)
+        this.listener.onPersistError(true)
+        return
+      }
+      this.listener.onLoad(true)
+    }
     if (next) this.track(this.store.save(next), 'Failed to save game:')
     else this.track(this.store.clear(), 'Failed to clear save:')
   }

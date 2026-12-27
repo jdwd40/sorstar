@@ -26,6 +26,8 @@ interface GameContextValue {
   pilotLost: SessionLostReason | null
   dismissPilotLost: () => void
   retryLoad: () => void
+  /** Backs up a stored save that cannot be read, and saves the game in hand in its place. */
+  keepGame: () => void
   authUser: AuthUser | null
   authAvailable: boolean
   authBusy: boolean
@@ -135,6 +137,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [flying, session])
 
   const retryLoad = useCallback(() => void session.load(), [session])
+  const keepGame = useCallback(() => {
+    if (session.game) session.replace(session.game)
+  }, [session])
   const startNewGame = useCallback(() => {
     setJourneyArrival(null)
     session.replace(createNewGame())
@@ -394,6 +399,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       pilotLost,
       dismissPilotLost,
       retryLoad,
+      keepGame,
       authUser,
       authAvailable: store.auth !== null,
       authBusy,
@@ -427,6 +433,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       pilotLost,
       dismissPilotLost,
       retryLoad,
+      keepGame,
       authUser,
       store.auth,
       authBusy,
