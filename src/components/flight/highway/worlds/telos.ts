@@ -1,4 +1,4 @@
-import { TorusGeometry } from 'three'
+import { Group, TorusGeometry } from 'three'
 import { sequence } from '../kit'
 import type { WorldLook } from './look'
 
@@ -31,12 +31,16 @@ export const telos: WorldLook = {
       }
       kit.add(station, kit.box, frame, [x, y + tall / 2, z], [4, tall, 4])
       kit.add(station, kit.rock, cork, [x, y + tall + 3, z], [5, 5, 5])
-      // The nets, as the lines they hang by, with two hoops to spread them.
+      // The nets, as the lines they hang by, with two hoops to spread them. Those
+      // that lean along the road are held together, to survive the port being turned.
+      const along = new Group()
+      along.position.set(x, y + tall / 2, z)
+      station.add(along)
       const lean = Math.atan2(wide, tall)
       const line = Math.hypot(wide, tall)
       for (const side of [-1, 1]) {
         kit.add(station, kit.box, frame, [x + (side * wide) / 2, y + tall / 2, z], [1.4, line, 1.4]).rotation.z = side * lean
-        kit.add(station, kit.box, frame, [x, y + tall / 2, z + (side * wide) / 2], [1.4, line, 1.4]).rotation.x = -side * lean
+        kit.add(along, kit.box, frame, [0, 0, (side * wide) / 2], [1.4, line, 1.4]).rotation.x = -side * lean
       }
       for (const up of [0.35, 0.68]) {
         const r = wide * (1 - up)
