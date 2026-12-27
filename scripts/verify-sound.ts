@@ -46,6 +46,8 @@ class FakeNode {
 
 class FakeContext {
   static made: FakeContext[] = []
+  failNoise = false
+  attempts = 0
   static refuse = false
   static state: 'running' | 'suspended' | 'closed' = 'running'
   state = FakeContext.state
@@ -62,7 +64,13 @@ class FakeContext {
   createOscillator = () => new FakeNode(this)
   createBiquadFilter = () => new FakeNode(this)
   createStereoPanner = () => new FakeNode(this)
-  createBufferSource = () => new FakeNode(this)
+  createBufferSource = () => {
+    if (this.failNoise) {
+      this.attempts++
+      throw new Error('NotSupportedError')
+    }
+    return new FakeNode(this)
+  }
   createBuffer = (_: number, length: number) => ({ getChannelData: () => new Float32Array(length) })
   resume = () => Promise.resolve()
   close = () => {
@@ -183,6 +191,21 @@ export async function verifySound(check: Check): Promise<void> {
       oncoming.ahead === 50 && oncoming.across === -30 && oncoming.closingSpeed === 440,
       'road vehicles are heard from our own position and speed',
     )
+
+    // A browser that fails half way through building: asked once, nothing kept.
+    sound.setSoundEnabled(false)
+    sound.setSoundEnabled(true)
+    sound.audioContext()
+    const failing = FakeContext.made[FakeContext.made.length - 1]
+    failing.failNoise = true
+    const warn = console.warn
+    let warnings = 0
+    console.warn = () => void warnings++
+    for (let i = 0; i < 20; i++) control.syncEngine(cruise)
+    console.warn = warn
+    failing.pass(1)
+    check(failing.attempts === 1 && warnings === 1, `a failed build is not retried (${failing.attempts} attempts)`)
+    check(failing.live.size === 0, `a failed build leaves no nodes (${failing.live.size} left)`)
 
     const steady = engineMix(cruise, 0)
     const pushing = engineMix(cruise, 1)

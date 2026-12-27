@@ -43,6 +43,9 @@ export function setEngineVolume(next: number): void {
 
 let running: { engine: Engine; context: AudioContext } | null = null
 
+/** A context that could not make the engine, so it is not asked again. */
+let broken: AudioContext | null = null
+
 export function stopEngine(): void {
   const was = running
   running = null
@@ -58,13 +61,14 @@ export function syncEngine(frame: EngineFrame, ships: readonly PassingShip[] = [
   if (!soundEnabled() || volume <= 0 || frame.phase === 'docked') return stopEngine()
   const context = audioContext()
   // Waiting for the browser to allow sound; scheduling now would pile up.
-  if (!context || context.state !== 'running') return stopEngine()
+  if (!context || context.state !== 'running' || context === broken) return stopEngine()
   try {
     if (running && running.context !== context) stopEngine()
     running ??= { engine: createEngine(context), context }
     running.engine.update(frame, ships, volume)
   } catch (err) {
     console.warn('[sorstar] Engine sound unavailable:', err)
+    broken = context
     stopEngine()
   }
 }

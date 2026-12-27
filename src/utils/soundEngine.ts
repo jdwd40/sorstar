@@ -115,10 +115,26 @@ function noiseBuffer(ac: BaseAudioContext): AudioBuffer {
   return buffer
 }
 
-/** One engine. Throws if the context cannot make the nodes. */
+/** One engine. Throws, leaving nothing behind, if the context cannot make the nodes. */
 export function createEngine(ac: BaseAudioContext, begin = ac.currentTime): Engine {
   const nodes: AudioNode[] = []
   const sources: AudioScheduledSourceNode[] = []
+  try {
+    return buildEngine(ac, begin, nodes, sources)
+  } catch (err) {
+    for (const source of sources) source.stop()
+    nodes.forEach((node) => node.disconnect())
+    throw err
+  }
+}
+
+/** Records every lasting node in `nodes`, and every started one in `sources`. */
+function buildEngine(
+  ac: BaseAudioContext,
+  begin: number,
+  nodes: AudioNode[],
+  sources: AudioScheduledSourceNode[],
+): Engine {
   const keep = <T extends AudioNode>(node: T): T => {
     nodes.push(node)
     return node
