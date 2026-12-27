@@ -30,6 +30,8 @@ The loop: **Buy** a commodity at a planet where it's cheap → **Travel** to a p
 
 ## Space highway pilot
 
+Player guide, settings, switching it on or off and rolling back: [docs/space-highways.md](docs/space-highways.md).
+
 Any trip between two worlds can be a real-time highway flight instead of a jump. It is off by default while it is being tested:
 
 - Open any page with `?highway=on` to switch it on, e.g. `http://localhost:5173/sorstar/?highway=on`. The choice is remembered in that browser (`sorstar.highway` in localStorage).
