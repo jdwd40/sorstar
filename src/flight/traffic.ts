@@ -132,12 +132,14 @@ export const RESUME_CLEAR = 300
 /** The most vehicles simulated at once. */
 export const MAX_LIVE_VEHICLES = 48
 /** A gap in flight time longer than this was not watched: traffic is rebuilt, not replayed. */
-export const TRAFFIC_GAP_MS = 2_000
+export const TRAFFIC_GAP_MS = 900
 /** Traffic moves in steps no longer than this, so a slow frame is several short ones. */
 export const TRAFFIC_STEP_MS = 100
 /** Bumper to bumper at rest, and the closest anything is ever allowed. */
 export const STANDSTILL_GAP = 30
 export const HARD_GAP = 5
+/** Extra room, past the standstill gap, that traffic leaves when making way for the ship. */
+export const YIELD_ROOM = 25
 /** Braking traffic counts on from the ship ahead, and the hardest it will ever use. */
 export const COMFORT_BRAKING = 20
 export const EMERGENCY_BRAKING = 150
@@ -416,7 +418,10 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
     }
     if (hull.distance > v.distance && rear(hull) < leadRear) {
       const hard = occupied.includes(v.lane) || (v.from !== null && occupied.includes(v.from))
-      if (hard || ship.signal === v.lane) {
+      // Only a vehicle wholly behind the ship makes room for it. One that is
+      // already alongside carries on and clears the gap by leaving it; if it
+      // waited too, the two would sit side by side for ever.
+      if (hard || (ship.signal === v.lane && front(v) < rear(hull))) {
         leadRear = rear(hull)
         leadSpeed = hull.speed
         soft = !hard
@@ -432,7 +437,10 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
 
     let speed = Math.min(v.speed + kind.accel * dt, wantedSpeed(route, m, v))
     if (leadRear < Infinity) {
-      speed = Math.min(speed, safeSpeed(leadRear - front(v) - STANDSTILL_GAP, leadSpeed, kind.headway))
+      // Making room means leaving more than the gap the ship needs to move
+      // into, or a hauler that stopped exactly on it would leave the ship waiting.
+      const room = STANDSTILL_GAP + (soft ? YIELD_ROOM : 0)
+      speed = Math.min(speed, safeSpeed(leadRear - front(v) - room, leadSpeed, kind.headway))
     }
     speed = Math.max(0, speed, v.speed - (soft ? 2 * COMFORT_BRAKING : EMERGENCY_BRAKING) * dt)
     v.braking = speed < v.speed - 1e-6

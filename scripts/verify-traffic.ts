@@ -7,6 +7,7 @@
 import { PLANETS } from '../src/data/gameData'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, syncJourney } from '../src/services/journeyService'
+import { hashString } from '../src/utils/hash'
 import {
   CRUISE_LIMIT,
   HOLD_UP_MS,
@@ -25,6 +26,7 @@ import {
   densityFor,
   planFlight,
   readFlight,
+  standardMsAtDistance,
   type FlightReadout,
   type FlightRoute,
   type FlightState,
@@ -386,6 +388,78 @@ export function verifyTraffic(check: Check): void {
     check(
       maxLive <= MAX_LIVE_VEHICLES && maxDrawn <= MAX_LIVE_VEHICLES + 40 && maxRails <= 250,
       `traffic: cost is bounded: ${maxLive} vehicles simulated at most, ${maxDrawn} handed to the view, ${maxRails} planned for the longest road`,
+    )
+  }
+
+  // --- Nothing waits for ever ----------------------------------------------
+  {
+    // The standstill from review: the ship at rest at the end of the origin
+    // slip asking for the slow lane, and a hauler at rest alongside, 23 m back.
+    const director = new HighwayDirector(pilot, 1, { blocks: ['quiet'], rampHauler: false, queue: 0 })
+    const slipEnd = pilot.segments[2].start - 50
+    let flight: FlightState = {
+      ...createFlight(pilot),
+      distance: slipEnd,
+      standardMs: standardMsAtDistance(pilot, slipEnd),
+      elapsedMs: 60_000,
+      pace: 0,
+      speed: 0,
+    }
+    director.follow(readFlight(pilot, flight))
+    const traffic = director.traffic!
+    traffic.live.length = 0
+    traffic.rails.push({ kind: 'bulk', lane: 2, p0: 0, v: 0, bound: 'through', live: true, retired: false })
+    traffic.live.push({
+      id: traffic.rails.length,
+      kind: 'bulk',
+      distance: slipEnd - 23,
+      lateral: 30,
+      lane: 2,
+      speed: 0,
+      length: 120,
+      opposing: false,
+      braking: false,
+      from: null,
+      cruise: 150,
+      bound: 'through',
+    })
+    let hits = 0
+    for (let i = 0; i < 60 * 15 && flight.lane === 3; i++) {
+      const input = director.input()
+      flight = advanceFlight(pilot, flight, 1000 / 60, input).state
+      for (const v of director.follow(readFlight(pilot, flight, input))) {
+        if (v.lane !== null && Math.abs(v.lateral - flight.lateral) < HULL_WIDTH && clearance(v, { distance: flight.distance, length: SHIP_LENGTH }) < 0) hits++
+      }
+    }
+    check(
+      flight.lane === 2 && hits === 0 && director.traffic!.nudges === 0,
+      `traffic: a ship and a hauler at rest side by side at the slip end sort themselves out (joined after ${((flight.elapsedMs - 60_000) / 1000).toFixed(1)} s)`,
+    )
+
+    // Every flight docks: 200 pilot flights seeded the way real journeys are.
+    let docked = 0
+    let worstLate = 0
+    let worstStill = 0
+    let contact = 0
+    for (let n = 0; n < 100; n++) {
+      for (const route of [pilot, back]) {
+        const seed = hashString(`jrn@${route.fromId}>${route.toId}@${1 + ((n * 3) % 50)}#${n}`)
+        let still = 0
+        const run = flyThrough(route, seed, {}, () => 100, {
+          maxFrames: 1800,
+          frame: (_i, _run, readout) => {
+            still = readout.speed < 0.5 && readout.elapsedMs > 3000 && readout.phase !== 'docking' ? still + 100 : 0
+            worstStill = Math.max(worstStill, still)
+          },
+        })
+        if (run.flight.docked) docked++
+        worstLate = Math.max(worstLate, run.late)
+        contact += run.shipHits + run.trafficHits + run.nudges + run.overLimit
+      }
+    }
+    check(
+      docked === 200 && contact === 0 && worstLate <= 5 && worstStill <= 2000,
+      `traffic: 200 pilot flights on real journey seeds all dock (${docked}/200), ${worstLate.toFixed(2)} s late at worst, never at rest for more than ${(worstStill / 1000).toFixed(1)} s`,
     )
   }
 
