@@ -2135,7 +2135,7 @@ await verifyRadio(check)
 const long = process.argv.includes('--long')
 verifyStops(check, long)
 await verifyPatrol(check, long)
-await verifyStations(check)
+await verifyStations(check, long)
 
 // Prepaid fuel and engine condition: the rules, then the game that uses them.
 verifyServices(check)

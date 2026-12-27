@@ -6,12 +6,14 @@
  */
 import { PLANETS } from '../src/data/gameData'
 import { hullIsClear, planFlight, type FlightRoute, type ManoeuvreStage, type Neighbours } from '../src/flight'
+import { canFlyManually } from '../src/flight/manual'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute } from '../src/services/journeyService'
 import { stationBusy } from '../src/services/radioService'
-import { berthOf, detourMs, requestStation, stationsOn, stopSells } from '../src/services/stationService'
+import { berthOf, detourMs, leaveStation, requestStation, stationsOn, stopSells } from '../src/services/stationService'
 import type { GameState } from '../src/types/game'
 import { Browser, same, settle, type Tab } from './verify-journey'
+import { Highway } from './verify-manual'
 
 type Check = (cond: boolean, label: string) => void
 
@@ -65,7 +67,7 @@ function drive(tab: Tab, { manual, neighbours, leave = true, until = () => false
 /** The save without the bookkeeping, for comparing one flight with another. */
 const settled = (s: GameState) => ({ ...s, revision: 0, createdAt: 0, updatedAt: 0 })
 
-export async function verifyStations(check: Check): Promise<void> {
+export async function verifyStations(check: Check, long = false): Promise<void> {
   const quiet = console.error
   console.error = () => {}
   try {
@@ -73,6 +75,7 @@ export async function verifyStations(check: Check): Promise<void> {
     await verifyVisits(check)
     await verifyBerth(check)
     await verifyReloads(check)
+    verifyRealTraffic(check, long)
   } finally {
     console.error = quiet
     Reflect.deleteProperty(globalThis, 'window')
@@ -270,5 +273,80 @@ async function verifyReloads(check: Check): Promise<void> {
   check(
     open && drive(next) && same(settled(next.game), settled(direct.tab.game)),
     'stations: a berthed save that an older build wrote back still opens at the berth, and can leave',
+  )
+}
+
+/** Visits among the vehicles the player sees, a frame at a time as the flight deck does it. */
+function verifyRealTraffic(check: Check, long: boolean): void {
+  interface Visit {
+    h: Highway
+    stages: Set<string>
+    /** Frames in which any hull touched the ship's, port tugs and oncoming traffic included. */
+    touched: number
+    passed: number
+    waitMs: number
+    visited: boolean
+  }
+  const call = (i: number, away?: { stage: ManoeuvreStage; ms: number }): Visit => {
+    const from = i % 2 ? 'eden' : 'ironreach'
+    const h = new Highway(from, from === 'eden' ? 'ironreach' : 'eden', 1 + i * 3, i, i % 3 ? 5 : 0, {
+      density: (['busy', 'normal', 'busy', 'sparse'] as const)[i % 4],
+    })
+    // Down the slip road at cruising speed.
+    h.slide = 70
+    const seen: Visit = { h, stages: new Set(), touched: 0, passed: 0, waitMs: 0, visited: false }
+    const behind = new Set<number>()
+    const manual = i % 4 < 2
+    let hold = away
+    h.state = requestStation(h.state, EXIT).state
+    for (let n = 0; n < 12_000 && h.state.journey; n++) {
+      const { roadside, control } = h.state.journey
+      const stage = roadside.manoeuvre?.stage
+      if (manual && control === 'autopilot' && !stage && canFlyManually(h.road, h.flight.distance)) {
+        h.control('manual')
+        // In the lane furthest from the exit.
+        if (h.helm) h.helm = { ...h.helm, lane: 0 }
+      }
+      if (stage) seen.stages.add(stage)
+      if (stage === 'waiting') seen.waitMs += 33
+      if (stage === 'holding' && roadside.manoeuvre!.stageMs > 8_000) h.state = leaveStation(h.state).state
+      if (stage === 'holding' || stage === 'waiting') {
+        seen.visited = true
+        for (const v of h.vehicles) {
+          if (v.opposing || v.lane === null) continue
+          if (v.distance < h.flight.distance) behind.add(v.id)
+          else if (behind.delete(v.id)) seen.passed++
+        }
+      }
+      let frame = 33
+      if (hold && stage === hold.stage) {
+        frame += hold.ms
+        hold = undefined
+      }
+      h.step(frame)
+      if (!h.state.journey) break
+      const { distance, lateral } = h.flight
+      for (const v of h.vehicles) {
+        if (Math.abs(v.lateral - lateral) < 20 && Math.abs(v.distance - distance) < (v.length + 40) / 2) seen.touched++
+      }
+    }
+    return seen
+  }
+  const clean = ({ h, touched }: Visit) =>
+    touched === 0 && h.overlaps === 0 && h.jumps === 0 && h.director.traffic!.nudges === 0 && !h.state.journey
+  const show = (visits: Visit[]) =>
+    `closest ${Math.min(...visits.map((v) => v.h.closest)).toFixed(0)} m; touched ${visits.reduce((n, v) => n + v.touched, 0)}, shoves ${visits.reduce((n, v) => n + v.h.director.traffic!.nudges, 0)}, jumps ${visits.reduce((n, v) => n + v.h.jumps, 0)}`
+
+  const visits = Array.from({ length: long ? 240 : 16 }, (_, i) => call(i))
+  const made = visits.filter((v) => v.visited)
+  check(
+    visits.every(clean) && made.length > visits.length * 0.8 && made.some((v) => v.passed > 0),
+    `stations: in real traffic, port tugs included, ${made.length} of ${visits.length} ships asked to stop do, the rest fly on, traffic keeps passing the berth and nobody is touched or shoved (${show(visits)}, longest wait ${(Math.max(...made.map((v) => v.waitMs)) / 1000).toFixed(1)} s)`,
+  )
+  const first = visits.findIndex((v) => v.visited)
+  const hidden = STAGES.flatMap((stage) => [3_000, DAY_MS].map((ms) => call(first, { stage, ms })))
+  check(
+    hidden.every(clean) && hidden.every((v) => v.visited),
+    `stations: a tab hidden at any stage of a visit comes back to real traffic, still visits once and docks (${hidden.length} flights, ${show(hidden)})`,
   )
 }
