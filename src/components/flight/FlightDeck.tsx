@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
-import { HighwayDirector, readFlight, type FlightInput, type FlightReadout, type TrafficVehicle } from '../../flight'
+import {
+  HighwayDirector,
+  askOfTraffic,
+  isManoeuvreStop,
+  readFlight,
+  type FlightInput,
+  type FlightReadout,
+  type Neighbours,
+  type TrafficVehicle,
+} from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
 import type { Journey } from '../../types/game'
 import { fmt, fmtClock } from '../../utils/format'
@@ -9,12 +18,13 @@ import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
 import EngineVolume from './EngineVolume'
 import FlightStage from './FlightStage'
 import ManualControls from './ManualControls'
+import PatrolPanel from './PatrolPanel'
 import { useHelm, type HelmControls } from './useHelm'
 import { useEngineSound } from './useEngineSound'
 
 interface FlightDeckProps {
   journey: Journey
-  tick: (input?: FlightInput) => FlightReadout | null
+  tick: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
   setPaused: (paused: boolean) => void
   setManual: (manual: boolean) => { ok: boolean }
   releaseStop: (stopId: string) => void
@@ -61,7 +71,7 @@ function useFlight(
       const now = tick(director.input(), traffic.current)
       if (!now) return
       live.current = now
-      traffic.current = director.follow(now, { yieldLane: yieldLane() })
+      traffic.current = director.follow(now, askOfTraffic(now, yieldLane()))
       if (at - drawnAt >= FIGURES_MS) {
         drawnAt = at
         setShown(now)
@@ -116,7 +126,14 @@ function Instrument({ label, value, hint }: { label: string; value: ReactNode; h
  * Shown by the page rather than the Travel tab, so no tab can put it away. The
  * controls sit under the picture and never over the ship.
  */
-export default function FlightDeck({ journey, tick, setPaused, setManual, releaseStop, children }: FlightDeckProps) {
+export default function FlightDeck({
+  journey,
+  tick,
+  setPaused,
+  setManual,
+  releaseStop,
+  children,
+}: FlightDeckProps) {
   const route = journeyRoute(journey)
   const helm = useHelm(journey, tick, setManual)
   const [now, live, traffic] = useFlight(journey, helm)
@@ -133,10 +150,30 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
     if (!document.activeElement || document.activeElement === document.body) deck.current?.focus()
   }, [])
 
+  // A patrol taking the ship puts the flight controls away. A keyboard that was
+  // on one of them stays with the deck. The browser lets go of a button that
+  // has gone a moment later, so this waits a frame.
+  const owned = now.roadside?.owned === true
+  useEffect(() => {
+    if (!owned) return
+    const frame = requestAnimationFrame(() => {
+      const { activeElement } = document
+      const lost = !activeElement || activeElement === document.body || activeElement.matches(':disabled')
+      if (lost) deck.current?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [owned])
+
   const from = PLANET_MAP[journey.originPlanetId]
   const to = PLANET_MAP[journey.destinationPlanetId]
   const { paused } = journey
-  const status = paused ? 'Paused' : now.holdingStopId ? 'Holding at a stop' : PHASE_LABEL[now.phase]
+  const status = paused
+    ? 'Paused'
+    : owned && now.roadside?.owner === 'patrol'
+      ? 'Pulled over'
+      : now.holdingStopId
+        ? 'Holding at a stop'
+        : PHASE_LABEL[now.phase]
   const percent = Math.round(now.progress * 100)
   const limitAhead = now.upcomingLimit
 
@@ -187,10 +224,12 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
         </div>
       </div>
 
+      <PatrolPanel route={route} now={now} paused={paused} />
+
       <ManualControls helm={helm} route={route} now={now} paused={paused} />
 
       <div className="flex gap-2">
-        {now.holdingStopId && !paused && (
+        {now.holdingStopId && !isManoeuvreStop(now.holdingStopId) && !paused && (
           <button onClick={() => releaseStop(now.holdingStopId!)} className="btn-primary min-h-11 flex-1">
             Continue
           </button>

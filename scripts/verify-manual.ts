@@ -11,6 +11,8 @@ import {
   CRUISE_LIMIT,
   CRUISE_SPEED,
   HighwayDirector,
+  askOfTraffic,
+  laneNeighbours,
   LATERAL_SPEED,
   MAX_PACE,
   SHIP_LENGTH,
@@ -424,7 +426,7 @@ function verifyHandover(check: Check): void {
 }
 
 /** A booked flight in real traffic, driven the way the flight deck drives it. */
-class Highway {
+export class Highway {
   state: GameState
   now = 1_700_000_000_000
   readonly road
@@ -436,6 +438,8 @@ class Highway {
   jumps = 0
   closest = Infinity
   handBacks = 0
+  /** Paid to the patrol, once docked. */
+  fined = 0
   signal: number | null | undefined
   tellTraffic = true
 
@@ -480,15 +484,16 @@ class Highway {
       input = asked.input
     }
     this.now += frame
-    const moved = syncJourney(this.state, this.now, away ? undefined : input)
+    const moved = syncJourney(this.state, this.now, away ? undefined : input, laneNeighbours(this.vehicles))
     this.state = moved.state
+    this.fined += moved.arrival?.fines?.reduce((sum, fine) => sum + fine.charged, 0) ?? 0
     const after = moved.readout!
     if (before.control === 'manual' && this.state.journey?.control !== 'manual') {
       this.handBacks++
       this.helm = null
       this.held = NOTHING_HELD
     }
-    this.vehicles = this.director.follow(after, { yieldLane: this.tellTraffic ? this.signal : null })
+    this.vehicles = this.director.follow(after, askOfTraffic(after, this.tellTraffic ? this.signal : null))
     const slid = Math.abs(after.lateral - ship.lateral)
     if (after.distance < ship.distance || slid > (LATERAL_SPEED * (frame + 10)) / 1000) this.jumps++
     for (const v of this.vehicles) {
@@ -543,7 +548,7 @@ function verifyAmongTraffic(check: Check): void {
       }
       flights++
       if (!h.state.journey && h.state.planetId === to) docked++
-      if (h.state.credits !== paid || h.state.day !== day + h.road.distanceLy) charged = false
+      if (h.state.credits !== paid - h.fined || h.state.day !== day + h.road.distanceLy) charged = false
       overlaps += h.overlaps
       nudges += h.director.traffic!.nudges
       jumps += h.jumps
@@ -555,7 +560,7 @@ function verifyAmongTraffic(check: Check): void {
     docked === flights && overlaps === 0 && nudges === 0 && jumps === 0,
     `manual: ${flights} flights among real traffic with ${changes} lane changes asked for and ${handBacks} sudden hand-backs all dock, with nothing touched, shoved or jumped (closest ${closest.toFixed(0)} m; overlaps ${overlaps}, shoves ${nudges}, jumps ${jumps}, docked ${docked})`,
   )
-  check(charged, 'manual: ... on the day booked, with nothing more to pay')
+  check(charged, 'manual: ... on the day booked, with nothing more to pay than the fines on the receipt')
 
   // Just ahead of a hauler in the next lane, wanting to move over in front of it.
   const joining = (tell: boolean) => {
