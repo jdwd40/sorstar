@@ -99,19 +99,33 @@ export function createPatrolState(): PatrolState {
 /**
  * The patrols on one journey. The same seed and road always give the same
  * ones, so there is nothing to save and nothing a reload can reroll. Each sees
- * only open cruise, clear of both ports.
+ * only open cruise, clear of both ports. A road's patrol stretch always has one
+ * in it; anywhere else it is a matter of chance.
  */
 export function placePatrols(route: FlightRoute, seed: number): Patrol[] {
   const open = route.profile[2]
   const slots = Math.max(1, Math.round((open.endMs - open.startMs) / PATROL_SPACING_MS))
   const share = (open.endDistance - open.startDistance) / slots
   const room = Math.max(0, share - 2 * PATROL_RANGE)
+  const roomFrom = (slot: number): number => open.startDistance + slot * share + (share - room) / 2
+  // Each patrol stretch belongs to the position with most of its room inside it.
+  const beats = route.stages
+    .filter((stage) => stage.kind === 'patrol')
+    .map((stage) =>
+      Array.from({ length: slots }, (_, slot) => {
+        const start = Math.max(stage.start, roomFrom(slot))
+        return { slot, start, length: Math.min(stage.end, roomFrom(slot) + room) - start }
+      }).reduce((best, next) => (next.length > best.length ? next : best)),
+    )
+    .filter((beat) => beat.length > 0)
   const patrols: Patrol[] = []
   for (let i = 0; i < slots; i++) {
     const key = `patrol@${route.id}@${seed}~${i}`
-    if (hashString(`${key}:here`) % 100 >= PATROL_CHANCE_PERCENT) continue
+    const beat = beats.find((stretch) => stretch.slot === i)
+    if (!beat && hashString(`${key}:here`) % 100 >= PATROL_CHANCE_PERCENT) continue
     const along = (hashString(`${key}:where`) % 1000) / 1000
-    const distance = open.startDistance + i * share + (share - room) / 2 + along * room
+    const { start, length } = beat ?? { start: roomFrom(i), length: room }
+    const distance = start + along * length
     patrols.push({
       id: `patrol-${i + 1}`,
       distance,
