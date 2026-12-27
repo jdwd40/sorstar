@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { sha256, verifyBuild } from './verify-build.mjs'
 
 const origin = 'https://jdwd40.com'
-export const neighbours = ['/', '/coins/', '/study/', '/dc/']
+export const neighbours = ['/', '/coins/', '/dc/']
 
 export async function readPublic(path, fetcher = fetch) {
   const response = await fetcher(`${origin}${path}`, {
@@ -65,7 +65,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
     if (mode === 'snapshot') {
       writeFileSync(path, JSON.stringify(await snapshotNeighbours()), { mode: 0o600 })
-      console.log('Captured portfolio, coins, study, and dc markers/checksums')
+      console.log('Captured portfolio, coins, and dc markers/checksums')
     } else {
       await verifyLive(JSON.parse(readFileSync(path, 'utf8')))
       console.log('Live entrypoints, build file checksums, and neighbour markers verified')
