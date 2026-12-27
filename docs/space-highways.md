@@ -28,7 +28,7 @@ All are kept in the browser, not in the save.
 
 Less motion follows the device's reduced-motion setting until it is pressed.
 
-The 3D view has worlds for Eden Prime and Ironreach Colony only (`MODELLED` in `src/components/flight/FlightStage.tsx`); other roads use the simple view and have no view button.
+The 3D view covers every road. Each of the nine worlds has its own port and skyline, one file each in `src/components/flight/highway/worlds/`.
 
 Until you choose a view, a browser without graphics acceleration starts on the simple view, and a 3D view running under about 17 frames a second is made smaller and then replaced by the simple view. A view you chose yourself is kept.
 
@@ -38,7 +38,7 @@ Until you choose a view, a browser without graphics acceleration starts on the s
 
 **For one browser:** open any page with `?highway=on` or `?highway=off`. The choice is remembered and beats the default.
 
-**For everyone:** the default is in `src/components/flight/pilot.ts`, and is **off** today. The branch `issue-16-switch-on` turns it on; `?highway=off` still wins there. Merge it to `main` to ship it (a merge to `main` deploys). To turn the default off again, revert that commit on `main`. Browsers that opened `?highway=on` keep it on.
+**For everyone:** the default is in `src/components/flight/pilot.ts`, and is **off** today. The branch `issue-16-switch-on` turns it on; `?highway=off` still wins there. To ship it, merge it through a pull request, with the operator's yes (a merge to `main` deploys). To turn the default off again, revert that commit the same way. Browsers that opened `?highway=on` keep it on.
 
 The switch is read once, when a page loads. A tab that is already open keeps what it had until it is reloaded.
 
