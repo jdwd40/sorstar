@@ -442,6 +442,8 @@ export class Highway {
   fined = 0
   signal: number | null | undefined
   tellTraffic = true
+  /** The fastest the ship may slide sideways, in m/s. A slip road is quicker than a lane change. */
+  slide = LATERAL_SPEED
 
   constructor(from: string, to: string, day: number, trips: number, level: number, options: TrafficOptions = {}) {
     const game = createNewGame()
@@ -495,7 +497,7 @@ export class Highway {
     }
     this.vehicles = this.director.follow(after, askOfTraffic(after, this.tellTraffic ? this.signal : null))
     const slid = Math.abs(after.lateral - ship.lateral)
-    if (after.distance < ship.distance || slid > (LATERAL_SPEED * (frame + 10)) / 1000) this.jumps++
+    if (after.distance < ship.distance || slid > (this.slide * (frame + 10)) / 1000) this.jumps++
     for (const v of this.vehicles) {
       if (v.opposing || v.lane === null || Math.abs(v.lateral - after.lateral) >= 20) continue
       const gap = Math.abs(v.distance - after.distance) - (v.length + SHIP_LENGTH) / 2
