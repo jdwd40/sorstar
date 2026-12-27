@@ -222,6 +222,23 @@ export interface FuelReceipt {
   cost: number
 }
 
+/**
+ * Receipts read from a save, for the journey it is on. One that names its offer
+ * is kept however damaged the rest is, because the next offer is numbered by
+ * counting them.
+ */
+export function cleanReceipts(raw: unknown, journeyId: string | null): FuelReceipt[] {
+  const out: FuelReceipt[] = []
+  if (journeyId === null) return out
+  for (const entry of Array.isArray(raw) ? (raw as unknown[]) : []) {
+    const { kind, id, units, cost } = (entry ?? {}) as Partial<Record<keyof FuelReceipt, unknown>>
+    if (kind !== 'fuel' || typeof id !== 'string' || !id.startsWith(`${journeyId}/`)) continue
+    if (out.some((r) => r.id === id)) continue
+    out.push({ kind, id, units: wholeWithin(units, TANK_CAPACITY) ?? 0, cost: wholeWithin(cost, TANK_CAPACITY) ?? 0 })
+  }
+  return out
+}
+
 export type FuelPurchase =
   | { ok: true; credits: number; stored: number; receipt: FuelReceipt }
   | { ok: false; reason: string }

@@ -1,11 +1,14 @@
 import { useId, useMemo, useRef, useState } from 'react'
-import { PLANETS, PLANET_MAP, distanceBetween, fuelCostBetween } from '../../data/gameData'
+import { PLANETS, PLANET_MAP, distanceBetween } from '../../data/gameData'
 import type { FlightReadout } from '../../flight'
 import { describeContract } from '../../services/contractService'
 import { flightManifest } from '../../services/manifestService'
+import { quoteTripFuel } from '../../services/propulsionService'
+import { shipTank } from '../../services/serviceStop'
 import type { GameState } from '../../types/game'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 import { IconCargo } from '../ui/Icons'
+import FuelLine from './FuelLine'
 import RadioCard from './RadioCard'
 
 interface FlightDeskProps {
@@ -44,8 +47,19 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
     document.getElementById('flight-title')?.scrollIntoView({ block: 'center' })
   }
 
+  /** Credits due for a trip on from here, after what will still be in the tank. */
+  const fuelOn = (planetId: string) =>
+    quoteTripFuel({
+      fromId: to.id,
+      toId: planetId,
+      engineLevel: game.ship.engineLevel,
+      stored: game.ship.propulsionUnits,
+    }).cashDue
+
   return (
     <div className="space-y-3">
+      <FuelLine tank={shipTank(game, now.progress)} to={to.name} />
+
       <RadioCard
         game={game}
         atMs={atMs}
@@ -170,7 +184,7 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
                 {PLANETS.filter((p) => p.id !== to.id).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({fmt(distanceBetween(to, p))} ly,{' '}
-                    {fmtMoney(fuelCostBetween(to.id, p.id, game.ship.engineLevel))} fuel)
+                    {fmtMoney(fuelOn(p.id))} fuel)
                   </option>
                 ))}
               </select>
