@@ -60,6 +60,11 @@ The view above the instruments is a 3D highway drawn with three.js, in `src/comp
 - **Chase / Forward** changes camera. Drag, or focus the picture and use the arrow keys, to look around; **Reset view** faces front again. In port the view turns to the front by itself.
 - **Less motion** stops the ship leaning and the dust rushing past. It follows the device's reduced-motion setting until it is pressed.
 - **Big view** folds the instruments to one line.
+- **Simple view / 3D view** changes between the road view and 3D at any time without touching the flight. The choice is remembered (`sorstar.view` in localStorage) and always kept.
+
+Until that choice is made, the game decides (`viewChoice.ts`). A browser with no graphics acceleration starts on the road view and never fetches the 3D one. If the 3D view runs under about 17 frames a second for several seconds it is drawn with fewer pixels, and if that is not enough, or could not be, the road view takes over for the rest of the browser session, with a note saying so. Hidden tabs, the first seconds and single stalls do not count.
+
+Headless browsers usually draw in software, so they get the road view too. To test the 3D one there, open any page with `?view=3d`, or set `sorstar.view` to `3d` in localStorage; `?view=simple` picks the road view and `?view=auto` forgets the choice.
 
 Everything in the scene is placed by route distance through `roadPath.ts`. Other vehicles go in `HighwayScene.traffic`, positioned with `place`.
 
