@@ -3,7 +3,7 @@ import type { GameState, Planet } from '../../types/game'
 import { COMMODITY_MAP, PLANET_MAP } from '../../data/gameData'
 import { activeContracts, describeContract } from '../../services/contractService'
 import { journeyRoute } from '../../services/journeyService'
-import { travelCost } from '../../services/travelService'
+import { tripFuel } from '../../services/travelService'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 import Modal from '../Modal'
 import PlanetVisual from '../ui/PlanetVisual'
@@ -27,7 +27,8 @@ const Hint = ({ children }: { children: ReactNode }) => <span className="text-[1
  */
 export default function BookingModal({ game, dest, onCancel, onLaunch }: BookingModalProps) {
   const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id })
-  const fuel = travelCost(game, dest.id)
+  const trip = tripFuel(game, dest.id)
+  const fuel = trip.cashDue
   const short = Math.max(0, fuel - game.credits)
   const arriveDay = game.day + route.distanceLy
 
@@ -65,6 +66,13 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
           hint={<Hint>you have {fmtMoney(game.credits)}</Hint>}
         />
       </div>
+
+      {trip.fromTank > 0 && (
+        <p className="num mb-4 text-sm text-slate-200">
+          The trip burns {fmt(trip.required)} units. {fmt(trip.fromTank)} come from your tank, so you pay for{' '}
+          {fmt(trip.toBuy)}. {fmt(trip.storedAfter)} left over.
+        </p>
+      )}
 
       {deliveries.length > 0 && (
         <div className="mb-4">
