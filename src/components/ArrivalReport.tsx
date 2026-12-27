@@ -52,6 +52,7 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
   const holdProfit = goods.reduce((sum, good) => sum + good.sellsFor - good.breakEven, 0)
   const deliveries = activeContracts(game).filter((c) => c.destinationPlanetId === dest?.id)
   const rim = planetStyle(dest).rim
+  const { fuel } = info
 
   return (
     <Modal onClose={onClose} labelledBy="arrival-title">
@@ -90,6 +91,31 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
         <StatTile label="Fuel" value={fmtMoney(info.fuelCost ?? 0)} tone="text-amber-200" />
         <StatTile label="Day" value={fmt(info.arriveDay ?? game.day)} />
       </div>
+
+      {fuel && (fuel.fromTank > 0 || fuel.depotUnits > 0) && (
+        <dl className="num mb-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm text-slate-200">
+          <dt>Fuel used, {fmt(fuel.used)} units at port price</dt>
+          <dd className="text-right">{fmtMoney(fuel.usedCost)}</dd>
+          {fuel.fromTank > 0 && (
+            <>
+              <dt>From your tank</dt>
+              <dd className="text-right">{fmt(fuel.fromTank)} units</dd>
+            </>
+          )}
+          <dt>Paid at departure</dt>
+          <dd className="text-right">{fmtMoney(fuel.paidAtDeparture)}</dd>
+          {fuel.depotUnits > 0 && (
+            <>
+              <dt>Depot top-up, {fmt(fuel.depotUnits)} units</dt>
+              <dd className="text-right">{fmtMoney(fuel.depotCost)}</dd>
+            </>
+          )}
+          <dt className="font-semibold text-white">Paid for fuel in all</dt>
+          <dd className="text-right font-semibold text-white">{fmtMoney(fuel.cashSpent)}</dd>
+          <dt>Left in the tank</dt>
+          <dd className="text-right">{fmt(fuel.carriedForward)} units</dd>
+        </dl>
+      )}
 
       {info.fines && info.fines.length > 0 && (
         <section

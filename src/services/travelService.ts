@@ -1,12 +1,45 @@
-import type { EncounterResult, GameState, PendingEncounter, Planet } from '../types/game'
+import type { EncounterResult, GameState, Journey, PendingEncounter, Planet } from '../types/game'
 import type { FineReceipt } from '../flight'
-import { PLANET_MAP, distanceBetween, fuelCostBetween } from '../data/gameData'
+import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import { advanceDay } from './marketService'
 import { settleContracts } from './contractService'
 import { chooseEncounter, encounterDaysFlown, rollEncounter } from './encounterService'
+import {
+  bookTripFuel,
+  quoteTripFuel,
+  routeFuelUnits,
+  summariseTripFuel,
+  type TripFuelInput,
+  type TripFuelQuote,
+  type TripFuelSummary,
+} from './propulsionService'
 
+const fuelInput = (state: GameState, destId: string): TripFuelInput => ({
+  fromId: state.planetId,
+  toId: destId,
+  engineLevel: state.ship.engineLevel,
+  stored: state.ship.propulsionUnits,
+})
+
+/** The fuel for a trip from here: what it takes, what is in the tank, what is due. */
+export function tripFuel(state: GameState, destId: string): TripFuelQuote {
+  return quoteTripFuel(fuelInput(state, destId))
+}
+
+/** Credits due to leave for a planet, after what is already in the tank. */
 export function travelCost(state: GameState, destId: string): number {
-  return fuelCostBetween(state.planetId, destId, state.ship.engineLevel)
+  return tripFuel(state, destId).cashDue
+}
+
+/**
+ * Units set aside for the trip under way. Worked out rather than saved: the
+ * engine cannot be changed in flight. Never less than was paid for.
+ */
+export function flightReserve(
+  state: GameState,
+  trip: Pick<Journey, 'originPlanetId' | 'destinationPlanetId' | 'fuelPaid'>,
+): number {
+  return Math.max(trip.fuelPaid, routeFuelUnits(trip.originPlanetId, trip.destinationPlanetId, state.ship.engineLevel))
 }
 
 export const IN_FLIGHT = 'The ship is in flight. Wait until it docks.'
@@ -36,7 +69,10 @@ export interface TravelResult {
   fromName?: string
   toName?: string
   distanceLy?: number
+  /** Credits paid for fuel at departure. */
   fuelCost?: number
+  /** Everything about the trip's fuel: used, from the tank, topped up, left. */
+  fuel?: TripFuelSummary
   days?: number
   arriveDay?: number
   /** Speeding fines and warnings on a highway flight, already paid. */
@@ -67,6 +103,7 @@ export interface Departure {
   to: Planet
   days: number
   cost: number
+  fuel: TripFuelSummary
 }
 
 /**
@@ -85,12 +122,13 @@ export function depart(state: GameState, destId: string): Departure | { error: s
   // has already burned its fuel.
   if (state.pendingEncounter) return { error: 'An encounter is still unresolved mid-jump.' }
   if (state.journey) return { error: IN_FLIGHT }
-  const cost = travelCost(state, destId)
-  if (cost > state.credits) return { error: `Not enough credits for fuel (${cost} cr).` }
+  const booked = bookTripFuel({ ...fuelInput(state, destId), credits: state.credits })
+  if (!booked.ok) return { error: booked.reason }
   return {
     state: {
       ...state,
-      credits: state.credits - cost,
+      credits: booked.credits,
+      ship: { ...state.ship, propulsionUnits: booked.stored },
       stats: {
         ...state.stats,
         // Counted once, when the ship leaves. Arriving never counts it again.
@@ -100,7 +138,8 @@ export function depart(state: GameState, destId: string): Departure | { error: s
     from,
     to,
     days: distanceBetween(from, to),
-    cost,
+    cost: booked.flight.paid,
+    fuel: summariseTripFuel(booked.flight, [], booked.stored),
   }
 }
 
@@ -141,7 +180,7 @@ export function travel(
 ): TravelResult {
   const departure = depart(state, destId)
   if ('error' in departure) return { state, error: departure.error }
-  const { state: departed, from, to, days, cost } = departure
+  const { state: departed, from, to, days, cost, fuel } = departure
 
   const encounter = rollEncounter(state, destId, days, cost)
   if (encounter) {
@@ -158,6 +197,7 @@ export function travel(
       toName: to.name,
       distanceLy: days,
       fuelCost: cost,
+      fuel,
       days,
     }
   }
@@ -170,6 +210,7 @@ export function travel(
     toName: to.name,
     distanceLy: days,
     fuelCost: cost,
+    fuel,
     days,
     arriveDay: next.day,
   }
@@ -220,6 +261,11 @@ export function resolveEncounter(
       toName: to?.name ?? pending.destinationPlanetId,
       distanceLy: pending.journeyDays,
       fuelCost: pending.fuelCost,
+      fuel: summariseTripFuel(
+        { reserved: flightReserve(state, { ...pending, fuelPaid: pending.fuelCost }), paid: pending.fuelCost },
+        [],
+        next.ship.propulsionUnits,
+      ),
       days: next.day - pending.departureDay,
       arriveDay: next.day,
     },

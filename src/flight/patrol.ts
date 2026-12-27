@@ -1,4 +1,5 @@
-import { PLANETS, fuelCostBetween } from '../data/gameData'
+import { PLANETS } from '../data/gameData'
+import { quoteTripFuel } from '../services/propulsionService'
 import { hashString } from '../utils/hash'
 import { TICK_MS } from './constants'
 import type { FlightRoute } from './route'
@@ -202,11 +203,14 @@ export interface Wallet {
 }
 
 /**
- * The least it costs to leave a planet. This journey's own fuel was paid at
- * departure, so this is all a fine has to protect.
+ * The least cash it takes to leave a planet, after the fuel already in the
+ * tank. This journey's own fuel was paid at departure, so this is all a fine
+ * has to protect.
  */
-export function cheapestFuelOut(planetId: string, engineLevel: number): number {
-  const costs = PLANETS.filter((p) => p.id !== planetId).map((p) => fuelCostBetween(planetId, p.id, engineLevel))
+export function cheapestFuelOut(planetId: string, engineLevel: number, stored: number): number {
+  const costs = PLANETS.filter((p) => p.id !== planetId).map(
+    (p) => quoteTripFuel({ fromId: planetId, toId: p.id, engineLevel, stored }).cashDue,
+  )
   return Math.min(...costs)
 }
 

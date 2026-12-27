@@ -15,7 +15,8 @@ import { Browser, same, settle, type Tab } from './verify-journey'
 
 type Check = (cond: boolean, label: string) => void
 
-const STAGES: ManoeuvreStage[] = ['lining-up', 'leaving', 'holding', 'waiting', 'merging', 'settling']
+/** Every stage a save can catch the ship in. Once it is back in the lanes the autopilot simply has it. */
+const STAGES: ManoeuvreStage[] = ['lining-up', 'leaving', 'holding', 'waiting', 'merging']
 const DAY_MS = 24 * 60 * 60 * 1000
 const EXIT = 'exit-1'
 

@@ -1,6 +1,8 @@
 import type { GameState, Journey, RadioAnswer } from '../types/game'
 import { PLANET_MAP, engineAtLevel } from '../data/gameData'
 import {
+  CRUISE_LIMIT,
+  TRAFFIC_GAP_MS,
   advanceFlight,
   advanceRoadside,
   cheapestFuelOut,
@@ -21,7 +23,8 @@ import {
 import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { journeyPatrols, logFines } from './patrolService'
-import { arrive, depart, type TravelResult } from './travelService'
+import { summariseTripFuel } from './propulsionService'
+import { arrive, depart, flightReserve, type TravelResult } from './travelService'
 
 /**
  * A highway flight as part of the save: booked once, moved on by the clock on
@@ -77,6 +80,7 @@ export function bookJourney(
   return {
     state: {
       ...departure.state,
+      receipts: [],
       journey: {
         id,
         seed: hashString(id),
@@ -140,10 +144,21 @@ export function syncJourney(
     input !== undefined &&
     elapsed <= MANUAL_GAP_MS &&
     canFlyManually(route, journey.flight.distance)
-  // Traffic holds the autopilot up too, but only while something is watching it.
+  // Left to itself the flight model drifts to its usual lane without looking.
+  // While the traffic round the ship still stands, it stays in the lane it is in
+  // unless somebody who has looked says otherwise.
+  const lane = input?.lane ?? (elapsed <= TRAFFIC_GAP_MS ? journey.flight.lane : undefined)
+  // Traffic steers the autopilot too, but only while something is watching it:
+  // a lane, a ceiling on speed, and a cruise speed never above the limit.
   const watched = elapsed <= MANUAL_GAP_MS
-  const pilot = manual ? throughEngine(input, engineAtLevel(state.ship.engineLevel)) : undefined
-  const autopilot: FlightInput = watched ? { speedCap: input?.speedCap } : {}
+  const pilot = manual ? throughEngine({ ...input, lane }, engineAtLevel(state.ship.engineLevel)) : undefined
+  const autopilot: FlightInput = watched
+    ? {
+        speedCap: input?.speedCap,
+        lane,
+        cruiseSpeed: input?.cruiseSpeed === undefined ? undefined : Math.min(input.cruiseSpeed, CRUISE_LIMIT),
+      }
+    : {}
   const patrols = journeyPatrols(route, journey)
   const step = advanceRoadside(route, patrols, journey.flight, journey.roadside, elapsed, {
     control: manual ? 'manual' : 'autopilot',
@@ -154,7 +169,7 @@ export function syncJourney(
     neighbours: watched ? neighbours : undefined,
     wallet: {
       credits: state.credits,
-      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, state.ship.engineLevel),
+      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, state.ship.engineLevel, state.ship.propulsionUnits),
     },
   })
   const byHand = step.control === 'manual'
@@ -168,7 +183,7 @@ export function syncJourney(
     const to = PLANET_MAP[journey.destinationPlanetId]
     const daysLeft = journey.departureDay + journey.gameDays - state.day
     // A fine taken on docking belongs to the day the ship docked, like the arrival.
-    const settled = logFines(arrive({ ...paid, journey: null }, to.id, daysLeft), fines)
+    const settled = logFines(arrive({ ...paid, journey: null, receipts: [] }, to.id, daysLeft), fines)
     return {
       state: settled,
       events: step.events,
@@ -180,6 +195,11 @@ export function syncJourney(
         toName: to.name,
         distanceLy: route.distanceLy,
         fuelCost: journey.fuelPaid,
+        fuel: summariseTripFuel(
+          { reserved: flightReserve(state, journey), paid: journey.fuelPaid },
+          state.receipts,
+          settled.ship.propulsionUnits,
+        ),
         days: journey.gameDays,
         arriveDay: settled.day,
         fines: step.roadside.patrol.receipts,

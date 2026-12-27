@@ -2,7 +2,7 @@ import type { CommodityId, GameState } from '../types/game'
 import { COMMODITY_MAP, PLANETS, PLANET_MAP, cargoCapacityAtLevel, distanceBetween } from '../data/gameData'
 import { DAILY_PRICE_DRIFT, projectStock, quoteBuy, quoteSellForecast } from './marketService'
 import { commodityEventScale } from './marketEventService'
-import { travelCost } from './travelService'
+import { tripFuel } from './travelService'
 
 export interface TradeLead {
   commodityId: CommodityId
@@ -147,10 +147,11 @@ function computeTradeLeads(state: GameState): TradeLead[] {
       if (!sellListing) continue
 
       const days = distanceBetween(currentPlanet, planet)
-      const travel = travelCost(state, planet.id)
+      const travel = tripFuel(state, planet.id)
       // The run has to be executable: after paying for the cargo, the
-      // remaining credits still have to cover the fuel for THIS destination.
-      const budget = state.credits - travel
+      // remaining credits still have to cover the fuel for THIS destination that
+      // is not already in the tank.
+      const budget = state.credits - travel.cashDue
       const cap = Math.min(freeSpace, listing.stock)
       const hereScale = originScale(commodity.id)
 
@@ -174,7 +175,9 @@ function computeTradeLeads(state: GameState): TradeLead[] {
       // Net is taken from the whole-credit totals rather than from the average
       // unit prices: multiplying the averages back out by `runQty` reintroduces
       // float error, and the totals are what the run actually banks.
-      const spend = buyQuote.cost + travel
+      // Fuel counts at its standard cost whoever paid for it: a full tank does not
+      // make a long route any more worth flying.
+      const spend = buyQuote.cost + travel.standardCost
       const net = forecast.proceeds - spend
       if (net > 0 && (!best || net > best.profit)) {
         best = {

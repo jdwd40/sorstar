@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { CommodityId, GameState, ShipUpgradeType } from '../types/game'
 import type { FlightInput, FlightReadout, Neighbours } from '../flight'
-import { GameSession, HEARTBEAT_MS, jumpLogLine, type ActionResult } from '../services/gameSession'
+import { GameSession, HEARTBEAT_MS, fuelWords, jumpLogLine, type ActionResult } from '../services/gameSession'
 import { createGameStore, type AuthUser, type SessionLostReason } from '../services/gameStore'
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
 import { travel as travelService, resolveEncounter as resolveEncounterService, type TravelResult } from '../services/travelService'
@@ -283,7 +283,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
                 // Interrupted: the ship has left, but the flight is not over, so
                 // this says where it was headed rather than where it got to.
                 icon: '🚀',
-                text: `Left ${r.fromName} for ${r.toName} (${r.distanceLy} ly, ${r.fuelCost} cr fuel).`,
+                text: `Left ${r.fromName} for ${r.toName} (${r.distanceLy} ly, ${fuelWords(r)}).`,
               }
             : jumpLogLine(r),
         (_after, r) =>

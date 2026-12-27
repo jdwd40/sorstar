@@ -1,5 +1,5 @@
 import type { ComponentType, RefObject } from 'react'
-import type { FlightReadout, FlightRoute } from '../../flight'
+import type { FlightReadout, FlightRoute, TrafficVehicle } from '../../flight'
 import type { Journey } from '../../types/game'
 
 /** What a view of the flight is given. It draws; it never moves the ship. */
@@ -8,6 +8,11 @@ export interface FlightViewProps {
   route: FlightRoute
   /** Where the ship is now. Kept current every frame, so read it from a frame loop. */
   readout: RefObject<FlightReadout>
+  /**
+   * Everything else on the road near the ship, current every frame like
+   * `readout`. `distance` is on the same axis as `readout.distance`.
+   */
+  traffic: RefObject<TrafficVehicle[]>
   /** Call if the view cannot carry on, e.g. a lost WebGL context. The road view takes over. */
   onFail: () => void
 }

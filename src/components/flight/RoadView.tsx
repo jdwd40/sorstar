@@ -4,6 +4,7 @@ import { segmentAt } from '../../flight'
 import PlanetVisual from '../ui/PlanetVisual'
 import type { FlightViewProps } from './flightView'
 import { journeyPatrols } from '../../services/patrolService'
+import RoadTraffic from './RoadTraffic'
 import Roadside from './Roadside'
 
 /** Pixels per metre: the lights beside the lane, the worlds, and across the lanes. */
@@ -13,8 +14,9 @@ const LANE_SCALE = 0.8
 /** The gap between guide lights in pixels, and half a lane in metres. */
 const LIGHT_GAP = 110
 const HALF_LANE = 15
-/** How far across the road the ship may go before the picture follows it, in metres. */
-const STEADY = 45
+/** How far across the road the ship goes before the picture follows it, in metres, and how closely. Lanes and the port slip stay put. */
+const STEADY = 66
+const FOLLOW = 1.4
 
 /**
  * The highway from above, drawn in CSS: light enough for any phone, and enough
@@ -22,7 +24,7 @@ const STEADY = 45
  * so the port arrives when the ship does. Decoration: the instruments say it all
  * in words.
  */
-export default function RoadView({ journey, route, readout }: Omit<FlightViewProps, 'onFail'>) {
+export default function RoadView({ journey, route, readout, traffic }: Omit<FlightViewProps, 'onFail'>) {
   const lights = useRef<HTMLDivElement>(null)
   const camera = useRef<HTMLDivElement>(null)
   const road = useRef<HTMLDivElement>(null)
@@ -38,11 +40,16 @@ export default function RoadView({ journey, route, readout }: Omit<FlightViewPro
       frame = requestAnimationFrame(draw)
       const now = readout.current
       if (!now) return
-      const half = ((segmentAt(route, now.distance).laneCentres.length * HALF_LANE) + 4) * LANE_SCALE
+      const centres = segmentAt(route, now.distance).laneCentres
+      const half = (centres.length * HALF_LANE + 4) * LANE_SCALE
       if (camera.current) {
-        camera.current.style.transform = `translateY(${-Math.max(0, now.lateral - STEADY) * LANE_SCALE}px)`
+        camera.current.style.transform = `translateY(${-Math.max(0, now.lateral - STEADY) * LANE_SCALE * FOLLOW}px)`
       }
-      if (road.current) road.current.style.height = `${half * 2}px`
+      if (road.current) {
+        road.current.style.height = `${half * 2}px`
+        // The port slip widens the road to one side, so the band is centred on its lanes.
+        road.current.style.marginTop = `${((centres[0] + centres[centres.length - 1]) / 2) * LANE_SCALE}px`
+      }
       if (lights.current && !still) {
         lights.current.style.backgroundPositionX = `${-((now.distance * ROAD_SCALE) % LIGHT_GAP)}px`
       }
@@ -75,6 +82,7 @@ export default function RoadView({ journey, route, readout }: Omit<FlightViewPro
           roadScale={ROAD_SCALE}
           laneScale={LANE_SCALE}
         />
+        <RoadTraffic readout={readout} traffic={traffic} roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
         <div ref={ship} className="absolute left-[32%] top-1/2">
           <span ref={flame} className="flight-flame absolute right-full top-1/2 -mt-1 h-2 w-10 origin-right" />
           <svg viewBox="0 0 48 24" className="h-6 w-12 drop-shadow-[0_0_8px_rgba(165,180,252,0.9)]">

@@ -1,6 +1,7 @@
-import { CRUISE_SPEED, MAX_PACE, MIN_PACE } from './constants'
+import { CRUISE_SPEED, LANE_WIDTH, MAX_PACE, MIN_PACE } from './constants'
 import type { FlightInput, FlightReadout, FlightState } from './progress'
 import { segmentAt, standardMsAtDistance, type FlightRoute } from './route'
+import { COMFORT_BRAKING, HULL_WIDTH, SHIP_LENGTH, STANDSTILL_GAP, safeSpeed, type TrafficVehicle } from './traffic'
 
 /**
  * Hand flying: what a pilot presses, turned into what the flight model is asked
@@ -11,21 +12,6 @@ import { segmentAt, standardMsAtDistance, type FlightRoute } from './route'
  * pilot and cannot be switched off. The ship will not enter a lane without a
  * gap, and it eases off behind a slower ship rather than running into it.
  */
-
-/** Everything nearby, as traffic publishes it. Positions share the ship's axis. */
-export interface Neighbour {
-  id: number
-  kind: string
-  /** Metres from the departure berth to the vehicle's middle. */
-  distance: number
-  lateral: number
-  /** Null for anything off the ship's carriageway. */
-  lane: number | null
-  speed: number
-  length: number
-  opposing: boolean
-  braking: boolean
-}
 
 /** What an engine gives a pilot. See ENGINE_UPGRADES. */
 export interface EngineHandling {
@@ -45,16 +31,15 @@ export const LIMIT_SNAP = 8
 /** How long to say that a lane change ran out of road. */
 const EDGE_NOTICE_MS = 1_500
 
-const SHIP_LENGTH = 40
-/** Clear road kept to the ship ahead at rest, and between hulls when changing lane. */
-const STANDSTILL_GAP = 30
 /** Two hulls share a lane while their centres are closer than this across it. */
-const HULL_REACH = 22
-/** Braking the assistance allows itself. The ship can do twice this. */
+const HULL_REACH = LANE_WIDTH - HULL_WIDTH / 2 + 2
+/**
+ * Braking the assistance allows itself: harder than the autopilot, which would
+ * start easing off well over a kilometre back, and half what the ship can do.
+ */
 const ASSIST_BRAKING = 60
 const ASSIST_REACTION_S = 0.3
-/** What a ship coming up behind in the next lane can be asked for. */
-const YIELD_BRAKING = 20
+/** How soon a ship coming up behind in the next lane can be expected to slow, as comfortably as any traffic does. */
 const YIELD_REACTION_S = 0.9
 
 const clamp = (v: number, low: number, high: number): number => Math.min(high, Math.max(low, v))
@@ -171,26 +156,17 @@ export function overLimit(readout: Pick<FlightReadout, 'speed' | 'speedLimit'>):
 
 // --- Gaps ----------------------------------------------------------------------
 
-/**
- * The fastest a follower may go and still stop short if the one ahead brakes
- * just as hard. `gap` is the road between them, less the standstill gap.
- */
-function safeSpeed(gap: number, leadSpeed: number, reaction: number, braking: number): number {
-  const k = braking * reaction
-  return -k + Math.sqrt(k * k + leadSpeed * leadSpeed + 2 * braking * Math.max(0, gap))
-}
-
-const inLane = (v: Neighbour, lane: number, centres: readonly number[]): boolean =>
+const inLane = (v: TrafficVehicle, lane: number, centres: readonly number[]): boolean =>
   !v.opposing && v.lane !== null && (v.lane === lane || Math.abs(v.lateral - centres[lane]) < HULL_REACH)
 
 /** Clear road between the ship's hull and another's. Negative when they are alongside. */
-const gapTo = (ship: ShipNow, v: Neighbour): number =>
+const gapTo = (ship: ShipNow, v: TrafficVehicle): number =>
   Math.abs(v.distance - ship.distance) - (v.length + SHIP_LENGTH) / 2 - STANDSTILL_GAP
 
 /** Whether the ship can move into `lane` now without crowding whoever is there. */
 export function gapInLane(
   ship: ShipNow,
-  neighbours: readonly Neighbour[],
+  neighbours: readonly TrafficVehicle[],
   lane: number,
   centres: readonly number[],
 ): boolean {
@@ -200,7 +176,7 @@ export function gapInLane(
     if (gap < 0) return false
     return v.distance >= ship.distance
       ? ship.speed <= safeSpeed(gap, v.speed, ASSIST_REACTION_S, ASSIST_BRAKING)
-      : v.speed <= safeSpeed(gap, ship.speed, YIELD_REACTION_S, YIELD_BRAKING)
+      : v.speed <= safeSpeed(gap, ship.speed, YIELD_REACTION_S, COMFORT_BRAKING)
   })
 }
 
@@ -224,7 +200,7 @@ export function flyByHand(
   helm: Helm,
   held: HeldControls,
   ship: ShipNow,
-  neighbours: readonly Neighbour[],
+  neighbours: readonly TrafficVehicle[],
   elapsedMs: number,
 ): PilotStep {
   const seconds = Math.max(0, elapsedMs) / 1000
