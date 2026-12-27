@@ -1,5 +1,5 @@
 import { Component, Suspense, lazy, useState, type ReactNode } from 'react'
-import { loadFlightView, type FlightViewProps } from './flightView'
+import { STAGE_BOX, loadFlightView, type FlightViewProps } from './flightView'
 import RoadView from './RoadView'
 
 const LoadedView = loadFlightView ? lazy(loadFlightView) : null
@@ -27,12 +27,16 @@ class ViewBoundary extends Component<{ onFail: () => void; children: ReactNode }
 /** The picture above the instruments: the loaded view if there is one, or the road view. */
 export default function FlightStage(props: Omit<FlightViewProps, 'onFail'>) {
   const [failed, setFailed] = useState(false)
-  const road = <RoadView {...props} />
+  const road = (
+    <div className={STAGE_BOX}>
+      <RoadView {...props} />
+    </div>
+  )
   const onFail = () => setFailed(true)
   const modelled = MODELLED.includes(props.route.fromId) && MODELLED.includes(props.route.toId)
 
   return (
-    <div className="sector-chart relative h-40 overflow-hidden rounded-xl border border-indigo-400/20 sm:h-56">
+    <div className="relative">
       {LoadedView && modelled && !failed ? (
         <ViewBoundary onFail={onFail}>
           <Suspense fallback={road}>
