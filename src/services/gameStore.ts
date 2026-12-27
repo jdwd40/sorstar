@@ -145,9 +145,11 @@ export class LocalStorageGameStore implements GameStore {
         return null
       }
       const migrated = migrate(parsed)
-      // Only a save that loading changed is written back, so that two tabs
-      // cannot keep telling each other about the same one.
-      if (JSON.stringify(migrated) !== this.lastSeen) {
+      // Written back only when it has moved: to a new version, or from the legacy
+      // key. Not whenever the text differs. A tab still open on an older build
+      // rewrites every save it is told about in its own field order, and if this
+      // one answered in kind the two would never stop.
+      if (raw !== this.lastSeen || parsed.version !== migrated.version) {
         await this.save(migrated).catch(() => undefined)
       }
       return migrated

@@ -662,6 +662,43 @@ async function verifyTabs(check: Check): Promise<void> {
   browser.storage.removeItem(SAVE_KEY)
   check(a.buy('food', 1).ok && browser.stored.cargo.food === 1, 'journey: a save that has vanished is written again, not given up')
 
+  // A tab still open on the build before this one. It writes on every load, with
+  // its own field order, and each write that changes the text wakes the other
+  // tab. The two have to come to rest.
+  const oldTab = () => {
+    const seen = browser.stored
+    const contracts = seen.contracts.map(({ id, ...rest }) => ({ ...rest, id }))
+    browser.storage.setItem(SAVE_KEY, JSON.stringify({ ...seen, contracts }))
+  }
+  for (const version of [6, GAME_VERSION]) {
+    const played = browser.stored
+    browser.storage.setItem(SAVE_KEY, JSON.stringify({ ...played, version }))
+    // A write that changes nothing raises no storage event, so it wakes nobody.
+    const wakesOther = async (turn: () => unknown): Promise<boolean> => {
+      const text = browser.storage.getItem(SAVE_KEY)
+      await turn()
+      return browser.storage.getItem(SAVE_KEY) !== text
+    }
+    let rounds = 0
+    while (rounds < 50) {
+      rounds++
+      if (!(await wakesOther(() => a.session.load()))) break
+      if (!(await wakesOther(oldTab))) break
+    }
+    // And from the other side: the old tab has just loaded what this one wrote.
+    a.buy('food', 1)
+    const bought = a.game.cargo.food
+    let replies = 0
+    while (replies < 50 && (await wakesOther(oldTab))) {
+      replies++
+      if (!(await wakesOther(() => a.session.load()))) break
+    }
+    check(
+      rounds <= 3 && replies <= 1 && browser.stored.cargo.food === bought && a.game.cargo.food === bought,
+      `journey: a tab left open on the old build and one on this build stop rewriting a v${version} save (${rounds} and ${replies} rounds)`,
+    )
+  }
+
   await a.session.load()
   const writes = browser.storage.writes
   await browser.tab()
@@ -680,8 +717,10 @@ function fakePocketBase(options: { stampUpdated: boolean }) {
     record: null as Record<string, unknown> | null,
     down: false,
     loseReply: false,
+    delayMs: 0,
     async fetch(input: unknown, init?: { method?: string; body?: unknown }): Promise<Response> {
       if (server.down) throw new TypeError('fetch failed')
+      if (server.delayMs) await new Promise((resolve) => setTimeout(resolve, server.delayMs))
       const url = String(input)
       const method = init?.method ?? 'GET'
       const reply = (body: unknown, status = 200) =>
@@ -774,6 +813,36 @@ async function verifyPocketBase(check: Check): Promise<void> {
     check(
       c.persist.includes(true) && same(game(), ahead) && same(c.game, ahead),
       'journey: a device back from offline does not write over what another one played',
+    )
+
+    // More actions while the refused tab is still fetching the newer game. Each
+    // is spaced to land at a different point in that reload.
+    server.delayMs = 10
+    let kept = 0
+    const gaps = [0, 5, 10, 15, 20, 25, 30, 35]
+    for (const gap of gaps) {
+      const behind = await browser.tab(new PocketBaseGameStore('http://pb.test'))
+      const newer = { ...copy(game()), credits: 4321, revision: game().revision + 3 }
+      server.record = { ...server.record, game: newer }
+      behind.session.act(waitDay, () => [], () => ({ message: '' }))
+      await new Promise((resolve) => setTimeout(resolve, gap))
+      behind.session.act(waitDay, () => [], () => ({ message: '' }))
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      // The newer game, or one more day played on top of it - never the older one.
+      const ahead = game().revision - newer.revision
+      const position = (g: GameState) => [g.revision, g.day, g.credits]
+      if (
+        (ahead === 0 || ahead === 1) &&
+        same(position(game()), [newer.revision + ahead, newer.day + ahead, newer.credits - ahead]) &&
+        same(position(behind.game), position(game()))
+      ) {
+        kept++
+      }
+    }
+    server.delayMs = 0
+    check(
+      kept === gaps.length,
+      `journey: acting again during that catch-up does not put the older game back (${kept}/${gaps.length})`,
     )
 
     // A record from the live game before this version.

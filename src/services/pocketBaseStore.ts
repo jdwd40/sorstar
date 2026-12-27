@@ -348,7 +348,7 @@ export class PocketBaseGameStore implements GameStore {
   // Each drained snapshot remembers the identity (and generation) it belongs
   // to, so a queued write can never land on - or clobber - a different account,
   // and a clear() forces everything queued before it to be dropped.
-  private pendingSave: { state: GameState; userId: string; generation: number } | null = null
+  private pendingSave: { state: GameState; userId: string; generation: number; epoch: number } | null = null
   private generation = 0
   // Baseline used to detect another tab/device overwriting our save (PB writes
   // are last-write-wins). Pinned to the identity it was captured under so an
@@ -356,6 +356,9 @@ export class PocketBaseGameStore implements GameStore {
   // pilot's record. The stamp is read from the save itself, so this works on a
   // collection with no `updated` field, which is how the migration creates it.
   private baseline: { userId: string; updated: string | null; stamp: string } | null = null
+  // Counts the times a load found a different save from the one in hand. A write
+  // asked for before that was made from the older game, however long it queued.
+  private epoch = 0
   // The last write sent, as text. If its reply is lost the server may hold it
   // without us knowing, and our own save must not look like someone else's.
   private lastSent: string | null = null
@@ -382,10 +385,12 @@ export class PocketBaseGameStore implements GameStore {
     if (record) {
       const currentId = this.pb.authStore.model?.id as string | undefined
       if (currentId) {
+        const stamp = saveStamp(record.game)
+        if (this.baseline && this.baseline.stamp !== stamp) this.epoch++
         this.baseline = {
           userId: currentId,
           updated: (record.updated as string | undefined) ?? null,
-          stamp: saveStamp(record.game),
+          stamp,
         }
       }
       const raw = record.game as GameState | null
@@ -424,13 +429,14 @@ export class PocketBaseGameStore implements GameStore {
   }
 
   async save(state: GameState): Promise<void> {
+    const epoch = this.epoch
     await this.init()
     const userId = this.pb.authStore.model?.id as string
     // Serialize saves so rapid commits can't race the create/update decision,
     // and coalesce: a burst of commits collapses onto the newest snapshot, so
     // the server write backlog never grows unboundedly (a many-tasks-deep
     // queue risks losing the latest moves if the tab closes mid-backlog).
-    this.pendingSave = { state, userId, generation: this.generation }
+    this.pendingSave = { state, userId, generation: this.generation, epoch }
     const task = this.saveChain.then(() => this.drainSaves(this.generation))
     this.saveChain = task.catch(() => undefined)
     await task
@@ -438,13 +444,15 @@ export class PocketBaseGameStore implements GameStore {
 
   private async drainSaves(generation: number): Promise<void> {
     while (this.pendingSave && this.pendingSave.generation === generation) {
-      const { state: snapshot, userId } = this.pendingSave
+      const { state: snapshot, userId, epoch } = this.pendingSave
       this.pendingSave = null
       // The identity may have switched while this write was queued (login /
       // logout / reset) - acting now would write stale state into - or worse,
       // overwrite - the *new* identity's save, so drop the queued write.
       if (this.pb.authStore.model?.id !== userId) continue
       const existing = await this.findSaveRecord()
+      // After the read, not before it: a reload can finish while this waits.
+      if (epoch !== this.epoch) throw new SaveConflictError()
       if (existing) {
         // Another tab/device may have written since we last loaded *this
         // identity's* save. Refuse to clobber it silently - surface a conflict
