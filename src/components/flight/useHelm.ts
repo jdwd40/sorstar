@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { segmentAt, type FlightInput, type FlightReadout } from '../../flight'
+import { laneNeighbours, segmentAt, type FlightInput, type FlightReadout, type Neighbours } from '../../flight'
 import {
   NOTHING_HELD,
   PILOT_KEYS,
@@ -60,7 +60,7 @@ const typing = (target: EventTarget | null): boolean =>
  */
 export function useHelm(
   journey: Journey,
-  advance: (input?: FlightInput) => FlightReadout | null,
+  advance: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null,
   setManual: (manual: boolean) => { ok: boolean },
 ): HelmControls {
   const manual = journey.control === 'manual'
@@ -108,7 +108,7 @@ export function useHelm(
         (Object.keys(next) as (keyof HelmStatus)[]).every((key) => was[key] === next[key]) ? was : next,
       )
     }
-    const readout = advance(input)
+    const readout = advance(input, laneNeighbours(neighbours))
     if (readout) last.current = readout
     return readout
   }, [])

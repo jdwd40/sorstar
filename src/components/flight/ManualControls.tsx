@@ -66,18 +66,23 @@ const Caption = ({ children }: { children: ReactNode }) => (
  */
 export default function ManualControls({ helm, route, now, paused }: ManualControlsProps) {
   const { manual, status } = helm
-  const open = !now.docked && now.holdingStopId === null && canFlyManually(route, now.distance)
-  const over = Math.round(overLimit(now))
+  const owned = now.roadside?.owned === true
+  const open = !owned && !now.docked && now.holdingStopId === null && canFlyManually(route, now.distance)
+  const over = owned ? 0 : Math.round(overLimit(now))
 
   let note: string
   if (!manual) {
     note = open
       ? 'Switch it off to steer and overtake.'
-      : now.phase === 'departure' || now.phase === 'merge'
-        ? 'You can take over once the ship is on the open highway.'
-        : now.holdingStopId
-          ? 'You can take over once the ship is moving again.'
-          : 'It flies the approach and docks.'
+      : owned
+        ? now.roadside?.stage === 'to-port'
+          ? 'The patrol has the ship until it docks.'
+          : 'You can take over once the ship is back on the highway.'
+        : now.phase === 'departure' || now.phase === 'merge'
+          ? 'You can take over once the ship is on the open highway.'
+          : now.holdingStopId
+            ? 'You can take over once the ship is moving again.'
+            : 'It flies the approach and docks.'
   } else if (status.waiting) note = `Waiting for a gap on the ${status.waiting}.`
   else if (status.edge) note = `No lane further ${status.edge}.`
   else if (status.easing) note = 'Easing off behind the ship ahead.'

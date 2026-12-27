@@ -3,6 +3,8 @@ import { PLANET_MAP } from '../../data/gameData'
 import { segmentAt } from '../../flight'
 import PlanetVisual from '../ui/PlanetVisual'
 import type { FlightViewProps } from './flightView'
+import { journeyPatrols } from '../../services/patrolService'
+import RoadPatrols from './RoadPatrols'
 
 /** Pixels per metre: the lights beside the lane, the worlds, and across the lanes. */
 const ROAD_SCALE = 0.9
@@ -59,6 +61,13 @@ export default function RoadView({ journey, route, readout }: Omit<FlightViewPro
       <div ref={road} className="flight-road absolute inset-x-0 top-1/2 -translate-y-1/2">
         <div ref={lights} className="flight-lights absolute inset-0" style={{ backgroundSize: `${LIGHT_GAP}px 100%` }} />
       </div>
+      <RoadPatrols
+        route={route}
+        patrols={journeyPatrols(route, journey)}
+        readout={readout}
+        roadScale={ROAD_SCALE}
+        laneScale={LANE_SCALE}
+      />
       <div ref={ship} className="absolute left-[32%] top-1/2">
         <span ref={flame} className="flight-flame absolute right-full top-1/2 -mt-1 h-2 w-10 origin-right" />
         <svg viewBox="0 0 48 24" className="h-6 w-12 drop-shadow-[0_0_8px_rgba(165,180,252,0.9)]">

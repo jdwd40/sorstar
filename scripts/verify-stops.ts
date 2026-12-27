@@ -3,7 +3,8 @@
  * leaving and rejoining the highway (src/flight/manoeuvre.ts). Everything is
  * flown on a test clock, so nothing here takes real minutes.
  *
- * Run alone with `node --import tsx scripts/verify-stops.ts`.
+ * Run alone with `node --import tsx scripts/verify-stops.ts`. Add `--long` to
+ * try every route, more traffic and finer steps; the default is a sample.
  */
 import { pathToFileURL } from 'node:url'
 import { PLANETS, fuelCostBetween } from '../src/data/gameData'
@@ -185,10 +186,12 @@ const sound = (trip: Trip): boolean => !trip.reversed && !trip.stoppedInLane && 
 
 const PULL_OVER = 'lining-up leaving holding waiting merging settling'
 
-export function verifyStops(check: Check): void {
+export function verifyStops(check: Check, long = false): void {
   const eden = routeOf('eden', 'ironreach')
-  const long = routeOf('nextera', 'telos')
-  const routes = PLANETS.flatMap((a) => PLANETS.filter((b) => b !== a).map((b) => routeOf(a.id, b.id)))
+  const everyRoute = PLANETS.flatMap((a) => PLANETS.filter((b) => b !== a).map((b) => routeOf(a.id, b.id)))
+  const routes = long ? everyRoute : everyRoute.filter((_, i) => i % 10 === 0)
+  // The longest road there is, or a shorter one that still has two exits.
+  const road = long ? routeOf('nextera', 'telos') : everyRoute.find((r) => r.distanceLy === 7)!
 
   verifyWatching(check)
   verifyFines(check)
@@ -201,7 +204,7 @@ export function verifyStops(check: Check): void {
     let inside = true
     let stable = true
     let enough = true
-    for (const route of routes) {
+    for (const route of everyRoute) {
       const open = route.profile[2]
       for (let seed = 0; seed < 40; seed++) {
         const patrols = placePatrols(route, seed * 7919)
@@ -219,7 +222,7 @@ export function verifyStops(check: Check): void {
     check(stable && sorted, 'stops: patrols are drawn from the journey seed alone, in order along the road')
     check(inside && enough, 'stops: every patrol watches open cruise only, and sees enough of it to witness an offence')
     check(
-      placed > 0 && empty > 0 && !same(placePatrols(long, 1), placePatrols(long, 2)),
+      placed > 0 && empty > 0 && !same(placePatrols(road, 1), placePatrols(road, 2)),
       `stops: patrols vary by journey (${(placed / (72 * 40)).toFixed(1)} on average, none on ${Math.round((100 * empty) / (72 * 40))}%)`,
     )
   }
@@ -238,15 +241,15 @@ export function verifyStops(check: Check): void {
       if (trip.events.every((e) => e.type === 'phase' || e.type === 'docked')) quiet++
       if (same(trip.ship.flight, advanceFlight(route, createFlight(route), MAX_CATCH_UP_MS).state)) unchanged++
     }
-    const perTrip = (performance.now() - began) / 72
-    check(fined === 0, 'stops: autopilot past patrols on all 72 journeys earns no fine and no offence')
+    const perTrip = (performance.now() - began) / routes.length
+    check(fined === 0, `stops: autopilot past patrols earns no fine and no offence (${routes.length} journeys)`)
     check(
-      quiet === 72,
-      'stops: passing every exit hands-free opens nothing, books nothing and reports nothing, on all 72 journeys',
+      quiet === routes.length,
+      `stops: passing every exit hands-free opens nothing, books nothing and reports nothing (${quiet} journeys)`,
     )
     check(
-      unchanged === 72,
-      `stops: with nothing to do, the flight is exactly the one advanceFlight gives (72/72, ${perTrip.toFixed(0)} ms each)`,
+      unchanged === routes.length,
+      `stops: with nothing to do, the flight is exactly the one advanceFlight gives (${unchanged}/${routes.length}, ${perTrip.toFixed(0)} ms each)`,
     )
     const legal = travel(eden, [patrolAt('p', 6_000)], launch(eden, 'manual'), {
       input: { pilot: { cruiseSpeed: CRUISE_LIMIT } },
@@ -264,7 +267,7 @@ export function verifyStops(check: Check): void {
   // --- One pull-over, start to finish --------------------------------------
   const near = [patrolAt('p', 3_500)]
   const fast = { pilot: { cruiseSpeed: FLAT_OUT } }
-  const pulled = travel(long, near, launch(long, 'manual'), { input: fast })
+  const pulled = travel(road, near, launch(road, 'manual'), { input: fast })
   {
     const receipt = pulled.ship.side.patrol.receipts[0]
     check(
@@ -295,10 +298,10 @@ export function verifyStops(check: Check): void {
 
   // --- A slowed-down driver, and one who switches back too late -------------
   {
-    const warned = travel(long, near, launch(long, 'manual'), {
+    const warned = travel(road, near, launch(road, 'manual'), {
       stepMs: 50,
       before: (ship) => {
-        const seen = readRoadside(long, near, ship.flight, ship.side).warning
+        const seen = readRoadside(road, near, ship.flight, ship.side).warning
         return seen && seen.remainingMs <= 1_000 ? { ...ship, control: 'autopilot' } : ship
       },
       input: fast,
@@ -307,23 +310,23 @@ export function verifyStops(check: Check): void {
       count(warned.events, 'speed-warning') === 1 && count(warned.events, 'offence') === 0 && warned.charged === 0,
       'stops: handing over with a second of the warning left costs nothing',
     )
-    const obeyed = travel(long, near, launch(long, 'manual'), {
+    const obeyed = travel(road, near, launch(road, 'manual'), {
       stepMs: 50,
-      until: (ship) => (readRoadside(long, near, ship.flight, ship.side).warning?.remainingMs ?? 9_999) <= 1_500,
+      until: (ship) => (readRoadside(road, near, ship.flight, ship.side).warning?.remainingMs ?? 9_999) <= 1_500,
       input: fast,
     })
-    const slowed = travel(long, near, obeyed.ship, { input: { pilot: { cruiseSpeed: CRUISE_LIMIT } } })
+    const slowed = travel(road, near, obeyed.ship, { input: { pilot: { cruiseSpeed: CRUISE_LIMIT } } })
     check(
       count(slowed.events, 'offence') === 0 && slowed.ship.control === 'manual',
       'stops: easing off halfway through the warning is enough to stay out of trouble',
     )
-    const caught = travel(long, near, launch(long, 'manual'), {
+    const caught = travel(road, near, launch(road, 'manual'), {
       input: fast,
       until: (ship) => ship.side.patrol.offence !== null,
     })
     check(caught.ship.control === 'autopilot', 'stops: a confirmed offence takes the controls at once')
     const switches = (['autopilot', 'manual'] as const).map((control) =>
-      travel(long, near, { ...caught.ship, control }, { input: fast, before: (s) => ({ ...s, control }), maxSteps: 400 }),
+      travel(road, near, { ...caught.ship, control }, { input: fast, before: (s) => ({ ...s, control }), maxSteps: 400 }),
     )
     check(
       switches.every((t) => count(t.events, 'stop-reached') === 1 && count(t.events, 'fine') === 1),
@@ -340,7 +343,7 @@ export function verifyStops(check: Check): void {
       ['one call', MAX_CATCH_UP_MS],
     ]
     for (const [label, stepMs] of slices) {
-      const again = travel(long, near, launch(long, 'manual'), { stepMs, input: fast, maxSteps: 100_000 })
+      const again = travel(road, near, launch(road, 'manual'), { stepMs, input: fast, maxSteps: 100_000 })
       const a = again.ship.flight
       const b = pulled.ship.flight
       check(
@@ -352,7 +355,7 @@ export function verifyStops(check: Check): void {
       )
     }
 
-    const reloaded = travel(long, near, launch(long, 'manual'), { input: fast, before: (ship) => reload(long, ship) })
+    const reloaded = travel(road, near, launch(road, 'manual'), { input: fast, before: (ship) => reload(road, ship) })
     check(
       same(reloaded.ship, pulled.ship) && same(reloaded.events, pulled.events),
       'stops: saving and loading at every tenth of a second, at every stage, changes nothing at all',
@@ -362,13 +365,13 @@ export function verifyStops(check: Check): void {
     const stages: ManoeuvreStage[] = ['lining-up', 'leaving', 'holding', 'waiting', 'merging', 'settling']
     const fair: ManoeuvreStage[] = []
     for (const stage of stages) {
-      const paused = travel(long, near, launch(long, 'manual'), {
+      const paused = travel(road, near, launch(road, 'manual'), {
         stepMs: TICK_MS,
         input: fast,
         until: (s) => s.side.manoeuvre?.stage === stage,
       })
       if (paused.ship.side.manoeuvre?.stage !== stage) continue
-      const later = travel(long, near, reload(long, paused.ship), { stepMs: 24 * HOUR })
+      const later = travel(road, near, reload(road, paused.ship), { stepMs: 24 * HOUR })
       const total = paused.charged + later.charged
       const fines = count(paused.events, 'fine') + count(later.events, 'fine')
       const reached = count(paused.events, 'stop-reached') + count(later.events, 'stop-reached')
@@ -378,10 +381,10 @@ export function verifyStops(check: Check): void {
       fair.length === stages.length,
       `stops: closing the tab for a day at any stage still ends docked, with one stop and one fine (${fair.join(', ')})`,
     )
-    const again = advanceRoadside(long, near, pulled.ship.flight, pulled.ship.side, HOUR, { control: 'manual', wallet: RICH })
+    const again = advanceRoadside(road, near, pulled.ship.flight, pulled.ship.side, HOUR, { control: 'manual', wallet: RICH })
     check(again.events.length === 0 && again.charged === 0, 'stops: nothing more happens after docking')
-    const held = travel(long, near, launch(long, 'manual'), { input: fast, until: (s) => s.flight.holdingStopId !== null })
-    const paused = advanceRoadside(long, near, held.ship.flight, held.ship.side, HOUR, {
+    const held = travel(road, near, launch(road, 'manual'), { input: fast, until: (s) => s.flight.holdingStopId !== null })
+    const paused = advanceRoadside(road, near, held.ship.flight, held.ship.side, HOUR, {
       control: 'autopilot',
       paused: true,
       wallet: RICH,
@@ -416,7 +419,7 @@ export function verifyStops(check: Check): void {
     let good = 0
     let roadside = 0
     let tried = 0
-    for (let at = short.profile[2].startDistance + 400; at < short.profile[2].endDistance; at += 150) {
+    for (let at = short.profile[2].startDistance + 400; at < short.profile[2].endDistance; at += long ? 150 : 500) {
       const t = travel(short, [patrolAt('p', at)], launch(short, 'manual'), { input: fast })
       if (count(t.events, 'offence') === 0) continue
       tried++
@@ -432,7 +435,7 @@ export function verifyStops(check: Check): void {
 
   // --- Low funds, flown ----------------------------------------------------
   {
-    const broke = travel(long, near, launch(long, 'manual'), { input: { ...fast, wallet: { credits: 20, fuelReserve: 12 } } })
+    const broke = travel(road, near, launch(road, 'manual'), { input: { ...fast, wallet: { credits: 20, fuelReserve: 12 } } })
     const receipt = broke.ship.side.patrol.receipts[0]
     check(
       broke.charged === 0 && receipt?.charged === 0 && receipt.assessed === 25 && count(broke.events, 'stop-reached') === 1,
@@ -443,7 +446,7 @@ export function verifyStops(check: Check): void {
   // --- Two offences in one flight ------------------------------------------
   {
     const everywhere = [6_000, 20_000, 26_000, 60_000].map((d, i) => patrolAt(`p${i}`, d))
-    const twice = travel(long, everywhere, launch(long, 'manual'), {
+    const twice = travel(road, everywhere, launch(road, 'manual'), {
       input: fast,
       before: (s) => (s.side.manoeuvre ? s : { ...s, control: 'manual' }),
     })
@@ -454,10 +457,10 @@ export function verifyStops(check: Check): void {
     )
   }
 
-  verifyBerth(check, routes, long)
-  verifyPriority(check, long)
-  verifyGaps(check, long)
-  verifyDamage(check, long)
+  verifyBerth(check, everyRoute, routes, road, long)
+  verifyPriority(check, road)
+  verifyGaps(check, road, long)
+  verifyDamage(check, road)
   verifyWithSave(check)
 }
 
@@ -582,10 +585,16 @@ function verifyFines(check: Check): void {
 
 // --- Service exits and berths -------------------------------------------------
 
-function verifyBerth(check: Check, routes: FlightRoute[], long: FlightRoute): void {
+function verifyBerth(
+  check: Check,
+  everyRoute: FlightRoute[],
+  routes: FlightRoute[],
+  long: FlightRoute,
+  thorough: boolean,
+): void {
   check(
-    routes.every((r) => r.exits.length > 0 && r.exits.every((e) => roomToStop(r, e.distance) && e.distance - EXIT_APPROACH > r.profile[2].startDistance)),
-    'stops: every exit on all 72 journeys has room to approach, stop and merge inside open cruise',
+    everyRoute.every((r) => r.exits.length > 0 && r.exits.every((e) => roomToStop(r, e.distance) && e.distance - EXIT_APPROACH > r.profile[2].startDistance)),
+    `stops: every exit has room to approach, stop and merge inside open cruise (${everyRoute.length} journeys)`,
   )
 
   let visited = 0
@@ -615,8 +624,8 @@ function verifyBerth(check: Check, routes: FlightRoute[], long: FlightRoute): vo
     if (ok) visited++
   }
   check(
-    visited === 72,
-    `stops: enter, stay a week, buy nothing, leave and dock, from both control modes, on ${visited}/72 journeys, for free`,
+    visited === routes.length,
+    `stops: enter, stay a week, buy nothing, leave and dock, from both control modes, on ${visited}/${routes.length} journeys, for free`,
   )
 
   const exit = long.exits[1]
@@ -716,7 +725,8 @@ function verifyBerth(check: Check, routes: FlightRoute[], long: FlightRoute): vo
     let ship = upTo(launch(long, 'manual'), 4_000)
     let safe = 0
     let taken = 0
-    for (let ahead = 4_000; ahead >= 400; ahead -= 60) {
+    const asks = thorough ? 61 : 16
+    for (let ahead = 4_000; ahead >= 400; ahead -= 3_600 / (asks - 1)) {
       ship = upTo(ship, ahead)
       const late = requestExit(long, ship.flight, ship.side, exit.id)
       if (!late.ok) {
@@ -727,7 +737,7 @@ function verifyBerth(check: Check, routes: FlightRoute[], long: FlightRoute): vo
       taken += count(trip.events, 'stop-reached')
       if (sound(trip) && count(trip.events, 'stop-reached') + count(trip.events, 'exit-missed') === 1) safe++
     }
-    check(safe === 61 && taken > 30 && taken < 61, `stops: flat out in the far lane, asking ever later ends in a clean stop or a clean miss (${taken} taken of 61)`)
+    check(safe === asks && taken > asks / 2 && taken < asks, `stops: flat out in the far lane, asking ever later ends in a clean stop or a clean miss (${taken} taken of ${asks})`)
   }
 }
 
@@ -777,7 +787,7 @@ function verifyPriority(check: Check, long: FlightRoute): void {
 
 // --- Traffic ---------------------------------------------------------------------
 
-function verifyGaps(check: Check, long: FlightRoute): void {
+function verifyGaps(check: Check, long: FlightRoute, thorough: boolean): void {
   const cruisePath = Array.from({ length: 31 }, (_, i) => ({ seconds: i / 10, distance: 1_000 + 24 * i, speed: 240 }))
   const clear = (v: Partial<LaneNeighbour>, yielding = false) =>
     laneIsClear(2, cruisePath, [{ lane: 2, distance: 1_000, speed: 240, ...v }], yielding)
@@ -871,7 +881,7 @@ function verifyGaps(check: Check, long: FlightRoute): void {
   }
 
   for (const [label, spacing] of [['busy', 500], ['nose to tail', 160]] as const) {
-    const runs = [1, 2, 3, 4, 5, 6].flatMap((seed) => (['patrol', 'service'] as const).map((owner) => drive(seed, spacing, owner)))
+    const runs = (thorough ? [1, 2, 3, 4, 5, 6] : [1]).flatMap((seed) => (['patrol', 'service'] as const).map((owner) => drive(seed, spacing, owner)))
     const closest = Math.min(...runs.map((r) => r.closest))
     const waited = Math.max(...runs.map((r) => r.waitedMs))
     check(
@@ -1028,7 +1038,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   verifyStops((cond, label) => {
     if (!cond) failed++
     console.log(`${cond ? 'ok  ' : 'FAIL'} ${label}`)
-  })
+  }, process.argv.includes('--long'))
   if (failed > 0) {
     console.error(`${failed} check(s) failed`)
     process.exitCode = 1

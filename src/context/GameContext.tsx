@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { CommodityId, GameState, ShipUpgradeType } from '../types/game'
-import type { FlightInput, FlightReadout } from '../flight'
+import type { FlightInput, FlightReadout, Neighbours } from '../flight'
 import { GameSession, HEARTBEAT_MS, jumpLogLine, type ActionResult } from '../services/gameSession'
 import { createGameStore, type AuthUser, type SessionLostReason } from '../services/gameStore'
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
@@ -52,7 +52,7 @@ interface GameContextValue {
    * a view, and across pages.
    */
   bookJourney: (destId: string) => ActionResult
-  tickJourney: (input?: FlightInput) => FlightReadout | null
+  tickJourney: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
   setJourneyPaused: (paused: boolean) => ActionResult
   setManualControl: (manual: boolean) => ActionResult
   releaseStop: (stopId: string) => ActionResult
@@ -386,7 +386,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
   )
 
   const bookJourney = useCallback((destId: string) => session.bookJourney(destId), [session])
-  const tickJourney = useCallback((input?: FlightInput) => session.tick(input), [session])
+  const tickJourney = useCallback(
+    (input?: FlightInput, neighbours?: Neighbours) => session.tick(input, neighbours),
+    [session],
+  )
   const setJourneyPaused = useCallback((paused: boolean) => session.setJourneyPaused(paused), [session])
   const setManualControl = useCallback((manual: boolean) => session.setManualControl(manual), [session])
   const releaseStop = useCallback((stopId: string) => session.releaseStop(stopId), [session])

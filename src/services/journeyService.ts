@@ -2,17 +2,25 @@ import type { GameState, Journey, RadioAnswer } from '../types/game'
 import { PLANET_MAP, engineAtLevel } from '../data/gameData'
 import {
   advanceFlight,
+  advanceRoadside,
+  cheapestFuelOut,
   createFlight,
+  createRoadside,
+  isManoeuvreStop,
   planFlight,
   readFlight,
+  readRoadside,
   restoreFlight,
-  type FlightEvent,
+  restoreRoadside,
   type FlightInput,
   type FlightReadout,
   type FlightRoute,
+  type Neighbours,
+  type RoadsideEvent,
 } from '../flight'
 import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
+import { journeyPatrols, logFines } from './patrolService'
 import { arrive, depart, type TravelResult } from './travelService'
 
 /**
@@ -84,6 +92,7 @@ export function bookJourney(
         control: 'autopilot',
         paused: false,
         radio: [],
+        roadside: createRoadside(),
       },
     },
   }
@@ -91,7 +100,7 @@ export function bookJourney(
 
 export interface JourneySync {
   state: GameState
-  events: FlightEvent[]
+  events: RoadsideEvent[]
   /** Where the ship is now, or null if there is no journey. */
   readout: FlightReadout | null
   /** Set by the one call that docks the ship. `state` is then already settled. */
@@ -108,8 +117,17 @@ export interface JourneySync {
  * Docking settles everything in the state returned: the days not yet processed,
  * then the contracts, then the planet, with the journey removed. Calling again
  * finds no journey and does nothing.
+ *
+ * A fine is part of the same answer: the credits, the receipt that says they
+ * have been taken and the line in the log are one state, so they are written
+ * together or not at all.
  */
-export function syncJourney(state: GameState, now: number, input?: FlightInput): JourneySync {
+export function syncJourney(
+  state: GameState,
+  now: number,
+  input?: FlightInput,
+  neighbours?: Neighbours,
+): JourneySync {
   const journey = state.journey
   if (!journey) return { state, events: [], readout: null }
 
@@ -123,24 +141,34 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
     elapsed <= MANUAL_GAP_MS &&
     canFlyManually(route, journey.flight.distance)
   // Traffic holds the autopilot up too, but only while something is watching it.
-  const asked: FlightInput = manual
-    ? throughEngine(input, engineAtLevel(state.ship.engineLevel))
-    : elapsed <= MANUAL_GAP_MS
-      ? { speedCap: input?.speedCap }
-      : {}
-  const step = advanceFlight(route, journey.flight, elapsed, {
-    ...asked,
+  const watched = elapsed <= MANUAL_GAP_MS
+  const pilot = manual ? throughEngine(input, engineAtLevel(state.ship.engineLevel)) : undefined
+  const autopilot: FlightInput = watched ? { speedCap: input?.speedCap } : {}
+  const patrols = journeyPatrols(route, journey)
+  const step = advanceRoadside(route, patrols, journey.flight, journey.roadside, elapsed, {
+    control: manual ? 'manual' : 'autopilot',
     paused: journey.paused,
-    // Stops are released by `releaseStop` alone.
-    releaseStopId: undefined,
+    // Stops are released by `releaseStop`, or by the manoeuvre that booked them.
+    pilot: pilot && { ...pilot, releaseStopId: undefined },
+    autopilot,
+    neighbours: watched ? neighbours : undefined,
+    wallet: {
+      credits: state.credits,
+      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, state.ship.engineLevel),
+    },
   })
-  const readout = readFlight(route, step.state, asked)
-  if (manual) readout.remainingMs = timeLeftByHand(route, step.state)
+  const byHand = step.control === 'manual'
+  const readout = readFlight(route, step.flight, (byHand && pilot) || autopilot)
+  if (byHand) readout.remainingMs = timeLeftByHand(route, step.flight)
+  readout.roadside = readRoadside(route, patrols, step.flight, step.roadside)
+  const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
+  const paid = step.charged > 0 ? { ...state, credits: state.credits - step.charged } : state
 
-  if (step.state.docked) {
+  if (step.flight.docked) {
     const to = PLANET_MAP[journey.destinationPlanetId]
     const daysLeft = journey.departureDay + journey.gameDays - state.day
-    const settled = arrive({ ...state, journey: null }, to.id, daysLeft)
+    // A fine taken on docking belongs to the day the ship docked, like the arrival.
+    const settled = logFines(arrive({ ...paid, journey: null }, to.id, daysLeft), fines)
     return {
       state: settled,
       events: step.events,
@@ -154,6 +182,7 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
         fuelCost: journey.fuelPaid,
         days: journey.gameDays,
         arriveDay: settled.day,
+        fines: step.roadside.patrol.receipts,
         notes: journey.radio.filter((a) => a.accepted).map((a) => a.summary),
       },
     }
@@ -161,12 +190,13 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
 
   return {
     state: {
-      ...state,
+      ...logFines(paid, fines),
       journey: {
         ...journey,
-        flight: step.state,
+        flight: step.flight,
+        roadside: step.roadside,
         checkpointAt: now,
-        control: manual ? 'manual' : 'autopilot',
+        control: step.control,
       },
     },
     events: step.events,
@@ -186,6 +216,8 @@ export function releaseStop(state: GameState, stopId: string): { state: GameStat
   if (!journey || journey.flight.holdingStopId !== stopId) {
     return { state, error: 'The ship is not waiting there.' }
   }
+  // A patrol lets the ship go when it is done, into a gap.
+  if (isManoeuvreStop(stopId)) return { state, error: 'The ship leaves this stop by itself.' }
   const step = advanceFlight(journeyRoute(journey), journey.flight, 0, { releaseStopId: stopId })
   return { state: { ...state, journey: { ...journey, flight: step.state } } }
 }
@@ -232,6 +264,11 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     typeof saved.id === 'string' && saved.id
       ? saved.id
       : journeyId(origin, destination, departureDay, Math.max(0, (state.stats.tripsMade || 0) - 1))
+  const { flight, roadside } = restoreRoadside(
+    route,
+    restoreFlight(route, saved.flight, saved.roadLength),
+    saved.roadside,
+  )
   return {
     id,
     seed: whole(saved.seed, 0, 0xffffffff) ?? hashString(id),
@@ -242,10 +279,11 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     fuelPaid: whole(saved.fuelPaid, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     scheduledMs: route.scheduledMs,
     roadLength: route.length,
-    flight: restoreFlight(route, saved.flight, saved.roadLength),
+    flight,
     checkpointAt: whole(saved.checkpointAt, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     control: saved.control === 'manual' ? 'manual' : 'autopilot',
     paused: saved.paused === true,
     radio: cleanRadio(saved.radio),
+    roadside,
   }
 }

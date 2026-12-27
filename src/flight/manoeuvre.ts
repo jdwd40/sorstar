@@ -21,7 +21,14 @@ import {
   type PatrolState,
   type Wallet,
 } from './patrol'
-import { addStop, advanceFlight, type FlightEvent, type FlightInput, type FlightState, type FlightStop } from './progress'
+import {
+  addStop,
+  advanceFlight,
+  type FlightEvent,
+  type FlightInput,
+  type FlightState,
+  type FlightStop,
+} from './progress'
 import { segmentAt, standardMsAtDistance, type FlightRoute, type RouteExit } from './route'
 
 /**
@@ -56,8 +63,8 @@ export const SHOULDER_OFFSET = 36
 export const BERTH_OFFSET = 90
 
 /** The room the player's ship takes up, a little generously. */
-export const SHIP_HALF_WIDTH = 8
-export const SHIP_HALF_LENGTH = 9
+export const SHIP_HALF_WIDTH = 10
+export const SHIP_HALF_LENGTH = 20
 
 /** Where the autopilot takes over for a requested exit, before the slip road. */
 export const EXIT_APPROACH = 1_900
@@ -261,6 +268,37 @@ function onSlip(route: FlightRoute, flight: FlightState, m: Manoeuvre): FlightSt
 
 // --- Gaps -------------------------------------------------------------------
 
+/** A vehicle as traffic publishes it. Lane null is anything off the ship's carriageway. */
+export interface RoadVehicle {
+  lane: number | null
+  lateral: number
+  distance: number
+  speed: number
+  length: number
+  opposing: boolean
+}
+
+/** Two hulls share a lane while a centre is nearer than this to the lane's. */
+const HULL_REACH = 22
+
+/**
+ * Published traffic as neighbours for a gap check. A vehicle sliding between
+ * two lanes is in both.
+ */
+export function laneNeighbours(vehicles: readonly RoadVehicle[]): LaneNeighbour[] {
+  const out: LaneNeighbour[] = []
+  for (const { lane, lateral, distance, speed, length, opposing } of vehicles) {
+    if (opposing || lane === null) continue
+    const centre = (lane - 1) * LANE_WIDTH
+    out.push({ lane, distance, speed, length })
+    const other = lane + Math.sign(lateral - centre)
+    if (other !== lane && Math.abs(lateral - (other - 1) * LANE_WIDTH) < HULL_REACH) {
+      out.push({ lane: other, distance, speed, length })
+    }
+  }
+  return out
+}
+
 /** The ship's own future: seconds from now, and where it will be. */
 export interface PathPoint {
   seconds: number
@@ -428,15 +466,71 @@ export function leaveBerth(roadside: RoadsideState): Result {
 /** The furthest a ship can get in one tick, for looking ahead. */
 const TICK_REACH = (CRUISE_SPEED * MAX_PACE.cruise * TICK_MS) / 1000
 
-/** How many of the next `ticks` on autopilot can be flown without looking at the roadside. */
-function calmTicks(route: FlightRoute, flight: FlightState, roadside: RoadsideState, ticks: number): number {
+/** How many of the next `ticks` can be flown without looking at the roadside. `watching` is who could see a pilot speed. */
+function calmTicks(
+  route: FlightRoute,
+  watching: readonly Patrol[],
+  flight: FlightState,
+  roadside: RoadsideState,
+  ticks: number,
+): number {
   const { patrol, manoeuvre: m, request } = roadside
   if (patrol.offence || patrol.mustComply || patrol.watches.length > 0) return 1
   // A voluntary berth waits as long as the player likes.
   if (m) return m.owner === 'service' && m.stage === 'holding' && !m.leave ? ticks : 1
+  let clear = Infinity
   const exit = exitOf(route, request)
-  if (!exit) return ticks
-  return Math.min(ticks, Math.max(1, Math.floor((exit.distance - EXIT_APPROACH - flight.distance) / TICK_REACH)))
+  if (exit) clear = exit.distance - EXIT_APPROACH - flight.distance
+  for (const p of watching) if (flight.distance <= p.to) clear = Math.min(clear, p.from - flight.distance)
+  return Math.min(ticks, Math.max(1, Math.floor(clear / TICK_REACH)))
+}
+
+/** The copy one call works on. */
+interface Working extends RoadsideState {
+  flight: FlightState
+  manual: boolean
+  charged: number
+  events: RoadsideEvent[]
+}
+
+function enter(w: Working, owner: ManoeuvreOwner, refId: string, stage: ManoeuvreStage): void {
+  w.manoeuvre = { owner, refId, stage, stageMs: 0, leave: false }
+  if (stage !== 'settling') {
+    w.manual = false
+    if (w.patrol.watches.length > 0) w.patrol = { ...w.patrol, watches: [] }
+  }
+  w.events.push({ type: 'manoeuvre', owner, stage })
+}
+
+function finish(w: Working, m: Manoeuvre): void {
+  w.manoeuvre = null
+  w.events.push({ type: 'manoeuvre', owner: m.owner, stage: 'done' })
+}
+
+function settle(w: Working, wallet: Wallet, at: FineReceipt['at']): void {
+  const { state, receipt } = settleOffence(w.patrol, { ...wallet, credits: wallet.credits - w.charged }, at)
+  w.patrol = state
+  if (!receipt) return
+  w.charged += receipt.charged
+  w.events.push({ type: 'fine', receipt })
+}
+
+/** Books the stop at `rest` and starts down the slip road, if that can still be done safely. */
+function slipOff(route: FlightRoute, w: Working, m: Manoeuvre, rest: number): boolean {
+  const booked = bookStop(route, w.flight, { id: manoeuvreStopId(m), distance: rest })
+  if (!booked.ok) return false
+  w.flight = booked.state
+  enter(w, m.owner, m.refId, 'leaving')
+  return true
+}
+
+/** Who is around, `afterTicks` into the step. */
+function nearby(input: RoadsideInput, flight: FlightState, afterTicks: number): readonly LaneNeighbour[] {
+  const { neighbours } = input
+  if (!neighbours) return []
+  if (typeof neighbours === 'function') return neighbours(flight)
+  const seconds = (afterTicks * TICK_MS) / 1000
+  return neighbours.map((v) => ({ ...v, distance: v.distance + v.speed * seconds }))
 }
 
 /**
@@ -469,146 +563,118 @@ export function advanceRoadside(
   let carryMs = total - ticks * TICK_MS
   let unused = 0
 
-  let flight: FlightState = { ...startFlight, carryMs: 0 }
-  let { patrol, manoeuvre, request } = startRoadside
-  let manual = input.control === 'manual' && !shipIsOwned(startRoadside)
-  let charged = 0
-  const events: RoadsideEvent[] = []
-
-  const enter = (owner: ManoeuvreOwner, refId: string, stage: ManoeuvreStage): void => {
-    manoeuvre = { owner, refId, stage, stageMs: 0, leave: false }
-    if (stage !== 'settling') {
-      manual = false
-      if (patrol.watches.length > 0) patrol = { ...patrol, watches: [] }
-    }
-    events.push({ type: 'manoeuvre', owner, stage })
-  }
-  const finish = (m: Manoeuvre): void => {
-    manoeuvre = null
-    events.push({ type: 'manoeuvre', owner: m.owner, stage: 'done' })
-  }
-  const settle = (at: FineReceipt['at']): void => {
-    const settled = settleOffence(patrol, { ...input.wallet, credits: input.wallet.credits - charged }, at)
-    patrol = settled.state
-    if (!settled.receipt) return
-    charged += settled.receipt.charged
-    events.push({ type: 'fine', receipt: settled.receipt })
+  const w: Working = {
+    flight: { ...startFlight, carryMs: 0 },
+    patrol: startRoadside.patrol,
+    manoeuvre: startRoadside.manoeuvre,
+    request: startRoadside.request,
+    manual: input.control === 'manual' && !shipIsOwned(startRoadside),
+    charged: 0,
+    events: [],
   }
 
   for (let i = 0; i < ticks; i++) {
-    const nearby = (): readonly LaneNeighbour[] => {
-      const { neighbours } = input
-      if (!neighbours) return []
-      if (typeof neighbours === 'function') return neighbours(flight)
-      const seconds = (i * TICK_MS) / 1000
-      return neighbours.map((v) => ({ ...v, distance: v.distance + v.speed * seconds }))
-    }
-
     // --- Who has the ship ---
-    let m: Manoeuvre | null = manoeuvre
-    if (patrol.offence && (!m || m.stage === 'settling' || (m.owner === 'service' && m.stage === 'lining-up'))) {
-      if (m) finish(m)
-      enter('patrol', patrol.offence.id, 'lining-up')
+    let m: Manoeuvre | null = w.manoeuvre
+    if (w.patrol.offence && (!m || m.stage === 'settling' || (m.owner === 'service' && m.stage === 'lining-up'))) {
+      if (m) finish(w, m)
+      enter(w, 'patrol', w.patrol.offence.id, 'lining-up')
     } else if (!m || m.stage === 'settling') {
-      const exit = exitOf(route, request)
-      if (exit && flight.distance >= exit.distance - EXIT_APPROACH && flight.distance <= lastCall(route, flight, exit)) {
-        if (m) finish(m)
-        enter('service', exit.id, 'lining-up')
+      const exit = exitOf(route, w.request)
+      if (exit && w.flight.distance >= exit.distance - EXIT_APPROACH && w.flight.distance <= lastCall(route, w.flight, exit)) {
+        if (m) finish(w, m)
+        enter(w, 'service', exit.id, 'lining-up')
       }
     }
-    m = manoeuvre
-    const exit = exitOf(route, request)
+    m = w.manoeuvre
+    const exit = exitOf(route, w.request)
     const taking = m?.owner === 'service' && m.stage === 'lining-up'
     const gone =
       !exit ||
-      flight.distance >= exit.distance ||
-      ((!m || m.stage === 'settling') && flight.distance > lastCall(route, flight, exit))
-    if (request !== null && !taking && gone) {
-      events.push({ type: 'exit-missed', exitId: request })
-      request = null
+      w.flight.distance >= exit.distance ||
+      ((!m || m.stage === 'settling') && w.flight.distance > lastCall(route, w.flight, exit))
+    if (w.request !== null && !taking && gone) {
+      w.events.push({ type: 'exit-missed', exitId: w.request })
+      w.request = null
     }
 
     // --- Where the manoeuvre has got to ---
-    const { laneCentres, defaultLane, phase } = segmentAt(route, flight.distance)
+    const { laneCentres, defaultLane, phase } = segmentAt(route, w.flight.distance)
     const outer = laneCentres.length - 1
-    const centred = flight.lateral === laneCentres[flight.lane]
+    const centred = w.flight.lateral === laneCentres[w.flight.lane]
     if (m) {
-      const stop = stopOf(flight, m)
-      const held = stop !== undefined && flight.holdingStopId === stop.id
+      const stop = stopOf(w.flight, m)
+      const held = stop !== undefined && w.flight.holdingStopId === stop.id
       if (m.stage === 'lining-up') {
-        const across = flight.lane === outer && centred
-        const slipOff = (rest: number): boolean => {
-          const booked = across ? bookStop(route, flight, { id: manoeuvreStopId(m!), distance: rest }) : null
-          if (!booked?.ok) return false
-          flight = booked.state
-          enter(m!.owner, m!.refId, 'leaving')
-          return true
-        }
+        const across = w.flight.lane === outer && centred
         if (m.owner === 'patrol') {
-          if (!roomToStop(route, flight.distance)) enter('patrol', m.refId, 'to-port')
-          else if (m.stageMs >= PATROL_SIGNAL_MS) slipOff(flight.distance + SLIP_LENGTH)
+          if (!roomToStop(route, w.flight.distance)) enter(w, 'patrol', m.refId, 'to-port')
+          else if (across && m.stageMs >= PATROL_SIGNAL_MS) slipOff(route, w, m, w.flight.distance + SLIP_LENGTH)
         } else if (!exit || exit.id !== m.refId) {
-          enter('service', m.refId, 'settling')
-        } else if (flight.distance >= exit.distance) {
-          if (!slipOff(exit.distance + SLIP_LENGTH)) {
-            events.push({ type: 'exit-missed', exitId: exit.id })
-            enter('service', m.refId, 'settling')
+          enter(w, 'service', m.refId, 'settling')
+        } else if (w.flight.distance >= exit.distance) {
+          if (!across || !slipOff(route, w, m, exit.distance + SLIP_LENGTH)) {
+            w.events.push({ type: 'exit-missed', exitId: exit.id })
+            enter(w, 'service', m.refId, 'settling')
           }
-          request = null
+          w.request = null
         }
       } else if (m.stage === 'settling') {
-        if (manual || (flight.lane === defaultLane && centred)) finish(m)
+        if (w.manual || (w.flight.lane === defaultLane && centred)) finish(w, m)
       } else if (m.stage !== 'to-port') {
         // From here the flight's own stop is the truth. If something else let
         // the ship go, carry on from there rather than wait for ever.
-        if (!stop || (stop.cleared && flight.distance >= stop.distance + MERGE_LENGTH)) {
-          enter(m.owner, m.refId, 'settling')
+        if (!stop || (stop.cleared && w.flight.distance >= stop.distance + MERGE_LENGTH)) {
+          enter(w, m.owner, m.refId, 'settling')
         } else if (stop.cleared) {
-          if (m.stage !== 'merging') enter(m.owner, m.refId, 'merging')
+          if (m.stage !== 'merging') enter(w, m.owner, m.refId, 'merging')
         } else if (held && m.stage === 'leaving') {
-          enter(m.owner, m.refId, 'holding')
-          if (m.owner === 'patrol') settle('roadside')
+          enter(w, m.owner, m.refId, 'holding')
+          if (m.owner === 'patrol') settle(w, input.wallet, 'roadside')
         } else if (m.stage === 'holding') {
-          if (m.owner === 'service' ? m.leave : m.stageMs >= PATROL_HOLD_MS) enter(m.owner, m.refId, 'waiting')
+          if (m.owner === 'service' ? m.leave : m.stageMs >= PATROL_HOLD_MS) enter(w, m.owner, m.refId, 'waiting')
         } else if (held && m.stage === 'waiting' && m.stageMs % GAP_POLL_MS === 0) {
-          const around = nearby()
+          const around = nearby(input, w.flight, i)
           if (
             around.length === 0 ||
             m.stageMs >= MERGE_WAIT_MAX_MS ||
-            laneIsClear(outer, mergePath(route, flight, m, stop.distance), around, m.stageMs >= YIELD_AFTER_MS)
+            laneIsClear(outer, mergePath(route, w.flight, m, stop.distance), around, m.stageMs >= YIELD_AFTER_MS)
           ) {
-            const released = advanceFlight(route, flight, 0, { releaseStopId: stop.id })
-            flight = released.state
-            events.push(...released.events)
-            enter(m.owner, m.refId, 'merging')
+            const released = advanceFlight(route, w.flight, 0, { releaseStopId: stop.id })
+            w.flight = released.state
+            w.events.push(...released.events)
+            enter(w, m.owner, m.refId, 'merging')
           }
         }
       }
     }
-    m = manoeuvre as Manoeuvre | null
+    m = w.manoeuvre as Manoeuvre | null
 
     // --- What to ask of the flight model ---
-    let ask: FlightInput = { ...(manual ? input.pilot : input.autopilot), paused: false }
-    if (!manual) {
-      ask.cruiseSpeed = m || ask.cruiseSpeed === undefined ? undefined : Math.min(CRUISE_LIMIT, ask.cruiseSpeed)
-      if (m) ask.lane = undefined
-    }
+    // A manoeuvre flies the timetable, so its gaps can be worked out ahead. All
+    // it takes from outside is a ceiling for the ship in front.
+    let ask: FlightInput = w.manual
+      ? { ...input.pilot, paused: false }
+      : m
+        ? { speedCap: input.autopilot?.speedCap }
+        : { ...input.autopilot, paused: false }
+    if (!w.manual && ask.cruiseSpeed !== undefined) ask.cruiseSpeed = Math.min(CRUISE_LIMIT, ask.cruiseSpeed)
     if (i > 0 || (ask.releaseStopId !== undefined && isManoeuvreStop(ask.releaseStopId))) ask.releaseStopId = undefined
 
     // Stretches where nothing here can happen go to the flight model whole.
-    const calm = manual ? 1 : calmTicks(route, flight, { patrol, manoeuvre: m, request }, ticks - i)
+    const calm = calmTicks(route, w.manual ? patrols : [], w.flight, { patrol: w.patrol, manoeuvre: m, request: w.request }, ticks - i)
     if (calm > 1) {
-      const step = advanceFlight(route, flight, calm * TICK_MS, ask)
-      flight = m ? onSlip(route, step.state, m) : step.state
-      events.push(...step.events)
-      if (m) manoeuvre = { ...m, stageMs: m.stageMs + calm * TICK_MS }
-      else if (patrol.cooldownMs > 0) {
-        patrol = { ...patrol, cooldownMs: Math.max(0, patrol.cooldownMs - step.simulatedMs) }
+      const step = advanceFlight(route, w.flight, calm * TICK_MS, ask)
+      w.flight = m ? onSlip(route, step.state, m) : step.state
+      w.events.push(...step.events)
+      if (m) w.manoeuvre = { ...m, stageMs: m.stageMs + calm * TICK_MS }
+      else if (w.patrol.cooldownMs > 0) {
+        w.patrol = { ...w.patrol, cooldownMs: Math.max(0, w.patrol.cooldownMs - step.simulatedMs) }
       }
       i += calm - 1
-      if (flight.docked) {
-        if (request !== null) events.push({ type: 'exit-missed', exitId: request })
-        request = null
+      if (w.flight.docked) {
+        if (w.request !== null) w.events.push({ type: 'exit-missed', exitId: w.request })
+        w.request = null
         unused = step.discardedMs + (ticks - i - 1) * TICK_MS + carryMs
         carryMs = 0
         break
@@ -618,11 +684,11 @@ export function advanceRoadside(
 
     if (m && (m.stage === 'lining-up' || m.stage === 'settling' || m.stage === 'to-port')) {
       const goal = m.stage === 'lining-up' ? outer : defaultLane
-      if (!manual && phase === 'cruise') {
-        const next = flight.lane + Math.sign(goal - flight.lane)
-        let lane = flight.lane
-        const around = next === lane ? [] : nearby()
-        const cap = m.stageMs < PACING_MAX_MS ? pacing(flight, next, around) : null
+      if (!w.manual && phase === 'cruise') {
+        const next = w.flight.lane + Math.sign(goal - w.flight.lane)
+        let lane = w.flight.lane
+        const around = next === lane ? [] : nearby(input, w.flight, i)
+        const cap = m.stageMs < PACING_MAX_MS ? pacing(w.flight, next, around) : null
         if (cap !== null) ask.speedCap = Math.min(ask.speedCap ?? cap, cap)
         if (next !== lane && centred && m.stageMs % GAP_POLL_MS === 0) {
           const crossing = LANE_WIDTH / LATERAL_SPEED + 1
@@ -630,7 +696,7 @@ export function advanceRoadside(
             around.length === 0 ||
             laneIsClear(
               next,
-              foresee(route, flight, { ...ask, lane }, (_, s) => s >= crossing).map(({ point }) => point),
+              foresee(route, w.flight, { ...ask, lane }, (_, s) => s >= crossing).map(({ point }) => point),
               around,
               m.stageMs >= CROSSING_YIELD_AFTER_MS,
             )
@@ -643,47 +709,47 @@ export function advanceRoadside(
       ask = { ...ask, lane: outer, speedCap: m.stage === 'leaving' ? ask.speedCap : undefined }
     }
 
-    const step = advanceFlight(route, flight, TICK_MS, ask)
-    flight = m ? onSlip(route, step.state, m) : step.state
-    events.push(...step.events)
-    if (m) manoeuvre = { ...m, stageMs: m.stageMs + TICK_MS }
+    const step = advanceFlight(route, w.flight, TICK_MS, ask)
+    w.flight = m ? onSlip(route, step.state, m) : step.state
+    w.events.push(...step.events)
+    if (m) w.manoeuvre = { ...m, stageMs: m.stageMs + TICK_MS }
 
     // --- Who saw it ---
-    if (flight.docked) {
-      if (patrol.offence) settle('port')
-      if (request !== null) events.push({ type: 'exit-missed', exitId: request })
-      if (m) finish(m)
-      request = null
+    if (w.flight.docked) {
+      if (w.patrol.offence) settle(w, input.wallet, 'port')
+      if (w.request !== null) w.events.push({ type: 'exit-missed', exitId: w.request })
+      if (m) finish(w, m)
+      w.request = null
       unused = (ticks - i - 1) * TICK_MS + carryMs
       carryMs = 0
       break
     }
     if (!m || m.stage === 'settling') {
-      const before = patrol
-      patrol = watchSpeed(patrol, patrols, {
-        manual,
-        distance: flight.distance,
-        speed: flight.speed,
-        speedLimit: segmentAt(route, flight.distance).speedLimit,
+      const before = w.patrol
+      w.patrol = watchSpeed(w.patrol, patrols, {
+        manual: w.manual,
+        distance: w.flight.distance,
+        speed: w.flight.speed,
+        speedLimit: segmentAt(route, w.flight.distance).speedLimit,
       })
-      if (patrol.watches.length > 0 && before.watches.length === 0) {
-        events.push({ type: 'speed-warning', patrolId: patrol.watches[0].patrolId })
+      if (w.patrol.watches.length > 0 && before.watches.length === 0) {
+        w.events.push({ type: 'speed-warning', patrolId: w.patrol.watches[0].patrolId })
       }
-      if (patrol.offence && !before.offence) {
-        events.push({ type: 'offence', offence: patrol.offence })
+      if (w.patrol.offence && !before.offence) {
+        w.events.push({ type: 'offence', offence: w.patrol.offence })
         // Confirmed is confirmed: the controls are the patrol's from this tick.
-        if (m) finish(m)
-        enter('patrol', patrol.offence.id, 'lining-up')
+        if (m) finish(w, m)
+        enter(w, 'patrol', w.patrol.offence.id, 'lining-up')
       }
     }
   }
 
   return {
-    flight: { ...flight, carryMs },
-    roadside: { patrol, manoeuvre, request },
-    control: manual ? 'manual' : 'autopilot',
-    charged,
-    events,
+    flight: { ...w.flight, carryMs },
+    roadside: { patrol: w.patrol, manoeuvre: w.manoeuvre, request: w.request },
+    control: w.manual ? 'manual' : 'autopilot',
+    charged: w.charged,
+    events: w.events,
     simulatedMs: budget - unused,
     discardedMs: offered - budget + unused,
   }
@@ -717,6 +783,8 @@ export interface RoadsideReadout {
   /** Slow down: how long is left before this becomes an offence. */
   warning: { patrolId: string; remainingMs: number; speed: number; speedLimit: number } | null
   offence: Offence | null
+  /** What came of the offence the ship is being held for. */
+  receipt: FineReceipt | null
   receipts: FineReceipt[]
   /** A radio offer may be made. Patrols come first, then a requested exit, then the radio. */
   radioAllowed: boolean
@@ -777,6 +845,7 @@ export function readRoadside(
         }
       : null,
     offence: patrol.offence,
+    receipt: (m?.owner === 'patrol' && patrol.receipts.find((r) => r.offenceId === m.refId)) || null,
     receipts: patrol.receipts,
     radioAllowed:
       !shipIsOwned(roadside) &&
@@ -805,6 +874,14 @@ export function restoreRoadside(
 ): { flight: FlightState; roadside: RoadsideState } {
   const saved = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof RoadsideState, unknown>>
   const patrol = restorePatrolState(saved.patrol)
+  // A build that knows nothing of patrols keeps the flight's stops and drops
+  // the rest. So the stops say which offences have been served, whatever the
+  // record says: none of them is billed again, and no number is used twice.
+  for (const { id, cleared } of flight.stops) {
+    const number = Number(/^patrol:offence-(\d+)$/.exec(id)?.[1] ?? 0)
+    if (number > patrol.offences) patrol.offences = number
+    if (cleared && patrol.offence && id === `patrol:${patrol.offence.id}`) patrol.offence = null
+  }
   const wantedExit = typeof saved.request === 'string' ? exitOf(route, saved.request) : undefined
   const request = wantedExit && !flight.docked ? wantedExit.id : null
 

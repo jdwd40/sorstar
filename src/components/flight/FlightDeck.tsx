@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
-import { readFlight, type FlightInput, type FlightReadout } from '../../flight'
+import { isManoeuvreStop, readFlight, type FlightInput, type FlightReadout, type Neighbours } from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
 import type { Journey } from '../../types/game'
 import { fmt, fmtClock } from '../../utils/format'
@@ -8,11 +8,12 @@ import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
 import FlightStage from './FlightStage'
 import ManualControls from './ManualControls'
+import PatrolPanel from './PatrolPanel'
 import { useHelm } from './useHelm'
 
 interface FlightDeckProps {
   journey: Journey
-  tick: (input?: FlightInput) => FlightReadout | null
+  tick: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
   setPaused: (paused: boolean) => void
   setManual: (manual: boolean) => { ok: boolean }
   releaseStop: (stopId: string) => void
@@ -104,10 +105,30 @@ export default function FlightDeck({
     if (!document.activeElement || document.activeElement === document.body) deck.current?.focus()
   }, [])
 
+  // A patrol taking the ship puts the flight controls away. A keyboard that was
+  // on one of them stays with the deck. The browser lets go of a button that
+  // has gone a moment later, so this waits a frame.
+  const owned = now.roadside?.owned === true
+  useEffect(() => {
+    if (!owned) return
+    const frame = requestAnimationFrame(() => {
+      const { activeElement } = document
+      const lost = !activeElement || activeElement === document.body || activeElement.matches(':disabled')
+      if (lost) deck.current?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [owned])
+
   const from = PLANET_MAP[journey.originPlanetId]
   const to = PLANET_MAP[journey.destinationPlanetId]
   const { paused } = journey
-  const status = paused ? 'Paused' : now.holdingStopId ? 'Holding at a stop' : PHASE_LABEL[now.phase]
+  const status = paused
+    ? 'Paused'
+    : owned && now.roadside?.owner === 'patrol'
+      ? 'Pulled over'
+      : now.holdingStopId
+        ? 'Holding at a stop'
+        : PHASE_LABEL[now.phase]
   const percent = Math.round(now.progress * 100)
   const limitAhead = now.upcomingLimit
 
@@ -156,6 +177,8 @@ export default function FlightDeck({
         </div>
       </div>
 
+      <PatrolPanel route={route} now={now} paused={paused} />
+
       <ManualControls helm={helm} route={route} now={now} paused={paused} />
 
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -186,7 +209,7 @@ export default function FlightDeck({
       </dl>
 
       <div className="flex gap-2">
-        {now.holdingStopId && !paused && (
+        {now.holdingStopId && !isManoeuvreStop(now.holdingStopId) && !paused && (
           <button onClick={() => releaseStop(now.holdingStopId!)} className="btn-primary min-h-11 flex-1">
             Continue
           </button>

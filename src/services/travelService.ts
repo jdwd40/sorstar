@@ -1,4 +1,5 @@
 import type { EncounterResult, GameState, PendingEncounter, Planet } from '../types/game'
+import type { FineReceipt } from '../flight'
 import { PLANET_MAP, distanceBetween, fuelCostBetween } from '../data/gameData'
 import { advanceDay } from './marketService'
 import { settleContracts } from './contractService'
@@ -38,6 +39,8 @@ export interface TravelResult {
   fuelCost?: number
   days?: number
   arriveDay?: number
+  /** Speeding fines and warnings on a highway flight, already paid. */
+  fines?: FineReceipt[]
   /** What the player agreed to on the way, one sentence each. */
   notes?: string[]
   /**

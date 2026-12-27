@@ -1,5 +1,6 @@
 import type { CommodityId, Contract, GameState, Journey, PendingEncounter, RadioAnswer } from '../types/game'
 import { ENCOUNTER_DELAY_DAYS, TRAVEL_ENCOUNTER_MAP, withLog } from '../data/gameData'
+import { readRoadside } from '../flight'
 import { hashString } from '../utils/hash'
 import { activeContracts } from './contractService'
 import {
@@ -84,10 +85,11 @@ export function radioSlots(journey: Journey): Slot[] {
 /**
  * Whether a stop has the ship's attention: held at one, or about to be.
  *
- * The seam for patrols and services. Both are stops booked with `addStop`, so
- * they silence the radio without knowing it exists.
+ * Patrols and services say for themselves when they need the ship. Any other
+ * stop booked with `addStop` silences the radio without knowing it exists.
  */
 export function stationBusy(journey: Journey, atMs = journey.flight.standardMs): boolean {
+  if (!readRoadside(journeyRoute(journey), [], journey.flight, journey.roadside).radioAllowed) return true
   // A stop holding the ship is behind `atMs` and not cleared, so this covers it too.
   return journey.flight.stops.some((s) => !s.cleared && s.atMs - atMs <= STOP_CLEARS_RADIO_MS)
 }

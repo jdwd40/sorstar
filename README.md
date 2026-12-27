@@ -41,6 +41,8 @@ On the open stretch the pilot can switch the autopilot off and fly: arrow keys o
 
 **Cargo papers** under the flight controls list the hold with what it cost, the fuel paid, the arrival day and the deliveries promised, and let you mark a port to look at next. Sale estimates appear only with a Navigation Array, as a range. Nothing can be traded or delivered until the ship docks.
 
+Some flights pass a **Space Patrol**. It is named in the strip above the controls before it comes into range, along with any change of speed limit. The autopilot never speeds. Flying by hand, more than 5% over the limit in view of a patrol starts a three-second warning, and slowing down in time costs nothing. Otherwise the patrol takes the ship to the shoulder, says what it measured, fines 5 to 25 credits, and puts the ship back on the highway on autopilot. The fuel money for leaving the next port is never taken, so a pilot without spare credits gets a warning instead. An offence too close to the port to stop for is settled on docking. Each fine appears once in the log and once in the arrival report.
+
 Now and then a **radio call** comes in: a distress signal, a convoy's pallet, a drifting pod, a science probe or a navigation anomaly. Its cost and any possible lost day are shown first. A call left alone fades and costs nothing, and the ship never stops for one. Which calls a flight gets, and what comes of them, is fixed when it departs, so a reload changes neither. A lost day moves the arrival day.
 
 The view above the instruments is `src/components/flight/FlightStage.tsx`. A heavier view is loaded on demand by setting `loadFlightView` in `flightView.ts`; the built-in road view is shown while it loads and if it fails.
@@ -146,6 +148,6 @@ The page title is preserved as `Sorstar - Space Trading Command Center`, matchin
 | `npm run pb:setup` | Create superuser + apply migrations |
 | `npm run pb:serve` | Run the PocketBase server |
 | `npm run typecheck` | TypeScript across app, build config, and the verification script |
-| `npm run verify` | Run the headless game-logic sanity checks (`scripts/verify-game.ts`) |
+| `npm run verify` | Run the headless game-logic sanity checks (`scripts/verify-game.ts`). `npm run verify -- --long` tries every route and more traffic for the stop rules |
 | `npm run test:deploy` | Check deployment guards, scoped service-worker retirement, and live verification with mocks |
 | `npm run verify:build` | Validate nonempty build files and `/sorstar/` asset paths |
