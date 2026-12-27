@@ -3,6 +3,7 @@ import { PLANET_MAP } from '../../data/gameData'
 import { segmentAt } from '../../flight'
 import PlanetVisual from '../ui/PlanetVisual'
 import type { FlightViewProps } from './flightView'
+import RoadTraffic from './RoadTraffic'
 
 /** Pixels per metre: the lights beside the lane, the worlds, and across the lanes. */
 const ROAD_SCALE = 0.9
@@ -18,7 +19,7 @@ const HALF_LANE = 15
  * so the port arrives when the ship does. Decoration: the instruments say it all
  * in words.
  */
-export default function RoadView({ journey, route, readout }: Omit<FlightViewProps, 'onFail'>) {
+export default function RoadView({ journey, route, readout, traffic }: Omit<FlightViewProps, 'onFail'>) {
   const lights = useRef<HTMLDivElement>(null)
   const road = useRef<HTMLDivElement>(null)
   const ship = useRef<HTMLDivElement>(null)
@@ -33,8 +34,13 @@ export default function RoadView({ journey, route, readout }: Omit<FlightViewPro
       frame = requestAnimationFrame(draw)
       const now = readout.current
       if (!now) return
-      const half = ((segmentAt(route, now.distance).laneCentres.length * HALF_LANE) + 4) * LANE_SCALE
-      if (road.current) road.current.style.height = `${half * 2}px`
+      const centres = segmentAt(route, now.distance).laneCentres
+      const half = (centres.length * HALF_LANE + 4) * LANE_SCALE
+      if (road.current) {
+        road.current.style.height = `${half * 2}px`
+        // The port slip widens the road to one side, so the band is centred on its lanes.
+        road.current.style.marginTop = `${((centres[0] + centres[centres.length - 1]) / 2) * LANE_SCALE}px`
+      }
       if (lights.current && !still) {
         lights.current.style.backgroundPositionX = `${-((now.distance * ROAD_SCALE) % LIGHT_GAP)}px`
       }
@@ -59,6 +65,7 @@ export default function RoadView({ journey, route, readout }: Omit<FlightViewPro
       <div ref={road} className="flight-road absolute inset-x-0 top-1/2 -translate-y-1/2">
         <div ref={lights} className="flight-lights absolute inset-0" style={{ backgroundSize: `${LIGHT_GAP}px 100%` }} />
       </div>
+      <RoadTraffic readout={readout} traffic={traffic} roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
       <div ref={ship} className="absolute left-[32%] top-1/2">
         <span ref={flame} className="flight-flame absolute right-full top-1/2 -mt-1 h-2 w-10 origin-right" />
         <svg viewBox="0 0 48 24" className="h-6 w-12 drop-shadow-[0_0_8px_rgba(165,180,252,0.9)]">

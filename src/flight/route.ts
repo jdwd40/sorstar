@@ -99,8 +99,13 @@ export function scheduledSeconds(distanceLy: number): number {
   return SCHEDULE_SECONDS[Math.min(MAX_SCHEDULED_LY, Math.max(MIN_SCHEDULED_LY, ly))]
 }
 
-const lanes = (count: number): number[] =>
-  Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * LANE_WIDTH)
+/**
+ * Lane centres, the same everywhere so a lane number means one place across
+ * the road: 0 is the passing lane, 1 the cruising lane, 2 the slow lane. Lane 3
+ * is the port slip, which exists only beside a port: the ship leaves a berth
+ * along it, joins the highway from it, and leaves the highway onto it to dock.
+ */
+const lanes = (count: number): number[] => Array.from({ length: count }, (_, i) => (i - 1) * LANE_WIDTH)
 
 /**
  * Plans the highway from one planet to another. Rejects a destination that is
@@ -153,11 +158,11 @@ export function planFlight(
   const length = metres
 
   const shape: Record<FlightPhase, Pick<RouteSegment, 'speedLimit' | 'laneCentres' | 'defaultLane'>> = {
-    departure: { speedLimit: DEPARTURE_LIMIT, laneCentres: lanes(1), defaultLane: 0 },
-    merge: { speedLimit: CRUISE_LIMIT, laneCentres: lanes(3), defaultLane: 1 },
+    departure: { speedLimit: DEPARTURE_LIMIT, laneCentres: lanes(4), defaultLane: 3 },
+    merge: { speedLimit: CRUISE_LIMIT, laneCentres: lanes(4), defaultLane: 2 },
     cruise: { speedLimit: CRUISE_LIMIT, laneCentres: lanes(3), defaultLane: 1 },
-    approach: { speedLimit: APPROACH_LIMIT, laneCentres: lanes(2), defaultLane: 0 },
-    docking: { speedLimit: DOCKING_LIMIT, laneCentres: lanes(1), defaultLane: 0 },
+    approach: { speedLimit: APPROACH_LIMIT, laneCentres: lanes(4), defaultLane: 3 },
+    docking: { speedLimit: DOCKING_LIMIT, laneCentres: lanes(4), defaultLane: 3 },
   }
   const segments: RouteSegment[] = []
   for (const piece of profile) {
