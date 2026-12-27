@@ -35,6 +35,12 @@ export function verifyBuild(source = 'dist', root = projectRoot) {
       throw new Error('Entrypoint references an asset outside /sorstar/ or a missing file')
     }
   }
+  // The 3D view is fetched in flight only: nothing the page starts with may hold it.
+  for (const path of references) {
+    if (/\.js$/.test(path) && files.get(path.slice('/sorstar/'.length)).includes('WebGLRenderer')) {
+      throw new Error('The 3D renderer is in the entry bundle')
+    }
+  }
   for (const required of ['favicon.svg', 'sw.js']) {
     if (!files.has(required)) throw new Error(`Missing ${required}`)
   }
