@@ -106,3 +106,9 @@ export const EXIT_SPACING_MS = 180_000
 
 /** How much longer the time-left estimate assumes a hold-up behind traffic will last. */
 export const HOLD_UP_MS = 10_000
+
+/** How long a stage of a long road lasts on the timetable, near enough. */
+export const STAGE_MS = 95_000
+
+/** The stretch beside each port: leaving one, and the other coming into view. */
+export const END_STAGE_MS = 60_000
