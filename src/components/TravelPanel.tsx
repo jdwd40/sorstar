@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState, Planet } from '../types/game'
 import { PLANET_MAP, PLANETS, distanceBetween, fuelCostAtLevel } from '../data/gameData'
-import { canTravel, travelCost } from '../services/travelService'
+import { canTravel, travelCost, tripFuel } from '../services/travelService'
 import { getTradeLeads } from '../services/intelService'
 import {
   describeEventMoves,
@@ -255,7 +255,14 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
                       </div>
                     </td>
                     <td className="td num whitespace-nowrap text-right text-slate-300">{fmt(ly)} ly</td>
-                    <td className="td num whitespace-nowrap text-right font-semibold text-white">{fmtMoney(cost)}</td>
+                    <td className="td num whitespace-nowrap text-right font-semibold text-white">
+                      {fmtMoney(cost)}
+                      {game.ship.propulsionUnits > 0 && (
+                        <div className="text-[11px] font-normal text-slate-300">
+                          +{fmt(tripFuel(game, planet.id).fromTank)} from tank
+                        </div>
+                      )}
+                    </td>
                     <td className="td text-right">
                       <button
                         onClick={() => requestTravel(planet)}
@@ -433,6 +440,11 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
             <StatTile
               label="Fuel"
               value={fmtMoney(travelCost(game, confirmDest.id))}
+              hint={
+                game.ship.propulsionUnits > 0
+                  ? `and ${fmt(tripFuel(game, confirmDest.id).fromTank)} from the tank`
+                  : undefined
+              }
               tone="text-amber-200"
             />
             <StatTile

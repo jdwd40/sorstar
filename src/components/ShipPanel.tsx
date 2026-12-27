@@ -11,6 +11,8 @@ import {
 import { isMaxUpgrade, nextUpgradeCost } from '../services/playerService'
 import { carriedGoods, netWorth } from '../services/gameService'
 import { cargoFree, cargoUsed } from '../services/marketService'
+import { TANK_CAPACITY } from '../services/propulsionService'
+import { hasPrepaidFuel, shipTank } from '../services/serviceStop'
 import { fmt, fmtMoney } from '../utils/format'
 import type { ActionResult } from '../context/GameContext'
 import { StatTile } from './ui/StatusChip'
@@ -141,6 +143,7 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
   const sellsFor = goods.reduce((sum, g) => sum + g.sellsFor, 0)
   const holdProfit = goods.reduce((sum, g) => sum + g.sellsFor - g.breakEven, 0)
   const nw = netWorth(game)
+  const tank = shipTank(game)
 
   return (
     <div className="space-y-4">
@@ -188,6 +191,19 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
             value={`${fmtMoney(dailyUpkeep(game.ship))}`}
             hint={`cr/day · ${fmt(game.stats.tripsMade)} trips`}
           />
+          {/* Nothing to say until there has been a depot to fill it at. */}
+          {hasPrepaidFuel(game) && (
+            <StatTile
+              label="Fuel tank"
+              value={`${fmt(tank.aboard)}/${fmt(TANK_CAPACITY)}`}
+              hint={
+                tank.committed > 0
+                  ? `${fmt(tank.committed)} for this flight, ${fmt(tank.stored)} spare`
+                  : 'prepaid, used before credits'
+              }
+              title="Fuel the ship burns. It is separate from Fuel you carry as cargo, and cannot be sold."
+            />
+          )}
         </div>
 
         <div className="mt-3" aria-hidden="true">

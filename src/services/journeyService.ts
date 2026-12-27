@@ -13,7 +13,8 @@ import {
   type FlightRoute,
 } from '../flight'
 import { hashString } from '../utils/hash'
-import { arrive, depart, type TravelResult } from './travelService'
+import { summariseTripFuel } from './propulsionService'
+import { arrive, depart, flightReserve, type TravelResult } from './travelService'
 
 /**
  * A highway flight as part of the save: booked once, moved on by the clock on
@@ -69,6 +70,7 @@ export function bookJourney(
   return {
     state: {
       ...departure.state,
+      receipts: [],
       journey: {
         id,
         seed: hashString(id),
@@ -139,7 +141,7 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
   if (step.state.docked) {
     const to = PLANET_MAP[journey.destinationPlanetId]
     const daysLeft = journey.departureDay + journey.gameDays - state.day
-    const settled = arrive({ ...state, journey: null }, to.id, daysLeft)
+    const settled = arrive({ ...state, journey: null, receipts: [] }, to.id, daysLeft)
     return {
       state: settled,
       events: step.events,
@@ -151,6 +153,11 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
         toName: to.name,
         distanceLy: route.distanceLy,
         fuelCost: journey.fuelPaid,
+        fuel: summariseTripFuel(
+          { reserved: flightReserve(state, journey), paid: journey.fuelPaid },
+          state.receipts,
+          settled.ship.propulsionUnits,
+        ),
         days: journey.gameDays,
         arriveDay: settled.day,
         notes: journey.radio.filter((a) => a.accepted).map((a) => a.summary),
