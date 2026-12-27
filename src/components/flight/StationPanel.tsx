@@ -10,7 +10,7 @@ import {
   type Station,
   type StationService,
 } from '../../services/stationService'
-import type { GameState } from '../../types/game'
+import type { GameState, Journey } from '../../types/game'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 
 interface StationPanelProps {
@@ -37,6 +37,15 @@ const STAGE_TEXT: Partial<Record<ManoeuvreStage, string>> = {
   merging: 'Rejoining the highway on autopilot.',
 }
 
+/** What the ship is doing. Leave pressed while the flight is paused takes effect on Resume, and says so. */
+function stageText(journey: Journey, stage: ManoeuvreStage | null): string {
+  if (stage === null) return ''
+  if (stage === 'holding' && journey.roadside.manoeuvre?.leave) {
+    return journey.paused ? 'Leaving when you resume.' : STAGE_TEXT.waiting!
+  }
+  return STAGE_TEXT[stage] ?? ''
+}
+
 /** The ship in the slip lanes and at the berth: its state, the counters, and the way out. */
 function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProps, 'requestStop' | 'cancelStop'> & {
   station: Station
@@ -54,7 +63,7 @@ function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProp
         <h2 id="berth-title" className="text-base font-bold text-white">
           {station.name}
         </h2>
-        <p>{stage && STAGE_TEXT[stage]}</p>
+        <p>{stageText(journey, stage)}</p>
       </div>
       {berth && (
         <>
@@ -129,8 +138,8 @@ export default function StationPanel(props: StationPanelProps) {
     return (
       <div>
         <p role="status" className="sr-only">
-          {roadside.stage && STAGE_TEXT[roadside.stage]}
-          {roadside.stage === 'holding' && ` ${behind.name}: ${servicesOf(behind)}. Leaving is free.`}
+          {stageText(journey, roadside.stage)}
+          {berthOf(journey) && ` ${behind.name}: ${servicesOf(behind)}. Leaving is free.`}
         </p>
         <Berth {...props} station={behind} />
       </div>
