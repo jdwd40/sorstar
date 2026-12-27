@@ -5,13 +5,24 @@
  * checked in verify-stops.ts. Run as part of `npm run verify`.
  */
 import { PLANETS } from '../src/data/gameData'
-import { hullIsClear, planFlight, type FlightRoute, type ManoeuvreStage, type Neighbours } from '../src/flight'
+import {
+  advanceRoadside,
+  createFlight,
+  createRoadside,
+  hullIsClear,
+  leaveBerth,
+  planFlight,
+  type FlightRoute,
+  type ManoeuvreStage,
+  type Neighbours,
+  type RoadsideState,
+} from '../src/flight'
 import { canFlyManually } from '../src/flight/manual'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute } from '../src/services/journeyService'
 import { stationBusy } from '../src/services/radioService'
 import { fuelOffer, repairOffer } from '../src/services/serviceStop'
-import { berthOf, detourMs, leaveStation, requestStation, stationsOn, stopSells } from '../src/services/stationService'
+import { DETOUR_MS, berthOf, leaveStation, requestStation, stationsOn, stopSells } from '../src/services/stationService'
 import type { GameState } from '../src/types/game'
 import { Browser, same, settle, type Tab } from './verify-journey'
 import { Highway } from './verify-manual'
@@ -84,6 +95,21 @@ export async function verifyStations(check: Check, long = false): Promise<void> 
   }
 }
 
+/** How much later than its timetable a ship docks for calling at a stop and leaving at once. */
+function detour(route: FlightRoute, exitId: string): number {
+  let flight = createFlight(route)
+  let roadside: RoadsideState = { ...createRoadside(), request: exitId }
+  const input = { control: 'autopilot' as const, wallet: { credits: 0, fuelReserve: 0 } }
+  while (!flight.docked && flight.elapsedMs < route.scheduledMs * 2) {
+    const left = leaveBerth(roadside)
+    // Long strides, but for the visit itself, where one would keep the ship waiting at the berth.
+    const step = advanceRoadside(route, [], flight, left.ok ? left.roadside : roadside, roadside.manoeuvre ? 100 : 1_000, input)
+    flight = step.flight
+    roadside = step.roadside
+  }
+  return flight.elapsedMs - route.scheduledMs
+}
+
 function verifyPlaces(check: Check): void {
   const out = plan('eden', 'ironreach')
   const back = plan('ironreach', 'eden')
@@ -107,8 +133,11 @@ function verifyPlaces(check: Check): void {
     bare.journey !== null && refused.state === bare && refused.error === 'There is no stop at that exit.',
     'stations: an exit with nothing built at it cannot be asked for',
   )
-  const extra = detourMs(out, EXIT)
-  check(extra > 3_000 && extra < 40_000, `stations: the time a call adds is flown, not guessed (${extra / 1000} s)`)
+  const flown = every.flatMap((route) => stationsOn(route).map((stop) => detour(route, stop.exitId)))
+  check(
+    flown.length === 66 && flown.every((ms) => Math.abs(ms - DETOUR_MS) < 200),
+    `stations: the time a call is said to add is the time it takes, flown at all ${flown.length} stops (${Math.min(...flown) / 1000} to ${Math.max(...flown) / 1000} s, said to be ${DETOUR_MS / 1000} s)`,
+  )
 }
 
 async function verifyVisits(check: Check): Promise<void> {
