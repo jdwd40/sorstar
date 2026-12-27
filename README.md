@@ -37,6 +37,10 @@ Eden Prime and Ironreach Colony can be joined by a real-time highway flight inst
 
 With it on, that route is marked **highway** in the Travel tab, and choosing it there or on the sector map shows the flight time, arrival day, fuel, any shortfall and what the arrival day does to your deliveries. Launching charges the fuel once and opens the flight instruments above the tabs. The autopilot flies and docks in 90 seconds; the flight can be paused, and carries on through tab switches and reloads. Every other route, and this one with the switch off, jumps as before.
 
+**Cargo papers** under the flight controls list the hold with what it cost, the fuel paid, the arrival day and the deliveries promised, and let you mark a port to look at next. Sale estimates appear only with a Navigation Array, as a range. Nothing can be traded or delivered until the ship docks.
+
+Now and then a **radio call** comes in: a distress signal, a convoy's pallet, a drifting pod, a science probe or a navigation anomaly. Its cost and any possible lost day are shown first. A call left alone fades and costs nothing, and the ship never stops for one. Which calls a flight gets, and what comes of them, is fixed when it departs, so a reload changes neither. A lost day moves the arrival day.
+
 The view above the instruments is `src/components/flight/FlightStage.tsx`. A heavier view is loaded on demand by setting `loadFlightView` in `flightView.ts`; the built-in road view is shown while it loads and if it fails.
 
 ## PocketBase persistence

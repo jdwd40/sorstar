@@ -40,6 +40,7 @@ import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyJourney } from './verify-journey'
+import { verifyRadio } from './verify-radio'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2108,6 +2109,9 @@ verifyFlight(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
+
+// Radio calls and the cargo papers, read and answered in flight.
+await verifyRadio(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

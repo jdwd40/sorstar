@@ -4,6 +4,7 @@ import type { FlightInput, FlightReadout } from '../flight'
 import type { GameStore } from './gameStore'
 import { settleContracts } from './contractService'
 import { netWorth } from './gameService'
+import { answerCall } from './radioService'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
 import { marketEventLogEntries } from './marketEventService'
 import { SaveConflictError } from './saveConflict'
@@ -318,6 +319,19 @@ export class GameSession {
 
   releaseStop(stopId: string): ActionResult {
     return this.adjustJourney((state) => releaseStop(state, stopId))
+  }
+
+  /** Takes or turns down the radio call on the air. Leaving it alone needs no call here. */
+  answerCall(callId: string, accept: boolean): ActionResult {
+    return this.adjustJourney((state) => answerCall(state, callId, accept))
+  }
+
+  /** Notes a port to look at later. Not an act of trade, so it is open in flight too. */
+  markPlanet(planetId: string | null): ActionResult {
+    if (!this.game) return { ok: false, message: 'No active game.' }
+    if (this.outOfDate()) return { ok: false, message: ELSEWHERE }
+    this.commit({ ...this.game, markedPlanetId: planetId })
+    return { ok: true, message: '' }
   }
 
   /** Changes how the flight is flown from this moment, counting time up to it first. */

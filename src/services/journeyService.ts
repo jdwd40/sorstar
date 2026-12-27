@@ -1,4 +1,4 @@
-import type { GameState, Journey } from '../types/game'
+import type { GameState, Journey, RadioAnswer } from '../types/game'
 import { PLANET_MAP } from '../data/gameData'
 import {
   advanceFlight,
@@ -82,6 +82,7 @@ export function bookJourney(
         checkpointAt: now,
         control: 'autopilot',
         paused: false,
+        radio: [],
       },
     },
   }
@@ -142,6 +143,7 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
         fuelCost: journey.fuelPaid,
         days: journey.gameDays,
         arriveDay: settled.day,
+        notes: journey.radio.filter((a) => a.accepted).map((a) => a.summary),
       },
     }
   }
@@ -181,6 +183,21 @@ const whole = (v: unknown, low: number, high: number): number | undefined =>
   typeof v === 'number' && Number.isInteger(v) && v >= low && v <= high ? v : undefined
 
 /**
+ * Answers read back from a save. Any entry that names its call is kept, however
+ * damaged the rest of it is: dropping one would let that call pay out again.
+ */
+function cleanRadio(raw: unknown): RadioAnswer[] {
+  const out: RadioAnswer[] = []
+  for (const entry of Array.isArray(raw) ? (raw as unknown[]) : []) {
+    const { id, accepted, summary } = (entry ?? {}) as Partial<Record<keyof RadioAnswer, unknown>>
+    if (typeof id !== 'string' || !id || out.some((a) => a.id === id)) continue
+    const text = typeof summary === 'string' ? summary : ''
+    out.push({ id, accepted: accepted === true && text !== '', summary: text })
+  }
+  return out
+}
+
+/**
  * A journey read back from a save.
  *
  * Everything but the destination can be worked out again, so damage costs some
@@ -218,5 +235,6 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     checkpointAt: whole(saved.checkpointAt, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     control: saved.control === 'manual' ? 'manual' : 'autopilot',
     paused: saved.paused === true,
+    radio: cleanRadio(saved.radio),
   }
 }

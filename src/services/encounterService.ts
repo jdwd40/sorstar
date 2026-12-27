@@ -1,4 +1,5 @@
 import type {
+  Commodity,
   CommodityId,
   EncounterResult,
   GameState,
@@ -280,6 +281,38 @@ export function encounterOptions(state: GameState, pending: PendingEncounter): E
 }
 
 /**
+ * What a convoy is selling: the good, its price, and as many as fit the hold
+ * and the purse. `units` is zero when either is empty.
+ *
+ * Priced against the market the ship is leaving, which the player has already
+ * seen: the convoy is offering a discount on what this sector pays today, not
+ * an oracle on what the destination will open at.
+ */
+export function convoyPallet(
+  state: GameState,
+  pending: PendingEncounter,
+  choiceId: string,
+): { commodity: Commodity; unit: number; units: number } {
+  const key = `${pending.id}:${choiceId}`
+  const commodity = COMMODITIES[hashString(`${key}:pallet`) % COMMODITIES.length]
+  const listed = state.markets[pending.originPlanetId]?.[commodity.id]?.price ?? commodity.basePrice
+  const discount =
+    ENCOUNTER_CONVOY_DISCOUNT_MIN +
+    (hashString(`${key}:discount`) % 1000) / 1000 *
+      (ENCOUNTER_CONVOY_DISCOUNT_MAX - ENCOUNTER_CONVOY_DISCOUNT_MIN)
+  const unit = Math.max(1, Math.round(listed * discount))
+  const units = Math.max(
+    0,
+    Math.min(
+      draw(`${key}:units`, ENCOUNTER_CARGO_MIN_UNITS, ENCOUNTER_CARGO_MAX_UNITS),
+      cargoFree(state),
+      Math.floor(state.credits / unit),
+    ),
+  )
+  return { commodity, unit, units }
+}
+
+/**
  * What one choice actually did, as a value.
  *
  * Every figure is drawn from `pending.id` and the choice id, so the outcome is a
@@ -355,28 +388,8 @@ export function resolveEncounterChoice(
 
     case 'merchant-convoy': {
       if (choiceId !== 'buy') return { message: 'You waved them on.' }
-      const free = cargoFree(state)
-      if (free <= 0) return { message: 'No room in the hold for a pallet.' }
-      const commodity = COMMODITIES[hashString(`${key}:pallet`) % COMMODITIES.length]
-      // Quoted against the market the ship is leaving, which the player has
-      // already seen: the convoy is offering a discount on what this sector
-      // pays today, not an oracle on what the destination will open at.
-      const listed =
-        state.markets[pending.originPlanetId]?.[commodity.id]?.price ?? commodity.basePrice
-      const discount =
-        ENCOUNTER_CONVOY_DISCOUNT_MIN +
-        (hashString(`${key}:discount`) % 1000) / 1000 *
-          (ENCOUNTER_CONVOY_DISCOUNT_MAX - ENCOUNTER_CONVOY_DISCOUNT_MIN)
-      const unit = Math.max(1, Math.round(listed * discount))
-      // What the hold has room for and the purse has in it, in that order.
-      const units = Math.max(
-        0,
-        Math.min(
-          draw(`${key}:units`, ENCOUNTER_CARGO_MIN_UNITS, ENCOUNTER_CARGO_MAX_UNITS),
-          free,
-          Math.floor(state.credits / unit),
-        ),
-      )
+      if (cargoFree(state) <= 0) return { message: 'No room in the hold for a pallet.' }
+      const { commodity, unit, units } = convoyPallet(state, pending, choiceId)
       if (units <= 0) return { message: 'Could not afford the pallet.' }
       return {
         creditsDelta: -unit * units,

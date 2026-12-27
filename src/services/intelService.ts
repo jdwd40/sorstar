@@ -30,6 +30,48 @@ export interface TradeLead {
   travelDays: number
 }
 
+export interface SaleForecast {
+  expected: { unitPrice: number; proceeds: number }
+  low: { unitPrice: number; proceeds: number }
+  high: { unitPrice: number; proceeds: number }
+}
+
+/**
+ * What a load should fetch at a port `days` from now. A forecast, not a quote.
+ *
+ * `quoteSell` knows the arrival price exactly, because the day's drift is a pure
+ * function of (planet, commodity, day) - so routing intel through it handed the
+ * player a solved problem and turned the Navigation Array into a calculator.
+ * This prices the destination on its structural value, which is the
+ * expectation, and brackets it with the drift it cannot see.
+ *
+ * Only for a ship with a Navigation Array: callers check `navLevel`.
+ */
+export function forecastSale(
+  state: GameState,
+  planetId: string,
+  commodityId: CommodityId,
+  qty: number,
+  days: number,
+): SaleForecast | null {
+  const planet = PLANET_MAP[planetId]
+  const listing = state.markets[planetId]?.[commodityId]
+  if (!planet || !listing) return null
+  // The destination re-prices once per day of travel, so quote the market as it
+  // will actually stand on arrival - then apply the impact of dumping the load
+  // into it, since `sellCommodity` prices the same way.
+  const onArrival = { ...listing, stock: projectStock(listing, days) }
+  // A market event the player can already see is known news, so it goes into the
+  // forecast rather than the band - but only if it is still running on the
+  // arrival day. One that expires in transit is not, and pricing it in would
+  // promise a shortage that has already ended. Events that have not started yet
+  // are not knowable, and are not predicted.
+  const scale = commodityEventScale(state.activeEvents, planetId, commodityId, state.day + days)
+  const at = (drift: number) =>
+    quoteSellForecast(planet, COMMODITY_MAP[commodityId], onArrival, qty, drift, scale)
+  return { expected: at(1), low: at(1 - DAILY_PRICE_DRIFT), high: at(1 + DAILY_PRICE_DRIFT) }
+}
+
 /**
  * Returns the best buy->sell opportunities visible from the player's
  * current planet. Used to render market intelligence once the Navigation
@@ -126,46 +168,7 @@ function computeTradeLeads(state: GameState): TradeLead[] {
       if (runQty <= 0) continue
 
       const buyQuote = quoteBuy(currentPlanet, commodity, listing, runQty, state.day, hereScale)
-      // The destination re-prices once per day of travel, so quote the market
-      // as it will actually stand on arrival - then apply the impact of
-      // dumping the load into it, since `sellCommodity` prices the same way.
-      const onArrival = { ...sellListing, stock: projectStock(sellListing, days) }
-
-      // A market event the player can already see is known news, so it goes
-      // into the forecast rather than the band - but only if it is still
-      // running on the arrival day. One that expires in transit is not, and
-      // pricing it in would promise a shortage that has already ended. Events
-      // that have not started yet are not knowable, and are not predicted.
-      const arrivalScale = commodityEventScale(
-        events,
-        planet.id,
-        commodity.id,
-        state.day + days,
-      )
-
-      // Forecast, not a quote. `quoteSell` knows the arrival price exactly,
-      // because the day's drift is a pure function of (planet, commodity, day)
-      // - so routing intel through it handed the player a solved problem and
-      // turned the Navigation Array into a calculator. The forecast prices the
-      // destination on its structural value, which is the expectation, and
-      // brackets it with the drift it cannot see.
-      const forecast = quoteSellForecast(planet, commodity, onArrival, runQty, 1, arrivalScale)
-      const low = quoteSellForecast(
-        planet,
-        commodity,
-        onArrival,
-        runQty,
-        1 - DAILY_PRICE_DRIFT,
-        arrivalScale,
-      )
-      const high = quoteSellForecast(
-        planet,
-        commodity,
-        onArrival,
-        runQty,
-        1 + DAILY_PRICE_DRIFT,
-        arrivalScale,
-      )
+      const { expected: forecast, low, high } = forecastSale(state, planet.id, commodity.id, runQty, days)!
       const sell = forecast.unitPrice
 
       // Net is taken from the whole-credit totals rather than from the average
