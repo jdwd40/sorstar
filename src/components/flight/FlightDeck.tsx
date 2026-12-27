@@ -6,9 +6,11 @@ import type { Journey } from '../../types/game'
 import { fmt, fmtClock } from '../../utils/format'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
+import EngineVolume from './EngineVolume'
 import FlightStage from './FlightStage'
 import ManualControls from './ManualControls'
 import { useHelm, type HelmControls } from './useHelm'
+import { useEngineSound } from './useEngineSound'
 
 interface FlightDeckProps {
   journey: Journey
@@ -97,6 +99,7 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
   const helm = useHelm(journey, tick, setManual)
   const [now, live, traffic] = useFlight(journey, helm)
   const [soundOn, setSoundOn] = useSoundEnabled()
+  useEngineSound(journey.paused, live, traffic)
   const deck = useRef<HTMLElement>(null)
   // Only a flight still at its berth was launched just now; a reloaded one was not.
   const [launchedAt] = useState(() => (journey.flight.elapsedMs === 0 ? performance.now() : -Infinity))
@@ -213,6 +216,8 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
           {soundOn ? 'Sound on' : 'Sound off'}
         </button>
       </div>
+
+      <EngineVolume muted={!soundOn} />
 
       {children?.(now)}
 

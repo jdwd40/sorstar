@@ -1,3 +1,4 @@
+import type { FuelReceipt } from '../services/propulsionService'
 import type { FlightState } from '../flight/progress'
 
 export type CommodityId =
@@ -55,6 +56,8 @@ export interface Ship {
   cargoLevel: number
   engineLevel: number
   navLevel: number
+  /** Prepaid fuel for later trips. Not cargo, and not the commodity named Fuel. */
+  propulsionUnits: number
 }
 
 export interface Cargo {
@@ -330,6 +333,11 @@ export interface GameState {
    * other journey can start and nothing can be traded until it is over.
    */
   journey: Journey | null
+  /**
+   * What has been bought at stops on the flight under way. Emptied when it
+   * docks. Kept beside the journey rather than in it: see `serviceStop`.
+   */
+  receipts: FuelReceipt[]
   /** A port the player means to look at next. A note to self; it does nothing. */
   markedPlanetId: string | null
   stats: Stats

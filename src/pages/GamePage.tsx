@@ -304,9 +304,8 @@ export default function GamePage() {
   }
 
   const launch = (destId: string): ActionResult => {
-    const res = runFlight(bookJourney(destId))
-    if (res.ok) sound.travel()
-    return res
+    // No warp burst: on the highway the engine is what is heard.
+    return runFlight(bookJourney(destId))
   }
 
   const showArrival = (info: TravelResult) => setArrival({ info })
