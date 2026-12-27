@@ -41,6 +41,7 @@ import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyHighway } from './verify-highway'
+import { verifyRoadUsers } from './verify-road-users'
 import { verifyJourney } from './verify-journey'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
@@ -2117,6 +2118,9 @@ check(
 // Highway flight: timing, speed zones and progression (src/flight).
 verifyFlight(check)
 verifyHighway(check)
+
+// Other vehicles in the 3D view.
+verifyRoadUsers(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
