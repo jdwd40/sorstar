@@ -2,9 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { lastCall, manoeuvreStopId, type FlightReadout, type ManoeuvreStage } from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
 import {
+  DETOUR_MS,
   SERVICE_NAME,
   berthOf,
-  detourMs,
   stationAt,
   stationsOn,
   type Station,
@@ -184,7 +184,7 @@ export default function StationPanel(props: StationPanelProps) {
                   ? 'Moving over'
                   : requested
                     ? 'Exits on autopilot'
-                    : `Adds ${Math.ceil(detourMs(route, station.exitId) / 5_000) * 5} s and your stay`}
+                    : `Adds ${Math.ceil(DETOUR_MS / 5_000) * 5} s and your stay`}
               </p>
             </div>
             {/* One button throughout, so a keyboard on it is not left behind when it changes its mind. */}

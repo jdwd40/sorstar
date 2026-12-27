@@ -1,4 +1,4 @@
-import { PLANET_MAP, distanceBetween } from '../data/gameData'
+import { PLANETS, PLANET_MAP, distanceBetween } from '../data/gameData'
 import {
   APPROACH_BRAKE_MS,
   APPROACH_HOLD_MS,
@@ -13,6 +13,7 @@ import {
   DOCKING_LIMIT,
   DOCKING_MS,
   DOCKING_SPEED,
+  END_STAGE_MS,
   EXIT_SPACING_MS,
   LANE_WIDTH,
   MAX_PACE,
@@ -21,6 +22,7 @@ import {
   MIN_SCHEDULED_LY,
   SCHEDULE_SECONDS,
   SIGN_LEAD_MS,
+  STAGE_MS,
 } from './constants'
 
 /** The five stretches of a journey, in the order they are flown. */
@@ -70,6 +72,20 @@ export interface RouteExit {
   lane: number
 }
 
+/**
+ * What a stretch of open cruise is for. A long road is a run of these, each
+ * with its own traffic and its own view, so ten minutes is not ninety seconds
+ * played seven times.
+ */
+export type StageKind = 'departure' | 'wave' | 'quiet' | 'interchange' | 'service' | 'patrol' | 'reveal'
+
+/** One stretch of open cruise, measured in metres from the departure berth. */
+export interface RouteStage {
+  kind: StageKind
+  start: number
+  end: number
+}
+
 /** One direction of one journey. Plain data: safe to store, send or compare. */
 export interface FlightRoute {
   id: string
@@ -85,7 +101,16 @@ export interface FlightRoute {
   profile: ProfilePiece[]
   signs: RouteSign[]
   exits: RouteExit[]
+  /**
+   * The open cruise as a run of stages, in the order they are flown. The return
+   * trip crosses the same stretches the other way, except that the first is
+   * always leaving the origin and the last always the destination coming into view.
+   */
+  stages: RouteStage[]
 }
+
+/** The parts of every trip that are not open cruise. */
+const FIXED_MS = DEPARTURE_MS + MERGE_MS + CRUISE_BRAKE_MS + APPROACH_HOLD_MS + APPROACH_BRAKE_MS + DOCKING_MS
 
 export type FlightRoutePlan = { ok: true; route: FlightRoute } | { ok: false; reason: string }
 
@@ -97,6 +122,80 @@ export type FlightRoutePlan = { ok: true; route: FlightRoute } | { ok: false; re
 export function scheduledSeconds(distanceLy: number): number {
   const ly = Number.isFinite(distanceLy) ? Math.round(distanceLy) : MIN_SCHEDULED_LY
   return SCHEDULE_SECONDS[Math.min(MAX_SCHEDULED_LY, Math.max(MIN_SCHEDULED_LY, ly))]
+}
+
+/** How many signed exits a road with this scheduled time has. */
+export function exitCountFor(scheduledMs: number): number {
+  return Math.max(1, Math.round((scheduledMs - FIXED_MS) / EXIT_SPACING_MS))
+}
+
+/**
+ * Which exit a road's service stop is at, counted from 1 from either end, or
+ * null if the road has none: the one nearest the middle, on roads of three
+ * light years or more.
+ */
+export function stationExitNumber(distanceLy: number, exitCount: number): number | null {
+  return distanceLy < 3 ? null : Math.ceil(exitCount / 2)
+}
+
+/** A repeatable number from the two worlds a road joins, the same in both directions. */
+function pairNumber(a: string, b: string): number {
+  const key = a < b ? `${a}|${b}` : `${b}|${a}`
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (Math.imul(h, 31) + key.charCodeAt(i)) >>> 0
+  return h
+}
+
+const MIDDLE_STAGES: StageKind[] = ['wave', 'quiet', 'interchange', 'patrol']
+
+/**
+ * Lays the open cruise out as stages. Each end is a stretch beside a port,
+ * `END_STAGE_MS` long or a fifth of the cruise if that is less. The middle is
+ * cut into stretches of about `STAGE_MS`: the one holding the service stop is
+ * for that, and the rest take turns at traffic, quiet, an interchange and a
+ * patrol stretch, starting from a different one on each road. The layout is the
+ * same from either end, so a return trip passes the same places in reverse.
+ */
+function layStages(
+  fromId: string,
+  toId: string,
+  distanceLy: number,
+  cruiseMs: number,
+  exitCount: number,
+  start: number,
+  end: number,
+): RouteStage[] {
+  const endMs = Math.min(END_STAGE_MS, cruiseMs * 0.2)
+  const middleMs = cruiseMs - 2 * endMs
+  let count = Math.max(1, Math.round(middleMs / STAGE_MS))
+  // Worked out from the world `PLANETS` lists first, then turned round for the
+  // trip back. Exits are spaced evenly, so the stop falls in the same stretch.
+  const station = stationExitNumber(distanceLy, exitCount)
+  // How far through the middle the stop is, from 0 to 1.
+  const through = station === null ? 0 : (((station - 0.5) / exitCount) * cruiseMs - endMs) / middleMs
+  // A stop must lie inside a stage, not on the line between two: one more stage moves the lines.
+  const line = Math.round(through * count)
+  if (station !== null && Math.abs(through * count - line) < 0.05 && line > 0 && line < count) count++
+  const serviceAt = station === null ? -1 : Math.min(count - 1, Math.max(0, Math.floor(through * count)))
+  const first = pairNumber(fromId, toId) % MIDDLE_STAGES.length
+  const kinds: StageKind[] = []
+  let turn = 0
+  for (let place = 0; place < count; place++) {
+    kinds.push(place === serviceAt ? 'service' : MIDDLE_STAGES[(first + turn++) % MIDDLE_STAGES.length])
+  }
+  const order = (id: string): number => PLANETS.findIndex((planet) => planet.id === id)
+  if (order(fromId) > order(toId)) kinds.reverse()
+  const metres = (ms: number): number => start + ((end - start) * ms) / cruiseMs
+  const stages: RouteStage[] = [{ kind: 'departure', start, end: metres(endMs) }]
+  for (let i = 0; i < count; i++) {
+    stages.push({
+      kind: kinds[i],
+      start: metres(endMs + (middleMs * i) / count),
+      end: metres(endMs + (middleMs * (i + 1)) / count),
+    })
+  }
+  stages.push({ kind: 'reveal', start: metres(cruiseMs - endMs), end })
+  return stages
 }
 
 /**
@@ -123,9 +222,7 @@ export function planFlight(
 
   const distanceLy = distanceBetween(from, to)
   const scheduledMs = scheduledSeconds(distanceLy) * 1000
-  const fixedMs =
-    DEPARTURE_MS + MERGE_MS + CRUISE_BRAKE_MS + APPROACH_HOLD_MS + APPROACH_BRAKE_MS + DOCKING_MS
-  const cruiseMs = scheduledMs - fixedMs
+  const cruiseMs = scheduledMs - FIXED_MS
 
   // The standard profile, written in time so its length is the schedule by
   // construction. Distances fall out of it; nothing is tuned to fit.
@@ -183,7 +280,7 @@ export function planFlight(
   // Exits sit evenly along the open cruise of this direction. The way back has
   // its own: arriving takes more road than leaving, so the two do not line up.
   const open = profile[2]
-  const exitCount = Math.max(1, Math.round(cruiseMs / EXIT_SPACING_MS))
+  const exitCount = exitCountFor(scheduledMs)
   const signLead = (CRUISE_SPEED * SIGN_LEAD_MS) / 1000
   const exits: RouteExit[] = Array.from({ length: exitCount }, (_, i) => {
     const distance =
@@ -213,6 +310,7 @@ export function planFlight(
     profile,
     signs,
     exits,
+    stages: layStages(from.id, to.id, distanceLy, cruiseMs, exitCount, open.startDistance, open.endDistance),
   }
   // A limit sign stands ahead of every change of limit, far enough back that a
   // ship on the timetable passes it before it has to start slowing.
