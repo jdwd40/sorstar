@@ -5,6 +5,8 @@
  */
 import { DoubleSide, Group, Mesh, Raycaster, Vector3, type Material } from 'three'
 import { buildPort } from '../src/components/flight/highway/ports'
+import { worldsWithLooks } from '../src/components/flight/highway/worlds'
+import { STAGE_PROPS } from '../src/components/flight/highway/stages'
 import { Kit } from '../src/components/flight/highway/kit'
 import { ONCOMING_LATERAL, createRoadPath, type RoadPoint } from '../src/components/flight/highway/roadPath'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
@@ -64,10 +66,15 @@ export function verifyHighway(check: Check): void {
   }
   check(step < 4, `highway: the road widens and narrows without a step (${step.toFixed(1)} m per metre at most)`)
 
+  check(
+    PLANETS.every(({ id }) => worldsWithLooks.includes(id)),
+    'highway: every world has a port of its own',
+  )
+
   // Kit draws its textures on a canvas. Only the shapes matter here.
   Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => null }) } })
   const kit = new Kit()
-  for (const id of ['eden', 'ironreach']) {
+  for (const { id } of PLANETS) {
     for (const arriving of [true, false]) {
       const port = new Group()
       port.add(buildPort(kit, PLANET_MAP[id], arriving).model)
@@ -96,6 +103,23 @@ export function verifyHighway(check: Check): void {
         check(hits === 0, `highway: ${id}, ${arriving ? 'arriving' : 'leaving'}: ${way} clear (${hits} blocked)`)
       }
     }
+  }
+  for (const [kind, prop] of Object.entries(STAGE_PROPS)) {
+    const parts = new Group()
+    prop.build(kit, parts)
+    parts.traverse((part) => {
+      if (part instanceof Mesh) (part.material as Material).side = DoubleSide
+    })
+    parts.updateMatrixWorld(true)
+    let hits = 0
+    for (const [left, right, low, high] of [[-45, 220, -3, 40], [ONCOMING_LATERAL - 45, ONCOMING_LATERAL + 45, 5, 48]]) {
+      for (let x = left; x <= right; x += 5) {
+        for (let y = low; y <= high; y += 3) {
+          if (new Raycaster(new Vector3(x, y, 3000), new Vector3(0, 0, -1), 0, 6000).intersectObject(parts, true).length > 0) hits++
+        }
+      }
+    }
+    check(hits === 0, `highway: a ${kind} stretch leaves both roads and the exits clear (${hits} blocked)`)
   }
   kit.dispose()
 }

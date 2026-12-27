@@ -15,9 +15,6 @@ import {
 
 const LoadedView = loadFlightView ? lazy(loadFlightView) : null
 
-/** The worlds the loaded view has models for. A road to any other is shown on the road view. */
-const MODELLED: readonly string[] = ['eden', 'ironreach']
-
 class ViewBoundary extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
 
@@ -69,7 +66,6 @@ export default function FlightStage(props: StageProps) {
     </div>
   )
   const onFail = () => setFallback('broken')
-  const modelled = MODELLED.includes(props.route.fromId) && MODELLED.includes(props.route.toId)
   const onFrame = (at: number) => {
     const [seen, pace] = judgeFrame(watch.current, at)
     watch.current = seen
@@ -94,7 +90,7 @@ export default function FlightStage(props: StageProps) {
 
   return (
     <div className="relative">
-      {LoadedView && modelled && !simple ? (
+      {LoadedView && !simple ? (
         <ViewBoundary onFail={onFail}>
           <Suspense
             fallback={
@@ -110,7 +106,7 @@ export default function FlightStage(props: StageProps) {
       ) : (
         road
       )}
-      {LoadedView && modelled && (
+      {LoadedView && (
         <>
           <p
             role="status"

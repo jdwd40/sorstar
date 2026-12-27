@@ -1,16 +1,19 @@
 import {
+  AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
   CanvasTexture,
   Color,
   ConeGeometry,
   CylinderGeometry,
+  DoubleSide,
   Group,
   IcosahedronGeometry,
   Material,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  PlaneGeometry,
   SRGBColorSpace,
   SphereGeometry,
   Texture,
@@ -31,6 +34,7 @@ export class Kit {
   readonly tube = this.own(new CylinderGeometry(1, 1, 1, 16))
   readonly cone = this.own(new ConeGeometry(1, 1, 12))
   readonly ball = this.own(new SphereGeometry(1, 20, 14))
+  readonly sheet = this.own(new PlaneGeometry(1, 1))
   readonly rock = this.own(new IcosahedronGeometry(1, 0))
   /** A round soft light, for sprites and points. */
   readonly glow = this.own(softDot())
@@ -57,6 +61,31 @@ export class Kit {
   /** A lit surface: the same brightness whatever the sun does. */
   light(color: string, far = false): MeshBasicMaterial {
     return this.cached(`l${color}${far}`, () => new MeshBasicMaterial({ color, fog: !far }))
+  }
+
+  /** A soft light hanging in the air, square to the road. */
+  haze(
+    parent: Object3D,
+    color: string,
+    opacity: number,
+    at: readonly [number, number, number],
+    [w, h]: readonly [number, number],
+  ): void {
+    const air = this.cached(
+      `h${color}${opacity}`,
+      () =>
+        new MeshBasicMaterial({
+          map: this.glow,
+          color,
+          opacity,
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          side: DoubleSide,
+          fog: false,
+        }),
+    )
+    this.add(parent, this.sheet, air, at, [w, h, 1])
   }
 
   /** Adds a stretched part to `parent`. */

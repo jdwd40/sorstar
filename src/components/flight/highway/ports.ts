@@ -10,12 +10,14 @@ import {
   RingGeometry,
   ShaderMaterial,
   SphereGeometry,
-  TorusGeometry,
+  Vector3,
   type Texture,
 } from 'three'
 import type { Planet } from '../../../types/game'
 import { planetStyle, type PlanetStyle } from '../../ui/planetStyle'
 import { sequence, type Kit } from './kit'
+import { worldLook } from './worlds'
+import type { Scatter } from './worlds/look'
 
 /**
  * A port and the world it orbits, with the berth at the origin and the station
@@ -29,51 +31,34 @@ import { sequence, type Kit } from './kit'
  */
 export interface Port {
   model: Group
+  /** The world itself, and where it hangs as seen from the berth. */
+  world: Group
+  hangs: Vector3
   /** What drifts past beside the road near this port. */
-  scatter: 'farm' | 'rock'
-}
-
-/** Where a world hangs: across, up, and beyond the berth, with its radius. */
-interface Sky {
-  arriving: readonly [number, number, number, number]
-  leaving: readonly [number, number, number, number]
-}
-
-const FARM_SKY: Sky = {
-  // A broad green horizon under the farms.
-  arriving: [2600, -4700, -9500, 5600],
-  leaving: [-6200, -2600, 6500, 3600],
-}
-const ORE_SKY: Sky = {
-  // A small dark world high on the left, its ring across the lanes.
-  arriving: [-2500, 1500, -9000, 1900],
-  leaving: [5200, 900, 7000, 1700],
+  scatter: Scatter
 }
 
 export function buildPort(kit: Kit, planet: Planet, arriving: boolean): Port {
   const style = planetStyle(planet)
-  const ore = style.texture === 'rock' || style.texture === 'crater' || style.texture === 'pipes'
+  const look = worldLook(planet.id)
   const model = new Group()
 
   const station = new Group()
-  buildBerth(kit, station, style)
-  if (ore) buildOreDocks(kit, station, style)
-  else buildFarms(kit, station, style)
+  buildBerth(kit, station, style, look.hall ?? true)
+  look.build(kit, station, style)
   // Turned end for end, not around: the through lanes stay on the left. Every
   // part is the same shape back to front.
   if (!arriving) for (const part of station.children) part.position.z *= -1
   model.add(kit.bake(station))
 
-  const [x, y, z, radius] = (ore ? ORE_SKY : FARM_SKY)[arriving ? 'arriving' : 'leaving']
+  const [x, y, z, radius] = look.sky[arriving ? 'arriving' : 'leaving']
   const world = buildWorld(kit, style, radius)
   // Leaving, "beyond the berth" is behind the ship; these are given ahead of it.
-  world.position.set(x, y, arriving ? z : -z)
-  model.add(world)
-  return { model, scatter: ore ? 'rock' : 'farm' }
+  return { model, world, hangs: new Vector3(x, y, arriving ? z : -z), scatter: look.scatter }
 }
 
 /** The docking cradle: an open-topped slip with lights that run in to the berth. */
-function buildBerth(kit: Kit, station: Group, style: PlanetStyle): void {
+function buildBerth(kit: Kit, station: Group, style: PlanetStyle, hall: boolean): void {
   const steel = kit.paint('#475569', true)
   const lamp = kit.light(style.rim, true)
   kit.add(station, kit.box, steel, [0, -8, 0], [33, 2, 110])
@@ -83,6 +68,7 @@ function buildBerth(kit: Kit, station: Group, style: PlanetStyle): void {
     // Lead-in lights, set in the edge of the lane.
     for (let z = 80; z <= 400; z += 40) kit.add(station, kit.box, lamp, [side * 15, -3.7, z], [1.2, 0.5, 6])
   }
+  if (!hall) return
   // The arch the ship stops short of, and the hall behind it.
   for (const side of [-1, 1]) kit.add(station, kit.box, steel, [side * 16, 11, -70], [2, 42, 6])
   kit.add(station, kit.box, steel, [0, 34, -70], [34, 5, 6])
@@ -93,74 +79,6 @@ function buildBerth(kit: Kit, station: Group, style: PlanetStyle): void {
   kit.add(station, kit.box, lamp, [0, 6, -89.8], [27, 25, 0.6])
   kit.add(station, kit.box, steel, [0, 6, -89.4], [25, 23, 0.8])
   for (let y = -3; y <= 15; y += 4.5) kit.add(station, kit.box, kit.paint('#1e293b', true), [0, y, -88.9], [23, 1, 0.6])
-}
-
-/** Eden: a great wheel of greenhouses above the port, and sunlit fields down both sides of the approach. */
-function buildFarms(kit: Kit, station: Group, style: PlanetStyle): void {
-  const frame = kit.paint('#e2e8f0', true)
-  const leaf = kit.light(style.core, true)
-  const bright = kit.light(style.rim, true)
-  kit.add(station, kit.own(new TorusGeometry(150, 9, 8, 48)), frame, [40, 205, -200], [1, 1, 1])
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2
-    kit.add(station, kit.ball, i % 2 ? leaf : bright, [40 + Math.cos(a) * 150, 205 + Math.sin(a) * 150, -200], [22, 22, 22])
-  }
-  for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
-    kit.add(station, kit.box, frame, [40, 205, -200], [300, 4, 4]).rotation.z = a
-  }
-  // Greenhouses beyond the apron.
-  for (let i = 0; i < 8; i++) {
-    const z = -60 + i * 26
-    kit.add(station, kit.box, frame, [64, -3, z], [24, 6, 23])
-    kit.add(station, kit.ball, i % 2 ? leaf : bright, [64, 0, z], [10.5, 11, 10.5])
-  }
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const x = side * (side < 0 ? 330 : 215) + side * (i % 2) * 150
-      const y = -40 + (i % 3) * 26
-      const z = 120 + i * 230
-      kit.add(station, kit.box, frame, [x, y, z], [130, 5, 190])
-      for (const row of [-42, -14, 14, 42]) kit.add(station, kit.box, row > 0 ? bright : leaf, [x + row, y + 5, z], [18, 7, 170])
-    }
-  }
-}
-
-/** Ironreach: ring docks the whole highway runs through, and ore gantries with amber lamps. */
-function buildOreDocks(kit: Kit, station: Group, style: PlanetStyle): void {
-  const iron = kit.paint(style.shade, true)
-  const rust = kit.paint(style.core, true)
-  const lamp = kit.light(style.rim, true)
-  for (const [radius, z] of [[128, -190], [262, -270], [330, -350]] as const) {
-    kit.add(station, kit.own(new TorusGeometry(radius, 7, 6, 40)), rust, [0, 20, z], [1, 1, 1])
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2
-      kit.add(station, kit.box, lamp, [Math.cos(a) * radius, 20 + Math.sin(a) * radius, z + 9], [9, 9, 3])
-    }
-  }
-  const random = sequence(7)
-  // Hoppers heaped with ore beyond the apron.
-  for (let i = 0; i < 8; i++) {
-    const z = -60 + i * 26
-    kit.add(station, kit.box, rust, [64, -2, z], [22, 10, 22])
-    const heap = kit.add(station, kit.rock, iron, [64, 4, z], [11, 10, 11])
-    heap.rotation.y = random() * 3
-    kit.add(station, kit.box, lamp, [52.6, 1, z], [0.8, 2, 8])
-  }
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const x = side * (side < 0 ? 275 : 215)
-      const z = 110 + i * 210
-      const tall = 90 + random() * 70
-      // A tower, a jib over the ore, a lamp at each end and the ore itself.
-      for (const leg of [-9, 9]) kit.add(station, kit.box, iron, [x + leg, tall / 2 - 40, z], [4, tall, 4])
-      for (let y = -30; y < tall - 50; y += 22) kit.add(station, kit.box, iron, [x, y, z], [20, 2.5, 3])
-      kit.add(station, kit.box, rust, [x + side * 38, tall - 40, z], [120, 5, 6])
-      kit.add(station, kit.box, lamp, [x - side * 20, tall - 45, z], [5, 5, 5])
-      kit.add(station, kit.box, lamp, [x + side * 96, tall - 45, z], [5, 5, 5])
-      const ore = kit.add(station, kit.rock, iron, [x + side * 80, tall - 110, z], [30, 24, 34])
-      ore.rotation.set(random() * 3, random() * 3, 0)
-    }
-  }
 }
 
 function buildWorld(kit: Kit, style: PlanetStyle, radius: number): Group {
