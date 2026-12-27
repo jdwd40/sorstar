@@ -17,11 +17,15 @@ export interface FlightViewProps {
   onFail: () => void
 }
 
+/** The frame a view is drawn in. Taller when the instruments are folded away. */
+export const STAGE_BOX =
+  'sector-chart relative h-[var(--stage-h)] overflow-hidden rounded-xl border border-indigo-400/20 outline-none'
+
 /**
- * The mounting point for the 3D view (#6). Set it to
- * `() => import('./HighwayView')`, a module whose default export takes
- * `FlightViewProps`. `FlightStage` shows the road view while it loads, and
+ * Where the 3D view comes in. Loaded when a flight is shown and not before, so
+ * docked play never downloads it. `FlightStage` shows the road view while it loads, and
  * instead of it if it fails to load, throws, or calls `onFail`. The clock, the
  * instruments and the controls live outside it and do not notice either way.
  */
-export const loadFlightView: (() => Promise<{ default: ComponentType<FlightViewProps> }>) | null = null
+export const loadFlightView: (() => Promise<{ default: ComponentType<FlightViewProps> }>) | null = () =>
+  import('./highway/HighwayView')

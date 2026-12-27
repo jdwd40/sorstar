@@ -277,8 +277,8 @@ export function planFlight(
     }
   }
 
-  // Exits sit evenly along the open cruise, so the road reads the same from
-  // either end: the middle exit of A to B is the middle exit of B to A.
+  // Exits sit evenly along the open cruise of this direction. The way back has
+  // its own: arriving takes more road than leaving, so the two do not line up.
   const open = profile[2]
   const exitCount = exitCountFor(scheduledMs)
   const signLead = (CRUISE_SPEED * SIGN_LEAD_MS) / 1000
