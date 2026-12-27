@@ -12,7 +12,7 @@ import { isMaxUpgrade, nextUpgradeCost } from '../services/playerService'
 import { carriedGoods, netWorth } from '../services/gameService'
 import { cargoFree, cargoUsed } from '../services/marketService'
 import { TANK_CAPACITY } from '../services/propulsionService'
-import { shipTank } from '../services/serviceStop'
+import { hasPrepaidFuel, shipTank } from '../services/serviceStop'
 import { fmt, fmtMoney } from '../utils/format'
 import type { ActionResult } from '../context/GameContext'
 import { StatTile } from './ui/StatusChip'
@@ -192,7 +192,7 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
             hint={`cr/day · ${fmt(game.stats.tripsMade)} trips`}
           />
           {/* Nothing to say until there has been a depot to fill it at. */}
-          {(tank.aboard > 0 || game.journey) && (
+          {hasPrepaidFuel(game) && (
             <StatTile
               label="Fuel tank"
               value={`${fmt(tank.aboard)}/${fmt(TANK_CAPACITY)}`}

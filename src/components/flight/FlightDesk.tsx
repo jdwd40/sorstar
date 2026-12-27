@@ -4,7 +4,7 @@ import type { FlightReadout } from '../../flight'
 import { describeContract } from '../../services/contractService'
 import { flightManifest } from '../../services/manifestService'
 import { quoteTripFuel } from '../../services/propulsionService'
-import { shipTank } from '../../services/serviceStop'
+import { hasPrepaidFuel, shipTank } from '../../services/serviceStop'
 import type { GameState } from '../../types/game'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 import { IconCargo } from '../ui/Icons'
@@ -58,7 +58,7 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
 
   return (
     <div className="space-y-3">
-      <FuelLine tank={shipTank(game, now.progress)} to={to.name} />
+      {hasPrepaidFuel(game) && <FuelLine tank={shipTank(game, now.progress)} to={to.name} />}
 
       <RadioCard
         game={game}

@@ -10,7 +10,7 @@ import { getTradeLeads } from '../src/services/intelService'
 import { buyUpgrade } from '../src/services/playerService'
 import { bookJourney, journeyRoute } from '../src/services/journeyService'
 import { canTravel, resolveEncounter, travel, travelCost, tripFuel } from '../src/services/travelService'
-import { fuelOffer, shipTank } from '../src/services/serviceStop'
+import { fuelOffer, hasPrepaidFuel, shipTank } from '../src/services/serviceStop'
 import { migrate } from '../src/services/migrate'
 import { PLANETS, SAVE_KEY, fuelCostBetween } from '../src/data/gameData'
 import { addStop, distanceAtStandardMs } from '../src/flight'
@@ -128,6 +128,17 @@ function verifyBills(check: Check): void {
   }
   check(same0 === routes, `fuel: with nothing prepaid every route costs what it always has (${same0}/${routes})`)
   check(agree === routes, `fuel: quote, guard, jump and highway charge the same, to the last credit (${agree}/${routes})`)
+
+  const plain = bookJourney(game(), 'ironreach', START).state
+  const drained = bookJourney(game({}, { propulsionUnits: 10 }), 'ironreach', START).state
+  check(
+    !hasPrepaidFuel(game()) &&
+      !hasPrepaidFuel(plain) &&
+      hasPrepaidFuel(game({}, { propulsionUnits: 10 })) &&
+      drained.ship.propulsionUnits === 0 &&
+      hasPrepaidFuel(drained),
+    'fuel: the gauge shows once something is prepaid, through the flight that uses it, and not before',
+  )
 
   // An interrupted jump keeps its accounts through the encounter.
   let resolved = 0

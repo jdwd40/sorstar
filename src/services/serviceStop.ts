@@ -33,6 +33,16 @@ export function shipTank(state: GameState, progress?: number): TankReading {
   })
 }
 
+/**
+ * Whether the tank is worth showing: something prepaid is in it, or went into
+ * the flight under way. Until a player has been to a depot it says nothing the
+ * fuel bill does not.
+ */
+export function hasPrepaidFuel(state: GameState): boolean {
+  const { journey, ship } = state
+  return ship.propulsionUnits > 0 || (journey !== null && flightReserve(state, journey) > journey.fuelPaid)
+}
+
 /** The ship at a service stop, or null if it is not resting at that one. */
 function depotVisit(state: GameState, stopId: string): DepotVisit | null {
   const { journey } = state
