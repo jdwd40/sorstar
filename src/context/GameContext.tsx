@@ -56,6 +56,10 @@ interface GameContextValue {
   setJourneyPaused: (paused: boolean) => ActionResult
   setManualControl: (manual: boolean) => ActionResult
   releaseStop: (stopId: string) => ActionResult
+  /** Takes or turns down a radio call. A call left alone needs neither. */
+  answerCall: (callId: string, accept: boolean) => ActionResult
+  /** Notes a port to look at later, or clears the note. */
+  markPlanet: (planetId: string | null) => ActionResult
   /** A flight that has docked and not yet been reported, including one that did so while away. */
   journeyArrival: TravelResult | null
   dismissJourneyArrival: () => void
@@ -386,6 +390,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const setJourneyPaused = useCallback((paused: boolean) => session.setJourneyPaused(paused), [session])
   const setManualControl = useCallback((manual: boolean) => session.setManualControl(manual), [session])
   const releaseStop = useCallback((stopId: string) => session.releaseStop(stopId), [session])
+  const answerCall = useCallback((id: string, accept: boolean) => session.answerCall(id, accept), [session])
+  const markPlanet = useCallback((id: string | null) => session.markPlanet(id), [session])
   const dismissJourneyArrival = useCallback(() => setJourneyArrival(null), [])
 
   const dismissPilotLost = useCallback(() => setPilotLost(null), [])
@@ -422,6 +428,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setJourneyPaused,
       setManualControl,
       releaseStop,
+      answerCall,
+      markPlanet,
       journeyArrival,
       dismissJourneyArrival,
     }),
@@ -456,6 +464,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setJourneyPaused,
       setManualControl,
       releaseStop,
+      answerCall,
+      markPlanet,
       journeyArrival,
       dismissJourneyArrival,
     ],
