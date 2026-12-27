@@ -100,6 +100,8 @@ export interface ShipBody {
   lateral: number
   /** A lane it has asked to enter and is waiting for. Traffic there makes room. */
   signal: number | null
+  /** True while the ship is off the road altogether, at a pull-over or a berth. Traffic ignores its hull. */
+  clear?: boolean
 }
 
 export interface Traffic {
@@ -303,14 +305,15 @@ const rear = (v: { distance: number; length: number }): number => v.distance - v
  * one brakes as hard as traffic comfortably does. `gap` is clear road between
  * them, less the standstill gap.
  */
-function safeSpeed(gap: number, leadSpeed: number, reaction: number, braking = COMFORT_BRAKING): number {
+export function safeSpeed(gap: number, leadSpeed: number, reaction: number, braking = COMFORT_BRAKING): number {
   const g = Math.max(0, gap)
   const k = braking * reaction
   return -k + Math.sqrt(k * k + leadSpeed * leadSpeed + 2 * braking * g)
 }
 
 /** The lanes the ship's hull is in: where it is going, and wherever it still overlaps. */
-function shipLanes(ship: ShipBody): number[] {
+export function shipLanes(ship: ShipBody): number[] {
+  if (ship.clear) return []
   const lanes = [ship.lane]
   for (let lane = 0; lane <= 3; lane++) {
     if (lane !== ship.lane && Math.abs(ship.lateral - laneCentre(lane)) < LANE_WIDTH - HULL_WIDTH / 2 + 2) lanes.push(lane)
@@ -325,7 +328,7 @@ const shipHull = (ship: ShipBody) => ({ distance: ship.distance, length: SHIP_LE
  * one behind there, with room for both to brake. `mover` is a vehicle, or null
  * for the ship.
  */
-function canEnter(traffic: Traffic, ship: ShipBody, mover: LiveVehicle | null, lane: number): boolean {
+export function canEnter(traffic: Traffic, ship: ShipBody, mover: TrafficVehicle | null, lane: number): boolean {
   const me = mover ?? shipHull(ship)
   const fits = (other: { distance: number; length: number; speed: number }, reaction: number): boolean => {
     if (other.distance >= me.distance) {
@@ -431,7 +434,7 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
     if (leadRear < Infinity) {
       speed = Math.min(speed, safeSpeed(leadRear - front(v) - STANDSTILL_GAP, leadSpeed, kind.headway))
     }
-    speed = Math.max(0, speed, v.speed - (soft ? COMFORT_BRAKING : EMERGENCY_BRAKING) * dt)
+    speed = Math.max(0, speed, v.speed - (soft ? 2 * COMFORT_BRAKING : EMERGENCY_BRAKING) * dt)
     v.braking = speed < v.speed - 1e-6
     v.speed = speed
     v.distance += speed * dt
@@ -588,12 +591,13 @@ function publish(route: FlightRoute, traffic: Traffic, ship: ShipBody): void {
   traffic.ship = ship
 }
 
-const bodyOf = (readout: FlightReadout, signal: number | null): ShipBody => ({
+const bodyOf = (readout: FlightReadout, signal: number | null, clear = false): ShipBody => ({
   distance: readout.distance,
   speed: readout.speed,
   lane: readout.lane,
   lateral: readout.lateral,
   signal,
+  clear,
 })
 
 /**
@@ -636,10 +640,11 @@ export function followTraffic(
   readout: FlightReadout,
   signal: number | null = null,
   options: TrafficOptions = {},
+  hullClear = false,
 ): Traffic {
   const gap = readout.elapsedMs - traffic.elapsedMs
   if (gap < 0 || gap > TRAFFIC_GAP_MS) return createTraffic(route, traffic.seed, readout, options)
-  const now = bodyOf(readout, signal)
+  const now = bodyOf(readout, signal, hullClear)
   if (gap === 0) {
     traffic.ship = now
     return traffic
@@ -785,10 +790,19 @@ export class HighwayDirector {
     return asked.input
   }
 
-  /** Brings traffic up to the ship's new position and returns everything to draw. */
-  follow(readout: FlightReadout): TrafficVehicle[] {
+  /**
+   * Brings traffic up to the ship's new position and returns everything to draw.
+   *
+   * `ask` is for whoever else is steering. `yieldLane` is a lane the ship must
+   * get into - a pilot's choice, a pull-over, the way back from one - and
+   * traffic behind it there drops back to make room; left out, the autopilot's
+   * own request stands. `hullClear` says the ship is off the road and traffic
+   * may pass where it was.
+   */
+  follow(readout: FlightReadout, ask: { yieldLane?: number | null; hullClear?: boolean } = {}): TrafficVehicle[] {
+    const signal = ask.yieldLane === undefined ? this.signal : ask.yieldLane
     this.traffic = this.traffic
-      ? followTraffic(this.route, this.traffic, readout, this.signal, this.options)
+      ? followTraffic(this.route, this.traffic, readout, signal, this.options, ask.hullClear === true)
       : createTraffic(this.route, this.seed, readout, this.options)
     this.last = readout
     return this.traffic.vehicles

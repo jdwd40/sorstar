@@ -572,6 +572,60 @@ export function verifyTraffic(check: Check): void {
     )
   }
 
+  // --- Other hands on the ship: a lane to make room in, and a hull off the road
+  {
+    // The ship flies 40 s, then something else takes it: it drops to `speed` in
+    // `lane` with slow-lane traffic coming up behind. `ask` is what traffic is told.
+    const taken = (ask: { yieldLane?: number | null; hullClear?: boolean }, lane: number, speed: number) => {
+      const director = new HighwayDirector(pilot, 808, { density: 'busy', blocks: ['convoy'] })
+      let flight = createFlight(pilot)
+      let readout = readFlight(pilot, flight)
+      director.follow(readout)
+      while (flight.elapsedMs < 40_000) {
+        const input = director.input()
+        flight = advanceFlight(pilot, flight, 1000 / 60, input).state
+        readout = readFlight(pilot, flight, input)
+        director.follow(readout)
+      }
+      const behind = new Set(director.traffic!.live.filter((v) => v.lane === 2 && v.distance < readout.distance).map((v) => v.id))
+      let passed = 0
+      let passedLate = 0
+      let gap = Infinity
+      const ship = { ...readout, speed, lane, lateral: (lane - 1) * 30 }
+      for (let i = 0; i < 60 * 25; i++) {
+        ship.elapsedMs += 1000 / 60
+        ship.distance += speed / 60
+        const before = new Map(director.traffic!.live.map((v) => [v.id, v.distance - (ship.distance - speed / 60)]))
+        gap = Infinity
+        for (const v of director.follow(ship, ask)) {
+          if (!behind.has(v.id)) continue
+          if ((before.get(v.id) ?? 1) < 0 && v.distance >= ship.distance) {
+            passed++
+            if (i > 600) passedLate++
+          }
+          if (v.distance < ship.distance) gap = Math.min(gap, ship.distance - SHIP_LENGTH / 2 - (v.distance + v.length / 2))
+        }
+      }
+      return { waiting: behind.size, passed, passedLate, gap }
+    }
+    const inTheWay = taken({}, 2, 0)
+    const offRoad = taken({ hullClear: true }, 2, 0)
+    const wanted = taken({ yieldLane: 2 }, 1, 100)
+    const unasked = taken({ yieldLane: null }, 1, 100)
+    check(
+      inTheWay.waiting >= 2 && inTheWay.passed === 0 && inTheWay.gap >= 5,
+      `traffic: ships coming up behind a stopped hull stop short of it (${inTheWay.gap.toFixed(0)} m, none of ${inTheWay.waiting} through)`,
+    )
+    check(
+      offRoad.passed === offRoad.waiting,
+      `traffic: a hull reported off the road is ignored, and traffic flies on past (${offRoad.passed} of ${offRoad.waiting})`,
+    )
+    check(
+      wanted.passedLate === 0 && wanted.passed < wanted.waiting && wanted.gap > STANDSTILL_GAP && unasked.passed > wanted.passed,
+      `traffic: traffic behind in a lane the ship has asked for drops back and holds ${wanted.gap.toFixed(0)} m off (${wanted.waiting - wanted.passed} of ${wanted.waiting} held; unasked, ${unasked.passed} go by)`,
+    )
+  }
+
   // --- Time left when held up ------------------------------------------------
   {
     const cruising = advanceFlight(pilot, createFlight(pilot), 30_000).state
