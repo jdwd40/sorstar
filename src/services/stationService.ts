@@ -2,10 +2,7 @@ import type { GameState, Journey } from '../types/game'
 import {
   SLIP_LENGTH,
   STATION_PLANS,
-  advanceRoadside,
   cancelExit,
-  createFlight,
-  createRoadside,
   leaveBerth,
   manoeuvreStopId,
   requestExit,
@@ -56,28 +53,12 @@ export function stationsOn(route: FlightRoute): Station[] {
 export const stationAt = (route: FlightRoute, exitId: string | null): Station | undefined =>
   stationsOn(route).find((station) => station.exitId === exitId)
 
-const detours = new Map<string, number>()
-
-/** What calling there adds to a flight on autopilot, in ms, for a ship that leaves the berth at once. */
-export function detourMs(route: FlightRoute, exitId: string): number {
-  const key = `${route.id}/${exitId}`
-  let extra = detours.get(key)
-  if (extra === undefined) {
-    let flight = createFlight(route)
-    let roadside = { ...createRoadside(), request: exitId as string | null }
-    const input = { control: 'autopilot' as const, wallet: { credits: 0, fuelReserve: 0 } }
-    // Twice the timetable is far more than any stop needs.
-    for (let ms = 0; ms < route.scheduledMs * 2 && !flight.docked; ms += 1_000) {
-      const left = leaveBerth(roadside)
-      const step = advanceRoadside(route, [], flight, left.ok ? left.roadside : roadside, 1_000, input)
-      flight = step.flight
-      roadside = step.roadside
-    }
-    extra = Math.max(0, flight.elapsedMs - route.scheduledMs)
-    detours.set(key, extra)
-  }
-  return extra
-}
+/**
+ * What calling at a stop adds to a flight on autopilot, for a ship that leaves
+ * the berth at once. Every slip road has the same shape, so it is the same at
+ * every stop; `verify-stations` flies all of them to hold it to that.
+ */
+export const DETOUR_MS = 7_300
 
 export interface Berth {
   station: Station
