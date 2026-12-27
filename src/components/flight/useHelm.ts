@@ -61,8 +61,10 @@ export interface HelmControls {
   setSpeedHold: (hold: boolean) => void
 }
 
+/** Whether the focused control wants these keys itself. A checkbox does not, so Hold speed leaves them to the ship. */
 const typing = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest('input, select, textarea, [contenteditable], [role="tablist"]') !== null
+  target instanceof Element &&
+  target.closest('input:not([type="checkbox"]), select, textarea, [contenteditable], [role="tablist"]') !== null
 
 /**
  * Joins the controls to the flight. The save says who has the ship; everything

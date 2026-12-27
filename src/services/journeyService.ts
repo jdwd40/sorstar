@@ -23,7 +23,8 @@ import {
 import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { journeyPatrols, logFines } from './patrolService'
-import { arrive, depart, type TravelResult } from './travelService'
+import { summariseTripFuel } from './propulsionService'
+import { arrive, depart, flightReserve, type TravelResult } from './travelService'
 
 /**
  * A highway flight as part of the save: booked once, moved on by the clock on
@@ -79,6 +80,7 @@ export function bookJourney(
   return {
     state: {
       ...departure.state,
+      receipts: [],
       journey: {
         id,
         seed: hashString(id),
@@ -181,7 +183,7 @@ export function syncJourney(
     const to = PLANET_MAP[journey.destinationPlanetId]
     const daysLeft = journey.departureDay + journey.gameDays - state.day
     // A fine taken on docking belongs to the day the ship docked, like the arrival.
-    const settled = logFines(arrive({ ...paid, journey: null }, to.id, daysLeft), fines)
+    const settled = logFines(arrive({ ...paid, journey: null, receipts: [] }, to.id, daysLeft), fines)
     return {
       state: settled,
       events: step.events,
@@ -193,6 +195,11 @@ export function syncJourney(
         toName: to.name,
         distanceLy: route.distanceLy,
         fuelCost: journey.fuelPaid,
+        fuel: summariseTripFuel(
+          { reserved: flightReserve(state, journey), paid: journey.fuelPaid },
+          state.receipts,
+          settled.ship.propulsionUnits,
+        ),
         days: journey.gameDays,
         arriveDay: settled.day,
         fines: step.roadside.patrol.receipts,
