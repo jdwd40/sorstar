@@ -39,6 +39,7 @@ import {
 import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
+import { verifyTraffic } from './verify-traffic'
 import { verifyJourney } from './verify-journey'
 import { verifySound } from './verify-sound'
 import { verifyRadio } from './verify-radio'
@@ -2113,6 +2114,9 @@ await verifyJourney(check)
 
 // The engine sound: one at a time, and every node let go.
 await verifySound(check)
+
+// Highway traffic and the autopilot that flies through it (src/flight/traffic.ts).
+verifyTraffic(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)

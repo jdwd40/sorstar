@@ -3,6 +3,9 @@
  * against a stand-in audio context that counts nodes. How it actually sounds is
  * measured in a browser by scripts/verify-audio.mjs.
  */
+import { HighwayDirector, advanceFlight, createFlight, planFlight, readFlight } from '../src/flight'
+import { MAX_PASSING_VOICES, PASSING_RANGE } from '../src/utils/soundEngine'
+
 type Check = (cond: boolean, label: string) => void
 
 class FakeParam {
@@ -64,12 +67,15 @@ class FakeContext {
   createOscillator = () => new FakeNode(this)
   createBiquadFilter = () => new FakeNode(this)
   createStereoPanner = () => new FakeNode(this)
+  noises = new Set<FakeNode>()
   createBufferSource = () => {
     if (this.failNoise) {
       this.attempts++
       throw new Error('NotSupportedError')
     }
-    return new FakeNode(this)
+    const node = new FakeNode(this)
+    this.noises.add(node)
+    return node
   }
   createBuffer = (_: number, length: number) => ({ getChannelData: () => new Float32Array(length) })
   resume = () => Promise.resolve()
@@ -90,6 +96,40 @@ class FakeContext {
   engines = () => [...this.live].filter((node) => node.to === this.destination).length
 }
 
+/** A whole busy flight through the real traffic, heard as the deck hears it. */
+function followsTraffic(
+  check: Check,
+  control: typeof import('../src/utils/soundEngineControl'),
+  passingShips: typeof import('../src/utils/soundEngine').passingShips,
+  ac: FakeContext,
+): void {
+  const plan = planFlight('eden', 'ironreach')
+  if (!plan.ok) return check(false, plan.reason)
+  const director = new HighwayDirector(plan.route, 7, { density: 'busy' })
+  let state = createFlight(plan.route)
+  // The engine's own two noise loops are not voices.
+  const sounding = () => [...ac.noises].filter((node) => ac.live.has(node) && node.stopAt === null).length - 2
+  let most = 0
+  let heard = 0
+  let wrong = 0
+  while (!state.docked) {
+    const readout = readFlight(plan.route, state)
+    const vehicles = director.follow(readout)
+    const ships = passingShips(vehicles, readout)
+    control.syncEngine(readout, ships)
+    const near = ships.filter((ship) => Math.hypot(ship.ahead, ship.across) < PASSING_RANGE).length
+    const voices = sounding()
+    if (voices !== Math.min(MAX_PASSING_VOICES, near)) wrong++
+    most = Math.max(most, voices)
+    if (voices > 0) heard++
+    ac.pass(0.5)
+    state = advanceFlight(plan.route, state, 100, director.input()).state
+  }
+  check(heard > 0, `ships are heard going by in a busy flight (${heard} of its tenths of a second)`)
+  check(wrong === 0, `the voices are the vehicles within range, no more and no fewer (${wrong} wrong)`)
+  check(most <= MAX_PASSING_VOICES, `no more than ${MAX_PASSING_VOICES} voices at once (${most})`)
+}
+
 export async function verifySound(check: Check): Promise<void> {
   const store = new Map<string, string>()
   const globals = globalThis as unknown as { window?: unknown }
@@ -104,7 +144,7 @@ export async function verifySound(check: Check): Promise<void> {
   try {
     const sound = await import('../src/utils/sound')
     const control = await import('../src/utils/soundEngineControl')
-    const { MAX_PASSING_VOICES, engineMix, passingShips } = await import('../src/utils/soundEngine')
+    const { engineMix, passingShips } = await import('../src/utils/soundEngine')
     const cruise = { speed: 240, phase: 'cruise' as const }
     const ships = (count: number, from = 0) =>
       Array.from({ length: count }, (_, i) => ({ id: `s${from + i}`, ahead: 10 + i, across: 30, closingSpeed: 60 }))
@@ -191,6 +231,10 @@ export async function verifySound(check: Check): Promise<void> {
       oncoming.ahead === 50 && oncoming.across === -30 && oncoming.closingSpeed === 440,
       'road vehicles are heard from our own position and speed',
     )
+
+    sound.audioContext()
+    followsTraffic(check, control, passingShips, FakeContext.made[FakeContext.made.length - 1])
+    control.stopEngine()
 
     // A browser that fails half way through building: asked once, nothing kept.
     sound.setSoundEnabled(false)

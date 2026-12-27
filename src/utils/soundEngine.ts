@@ -24,7 +24,7 @@ export interface PassingShip {
 
 /** A vehicle placed on the road, on the same axes as the flight readout. */
 export interface RoadVehicle {
-  id: string
+  id: number | string
   /** Metres from the departure berth. */
   distance: number
   lateral: number
@@ -38,7 +38,7 @@ export function passingShips(
   own: { distance: number; lateral: number; speed: number },
 ): PassingShip[] {
   return vehicles.map((vehicle) => ({
-    id: vehicle.id,
+    id: String(vehicle.id),
     ahead: vehicle.distance - own.distance,
     across: vehicle.lateral - own.lateral,
     closingSpeed: own.speed - vehicle.speed,
