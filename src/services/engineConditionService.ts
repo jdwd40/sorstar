@@ -159,6 +159,27 @@ export interface RepairReceipt {
   conditionAfter: number
 }
 
+/** Repair receipts read from a save, for the journey it is on. See `cleanReceipts`. */
+export function cleanRepairs(raw: unknown, journeyId: string | null): RepairReceipt[] {
+  const out: RepairReceipt[] = []
+  if (journeyId === null) return out
+  const whole = (v: unknown, high: number): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.floor(clamp(v, 0, high)) : 0
+  for (const entry of Array.isArray(raw) ? (raw as unknown[]) : []) {
+    const { kind, id, cost, conditionBefore } = (entry ?? {}) as Partial<Record<keyof RepairReceipt, unknown>>
+    if (kind !== 'repair' || typeof id !== 'string' || !id.startsWith(`${journeyId}/`)) continue
+    if (out.some((r) => r.id === id)) continue
+    out.push({
+      kind,
+      id,
+      cost: whole(cost, repairCost(0)),
+      conditionBefore: whole(conditionBefore, FULL_CONDITION),
+      conditionAfter: FULL_CONDITION,
+    })
+  }
+  return out
+}
+
 export type Repair =
   | { ok: true; credits: number; condition: number; receipt: RepairReceipt }
   | { ok: false; reason: string }

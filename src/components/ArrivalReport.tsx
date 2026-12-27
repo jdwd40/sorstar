@@ -4,6 +4,7 @@ import { COMMODITY_MAP, PLANET_MAP } from '../data/gameData'
 import { carriedGoods } from '../services/gameService'
 import { getTradeLeads } from '../services/intelService'
 import { activeContracts } from '../services/contractService'
+import { measured } from '../services/patrolService'
 import { fmt, fmtMoney } from '../utils/format'
 import Modal from './Modal'
 import PlanetVisual from './ui/PlanetVisual'
@@ -114,6 +115,39 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
           <dt>Left in the tank</dt>
           <dd className="text-right">{fmt(fuel.carriedForward)} units</dd>
         </dl>
+      )}
+
+      {info.repairs?.map((repair) => (
+        <div key={repair.id} className="num mb-4 flex justify-between gap-4 text-sm text-slate-200">
+          <span>
+            Engine service, {fmt(repair.conditionBefore)}% to {fmt(repair.conditionAfter)}%
+          </span>
+          <span>{fmtMoney(repair.cost)}</span>
+        </div>
+      ))}
+
+      {info.fines && info.fines.length > 0 && (
+        <section
+          aria-labelledby="arrival-patrol"
+          className="mb-4 rounded-lg border border-sky-300/30 bg-sky-950/50 p-3 text-sm text-slate-100"
+        >
+          <h3 id="arrival-patrol" className="panel-heading mb-1">
+            Space Patrol
+          </h3>
+          <ul className="space-y-1">
+            {info.fines.map((fine) => (
+              <li key={fine.offenceId} className="flex items-baseline justify-between gap-3">
+                <span>
+                  {fine.charged > 0 ? 'Speeding fine' : 'Speeding warning'}, {measured(fine)}
+                </span>
+                <span className="num shrink-0 font-semibold text-white">
+                  {fine.charged > 0 ? `-${fmtMoney(fine.charged)}` : fmtMoney(0)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-slate-300">Already paid. Not part of your trading profit.</p>
+        </section>
       )}
 
       {note && (

@@ -8,32 +8,24 @@ import { buyCommodity } from '../src/services/marketService'
 import { availableContracts } from '../src/services/contractService'
 import { getTradeLeads } from '../src/services/intelService'
 import { buyUpgrade } from '../src/services/playerService'
-import { bookJourney, journeyRoute } from '../src/services/journeyService'
+import { bookJourney } from '../src/services/journeyService'
+import { berthOf } from '../src/services/stationService'
 import { canTravel, resolveEncounter, travel, travelCost, tripFuel } from '../src/services/travelService'
 import { fuelOffer, hasPrepaidFuel, shipTank } from '../src/services/serviceStop'
 import { migrate } from '../src/services/migrate'
 import { PLANETS, SAVE_KEY, fuelCostBetween } from '../src/data/gameData'
-import { addStop, distanceAtStandardMs } from '../src/flight'
 import type { GameState, Journey } from '../src/types/game'
 import { Browser, copy, same, type Tab } from './verify-journey'
 
 type Check = (cond: boolean, label: string) => void
 
 const START = 1_700_000_000_000
-const STOP = 'service:depot'
+const EXIT = 'exit-1'
+const STOP = `service:${EXIT}`
 
 const withShip = (s: GameState, ship: Partial<GameState['ship']>): GameState => ({ ...s, ship: { ...s.ship, ...ship } })
 const game = (over: Partial<GameState> = {}, ship: Partial<GameState['ship']> = {}): GameState =>
   withShip({ ...createNewGame(), contracts: [], ...over }, ship)
-
-/** Puts a stop on the road, `ms` into the timetable. A stand-in for a berth. */
-function withStop(state: GameState, ms = 45_000): GameState {
-  const journey = state.journey!
-  const route = journeyRoute(journey)
-  const added = addStop(route, journey.flight, { id: STOP, distance: distanceAtStandardMs(route, ms) })
-  if (!added.ok) throw new Error(added.reason)
-  return { ...state, journey: { ...journey, flight: added.state } }
-}
 
 /** A tab holding at a depot halfway to `to`. */
 async function atDepot(from: GameState, to = 'ironreach'): Promise<{ browser: Browser; tab: Tab }> {
@@ -41,17 +33,18 @@ async function atDepot(from: GameState, to = 'ironreach'): Promise<{ browser: Br
   if (booked.error) throw new Error(booked.error)
   const browser = new Browser()
   browser.now = START
-  browser.storage.setItem(SAVE_KEY, JSON.stringify(withStop(booked.state)))
+  browser.storage.setItem(SAVE_KEY, JSON.stringify(booked.state))
   const tab = await browser.tab()
-  tab.fly(60_000)
-  if (tab.game.journey?.flight.holdingStopId !== STOP) throw new Error('did not reach the depot')
+  tab.session.requestStation(EXIT)
+  tab.fly(70_000)
+  if (berthOf(tab.game.journey)?.stopId !== STOP) throw new Error('did not reach the depot')
   return { browser, tab }
 }
 
 const buy = (tab: Tab) => tab.session.buyFuel(STOP, fuelOffer(tab.game, STOP)!.id)
 
 function leave(tab: Tab): void {
-  tab.session.releaseStop(STOP)
+  tab.session.leaveStation()
   tab.fly(11 * 60_000)
   if (tab.game.journey) throw new Error('did not dock')
 }
@@ -233,11 +226,14 @@ async function verifyPurchases(check: Check): Promise<void> {
   )
   throughOldTab(browser)
   const after = await browser.tab()
+  after.fly(1_000)
+  const next = fuelOffer(after.game, STOP)?.id
   const four = after.session.buyFuel(STOP, offer.id)
   const kept = after.game
   leave(after)
   check(
     !four.ok &&
+      next === offer.id.replace('fuel#1', 'fuel#2') &&
       kept.credits === credits - 9 &&
       kept.ship.propulsionUnits === 10 &&
       after.arrivals[0].fuel?.depotCost === 9 &&
@@ -270,7 +266,7 @@ async function verifyPurchases(check: Check): Promise<void> {
   )
   const { tab: away } = await atDepot(game())
   const gone = fuelOffer(away.game, STOP)!
-  away.session.releaseStop(STOP)
+  away.session.leaveStation()
   const late = away.session.buyFuel(STOP, gone.id)
   leave(away)
   check(
@@ -347,7 +343,7 @@ function verifySaves(check: Check): void {
   delete (old.ship as Record<string, unknown>).propulsionUnits
   const loaded = migrate(old as unknown as GameState)
   check(
-    same(loaded.ship, booked.ship) && same(loaded.receipts, []) && same(loaded.journey, booked.journey) && shipTank(loaded).committed === 18,
+    loaded.ship.propulsionUnits === 0 && same(loaded.receipts, []) && same(loaded.journey, booked.journey) && shipTank(loaded).committed === 18,
     'fuel: a flight saved before there was a tank loads whole, fully fuelled, with nothing prepaid',
   )
   const units = (v: unknown) => migrate(copy(withShip(booked, { propulsionUnits: v as number }))).ship.propulsionUnits

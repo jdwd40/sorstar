@@ -8,6 +8,8 @@ import TravelPanel from '../components/TravelPanel'
 import ArrivalReport from '../components/ArrivalReport'
 import FlightDeck from '../components/flight/FlightDeck'
 import FlightDesk from '../components/flight/FlightDesk'
+import ServiceCounter from '../components/flight/ServiceCounter'
+import StationPanel from '../components/flight/StationPanel'
 import EncounterModal from '../components/EncounterModal'
 import ContractsPanel from '../components/ContractsPanel'
 import ShipPanel from '../components/ShipPanel'
@@ -175,6 +177,9 @@ export default function GamePage() {
     setJourneyPaused,
     setManualControl,
     releaseStop,
+    requestStation,
+    cancelStation,
+    leaveStation,
     answerCall,
     markPlanet,
     journeyArrival,
@@ -364,6 +369,18 @@ export default function GamePage() {
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
             setManual={(manual) => runFlight(setManualControl(manual))}
             releaseStop={(id) => runFlight(releaseStop(id))}
+            stops={(now) => (
+              <StationPanel
+                game={game}
+                now={now}
+                requestStop={(exitId) => runFlight(requestStation(exitId))}
+                cancelStop={() => runFlight(cancelStation())}
+                leaveStop={() => runFlight(leaveStation())}
+                counter={(service, stopId) => (
+                  <ServiceCounter service={service} stopId={stopId} game={game} answer={runFlight} />
+                )}
+              />
+            )}
           >
             {(now) => (
               <FlightDesk

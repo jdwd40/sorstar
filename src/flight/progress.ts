@@ -10,6 +10,7 @@ import {
   STOP_BRAKING,
   TICK_MS,
 } from './constants'
+import type { RoadsideReadout } from './manoeuvre'
 import {
   distanceAtStandardMs,
   segmentAt,
@@ -119,6 +120,8 @@ export interface FlightReadout {
   delayMs: number
   holdingStopId: string | null
   docked: boolean
+  /** Patrols and stops. Filled in when the flight is read as part of a journey. */
+  roadside?: RoadsideReadout
 }
 
 /** A ship at the departure berth, about to leave. */

@@ -1,12 +1,13 @@
 import type { GameState, LogEntry } from '../types/game'
 import { GAME_TARGET_NET_WORTH, withLog } from '../data/gameData'
-import type { FlightInput, FlightReadout } from '../flight'
+import { shipIsOwned, type FlightInput, type FlightReadout, type Neighbours } from '../flight'
 import type { GameStore } from './gameStore'
 import { settleContracts } from './contractService'
 import { netWorth } from './gameService'
 import { answerCall } from './radioService'
-import { buyFuel } from './serviceStop'
+import { buyFuel, repairEngine } from './serviceStop'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
+import { cancelStation, leaveStation, requestStation } from './stationService'
 import { marketEventLogEntries } from './marketEventService'
 import { SaveConflictError } from './saveConflict'
 import { IN_FLIGHT, type TravelResult } from './travelService'
@@ -107,6 +108,7 @@ export class GameSession {
   private savedAt = 0
   private tickedAt = 0
   private lastInput: FlightInput = {}
+  private lastNeighbours: Neighbours | undefined
 
   constructor(
     private readonly store: GameStore,
@@ -256,6 +258,7 @@ export class GameSession {
   /** Confirms a highway flight. The log line is written once, on arrival. */
   bookJourney(destId: string): ActionResult {
     this.lastInput = {}
+    this.lastNeighbours = undefined
     return this.act(
       (state) => bookJourney(state, destId, this.now()),
       () => [],
@@ -270,16 +273,19 @@ export class GameSession {
   }
 
   /** Moves the flight up to now, writing it if it docked, if something happened, or if asked. */
-  private fly(input: FlightInput | undefined, write: boolean): FlightReadout | null {
+  private fly(input: FlightInput | undefined, write: boolean, neighbours?: Neighbours): FlightReadout | null {
     const before = this.game
     if (!before?.journey) return null
     const now = this.now()
-    const step = syncJourney(before, now, input)
+    const step = syncJourney(before, now, input, neighbours)
     const handedOver = step.state.journey?.control !== before.journey.control
     const sinceSave = now - this.savedAt
     this.tickedAt = now
     this.lastInput = input ?? {}
-    if (!write && step.events.length === 0 && !handedOver && sinceSave >= 0 && sinceSave < CHECKPOINT_MS) {
+    this.lastNeighbours = neighbours
+    // Hovering at the tolerance can raise a warning many times over. Nothing is lost with it.
+    const notable = step.events.some((e) => e.type !== 'speed-warning')
+    if (!write && !notable && !handedOver && sinceSave >= 0 && sinceSave < CHECKPOINT_MS) {
       this.game = step.state
       return step.readout
     }
@@ -294,13 +300,14 @@ export class GameSession {
   /**
    * One frame of flight. Call as often as you like: the ship moves by the clock,
    * not by the number of calls. `input` is what the pilot and traffic ask for;
-   * leaving it out hands the ship to the autopilot.
+   * leaving it out hands the ship to the autopilot. `neighbours` is the traffic
+   * around it, for a ship looking for a gap.
    *
    * Saved on reaching a stop, on entering a new stretch of road, and every
    * `CHECKPOINT_MS` - never per frame.
    */
-  tick(input?: FlightInput): FlightReadout | null {
-    return this.fly(input, false)
+  tick(input?: FlightInput, neighbours?: Neighbours): FlightReadout | null {
+    return this.fly(input, false, neighbours)
   }
 
   /** Keeps a flight moving when no view is drawing it. Call about once a second. */
@@ -319,13 +326,30 @@ export class GameSession {
   }
 
   setManualControl(manual: boolean): ActionResult {
-    return this.adjustJourney((state) => ({
-      state: { ...state, journey: { ...state.journey!, control: manual ? 'manual' : 'autopilot' } },
-    }))
+    return this.adjustJourney((state) =>
+      manual && shipIsOwned(state.journey!.roadside)
+        ? { state, error: 'You cannot take over during a stop. The controls come back on the highway.' }
+        : { state: { ...state, journey: { ...state.journey!, control: manual ? 'manual' : 'autopilot' } } },
+    )
   }
 
   releaseStop(stopId: string): ActionResult {
     return this.adjustJourney((state) => releaseStop(state, stopId))
+  }
+
+  /** Asks to call at a service stop ahead, from either control mode. */
+  requestStation(exitId: string): ActionResult {
+    return this.adjustJourney((state) => requestStation(state, exitId))
+  }
+
+  /** Flies on past a stop that was asked for. */
+  cancelStation(): ActionResult {
+    return this.adjustJourney(cancelStation)
+  }
+
+  /** Leaves the berth, for nothing, at the next gap in the traffic. */
+  leaveStation(): ActionResult {
+    return this.adjustJourney(leaveStation)
   }
 
   /** Takes or turns down the radio call on the air. Leaving it alone needs no call here. */
@@ -336,6 +360,11 @@ export class GameSession {
   /** Buys the fuel pack shown at the depot the ship is resting at. */
   buyFuel(stopId: string, offerId: string): ActionResult {
     return this.adjustJourney((state) => buyFuel(state, stopId, offerId))
+  }
+
+  /** Pays for the service shown at the garage the ship is resting at. */
+  repairEngine(stopId: string, offerId: string): ActionResult {
+    return this.adjustJourney((state) => repairEngine(state, stopId, offerId))
   }
 
   /** Notes a port to look at later. Not an act of trade, so it is open in flight too. */
@@ -351,7 +380,7 @@ export class GameSession {
     if (!this.game?.journey) return { ok: false, message: 'There is no flight under way.' }
     if (this.outOfDate()) return { ok: false, message: ELSEWHERE }
     const before = this.game
-    const step = syncJourney(before, this.now(), this.lastInput)
+    const step = syncJourney(before, this.now(), this.lastInput, this.lastNeighbours)
     if (step.arrival) {
       this.land(before, step.state, step.arrival)
       return { ok: false, message: 'Already docked.' }

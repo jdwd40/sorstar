@@ -43,7 +43,13 @@ In flight the engine is synthesised in the browser and follows the ship: brighte
 
 **Ship fuel** is prepaid by the unit and has nothing to do with the commodity named Fuel. A trip takes what is in the tank first and charges 1 cr for each unit still missing, all at departure; with an empty tank every bill is what it has always been. Units set aside for a flight burn with progress along the road, never with throttle or time, so a booked flight can always be finished. The tank holds 60 units, counting those still needed to dock. Contract fees and trade leads go on using the standard fuel cost, so a full tank moves neither.
 
+**Engine condition** falls only when a pilot holds the ship well above cruise by hand for longer than a pass takes: 20 seconds of grace, won back by an equal rest, then up to 0.2 points a second. The autopilot never wears it. A worn engine builds speed beyond cruise more slowly, down to half as fast at 0%. Top speed, braking, docking and the autopilot are the same in any condition.
+
 **Cargo papers** under the flight controls list the hold with what it cost, the fuel paid, the arrival day and the deliveries promised, and let you mark a port to look at next. Sale estimates appear only with a Navigation Array, as a range. Nothing can be traded or delivered until the ship docks.
+
+Some flights pass a **Space Patrol**. It is named in the strip above the controls before it comes into range, along with any change of speed limit. The autopilot never speeds. Flying by hand, more than 5% over the limit in view of a patrol starts a three-second warning, and slowing down in time costs nothing. Otherwise the patrol takes the ship to the shoulder, says what it measured, fines 5 to 25 credits, and puts the ship back on the highway on autopilot. The fuel money for leaving the next port is never taken, so a pilot without spare credits gets a warning instead. An offence too close to the port to stop for is settled on docking. Each fine appears once in the log and once in the arrival report.
+
+Halfway along is a **service stop**, Halfway Orbital, with a fuel depot and a garage. A strip under the controls says how far it is, what it has and what calling there adds to the flight. Press Stop here, by hand or on autopilot, and the ship takes the exit by itself; a stop not asked for simply goes by. At the berth the flight waits, through reloads too, for as long as the player likes. No days pass, no market opens, and leaving is free. The ship rejoins on autopilot when there is a gap. Stops are listed per pair of worlds in `src/services/stationService.ts`.
 
 Now and then a **radio call** comes in: a distress signal, a convoy's pallet, a drifting pod, a science probe or a navigation anomaly. Its cost and any possible lost day are shown first. A call left alone fades and costs nothing, and the ship never stops for one. Which calls a flight gets, and what comes of them, is fixed when it departs, so a reload changes neither. A lost day moves the arrival day.
 
@@ -150,6 +156,6 @@ The page title is preserved as `Sorstar - Space Trading Command Center`, matchin
 | `npm run pb:setup` | Create superuser + apply migrations |
 | `npm run pb:serve` | Run the PocketBase server |
 | `npm run typecheck` | TypeScript across app, build config, and the verification script |
-| `npm run verify` | Run the headless game-logic sanity checks (`scripts/verify-game.ts`) |
+| `npm run verify` | Run the headless game-logic sanity checks (`scripts/verify-game.ts`). `npm run verify -- --long` tries every route and more traffic for the stop rules |
 | `npm run test:deploy` | Check deployment guards, scoped service-worker retirement, and live verification with mocks |
 | `npm run verify:build` | Validate nonempty build files and `/sorstar/` asset paths |

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { CommodityId, GameState, ShipUpgradeType } from '../types/game'
-import type { FlightInput, FlightReadout } from '../flight'
+import type { FlightInput, FlightReadout, Neighbours } from '../flight'
 import { GameSession, HEARTBEAT_MS, fuelWords, jumpLogLine, type ActionResult } from '../services/gameSession'
 import { createGameStore, type AuthUser, type SessionLostReason } from '../services/gameStore'
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
@@ -52,10 +52,17 @@ interface GameContextValue {
    * a view, and across pages.
    */
   bookJourney: (destId: string) => ActionResult
-  tickJourney: (input?: FlightInput) => FlightReadout | null
+  tickJourney: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
   setJourneyPaused: (paused: boolean) => ActionResult
   setManualControl: (manual: boolean) => ActionResult
   releaseStop: (stopId: string) => ActionResult
+  /** Asks for, gives up and leaves a service stop on the highway. */
+  requestStation: (exitId: string) => ActionResult
+  cancelStation: () => ActionResult
+  leaveStation: () => ActionResult
+  /** Pays for the offer shown at a berth's counter. `offerId` is the one the button was drawn with. */
+  buyFuel: (stopId: string, offerId: string) => ActionResult
+  repairEngine: (stopId: string, offerId: string) => ActionResult
   /** Takes or turns down a radio call. A call left alone needs neither. */
   answerCall: (callId: string, accept: boolean) => ActionResult
   /** Notes a port to look at later, or clears the note. */
@@ -386,10 +393,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
   )
 
   const bookJourney = useCallback((destId: string) => session.bookJourney(destId), [session])
-  const tickJourney = useCallback((input?: FlightInput) => session.tick(input), [session])
+  const tickJourney = useCallback(
+    (input?: FlightInput, neighbours?: Neighbours) => session.tick(input, neighbours),
+    [session],
+  )
   const setJourneyPaused = useCallback((paused: boolean) => session.setJourneyPaused(paused), [session])
   const setManualControl = useCallback((manual: boolean) => session.setManualControl(manual), [session])
   const releaseStop = useCallback((stopId: string) => session.releaseStop(stopId), [session])
+  const requestStation = useCallback((exitId: string) => session.requestStation(exitId), [session])
+  const cancelStation = useCallback(() => session.cancelStation(), [session])
+  const leaveStation = useCallback(() => session.leaveStation(), [session])
+  const buyFuel = useCallback((stopId: string, id: string) => session.buyFuel(stopId, id), [session])
+  const repairEngine = useCallback((stopId: string, id: string) => session.repairEngine(stopId, id), [session])
   const answerCall = useCallback((id: string, accept: boolean) => session.answerCall(id, accept), [session])
   const markPlanet = useCallback((id: string | null) => session.markPlanet(id), [session])
   const dismissJourneyArrival = useCallback(() => setJourneyArrival(null), [])
@@ -428,6 +443,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setJourneyPaused,
       setManualControl,
       releaseStop,
+      requestStation,
+      cancelStation,
+      leaveStation,
+      buyFuel,
+      repairEngine,
       answerCall,
       markPlanet,
       journeyArrival,
@@ -464,6 +484,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setJourneyPaused,
       setManualControl,
       releaseStop,
+      requestStation,
+      cancelStation,
+      leaveStation,
+      buyFuel,
+      repairEngine,
       answerCall,
       markPlanet,
       journeyArrival,
