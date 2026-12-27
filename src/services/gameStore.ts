@@ -2,9 +2,11 @@ import type { CommodityId, GameState, Ship } from '../types/game'
 import { COMMODITIES, SAVE_KEY } from '../data/gameData'
 import { migrate } from './migrate'
 import { PocketBaseGameStore } from './pocketBaseStore'
-import { SaveConflictError } from './saveConflict'
+import { SaveConflictError, UnreadableSaveError } from './saveConflict'
 
 const LEGACY_SAVE_KEY = 'sorstar.save.v1'
+/** Copies of saves that could not be read, each with the time it was set aside. */
+export const UNREADABLE_SAVE_PREFIX = 'sorstar.save.unreadable.'
 
 const isFiniteNumber = (n: unknown): n is number =>
   typeof n === 'number' && Number.isFinite(n)
@@ -78,6 +80,7 @@ export interface AuthStore {
 export type SessionLostReason = 'pilot' | 'account'
 
 export interface GameStore {
+  /** Null if there is no save. Rejects if there is one and it cannot be read. */
   load(): Promise<GameState | null>
   /**
    * Rejects with a `SaveConflictError`, writing nothing, if the stored save has
@@ -89,7 +92,14 @@ export interface GameStore {
    * waiting: whether acting now would be acting on an out-of-date copy.
    */
   changedElsewhere?(): boolean
-/**
+  /**
+   * Copies a save that could not be read somewhere safe, so that it may be
+   * replaced. Until then `save` and `clear` refuse to touch it. Only for when
+   * the player has said to replace it. Synchronous, so nothing can be written
+   * in between; throws, leaving the save alone, if the copy cannot be made.
+   */
+  setAside?(): void
+  /**
    * Wipes the current save - the local backup and, when signed in, the remote
    * record - but leaves the account and pilot identity intact. It does NOT log
    * out; use `auth.logout()` for that.
@@ -117,6 +127,8 @@ export class LocalStorageGameStore implements GameStore {
    * Compared as text, so a write by any build counts, whatever it knew to stamp.
    */
   private lastSeen: string | null | undefined
+  /** A save that would not load, by where it was found. */
+  private unreadable: { key: string; text: string } | null = null
 
   constructor(private readonly key: string = SAVE_KEY) {
     if (typeof window !== 'undefined') {
@@ -132,18 +144,25 @@ export class LocalStorageGameStore implements GameStore {
   readonly auth = null
 
   async load(): Promise<GameState | null> {
+    let key = this.key
+    let raw: string | null
+    this.unreadable = null
     try {
-      let raw = window.localStorage.getItem(this.key)
+      raw = window.localStorage.getItem(key)
       this.lastSeen = raw
       if (!raw) {
-        raw = window.localStorage.getItem(LEGACY_SAVE_KEY)
+        key = LEGACY_SAVE_KEY
+        raw = window.localStorage.getItem(key)
       }
-      if (!raw) return null
+    } catch (err) {
+      // Blocked storage holds nothing to protect. The first save will say so.
+      console.error('[sorstar] Browser storage is unavailable:', err)
+      return null
+    }
+    if (!raw) return null
+    try {
       const parsed = JSON.parse(raw) as unknown
-      if (!isValidState(parsed)) {
-        console.error('[sorstar] Ignoring invalid or corrupt save.')
-        return null
-      }
+      if (!isValidState(parsed)) throw new Error('Invalid or corrupt save.')
       const migrated = migrate(parsed)
       // Written back only when it has moved: to a new version, or from the legacy
       // key. Not whenever the text differs. A tab still open on an older build
@@ -154,9 +173,23 @@ export class LocalStorageGameStore implements GameStore {
       }
       return migrated
     } catch (err) {
-      console.error('[sorstar] Failed to load save:', err)
-      return null
+      console.error('[sorstar] Failed to read save:', err)
+      this.unreadable = { key, text: raw }
+      throw new UnreadableSaveError()
     }
+  }
+
+  /** Whether an unreadable save is still there. Asked of the text, so a repair or removal elsewhere counts. */
+  private holdsUnreadable(): boolean {
+    const found = this.unreadable
+    return found !== null && window.localStorage.getItem(found.key) === found.text
+  }
+
+  setAside(): void {
+    if (this.unreadable && this.holdsUnreadable()) {
+      window.localStorage.setItem(`${UNREADABLE_SAVE_PREFIX}${Date.now()}`, this.unreadable.text)
+    }
+    this.unreadable = null
   }
 
   changedElsewhere(): boolean {
@@ -171,27 +204,24 @@ export class LocalStorageGameStore implements GameStore {
   }
 
   async save(state: GameState): Promise<void> {
+    // Before the conflict check: a conflict is answered by loading again, and
+    // loading this again would only fail again.
+    if (this.holdsUnreadable()) throw new UnreadableSaveError()
     if (this.changedElsewhere()) throw new SaveConflictError()
-    try {
-      const text = JSON.stringify(state)
-      window.localStorage.setItem(this.key, text)
-      this.lastSeen = text
-      // The legacy key has served its migration purpose; drop it so a later
-      // clear()/reset cannot resurrect the old copy through the fallback.
-      window.localStorage.removeItem(LEGACY_SAVE_KEY)
-    } catch {
-      // Storage may be unavailable (e.g. private mode) - fail silently.
-    }
+    // Full or blocked storage throws here, and the player is told.
+    const text = JSON.stringify(state)
+    window.localStorage.setItem(this.key, text)
+    this.lastSeen = text
+    // The legacy key has served its migration purpose; drop it so a later
+    // clear()/reset cannot resurrect the old copy through the fallback.
+    window.localStorage.removeItem(LEGACY_SAVE_KEY)
   }
 
   async clear(): Promise<void> {
-    try {
-      window.localStorage.removeItem(this.key)
-      this.lastSeen = null
-      window.localStorage.removeItem(LEGACY_SAVE_KEY)
-    } catch {
-      // noop
-    }
+    if (this.holdsUnreadable()) throw new UnreadableSaveError()
+    window.localStorage.removeItem(this.key)
+    this.lastSeen = null
+    window.localStorage.removeItem(LEGACY_SAVE_KEY)
   }
 }
 

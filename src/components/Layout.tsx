@@ -6,7 +6,7 @@ import AuthModal from './AuthModal'
 import { PLANET_MAP, cargoCapacityAtLevel } from '../data/gameData'
 import { cargoUsed } from '../services/marketService'
 import { fmt, fmtMoney } from '../utils/format'
-import { soundEnabled, setSoundEnabled } from '../utils/sound'
+import { useSoundEnabled } from '../utils/useSoundEnabled'
 import PlanetVisual from './ui/PlanetVisual'
 import StatusChip from './ui/StatusChip'
 import {
@@ -24,16 +24,31 @@ interface LayoutProps {
 }
 
 function SyncWarnings() {
-  const { persistError, pilotLost, dismissPilotLost } = useGame()
+  const { game, authAvailable, loadError, persistError, keepGame, pilotLost, dismissPilotLost } = useGame()
+  // Without accounts there is no server: the save is in this browser.
+  const local = !authAvailable
+  const unreadable = local && loadError && game !== null
   return (
     <>
-      {persistError && (
+      {unreadable && (
         <div
           role="alert"
           className="bg-amber-950/95 border-b border-amber-700/50 text-amber-200 text-xs text-center py-1.5 px-3"
         >
-          Progress is not syncing with the save server — it may be unreachable.
-          Will retry on your next action.
+          This game is not being saved: the save stored in this browser cannot be read, and it is being left alone.{' '}
+          <button onClick={keepGame} className="font-semibold underline underline-offset-2 hover:text-white">
+            Back it up and save this game
+          </button>
+        </div>
+      )}
+      {persistError && !unreadable && (
+        <div
+          role="alert"
+          className="bg-amber-950/95 border-b border-amber-700/50 text-amber-200 text-xs text-center py-1.5 px-3"
+        >
+          {local
+            ? 'Your progress is not being saved: this browser’s storage is full or blocked. Keep this tab open and free some space, or allow this site to store data. Saving is tried again on your next action.'
+            : 'Progress is not syncing with the save server — it may be unreachable. Will retry on your next action.'}
         </div>
       )}
       {pilotLost && (
@@ -66,14 +81,10 @@ function SyncWarnings() {
 }
 
 function SoundToggle() {
-  const [on, setOn] = useState(soundEnabled())
+  const [on, setOn] = useSoundEnabled()
   return (
     <button
-      onClick={() => {
-        const next = !on
-        setSoundEnabled(next)
-        setOn(next)
-      }}
+      onClick={() => setOn(!on)}
       className="btn-ghost !px-2 !py-1.5 text-slate-400 hover:text-white transition-colors"
       title={on ? 'Mute sounds' : 'Enable sounds'}
       aria-label={on ? 'Mute sounds' : 'Enable sounds'}
@@ -184,15 +195,16 @@ function HeadHud() {
   if (!game) return null
 
   const planet = PLANET_MAP[game.planetId]
+  const bound = game.journey ? PLANET_MAP[game.journey.destinationPlanetId] : undefined
   const capacity = cargoCapacityAtLevel(game.ship.cargoLevel)
   const used = cargoUsed(game)
 
   return (
     <div className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto">
       <StatusChip
-        label={planet?.name ?? 'Sector'}
-        value={<PlanetVisual planet={planet} size="xs" highlight="current" />}
-        title="Current location"
+        label={game.journey ? `To ${bound?.name}` : (planet?.name ?? 'Sector')}
+        value={<PlanetVisual planet={bound ?? planet} size="xs" highlight="current" />}
+        title={game.journey ? 'In flight' : 'Current location'}
         className="hidden lg:flex"
       />
       <StatusChip

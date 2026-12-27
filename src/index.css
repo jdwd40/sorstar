@@ -354,6 +354,25 @@ input[type='number'] {
   animation: credit-float 1.6s ease-out forwards;
 }
 
+/* The highway seen from above: lane edges, and guide lights that slide past. */
+.flight-road {
+  border-block: 1px solid rgba(165, 180, 252, 0.45);
+  background: linear-gradient(90deg, rgba(49, 46, 129, 0.55), rgba(30, 41, 59, 0.8));
+}
+
+.flight-lights {
+  background-image:
+    radial-gradient(circle at 50% 4px, #a5f3fc 0 1.5px, transparent 3px),
+    radial-gradient(circle at 50% calc(100% - 4px), #a5f3fc 0 1.5px, transparent 3px),
+    linear-gradient(90deg, transparent 30%, rgba(165, 180, 252, 0.22) 30% 70%, transparent 70%);
+  background-repeat: repeat-x;
+}
+
+.flight-flame {
+  border-radius: 9999px;
+  background: linear-gradient(270deg, rgba(103, 232, 249, 0.95), rgba(99, 102, 241, 0));
+}
+
 /* warp jump overlay streaks + flash */
 .warp-field {
   background:

@@ -184,6 +184,22 @@ export function IconSound(props: IconProps) {
   )
 }
 
+export function IconPause(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M8 5v14M16 5v14" />
+    </Svg>
+  )
+}
+
+export function IconPlay(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M7 4.5v15l12-7.5z" />
+    </Svg>
+  )
+}
+
 export function IconMuted(props: IconProps) {
   return (
     <Svg {...props}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState, Planet } from '../types/game'
 import { PLANET_MAP, PLANETS, distanceBetween, fuelCostAtLevel } from '../data/gameData'
 import { canTravel, travelCost } from '../services/travelService'
@@ -16,6 +16,8 @@ import Modal from './Modal'
 import type { ActionResult } from '../context/GameContext'
 import type { TravelResult } from '../services/travelService'
 import SectorMap, { type SectorRoute } from './ui/SectorMap'
+import { fliesHighway } from './flight/pilot'
+import BookingModal from './flight/BookingModal'
 import PlanetVisual from './ui/PlanetVisual'
 import GameBadge from './ui/GameBadge'
 import { StatTile } from './ui/StatusChip'
@@ -24,6 +26,8 @@ import { IconBlocked, IconPlanetType, IconTravel, IconWarning } from './ui/Icons
 interface TravelPanelProps {
   game: GameState
   travel: (destId: string) => ActionResult
+  /** Departs on the highway instead, on the routes that have one. */
+  bookJourney: (destId: string) => ActionResult
   /**
    * Hands the arrival report up to the page.
    *
@@ -36,7 +40,7 @@ interface TravelPanelProps {
 
 type Phase = 'idle' | 'charging' | 'jumping'
 
-export default function TravelPanel({ game, travel, onArrival }: TravelPanelProps) {
+export default function TravelPanel({ game, travel, bookJourney, onArrival }: TravelPanelProps) {
   const current = PLANET_MAP[game.planetId]
   const fuelPerLy = fuelCostAtLevel(game.ship.engineLevel)
   const [confirmDest, setConfirmDest] = useState<Planet | null>(null)
@@ -58,7 +62,11 @@ export default function TravelPanel({ game, travel, onArrival }: TravelPanelProp
       const cost = travelCost(game, planet.id)
       const check = canTravel(game, planet.id)
       const ly = distanceBetween(current, planet)
-      return { planet, cost, ly, check }
+      // A docked ship can always look at a highway booking: one it cannot pay
+      // for says there what is missing.
+      const highway = fliesHighway(current.id, planet.id)
+      const open = check.ok || (highway && !game.journey && !game.pendingEncounter)
+      return { planet, cost, ly, check, highway, open }
     })
   }, [game, current])
 
@@ -102,8 +110,8 @@ export default function TravelPanel({ game, travel, onArrival }: TravelPanelProp
 
   const requestTravel = (planet: Planet) => {
     if (phase !== 'idle') return
-    const check = canTravel(game, planet.id)
-    if (!check.ok) {
+    const { check, open } = destinations.find((d) => d.planet.id === planet.id)!
+    if (!open) {
       setMapError(check.reason ?? 'Cannot travel there.')
       if (timerRef.current) clearTimeout(timerRef.current)
       timerRef.current = setTimeout(() => setMapError(null), 3200)
@@ -111,6 +119,15 @@ export default function TravelPanel({ game, travel, onArrival }: TravelPanelProp
     }
     setMapError(null)
     setConfirmDest(planet)
+  }
+
+  const cancelTravel = useCallback(() => setConfirmDest(null), [])
+
+  const launchFlight = () => {
+    if (!confirmDest) return
+    setConfirmDest(null)
+    const res = bookJourney(confirmDest.id)
+    if (!res.ok) setMapError(res.message)
   }
 
   const executeTravel = () => {
@@ -192,7 +209,7 @@ export default function TravelPanel({ game, travel, onArrival }: TravelPanelProp
               </tr>
             </thead>
             <tbody>
-              {destinations.map(({ planet, cost, ly, check }) => {
+              {destinations.map(({ planet, cost, ly, check, highway, open }) => {
                 const due = dueHere.get(planet.id) ?? 0
                 return (
                   <tr key={planet.id} className="row row-hover">
@@ -210,6 +227,11 @@ export default function TravelPanel({ game, travel, onArrival }: TravelPanelProp
                               <GameBadge tone="warn" title="A market event is running here">
                                 <IconWarning className="h-3 w-3" />
                                 event
+                              </GameBadge>
+                            )}
+                            {highway && (
+                              <GameBadge tone="info" title="Flown on the space highway">
+                                highway
                               </GameBadge>
                             )}
                             {due > 0 && (
@@ -232,7 +254,7 @@ export default function TravelPanel({ game, travel, onArrival }: TravelPanelProp
                     <td className="td text-right">
                       <button
                         onClick={() => requestTravel(planet)}
-                        disabled={!check.ok || phase !== 'idle'}
+                        disabled={!open || phase !== 'idle'}
                         title={check.reason}
                         className="btn-primary btn-sm"
                       >
@@ -378,7 +400,16 @@ export default function TravelPanel({ game, travel, onArrival }: TravelPanelProp
         )}
       </section>
 
-      {confirmDest && (
+      {confirmDest && fliesHighway(current.id, confirmDest.id) && (
+        <BookingModal
+          game={game}
+          dest={confirmDest}
+          onCancel={cancelTravel}
+          onLaunch={launchFlight}
+        />
+      )}
+
+      {confirmDest && !fliesHighway(current.id, confirmDest.id) && (
         <Modal onClose={() => setConfirmDest(null)} labelledBy="confirm-jump-title">
           <div className="mb-4 flex items-center gap-3">
             <PlanetVisual planet={confirmDest} size="lg" label={confirmDest.name} />

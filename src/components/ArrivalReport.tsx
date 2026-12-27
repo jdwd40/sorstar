@@ -23,6 +23,8 @@ interface ArrivalReportProps {
    */
   note?: string
   onClose: () => void
+  /** Set after a highway flight: closes the report and opens that part of the port. */
+  onGo?: (tab: 'market' | 'contracts') => void
 }
 
 /**
@@ -38,7 +40,7 @@ interface ArrivalReportProps {
  * my contracts can I hand over. Everything below the header is shown only when
  * it has something to say.
  */
-export default function ArrivalReport({ game, info, note, onClose }: ArrivalReportProps) {
+export default function ArrivalReport({ game, info, note, onClose, onGo }: ArrivalReportProps) {
   const dest = PLANET_MAP[info.toId ?? game.planetId]
   const goods = useMemo(() => carriedGoods(game), [game])
   const leads = useMemo(
@@ -197,9 +199,20 @@ export default function ArrivalReport({ game, info, note, onClose }: ArrivalRepo
         </div>
       )}
 
-      <button onClick={onClose} className="btn-primary w-full py-2.5">
-        Dock &amp; trade
-      </button>
+      {onGo ? (
+        <div className="flex gap-3">
+          <button onClick={() => onGo('contracts')} className="btn-ghost min-h-11 flex-1 !px-2">
+            {deliveries.length > 0 ? 'Deliver cargo' : 'Contracts'}
+          </button>
+          <button onClick={() => onGo('market')} className="btn-primary min-h-11 flex-1 !px-2">
+            Open market
+          </button>
+        </div>
+      ) : (
+        <button onClick={onClose} className="btn-primary w-full py-2.5">
+          Dock &amp; trade
+        </button>
+      )}
     </Modal>
   )
 }

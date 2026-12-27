@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useGame } from '../context/GameContext'
 import { IconPlanetType } from '../components/ui/Icons'
@@ -6,6 +6,7 @@ import Layout from '../components/Layout'
 import MarketPanel from '../components/MarketPanel'
 import TravelPanel from '../components/TravelPanel'
 import ArrivalReport from '../components/ArrivalReport'
+import FlightDeck from '../components/flight/FlightDeck'
 import EncounterModal from '../components/EncounterModal'
 import ContractsPanel from '../components/ContractsPanel'
 import ShipPanel from '../components/ShipPanel'
@@ -168,6 +169,12 @@ export default function GamePage() {
     sell,
     waitDay,
     travel,
+    bookJourney,
+    tickJourney,
+    setJourneyPaused,
+    releaseStop,
+    journeyArrival,
+    dismissJourneyArrival,
     resolveEncounter,
     travelUpgrade,
     acceptContract,
@@ -202,6 +209,19 @@ export default function GamePage() {
       sound.win()
     }
   }, [game])
+
+  /** Leaves the arrival report for part of the port, taking the keyboard along. */
+  const goAshore = useCallback(
+    (next: Tab) => {
+      dismissJourneyArrival()
+      setTab(next)
+      // After the dialog has put focus back on a control that docked with the ship.
+      window.setTimeout(() => document.getElementById(`tab-${next}`)?.focus(), 0)
+    },
+    [dismissJourneyArrival],
+  )
+  const closeReport = useCallback(() => goAshore('market'), [goAshore])
+  const tickFlight = useCallback(() => tickJourney(), [tickJourney])
 
   if (!ready) {
     return (
@@ -271,6 +291,21 @@ export default function GamePage() {
 
   const expireReceipt = (id: number) => setReceipts((prev) => prev.filter((r) => r.id !== id))
 
+  /** Flight controls answer on the instruments, so only a refusal needs saying. */
+  const runFlight = (res: ActionResult): ActionResult => {
+    if (!res.ok) {
+      sound.error()
+      flashMessage(res.message, 'error')
+    }
+    return res
+  }
+
+  const launch = (destId: string): ActionResult => {
+    const res = runFlight(bookJourney(destId))
+    if (res.ok) sound.travel()
+    return res
+  }
+
   const showArrival = (info: TravelResult) => setArrival({ info })
 
   /**
@@ -319,116 +354,128 @@ export default function GamePage() {
           </div>
         )}
 
+        {game.journey && (
+          <FlightDeck
+            key={game.journey.id}
+            journey={game.journey}
+            tick={tickFlight}
+            setPaused={(paused) => runFlight(setJourneyPaused(paused))}
+            releaseStop={(id) => runFlight(releaseStop(id))}
+          />
+        )}
+
         {/* Where the ship is, what it is worth, and the only button that is
             always worth having: let the day turn. Credits, cargo and the day
             live in the sticky header, so they are not repeated here. */}
-        <section className="card relative overflow-hidden p-4">
-          <div
-            className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full"
-            style={{ background: `radial-gradient(circle, ${planetStyle(planet).rim}33, transparent 68%)` }}
-            aria-hidden="true"
-          />
-          <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4">
-            <PlanetVisual
-              planet={planet}
-              size="lg"
-              highlight="current"
-              label={planet.name}
-              className="m-5 sm:row-span-2"
+        {!game.journey && (
+          <section className="card relative overflow-hidden p-4">
+            <div
+              className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full"
+              style={{ background: `radial-gradient(circle, ${planetStyle(planet).rim}33, transparent 68%)` }}
+              aria-hidden="true"
             />
-            <div className="min-w-0 self-end">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-300/80">
-                Docked at
-              </div>
-              <h1 className="text-2xl font-black leading-tight tracking-wide text-white">{planet.name}</h1>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <GameBadge tone="info" title={`${planet.type} world`}>
-                  <IconPlanetType type={planet.type} className="h-3 w-3" />
-                  {planet.type}
-                </GameBadge>
-                {dueHere > 0 && (
-                  <GameBadge tone="contract" pulse title="You have cargo under contract bound for here">
-                    <IconScroll className="h-3 w-3" />
-                    {dueHere} {dueHere > 1 ? 'deliveries' : 'delivery'} due here
+            <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4">
+              <PlanetVisual
+                planet={planet}
+                size="lg"
+                highlight="current"
+                label={planet.name}
+                className="m-5 sm:row-span-2"
+              />
+              <div className="min-w-0 self-end">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-300/80">
+                  Docked at
+                </div>
+                <h1 className="text-2xl font-black leading-tight tracking-wide text-white">{planet.name}</h1>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <GameBadge tone="info" title={`${planet.type} world`}>
+                    <IconPlanetType type={planet.type} className="h-3 w-3" />
+                    {planet.type}
                   </GameBadge>
-                )}
-                {eventsHere > 0 && (
-                  <GameBadge tone="warn" title="A market event is running here - see the Trade tab">
-                    <IconWarning className="h-3 w-3" />
-                    market alert
-                  </GameBadge>
-                )}
-              </div>
-            </div>
-            <p className="col-span-2 self-start text-xs text-slate-400 sm:col-span-1 sm:col-start-2 sm:text-sm">
-              {planet.description}
-              <span className="num text-slate-500"> · pop {planet.population.toLocaleString()}</span>
-            </p>
-            <div className="col-span-2 flex items-center gap-2 sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end">
-              <button
-                onClick={() => runAction(() => waitDay(), 'wait')}
-                title={
-                  canPayUpkeep
-                    ? undefined
-                    : `Only ${game.credits} cr on hand - upkeep will be paid down to that.`
-                }
-                className="btn-ghost btn-sm flex flex-1 items-center justify-center gap-1.5 py-2 sm:flex-none"
-              >
-                <IconClock className="h-3.5 w-3.5" />
-                Wait one day
-              </button>
-              <span
-                className={`num shrink-0 text-[10px] ${canPayUpkeep ? 'text-slate-500' : 'text-amber-300'}`}
-              >
-                {fmtMoney(upkeep)} upkeep{canPayUpkeep ? '' : ', partial'}
-              </span>
-            </div>
-          </div>
-
-          <div className="relative mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-            <div className="stat-tile text-left">
-              <div className="flex items-baseline justify-between gap-2 text-[10px] uppercase tracking-wide text-slate-400">
-                <span>Net worth</span>
-                <span className={`whitespace-nowrap ${progress >= 1 ? 'font-bold text-emerald-300' : 'num'}`}>
-                  {progress >= 1 ? (
-                    'Trailblazer achieved!'
-                  ) : (
-                    <>
-                      <span className="font-semibold text-indigo-200">{fmtPct(progress)}</span> of{' '}
-                      {fmtMoney(GAME_TARGET_NET_WORTH)}
-                    </>
+                  {dueHere > 0 && (
+                    <GameBadge tone="contract" pulse title="You have cargo under contract bound for here">
+                      <IconScroll className="h-3 w-3" />
+                      {dueHere} {dueHere > 1 ? 'deliveries' : 'delivery'} due here
+                    </GameBadge>
                   )}
+                  {eventsHere > 0 && (
+                    <GameBadge tone="warn" title="A market event is running here - see the Trade tab">
+                      <IconWarning className="h-3 w-3" />
+                      market alert
+                    </GameBadge>
+                  )}
+                </div>
+              </div>
+              <p className="col-span-2 self-start text-xs text-slate-400 sm:col-span-1 sm:col-start-2 sm:text-sm">
+                {planet.description}
+                <span className="num text-slate-500"> · pop {planet.population.toLocaleString()}</span>
+              </p>
+              <div className="col-span-2 flex items-center gap-2 sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end">
+                <button
+                  onClick={() => runAction(() => waitDay(), 'wait')}
+                  title={
+                    canPayUpkeep
+                      ? undefined
+                      : `Only ${game.credits} cr on hand - upkeep will be paid down to that.`
+                  }
+                  className="btn-ghost btn-sm flex flex-1 items-center justify-center gap-1.5 py-2 sm:flex-none"
+                >
+                  <IconClock className="h-3.5 w-3.5" />
+                  Wait one day
+                </button>
+                <span
+                  className={`num shrink-0 text-[10px] ${canPayUpkeep ? 'text-slate-500' : 'text-amber-300'}`}
+                >
+                  {fmtMoney(upkeep)} upkeep{canPayUpkeep ? '' : ', partial'}
                 </span>
               </div>
-              <div className="num text-xl font-bold leading-tight text-indigo-100 text-glow">
-                {fmtMoney(nw)}
-              </div>
-              <div
-                className="meter mt-1.5 h-2"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(progress * 100)}
-                aria-label="Progress toward the trailblazer goal"
-              >
-                <div
-                  className={`meter-fill bg-gradient-to-r ${
-                    progress >= 1 ? 'from-emerald-400 to-cyan-300' : 'from-indigo-500 via-violet-400 to-cyan-300'
-                  }`}
-                  style={{ width: `${Math.max(1, Math.min(100, progress * 100))}%` }}
-                />
-              </div>
             </div>
-            {/* Net worth counts cargo at cost, so this market figure is
-                informational only and is labelled to say so. */}
-            <StatTile
-              label="Hold sells for"
-              value={fmtMoney(holdValue)}
-              tone="text-cyan-100"
-              hint="here, today"
-            />
-          </div>
-        </section>
+
+            <div className="relative mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <div className="stat-tile text-left">
+                <div className="flex items-baseline justify-between gap-2 text-[10px] uppercase tracking-wide text-slate-400">
+                  <span>Net worth</span>
+                  <span className={`whitespace-nowrap ${progress >= 1 ? 'font-bold text-emerald-300' : 'num'}`}>
+                    {progress >= 1 ? (
+                      'Trailblazer achieved!'
+                    ) : (
+                      <>
+                        <span className="font-semibold text-indigo-200">{fmtPct(progress)}</span> of{' '}
+                        {fmtMoney(GAME_TARGET_NET_WORTH)}
+                      </>
+                    )}
+                  </span>
+                </div>
+                <div className="num text-xl font-bold leading-tight text-indigo-100 text-glow">
+                  {fmtMoney(nw)}
+                </div>
+                <div
+                  className="meter mt-1.5 h-2"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(progress * 100)}
+                  aria-label="Progress toward the trailblazer goal"
+                >
+                  <div
+                    className={`meter-fill bg-gradient-to-r ${
+                      progress >= 1 ? 'from-emerald-400 to-cyan-300' : 'from-indigo-500 via-violet-400 to-cyan-300'
+                    }`}
+                    style={{ width: `${Math.max(1, Math.min(100, progress * 100))}%` }}
+                  />
+                </div>
+              </div>
+              {/* Net worth counts cargo at cost, so this market figure is
+                  informational only and is labelled to say so. */}
+              <StatTile
+                label="Hold sells for"
+                value={fmtMoney(holdValue)}
+                tone="text-cyan-100"
+                hint="here, today"
+              />
+            </div>
+          </section>
+        )}
 
         <nav
           className="grid grid-cols-5 gap-1 rounded-xl border border-slate-700/60 bg-slate-950/60 p-1 backdrop-blur-sm sm:flex sm:w-fit"
@@ -444,6 +491,7 @@ export default function GamePage() {
             return (
               <button
                 key={t.id}
+                id={`tab-${t.id}`}
                 onClick={() => setTab(t.id)}
                 aria-current={on ? 'page' : undefined}
                 className={`relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] font-semibold transition-colors sm:flex-row sm:gap-2 sm:px-4 sm:text-sm ${
@@ -467,36 +515,40 @@ export default function GamePage() {
           })}
         </nav>
 
-        {tab === 'market' && (
-          <MarketPanel
-            game={game}
-            planet={planet}
-            buy={(id, qty) => runTrade(() => buy(id, qty), 'buy', id, qty)}
-            sell={(id, qty) => runTrade(() => sell(id, qty), 'sell', id, qty)}
-          />
-        )}
-        {tab === 'travel' && (
-          <TravelPanel
-            game={game}
-            travel={(id) => runAction(() => travel(id))}
-            onArrival={showArrival}
-          />
-        )}
-        {tab === 'contracts' && (
-          <ContractsPanel
-            game={game}
-            acceptContract={(id) => runAction(() => acceptContract(id), 'buy')}
-            deliverContract={(id) => runAction(() => deliverContract(id), 'sell')}
-          />
-        )}
-        {tab === 'ship' && (
-          <ShipPanel
-            game={game}
-            travelUpgrade={(type) => runAction(() => travelUpgrade(type), 'upgrade')}
-            resetGame={handleNewGame}
-          />
-        )}
-        {tab === 'log' && <LogPanel game={game} />}
+        {/* Every action is refused in flight, so nothing here offers one. */}
+        <fieldset disabled={game.journey !== null} className="min-w-0">
+          {tab === 'market' && (
+            <MarketPanel
+              game={game}
+              planet={planet}
+              buy={(id, qty) => runTrade(() => buy(id, qty), 'buy', id, qty)}
+              sell={(id, qty) => runTrade(() => sell(id, qty), 'sell', id, qty)}
+            />
+          )}
+          {tab === 'travel' && (
+            <TravelPanel
+              game={game}
+              travel={(id) => runAction(() => travel(id))}
+              bookJourney={launch}
+              onArrival={showArrival}
+            />
+          )}
+          {tab === 'contracts' && (
+            <ContractsPanel
+              game={game}
+              acceptContract={(id) => runAction(() => acceptContract(id), 'buy')}
+              deliverContract={(id) => runAction(() => deliverContract(id), 'sell')}
+            />
+          )}
+          {tab === 'ship' && (
+            <ShipPanel
+              game={game}
+              travelUpgrade={(type) => runAction(() => travelUpgrade(type), 'upgrade')}
+              resetGame={handleNewGame}
+            />
+          )}
+          {tab === 'log' && <LogPanel game={game} />}
+        </fieldset>
       </div>
 
       <FloatingTransactions items={receipts} onExpire={expireReceipt} />
@@ -521,6 +573,10 @@ export default function GamePage() {
           onChoose={(id) => resolveEncounter(id)}
           onResolved={handleEncounterResolved}
         />
+      )}
+
+      {journeyArrival && !game.journey && (
+        <ArrivalReport game={game} info={journeyArrival} onClose={closeReport} onGo={goAshore} />
       )}
 
       {arrival && (

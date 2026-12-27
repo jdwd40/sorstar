@@ -1,0 +1,123 @@
+import type { ReactNode } from 'react'
+import type { GameState, Planet } from '../../types/game'
+import { COMMODITY_MAP, PLANET_MAP } from '../../data/gameData'
+import { activeContracts, describeContract } from '../../services/contractService'
+import { journeyRoute } from '../../services/journeyService'
+import { travelCost } from '../../services/travelService'
+import { fmt, fmtClock, fmtMoney } from '../../utils/format'
+import Modal from '../Modal'
+import PlanetVisual from '../ui/PlanetVisual'
+import { StatTile } from '../ui/StatusChip'
+import { IconBlocked, IconTravel } from '../ui/Icons'
+
+interface BookingModalProps {
+  game: GameState
+  dest: Planet
+  onCancel: () => void
+  onLaunch: () => void
+}
+
+/** Small print that has to be read before paying, so brighter than a tile's usual hint. */
+const Hint = ({ children }: { children: ReactNode }) => <span className="text-[11px] text-slate-300">{children}</span>
+
+/**
+ * Everything a highway flight costs, before it is paid for: real minutes, game
+ * days, fuel, and what the arrival day does to each delivery promised. Closing
+ * it costs nothing.
+ */
+export default function BookingModal({ game, dest, onCancel, onLaunch }: BookingModalProps) {
+  const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id })
+  const fuel = travelCost(game, dest.id)
+  const short = Math.max(0, fuel - game.credits)
+  const arriveDay = game.day + route.distanceLy
+
+  const deliveries = activeContracts(game).map((contract) => {
+    const missing = Math.max(0, contract.quantity - (game.cargo[contract.commodityId] ?? 0))
+    const late = contract.deadlineDay < arriveDay
+    let note: ReactNode
+    if (late) note = `too late, due Day ${fmt(contract.deadlineDay)}`
+    else if (contract.destinationPlanetId !== dest.id) note = `due Day ${fmt(contract.deadlineDay)}`
+    else if (missing > 0) note = `${fmt(missing)} short, due Day ${fmt(contract.deadlineDay)}`
+    else note = `in time, due Day ${fmt(contract.deadlineDay)}`
+    const warn = late || (contract.destinationPlanetId === dest.id && missing > 0)
+    return { contract, note, warn }
+  })
+
+  return (
+    <Modal onClose={onCancel} labelledBy="booking-title">
+      <div className="mb-4 flex items-center gap-3">
+        <PlanetVisual planet={dest} size="lg" label={dest.name} className="mr-3 shrink-0" />
+        <div>
+          <h2 id="booking-title" className="text-xl font-bold text-white">
+            Fly the highway to {dest.name}?
+          </h2>
+          <p className="text-sm text-slate-300">Autopilot flies and docks. You can look away at any time.</p>
+        </div>
+      </div>
+
+      <div className="mb-4 grid grid-cols-3 gap-2">
+        <StatTile label="Flight time" value={fmtClock(route.scheduledMs)} hint={<Hint>real minutes</Hint>} />
+        <StatTile label="Arrives" value={`Day ${fmt(arriveDay)}`} hint={<Hint>{fmt(route.distanceLy)} days on</Hint>} />
+        <StatTile
+          label="Fuel"
+          value={fmtMoney(fuel)}
+          tone={short > 0 ? 'text-rose-300' : 'text-amber-200'}
+          hint={<Hint>you have {fmtMoney(game.credits)}</Hint>}
+        />
+      </div>
+
+      {deliveries.length > 0 && (
+        <div className="mb-4">
+          <h3 className="panel-heading mb-2">Your deliveries</h3>
+          <ul className="space-y-1.5">
+            {deliveries.map(({ contract, note, warn }) => (
+              <li
+                key={contract.id}
+                className={`rounded-lg border px-3 py-2 text-sm ${
+                  warn
+                    ? 'border-amber-400/40 bg-amber-500/10 text-amber-100'
+                    : 'border-violet-400/30 bg-violet-500/10 text-violet-100'
+                }`}
+              >
+                <div className="font-semibold">{describeContract(contract).title}</div>
+                <div className="num text-xs">
+                  {fmt(contract.quantity)} {COMMODITY_MAP[contract.commodityId].name} to{' '}
+                  {PLANET_MAP[contract.destinationPlanetId].name}: {note}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {short > 0 && (
+        <div
+          id="booking-short"
+          role="alert"
+          className="mb-4 flex items-start gap-2 rounded-lg border border-rose-700/50 bg-rose-950/60 p-3 text-sm text-rose-100"
+        >
+          <IconBlocked className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            You are {fmtMoney(short)} short. Fuel costs {fmtMoney(fuel)} and you have {fmtMoney(game.credits)}. Sell
+            some cargo first.
+          </span>
+        </div>
+      )}
+
+      <div className="flex gap-3">
+        <button onClick={onCancel} className="btn-ghost min-h-11 flex-1">
+          Cancel
+        </button>
+        <button
+          onClick={onLaunch}
+          disabled={short > 0}
+          aria-describedby={short > 0 ? 'booking-short' : undefined}
+          className="btn-primary flex min-h-11 flex-1 items-center justify-center gap-2"
+        >
+          <IconTravel className="h-4 w-4" />
+          Launch
+        </button>
+      </div>
+    </Modal>
+  )
+}

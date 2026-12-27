@@ -10,6 +10,17 @@ export class SaveConflictError extends Error {
   }
 }
 
+/**
+ * There is a save here, and this build cannot make sense of it. Thrown on
+ * reading one, and on trying to write over one that has not been set aside.
+ */
+export class UnreadableSaveError extends Error {
+  constructor() {
+    super('The stored save cannot be read.')
+    this.name = 'UnreadableSaveError'
+  }
+}
+
 /** Which save this is, and how many times it has been written. */
 export function saveStamp(game: unknown): string {
   const { createdAt, revision } = (game ?? {}) as { createdAt?: unknown; revision?: unknown }
