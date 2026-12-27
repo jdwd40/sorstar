@@ -12,10 +12,12 @@ import {
   CRUISE_SPEED,
   LATERAL_SPEED,
   MAX_PACE,
+  SHIP_LENGTH,
   advanceFlight,
   createFlight,
   readFlight,
   type FlightState,
+  type TrafficVehicle,
 } from '../src/flight'
 import {
   HAND_BACK_RUN,
@@ -31,7 +33,6 @@ import {
   throughEngine,
   type HeldControls,
   type Helm,
-  type Neighbour,
 } from '../src/flight/manual'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
@@ -40,12 +41,11 @@ import type { GameState } from '../src/types/game'
 type Check = (cond: boolean, label: string) => void
 
 const FRAME = 16
-const SHIP_LENGTH = 40
 const route = journeyRoute({ originPlanetId: 'eden', destinationPlanetId: 'ironreach' })
 const long = journeyRoute({ originPlanetId: 'nextera', destinationPlanetId: 'telos' })
 const cruise = route.segments.find((s) => s.phase === 'cruise')!
 
-const vehicle = (id: number, over: Partial<Neighbour>): Neighbour => ({
+const vehicle = (id: number, over: Partial<TrafficVehicle>): TrafficVehicle => ({
   id,
   kind: 'bulk',
   distance: 0,
@@ -73,7 +73,7 @@ class Pass {
   constructor(
     readonly road = route,
     readonly level = 0,
-    public traffic: Neighbour[] = [],
+    public traffic: TrafficVehicle[] = [],
     startMs = 14_000,
     readonly frame = FRAME,
   ) {

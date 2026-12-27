@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { segmentAt, type FlightInput, type FlightReadout } from '../../flight'
+import { segmentAt, type FlightInput, type FlightReadout, type TrafficVehicle } from '../../flight'
 import {
   NOTHING_HELD,
   PILOT_KEYS,
@@ -11,7 +11,6 @@ import {
   takeHelm,
   type HeldControls,
   type Helm,
-  type Neighbour,
   type PilotAction,
 } from '../../flight/manual'
 import { journeyRoute } from '../../services/journeyService'
@@ -41,7 +40,12 @@ export interface HelmControls {
    * Moves the flight on one frame, flown by whoever has the ship. `autopilot` is
    * what the autopilot asks for, and `neighbours` everything nearby.
    */
-  tick: (autopilot?: FlightInput, neighbours?: readonly Neighbour[]) => FlightReadout | null
+  tick: (autopilot?: FlightInput, neighbours?: readonly TrafficVehicle[]) => FlightReadout | null
+  /**
+   * For traffic: the lane the pilot is waiting to enter, or null for none. Left
+   * undefined while the autopilot has the ship, and its own request stands.
+   */
+  yieldLane: () => number | null | undefined
   take: () => void
   giveBack: () => void
   /** `source` names the key, finger or button, so each lets go only of itself. */
@@ -68,6 +72,7 @@ export function useHelm(
   const helm = useRef<Helm | null>(null)
   const held = useRef<HeldControls>(NOTHING_HELD)
   const last = useRef<FlightReadout | null>(null)
+  const signal = useRef<number | null | undefined>(undefined)
   const frameAt = useRef(0)
   const latest = useRef({ journey, advance, setManual })
   useEffect(() => {
@@ -85,7 +90,7 @@ export function useHelm(
     if (!manual) letGo()
   }, [manual, letGo])
 
-  const tick = useCallback((autopilot?: FlightInput, neighbours: readonly Neighbour[] = []): FlightReadout | null => {
+  const tick = useCallback((autopilot?: FlightInput, neighbours: readonly TrafficVehicle[] = []): FlightReadout | null => {
     const now = performance.now()
     const elapsed = Math.min(MAX_FRAME_MS, now - frameAt.current)
     frameAt.current = now
@@ -93,10 +98,12 @@ export function useHelm(
     const route = journeyRoute(journey)
     const ship = last.current
     let input = autopilot
+    signal.current = undefined
     if (helm.current && ship && canFlyManually(route, ship.distance)) {
       const step = flyByHand(route, helm.current, held.current, ship, neighbours, journey.paused ? 0 : elapsed)
       helm.current = step.helm
       input = step.input
+      signal.current = step.signal
       const next: HelmStatus = {
         waiting: step.signal === null ? null : step.signal < ship.lane ? 'left' : 'right',
         edge: step.helm.edge,
@@ -112,6 +119,8 @@ export function useHelm(
     if (readout) last.current = readout
     return readout
   }, [])
+
+  const yieldLane = useCallback(() => signal.current, [])
 
   const take = useCallback(() => {
     const { journey, setManual } = latest.current
@@ -172,5 +181,5 @@ export function useHelm(
     }
   }, [manual, down, up])
 
-  return { manual, status, tick, take, giveBack, down, up, setSpeedHold }
+  return { manual, status, tick, yieldLane, take, giveBack, down, up, setSpeedHold }
 }

@@ -1,0 +1,818 @@
+import {
+  APPROACH_SPEED,
+  CRUISE_LIMIT,
+  CRUISE_SPEED,
+  LANE_WIDTH,
+  LATERAL_SPEED,
+} from './constants'
+import type { FlightInput, FlightReadout } from './progress'
+import { standardMsAtDistance, standardSpeedAtMs, type FlightRoute } from './route'
+
+/**
+ * Highway traffic and the autopilot that flies through it.
+ *
+ * Nothing here is saved. Traffic is rebuilt from the journey seed and the time
+ * flown, so a reload or a long gap costs nothing but a fresh look at the same
+ * road. Each vehicle starts on a rail worked out from the seed (where it would
+ * be if nobody were in its way), joins the simulation at the far edge of the
+ * neighbourhood round the ship, and from then on keeps its distance like
+ * anything else on the road.
+ *
+ * Lanes are 0 passing, 1 cruising, 2 slow, 3 the port slip. Only couriers and
+ * the ship ever use lane 0, which is what keeps a way through open however
+ * thick the rest is.
+ */
+
+export type VehicleKind = 'bulk' | 'freighter' | 'liner' | 'courier' | 'tug'
+
+/** How each kind is built and flown: length in metres, speeds in m/s, headway in seconds. */
+export const VEHICLE_KINDS: Record<VehicleKind, { length: number; speed: number; accel: number; headway: number }> = {
+  bulk: { length: 120, speed: 150, accel: 8, headway: 0.9 },
+  freighter: { length: 80, speed: 185, accel: 14, headway: 0.7 },
+  liner: { length: 100, speed: 205, accel: 18, headway: 0.8 },
+  courier: { length: 30, speed: 290, accel: 40, headway: 0.5 },
+  tug: { length: 25, speed: 30, accel: 20, headway: 0.5 },
+}
+
+/** What a view, a speaker or a patrol reads. Positions share the ship's axis. */
+export interface TrafficVehicle {
+  /** Stable for as long as the vehicle is around. */
+  id: number
+  kind: VehicleKind
+  /** Metres from the departure berth to the vehicle's middle. */
+  distance: number
+  /** Metres across the road, on the scale of the route's lane centres. */
+  lateral: number
+  /** 0 to 3 on the ship's carriageway, 4 on the apron beside the destination port; null for oncoming traffic and tugs. */
+  lane: number | null
+  /** Metres per second along the ship's direction. Negative for oncoming traffic. */
+  speed: number
+  length: number
+  /** True for the other carriageway, across the median. */
+  opposing: boolean
+  /** True while it is slowing. */
+  braking: boolean
+}
+
+type Bound = 'through' | 'port' | 'ramp'
+
+/** A simulated vehicle: the public part, plus what the simulation needs. */
+interface LiveVehicle extends TrafficVehicle {
+  lane: number
+  /** The lane it is still leaving, while it slides across. */
+  from: number | null
+  cruise: number
+  bound: Bound
+}
+
+/** Where a vehicle would be with an empty road: `p0 + v * seconds flown`. */
+interface Rail {
+  kind: VehicleKind
+  lane: number
+  p0: number
+  v: number
+  bound: Bound
+  live: boolean
+  /** Passed, docked or gone for good. */
+  retired: boolean
+}
+
+export type TrafficDensity = 'sparse' | 'normal' | 'busy'
+export type TrafficBlock = 'quiet' | 'single' | 'convoy' | 'blocked' | 'courier'
+
+/** Overrides for fixtures. A journey leaves all of these to its seed. */
+export interface TrafficOptions {
+  density?: TrafficDensity
+  /** What each stretch of open cruise holds, repeated along the road. */
+  blocks?: TrafficBlock[]
+  /** Whether an ore hauler is leaving the origin port ahead of the ship. */
+  rampHauler?: boolean
+  /** How many ships are queueing for the destination port. */
+  queue?: number
+}
+
+/** The ship as traffic sees it. */
+export interface ShipBody {
+  distance: number
+  speed: number
+  /** The lane it is in or moving to. */
+  lane: number
+  lateral: number
+  /** A lane it has asked to enter and is waiting for. Traffic there makes room. */
+  signal: number | null
+  /** True while the ship is off the road altogether, at a pull-over or a berth. Traffic ignores its hull. */
+  clear?: boolean
+}
+
+export interface Traffic {
+  seed: number
+  density: TrafficDensity
+  /** Flight time this picture is true at. */
+  elapsedMs: number
+  ship: ShipBody
+  /** Everything to draw or hear: live traffic, then oncoming traffic and tugs. */
+  vehicles: TrafficVehicle[]
+  /** How many times a vehicle had to be moved out of the ship's way by force. Should stay 0. */
+  nudges: number
+  /** The live vehicles alone. */
+  live: LiveVehicle[]
+  rails: Rail[]
+  /** The last gap between updates, in ms. The autopilot allows for it. */
+  lagMs: number
+}
+
+export const SHIP_LENGTH = 40
+/** The neighbourhood that is simulated: this far ahead of the ship and this far behind. */
+export const TRAFFIC_AHEAD = 4000
+export const TRAFFIC_BEHIND = 1500
+/** New traffic joins only within this much of either end of the neighbourhood. */
+export const TRAFFIC_EDGE = 400
+/** After a gap, nothing is put back closer to the ship than this, in any lane. */
+export const RESUME_CLEAR = 300
+/** The most vehicles simulated at once. */
+export const MAX_LIVE_VEHICLES = 48
+/** A gap in flight time longer than this was not watched: traffic is rebuilt, not replayed. */
+export const TRAFFIC_GAP_MS = 900
+/** Traffic moves in steps no longer than this, so a slow frame is several short ones. */
+export const TRAFFIC_STEP_MS = 100
+/** Bumper to bumper at rest, and the closest anything is ever allowed. */
+export const STANDSTILL_GAP = 30
+export const HARD_GAP = 5
+/** Extra room, past the standstill gap, that traffic leaves when making way for the ship. */
+export const YIELD_ROOM = 25
+/** Braking traffic counts on from the ship ahead, and the hardest it will ever use. */
+export const COMFORT_BRAKING = 20
+export const EMERGENCY_BRAKING = 150
+/** Lane 4 is the apron beside the destination port, where queueing ships berth. The ship never uses it. */
+export const BERTH_LANE = 4
+/** How far before the docking stretch a queueing ship pulls onto the apron. */
+const BERTH_LEAD = 230
+/** How hard traffic brakes for the approach limit: the same as the ship's timetable. */
+const ZONE_BRAKING = 36
+/** Lateral separation under which two hulls overlap. Lanes are 30 apart. */
+export const HULL_WIDTH = 20
+/** The oncoming carriageway: its nearest lane, across an empty median. */
+export const OPPOSING_LATERAL = -150
+/** Each stretch of open cruise the seed fills, in metres. */
+const BLOCK = 2200
+const OPPOSING_SPACING = 1400
+/** The autopilot's reaction time in seconds, before the update gap is added. */
+const SHIP_REACTION = 0.5
+/** It starts a pass when it would catch the ship ahead within this many seconds. */
+const PASS_SECONDS = 6
+const PASS_MARGIN = 8
+/** No pass is started, and any pass is ended, this close to the approach. */
+const EXIT_PREP = 1500
+/** How far behind the timetable earns the full legal cruise speed. */
+const CATCH_UP_MS = 20_000
+
+const laneCentre = (lane: number): number => (lane - 1) * LANE_WIDTH
+
+/** A repeatable number in [0, 1) from the seed and two indices. */
+function roll(seed: number, a: number, b: number): number {
+  let h = (seed ^ Math.imul(a + 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35)) >>> 0
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0
+  return ((h ^ (h >>> 16)) >>> 0) / 0x100000000
+}
+
+/** The traffic a journey gets when nothing overrides it. */
+export function densityFor(seed: number): TrafficDensity {
+  const r = roll(seed, 7, 0)
+  return r < 0.3 ? 'sparse' : r < 0.8 ? 'normal' : 'busy'
+}
+
+/** Chance in a hundred of each kind of stretch, by density: quiet, single, convoy, blocked, courier. */
+const BLOCK_ODDS: Record<TrafficDensity, [number, number, number, number, number]> = {
+  sparse: [55, 25, 0, 0, 20],
+  normal: [30, 30, 15, 7, 18],
+  busy: [12, 28, 28, 14, 18],
+}
+const BLOCK_ORDER: TrafficBlock[] = ['quiet', 'single', 'convoy', 'blocked', 'courier']
+
+interface Marks {
+  mergeStart: number
+  cruiseStart: number
+  approachStart: number
+  dockingStart: number
+  /** Where the standard profile starts braking for the approach. */
+  openStart: number
+  openEnd: number
+}
+
+const marksOf = new WeakMap<FlightRoute, Marks>()
+function marks(route: FlightRoute): Marks {
+  let m = marksOf.get(route)
+  if (!m) {
+    const start = (phase: string) => route.segments.find((s) => s.phase === phase)!.start
+    m = {
+      mergeStart: start('merge'),
+      cruiseStart: start('cruise'),
+      approachStart: start('approach'),
+      dockingStart: start('docking'),
+      openStart: route.profile[2].startDistance,
+      openEnd: route.profile[2].endDistance,
+    }
+    marksOf.set(route, m)
+  }
+  return m
+}
+
+/** Every vehicle this journey will meet, as rails. Bounded by the length of the road. */
+function layRails(route: FlightRoute, seed: number, density: TrafficDensity, options: TrafficOptions): Rail[] {
+  const m = marks(route)
+  const rails: Rail[] = []
+  // A vehicle is placed by where a ship on the timetable would draw level with it.
+  const meet = (kind: VehicleKind, lane: number, at: number, offset = 0, bound: Bound = 'through') => {
+    const v = VEHICLE_KINDS[kind].speed
+    rails.push({
+      kind,
+      lane,
+      p0: at - (v * standardMsAtDistance(route, at)) / 1000 + offset,
+      v,
+      bound,
+      live: false,
+      retired: false,
+    })
+  }
+
+  const blocks = Math.max(1, Math.floor((m.openEnd - m.openStart) / BLOCK))
+  const odds = BLOCK_ODDS[density]
+  for (let b = 0; b < blocks; b++) {
+    let kind: TrafficBlock
+    if (options.blocks && options.blocks.length > 0) {
+      kind = options.blocks[b % options.blocks.length]
+    } else if (b % 5 === 4) {
+      // Every fifth stretch is left empty whatever the seed says: a clear view of space.
+      kind = 'quiet'
+    } else {
+      let r = roll(seed, 1, b) * 100
+      kind = 'quiet'
+      for (let i = 0; i < odds.length; i++) {
+        if (r < odds[i]) {
+          kind = BLOCK_ORDER[i]
+          break
+        }
+        r -= odds[i]
+      }
+    }
+    const at = m.openStart + (b + 0.3 + 0.4 * roll(seed, 2, b)) * BLOCK
+    if (kind === 'single') {
+      const r = roll(seed, 3, b)
+      if (r < 0.4) meet('bulk', 2, at)
+      else if (r < 0.7) meet('freighter', 2, at)
+      else meet('liner', 1, at)
+    } else if (kind === 'convoy') {
+      const count = 3 + Math.floor(roll(seed, 4, b) * 2)
+      for (let i = 0; i < count; i++) meet('bulk', 2, at, -i * 280)
+    } else if (kind === 'blocked') {
+      meet('bulk', 2, at)
+      meet('bulk', 1, at, -70)
+    } else if (kind === 'courier') {
+      meet('courier', 0, at)
+    }
+  }
+
+  // The origin port: an ore hauler already on the slip, easing out ahead.
+  const hauler = options.rampHauler ?? roll(seed, 5, 0) < (density === 'sparse' ? 0.3 : density === 'normal' ? 0.6 : 1)
+  if (hauler) {
+    rails.push({ kind: 'bulk', lane: 3, p0: m.mergeStart + 260, v: 0, bound: 'ramp', live: false, retired: false })
+  }
+
+  // The destination port: ships bound for it, timed to reach the approach a
+  // few seconds ahead of a ship on the timetable, so there is a queue to join.
+  const queue = options.queue ?? (density === 'sparse' ? 1 : density === 'normal' ? 2 : 3)
+  const arriveAt = standardMsAtDistance(route, m.approachStart) / 1000
+  for (let i = 0; i < queue; i++) {
+    const kind: VehicleKind = roll(seed, 6, i) < 0.5 ? 'bulk' : 'freighter'
+    const v = VEHICLE_KINDS[kind].speed
+    rails.push({
+      kind,
+      lane: 2,
+      p0: m.approachStart - v * (arriveAt - 4 * (i + 1)),
+      v,
+      bound: 'port',
+      live: false,
+      retired: false,
+    })
+  }
+  return rails
+}
+
+const front = (v: { distance: number; length: number }): number => v.distance + v.length / 2
+const rear = (v: { distance: number; length: number }): number => v.distance - v.length / 2
+
+/**
+ * The fastest a follower may go and still stop short of the one ahead, if that
+ * one brakes as hard as traffic comfortably does. `gap` is clear road between
+ * them, less the standstill gap.
+ */
+export function safeSpeed(gap: number, leadSpeed: number, reaction: number, braking = COMFORT_BRAKING): number {
+  const g = Math.max(0, gap)
+  const k = braking * reaction
+  return -k + Math.sqrt(k * k + leadSpeed * leadSpeed + 2 * braking * g)
+}
+
+/** The lanes the ship's hull is in: where it is going, and wherever it still overlaps. */
+export function shipLanes(ship: ShipBody): number[] {
+  if (ship.clear) return []
+  const lanes = [ship.lane]
+  for (let lane = 0; lane <= 3; lane++) {
+    if (lane !== ship.lane && Math.abs(ship.lateral - laneCentre(lane)) < LANE_WIDTH - HULL_WIDTH / 2 + 2) lanes.push(lane)
+  }
+  return lanes
+}
+
+const shipHull = (ship: ShipBody) => ({ distance: ship.distance, length: SHIP_LENGTH, speed: ship.speed })
+
+/**
+ * Whether `mover` can change into `lane` now: clear of the one ahead and the
+ * one behind there, with room for both to brake. `mover` is a vehicle, or null
+ * for the ship.
+ */
+export function canEnter(traffic: Traffic, ship: ShipBody, mover: TrafficVehicle | null, lane: number): boolean {
+  const me = mover ?? shipHull(ship)
+  const fits = (other: { distance: number; length: number; speed: number }, reaction: number): boolean => {
+    if (other.distance >= me.distance) {
+      const gap = rear(other) - front(me) - STANDSTILL_GAP
+      return gap >= 0 && me.speed <= safeSpeed(gap, other.speed, reaction)
+    }
+    const gap = rear(me) - front(other) - STANDSTILL_GAP
+    return gap >= 0 && other.speed <= safeSpeed(gap, me.speed, reaction)
+  }
+  const reaction = mover ? VEHICLE_KINDS[mover.kind].headway : SHIP_REACTION + traffic.lagMs / 1000
+  for (const other of traffic.live) {
+    if (other === mover || (other.lane !== lane && other.from !== lane)) continue
+    if (!fits(other, reaction)) return false
+  }
+  if (mover && (shipLanes(ship).includes(lane) || ship.signal === lane)) {
+    if (!fits(shipHull(ship), reaction)) return false
+  }
+  return true
+}
+
+/** The speed a vehicle wants here: its own, less whatever the port ahead requires. */
+function wantedSpeed(route: FlightRoute, m: Marks, v: LiveVehicle): number {
+  // Everything slows for the restricted approach, braking as late as the
+  // ship's own timetable does so that nothing ahead of it brakes early.
+  const run = m.approachStart - v.distance
+  let want = Math.min(
+    v.cruise,
+    run <= 0 ? APPROACH_SPEED : Math.sqrt(APPROACH_SPEED * APPROACH_SPEED + 2 * ZONE_BRAKING * run),
+  )
+  // A ship bound for the port holds the approach speed along the slip, pulls
+  // off onto the apron before the player's ship has to slow, and berths there
+  // on the timetable's own braking. So a queue ahead costs the player nothing.
+  if (v.lane === BERTH_LANE && v.from === null) {
+    if (v.distance >= route.length - 1) return 0
+    want = Math.min(want, standardSpeedAtMs(route, standardMsAtDistance(route, v.distance)))
+  }
+  return want
+}
+
+/** Moves every live vehicle on by `dt` seconds, nearest the port first. */
+function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: number): void {
+  const m = marks(route)
+  const live = traffic.live
+  live.sort((a, b) => b.distance - a.distance)
+  const hull = shipHull(ship)
+  const occupied = shipLanes(ship)
+
+  for (const v of live) {
+    if (v.from === null) {
+      let want = v.lane
+      if (v.bound === 'ramp' && v.lane === 3 && v.distance >= m.mergeStart) want = 2
+      if (v.bound === 'port' && v.lane === 2 && v.distance >= m.approachStart) {
+        if (v.distance >= m.dockingStart) v.bound = 'through'
+        else want = 3
+      }
+      if (v.bound === 'port' && v.lane === 3 && v.distance >= m.dockingStart - BERTH_LEAD) want = BERTH_LANE
+      if (want !== v.lane && canEnter(traffic, ship, v, want)) {
+        v.from = v.lane
+        v.lane = want
+        if (v.bound === 'ramp') v.bound = 'through'
+      }
+    }
+    const centre = laneCentre(v.lane)
+    const slide = LATERAL_SPEED * dt
+    if (Math.abs(centre - v.lateral) <= slide) {
+      v.lateral = centre
+      v.from = null
+    } else {
+      v.lateral += Math.sign(centre - v.lateral) * slide
+    }
+
+    // The nearest thing ahead in any lane this hull is in. The ship counts
+    // where it is, and gently where it has only asked to be.
+    const kind = VEHICLE_KINDS[v.kind]
+    let leadRear = Infinity
+    let leadSpeed = 0
+    let soft = false
+    for (const other of live) {
+      if (other === v || other.distance <= v.distance) continue
+      const shares = other.lane === v.lane || other.from === v.lane || (v.from !== null && (other.lane === v.from || other.from === v.from))
+      if (shares && rear(other) < leadRear) {
+        leadRear = rear(other)
+        leadSpeed = other.speed
+      }
+    }
+    if (hull.distance > v.distance && rear(hull) < leadRear) {
+      const hard = occupied.includes(v.lane) || (v.from !== null && occupied.includes(v.from))
+      // Only a vehicle wholly behind the ship makes room for it. One that is
+      // already alongside carries on and clears the gap by leaving it; if it
+      // waited too, the two would sit side by side for ever.
+      if (hard || (ship.signal === v.lane && front(v) < rear(hull))) {
+        leadRear = rear(hull)
+        leadSpeed = hull.speed
+        soft = !hard
+      }
+    }
+    // The slip ends where the open road begins: a hauler that has not found a
+    // gap by then waits at the end of it.
+    if ((v.lane === 3 || v.from === 3) && v.distance < m.cruiseStart && m.cruiseStart < leadRear) {
+      leadRear = m.cruiseStart
+      leadSpeed = 0
+      soft = false
+    }
+
+    let speed = Math.min(v.speed + kind.accel * dt, wantedSpeed(route, m, v))
+    if (leadRear < Infinity) {
+      // Making room means leaving more than the gap the ship needs to move
+      // into, or a hauler that stopped exactly on it would leave the ship waiting.
+      const room = STANDSTILL_GAP + (soft ? YIELD_ROOM : 0)
+      speed = Math.min(speed, safeSpeed(leadRear - front(v) - room, leadSpeed, kind.headway))
+    }
+    speed = Math.max(0, speed, v.speed - (soft ? 2 * COMFORT_BRAKING : EMERGENCY_BRAKING) * dt)
+    v.braking = speed < v.speed - 1e-6
+    v.speed = speed
+    v.distance += speed * dt
+    if (!soft && leadRear < Infinity && front(v) > leadRear - HARD_GAP) {
+      v.distance = leadRear - HARD_GAP - v.length / 2
+      v.speed = Math.min(v.speed, leadSpeed)
+    }
+  }
+
+  // Last resort. If the ship has been carried into something - a long stall,
+  // a hand on the controls - that thing is moved on, and whatever it would then
+  // touch after it. Counted, because it should not happen on autopilot.
+  live.sort((a, b) => a.distance - b.distance)
+  for (let i = 0; i < live.length; i++) {
+    const v = live[i]
+    if (v.distance <= hull.distance) continue
+    let floor = -Infinity
+    if (occupied.includes(v.lane) || (v.from !== null && occupied.includes(v.from))) floor = front(hull) + HARD_GAP
+    for (let j = 0; j < i; j++) {
+      const behind = live[j]
+      if (behind.distance <= hull.distance) continue
+      if (behind.lane === v.lane || behind.from === v.lane || (v.from !== null && behind.lane === v.from)) {
+        floor = Math.max(floor, front(behind) + HARD_GAP)
+      }
+    }
+    if (rear(v) < floor - 1e-6) {
+      v.distance = floor + v.length / 2
+      v.speed = Math.max(v.speed, hull.speed)
+      traffic.nudges++
+    }
+  }
+}
+
+/** Brings rails into the simulation and drops what has left the neighbourhood. */
+function recycle(route: FlightRoute, traffic: Traffic, ship: ShipBody, resume: boolean): void {
+  const m = marks(route)
+  const seconds = traffic.elapsedMs / 1000
+  traffic.live = traffic.live.filter((v) => {
+    const rail = traffic.rails[v.id - 1]
+    const rel = v.distance - ship.distance
+    if (rel < -TRAFFIC_BEHIND - 100) {
+      rail.live = false
+      rail.retired = true
+      return false
+    }
+    if (rel > TRAFFIC_AHEAD + 100) {
+      rail.live = false
+      return false
+    }
+    return true
+  })
+
+  for (let i = 0; i < traffic.rails.length; i++) {
+    const rail = traffic.rails[i]
+    if (rail.live || rail.retired) continue
+    if (rail.bound === 'ramp' && !(resume && traffic.elapsedMs < 1000)) {
+      rail.retired = true
+      continue
+    }
+    const at = rail.p0 + rail.v * seconds
+    const rel = at - ship.distance
+    if (rel < -TRAFFIC_BEHIND || rel > TRAFFIC_AHEAD) continue
+    const edge = rel >= TRAFFIC_AHEAD - TRAFFIC_EDGE || rel <= -TRAFFIC_BEHIND + TRAFFIC_EDGE
+    if (resume ? Math.abs(rel) < RESUME_CLEAR : !edge) continue
+    if (traffic.live.length >= MAX_LIVE_VEHICLES) break
+    const kind = VEHICLE_KINDS[rail.kind]
+    const room = kind.length + STANDSTILL_GAP + kind.speed * kind.headway
+    if (traffic.live.some((v) => (v.lane === rail.lane || v.from === rail.lane) && Math.abs(v.distance - at) < room)) continue
+    const vehicle: LiveVehicle = {
+      id: i + 1,
+      kind: rail.kind,
+      distance: at,
+      lateral: laneCentre(rail.lane),
+      lane: rail.lane,
+      speed: 0,
+      length: kind.length,
+      opposing: false,
+      braking: false,
+      from: null,
+      cruise: kind.speed,
+      bound: rail.bound,
+    }
+    vehicle.speed = rail.bound === 'ramp' ? 60 : Math.min(rail.v, wantedSpeed(route, m, vehicle))
+    traffic.live.push(vehicle)
+    rail.live = true
+  }
+}
+
+const triangle = (x: number): number => 1 - 2 * Math.abs((((x % 1) + 1) % 1) - 0.5) * 2
+
+/**
+ * Oncoming traffic and port tugs. Pure functions of the seed and the time: they
+ * are across the median or out beyond the slip, so nothing has to avoid them.
+ */
+function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: TrafficVehicle[]): void {
+  const seconds = traffic.elapsedMs / 1000
+  const from = ship.distance - TRAFFIC_BEHIND
+  const to = ship.distance + TRAFFIC_AHEAD
+  const chance = traffic.density === 'sparse' ? 0.25 : traffic.density === 'normal' ? 0.45 : 0.7
+  const kinds: VehicleKind[][] = [['courier', 'liner'], ['liner', 'freighter'], ['bulk', 'freighter']]
+  for (let lane = 0; lane < 3; lane++) {
+    for (let pick = 0; pick < 2; pick++) {
+      const kind = kinds[lane][pick]
+      const v = VEHICLE_KINDS[kind].speed
+      const first = Math.ceil((from + v * seconds) / OPPOSING_SPACING)
+      const last = Math.floor((to + v * seconds) / OPPOSING_SPACING)
+      for (let k = first; k <= last; k++) {
+        const r = roll(traffic.seed, 20 + lane, k)
+        // One roll decides whether a slot is filled and by which of the lane's two kinds.
+        if (r >= chance || (r < chance / 2 ? 0 : 1) !== pick) continue
+        out.push({
+          id: 100_000 * (lane * 2 + pick + 1) + k,
+          kind,
+          distance: k * OPPOSING_SPACING - v * seconds,
+          lateral: OPPOSING_LATERAL - lane * LANE_WIDTH,
+          lane: null,
+          speed: -v,
+          length: VEHICLE_KINDS[kind].length,
+          opposing: true,
+          braking: false,
+        })
+      }
+    }
+  }
+  // Tugs work a patch beside each port, out beyond the slip.
+  const ports = [0, route.length]
+  for (let port = 0; port < 2; port++) {
+    const count = traffic.density === 'sparse' ? 2 : traffic.density === 'normal' ? 3 : 4
+    for (let i = 0; i < count; i++) {
+      const home = ports[port] + (port === 0 ? 150 : -900) + i * 260 + roll(traffic.seed, 30 + port, i) * 120
+      const period = 16 + roll(traffic.seed, 32 + port, i) * 10
+      const phase = seconds / period + roll(traffic.seed, 34 + port, i)
+      const distance = home + 140 * triangle(phase)
+      if (distance < from || distance > to) continue
+      out.push({
+        id: 900_000 + port * 100 + i,
+        kind: 'tug',
+        distance,
+        lateral: BERTH_LANE * LANE_WIDTH + 30 + 30 * i,
+        lane: null,
+        speed: ((((phase % 1) + 1) % 1) < 0.5 ? 1 : -1) * ((140 * 4) / period),
+        length: VEHICLE_KINDS.tug.length,
+        opposing: false,
+        braking: false,
+      })
+    }
+  }
+}
+
+function publish(route: FlightRoute, traffic: Traffic, ship: ShipBody): void {
+  const out: TrafficVehicle[] = traffic.live.slice()
+  scenery(route, traffic, ship, out)
+  traffic.vehicles = out
+  traffic.ship = ship
+}
+
+const bodyOf = (readout: FlightReadout, signal: number | null, clear = false): ShipBody => ({
+  distance: readout.distance,
+  speed: readout.speed,
+  lane: readout.lane,
+  lateral: readout.lateral,
+  signal,
+  clear,
+})
+
+/**
+ * The neighbourhood round a ship, built from nothing: at launch, on a reload,
+ * and after any gap too long to have been watched. Nothing is placed within
+ * RESUME_CLEAR of the ship, in any lane.
+ */
+export function createTraffic(
+  route: FlightRoute,
+  seed: number,
+  readout: FlightReadout,
+  options: TrafficOptions = {},
+): Traffic {
+  const density = options.density ?? densityFor(seed)
+  const ship = bodyOf(readout, null)
+  const traffic: Traffic = {
+    seed,
+    density,
+    elapsedMs: readout.elapsedMs,
+    ship,
+    vehicles: [],
+    nudges: 0,
+    live: [],
+    rails: layRails(route, seed, density, options),
+    lagMs: 0,
+  }
+  recycle(route, traffic, ship, true)
+  publish(route, traffic, ship)
+  return traffic
+}
+
+/**
+ * Moves traffic on to where the ship is now. Changes `traffic` in place and
+ * returns it, or returns a rebuilt one after a gap. Work is bounded: at most
+ * MAX_LIVE_VEHICLES vehicles for at most TRAFFIC_GAP_MS / TRAFFIC_STEP_MS steps.
+ */
+export function followTraffic(
+  route: FlightRoute,
+  traffic: Traffic,
+  readout: FlightReadout,
+  signal: number | null = null,
+  options: TrafficOptions = {},
+  hullClear = false,
+): Traffic {
+  const gap = readout.elapsedMs - traffic.elapsedMs
+  if (gap < 0 || gap > TRAFFIC_GAP_MS) return createTraffic(route, traffic.seed, readout, options)
+  const now = bodyOf(readout, signal, hullClear)
+  if (gap === 0) {
+    traffic.ship = now
+    return traffic
+  }
+  const was = traffic.ship
+  const steps = Math.ceil(gap / TRAFFIC_STEP_MS)
+  for (let i = 1; i <= steps; i++) {
+    const part = i / steps
+    const ship: ShipBody = {
+      ...now,
+      distance: was.distance + (now.distance - was.distance) * part,
+      lateral: was.lateral + (now.lateral - was.lateral) * part,
+    }
+    traffic.elapsedMs += gap / steps
+    moveTraffic(route, traffic, ship, gap / steps / 1000)
+    recycle(route, traffic, ship, false)
+  }
+  traffic.elapsedMs = readout.elapsedMs
+  traffic.lagMs = gap
+  publish(route, traffic, now)
+  return traffic
+}
+
+/**
+ * What the autopilot asks of the ship this moment: a lane, a ceiling on speed
+ * that keeps it clear of whatever is ahead, and a legal cruise speed that wins
+ * back time lost behind traffic. `signal` is a lane it wants and cannot yet
+ * have; hand it to followTraffic so traffic there makes room.
+ *
+ * It never asks for more than the cruise limit, so it cannot earn a fine.
+ */
+export function autopilot(
+  route: FlightRoute,
+  traffic: Traffic,
+  readout: FlightReadout,
+): { input: FlightInput; signal: number | null } {
+  if (readout.docked) return { input: {}, signal: null }
+  const m = marks(route)
+  const ship = bodyOf(readout, null)
+  const lane = readout.lane
+  const settled = Math.abs(readout.lateral - laneCentre(lane)) < 1
+  const reaction = SHIP_REACTION + Math.min(250, traffic.lagMs) / 1000
+  const toApproach = m.approachStart - readout.distance
+
+  const cruiseSpeed =
+    readout.delayMs > 200 ? Math.min(CRUISE_LIMIT, CRUISE_SPEED * (1 + readout.delayMs / CATCH_UP_MS)) : undefined
+  const free = cruiseSpeed ?? CRUISE_SPEED
+
+  // The nearest vehicle ahead in a lane, and how much clear road there is to it.
+  const ahead = (inLane: number): { gap: number; speed: number } | null => {
+    let best: LiveVehicle | null = null
+    for (const v of traffic.live) {
+      if (v.distance < ship.distance || (v.lane !== inLane && v.from !== inLane)) continue
+      if (!best || v.distance < best.distance) best = v
+    }
+    return best ? { gap: rear(best) - front(shipHull(ship)), speed: best.speed } : null
+  }
+  const slowAhead = (inLane: number): boolean => {
+    const lead = ahead(inLane)
+    return !!lead && lead.speed < free - PASS_MARGIN && lead.gap < Math.max(300, (free - lead.speed) * PASS_SECONDS)
+  }
+
+  // Where the road wants the ship: the slip at a port, the cruising lane between.
+  const phase = readout.phase
+  const base =
+    phase === 'departure' || phase === 'approach' || phase === 'docking' ? 3 : toApproach < 400 ? 2 : 1
+  let want = lane
+  let required = false
+  if (settled) {
+    if (lane > base) {
+      want = lane - 1
+      required = lane === 3
+    } else if (lane < base && lane >= 1) {
+      want = lane + 1
+      required = true
+    } else if (lane === 1 && base === 1 && phase === 'cruise' && toApproach > EXIT_PREP && slowAhead(1)) {
+      want = 0
+    } else if (lane === 0) {
+      // Back to the cruising lane once the pass is done, or the port is near.
+      if (toApproach <= EXIT_PREP) {
+        want = 1
+        required = true
+      } else if (!slowAhead(1)) {
+        want = 1
+      }
+    }
+  }
+  // Lane 3 is the slip: it can only be joined beside the destination port.
+  if (want === 3 && lane !== 3 && readout.distance < m.approachStart) want = lane
+
+  let go = lane
+  let signal: number | null = null
+  if (want !== lane) {
+    if (canEnter(traffic, ship, null, want)) go = want
+    // Only a change the road demands is signalled. A pass is a courtesy the
+    // other way: the ship waits for the courier to go by, not the courier for it.
+    else if (required) signal = want
+  }
+
+  // Stay clear of whatever is ahead in every lane the hull is in or entering,
+  // and, when a change of lane cannot wait, of what is ahead in that lane too.
+  let cap = Infinity
+  const lanes = shipLanes({ ...ship, lane: go })
+  if (signal !== null && required && !lanes.includes(signal)) lanes.push(signal)
+  for (const inLane of lanes) {
+    const lead = ahead(inLane)
+    if (lead) cap = Math.min(cap, safeSpeed(lead.gap - STANDSTILL_GAP, lead.speed, reaction))
+  }
+  // The slip runs out where the open road begins.
+  if (lane === 3 && go === 3 && readout.distance < m.cruiseStart) {
+    const run = m.cruiseStart - front(shipHull(ship)) - STANDSTILL_GAP
+    cap = Math.min(cap, safeSpeed(run, 0, reaction, 2 * COMFORT_BRAKING))
+  }
+
+  const input: FlightInput = { lane: go }
+  if (cruiseSpeed !== undefined) input.cruiseSpeed = cruiseSpeed
+  if (cap < CRUISE_LIMIT * 1.5) input.speedCap = cap
+  return { input, signal }
+}
+
+/**
+ * Traffic and autopilot for one flight, for whatever drives the frames. Each
+ * frame: take `input()`, move the ship with it, then `follow()` the result.
+ *
+ * It holds nothing worth saving. Throw it away and make another at any time.
+ */
+export class HighwayDirector {
+  traffic: Traffic | null = null
+  private signal: number | null = null
+  private last: FlightReadout | null = null
+
+  constructor(
+    readonly route: FlightRoute,
+    readonly seed: number,
+    readonly options: TrafficOptions = {},
+  ) {}
+
+  /** What the autopilot asks for now. Empty until `follow` has been called once. */
+  input(): FlightInput {
+    if (!this.traffic || !this.last) return {}
+    const asked = autopilot(this.route, this.traffic, this.last)
+    this.signal = asked.signal
+    return asked.input
+  }
+
+  /**
+   * Brings traffic up to the ship's new position and returns everything to draw.
+   *
+   * `ask` is for whoever else is steering. `yieldLane` is a lane the ship must
+   * get into - a pilot's choice, a pull-over, the way back from one - and
+   * traffic behind it there drops back to make room; left out, the autopilot's
+   * own request stands. `hullClear` says the ship is off the road and traffic
+   * may pass where it was.
+   */
+  follow(readout: FlightReadout, ask: { yieldLane?: number | null; hullClear?: boolean } = {}): TrafficVehicle[] {
+    const signal = ask.yieldLane === undefined ? this.signal : ask.yieldLane
+    this.traffic = this.traffic
+      ? followTraffic(this.route, this.traffic, readout, signal, this.options, ask.hullClear === true)
+      : createTraffic(this.route, this.seed, readout, this.options)
+    this.last = readout
+    return this.traffic.vehicles
+  }
+}

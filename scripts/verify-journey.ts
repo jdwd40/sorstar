@@ -25,10 +25,10 @@ import { addStop, advanceFlight, createFlight, restoreFlight, type FlightRoute }
 
 type Check = (cond: boolean, label: string) => void
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
-const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+export const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 /** Lets every save and load already started run to its end. */
-const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+export const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 /** The parts of a save the economy is made of: all of it but the bookkeeping. */
 const economy = (s: GameState) => ({ ...s, revision: 0, createdAt: 0, updatedAt: 0 })
@@ -51,7 +51,7 @@ class FakeStorage {
 }
 
 /** One browser profile: a clock and the storage its tabs share. */
-class Browser {
+export class Browser {
   now = 1_700_000_000_000
   storage = new FakeStorage()
 
@@ -71,7 +71,7 @@ class Browser {
   }
 }
 
-class Tab {
+export class Tab {
   readonly arrivals: TravelResult[] = []
   readonly persist: boolean[] = []
   readonly loads: boolean[] = []

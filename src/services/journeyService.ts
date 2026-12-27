@@ -1,6 +1,8 @@
-import type { GameState, Journey } from '../types/game'
+import type { GameState, Journey, RadioAnswer } from '../types/game'
 import { PLANET_MAP, engineAtLevel } from '../data/gameData'
 import {
+  CRUISE_LIMIT,
+  TRAFFIC_GAP_MS,
   advanceFlight,
   createFlight,
   planFlight,
@@ -83,6 +85,7 @@ export function bookJourney(
         checkpointAt: now,
         control: 'autopilot',
         paused: false,
+        radio: [],
       },
     },
   }
@@ -121,11 +124,20 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
     input !== undefined &&
     elapsed <= MANUAL_GAP_MS &&
     canFlyManually(route, journey.flight.distance)
-  // Traffic holds the autopilot up too, but only while something is watching it.
+  // Left to itself the flight model drifts to its usual lane without looking.
+  // While the traffic round the ship still stands, it stays in the lane it is in
+  // unless somebody who has looked says otherwise.
+  const lane = input?.lane ?? (elapsed <= TRAFFIC_GAP_MS ? journey.flight.lane : undefined)
+  // Traffic steers the autopilot too, but only while something is watching it:
+  // a lane, a ceiling on speed, and a cruise speed never above the limit.
   const asked: FlightInput = manual
-    ? throughEngine(input, engineAtLevel(state.ship.engineLevel))
+    ? throughEngine({ ...input, lane }, engineAtLevel(state.ship.engineLevel))
     : elapsed <= MANUAL_GAP_MS
-      ? { speedCap: input?.speedCap }
+      ? {
+          speedCap: input?.speedCap,
+          lane,
+          cruiseSpeed: input?.cruiseSpeed === undefined ? undefined : Math.min(input.cruiseSpeed, CRUISE_LIMIT),
+        }
       : {}
   const step = advanceFlight(route, journey.flight, elapsed, {
     ...asked,
@@ -153,6 +165,7 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
         fuelCost: journey.fuelPaid,
         days: journey.gameDays,
         arriveDay: settled.day,
+        notes: journey.radio.filter((a) => a.accepted).map((a) => a.summary),
       },
     }
   }
@@ -192,6 +205,21 @@ const whole = (v: unknown, low: number, high: number): number | undefined =>
   typeof v === 'number' && Number.isInteger(v) && v >= low && v <= high ? v : undefined
 
 /**
+ * Answers read back from a save. Any entry that names its call is kept, however
+ * damaged the rest of it is: dropping one would let that call pay out again.
+ */
+function cleanRadio(raw: unknown): RadioAnswer[] {
+  const out: RadioAnswer[] = []
+  for (const entry of Array.isArray(raw) ? (raw as unknown[]) : []) {
+    const { id, accepted, summary } = (entry ?? {}) as Partial<Record<keyof RadioAnswer, unknown>>
+    if (typeof id !== 'string' || !id || out.some((a) => a.id === id)) continue
+    const text = typeof summary === 'string' ? summary : ''
+    out.push({ id, accepted: accepted === true && text !== '', summary: text })
+  }
+  return out
+}
+
+/**
  * A journey read back from a save.
  *
  * Everything but the destination can be worked out again, so damage costs some
@@ -229,5 +257,6 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     checkpointAt: whole(saved.checkpointAt, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     control: saved.control === 'manual' ? 'manual' : 'autopilot',
     paused: saved.paused === true,
+    radio: cleanRadio(saved.radio),
   }
 }

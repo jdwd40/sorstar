@@ -39,6 +39,10 @@ With it on, that route is marked **highway** in the Travel tab, and choosing it 
 
 On the open stretch the pilot can switch the autopilot off and fly: arrow keys or WASD, or the buttons under the picture. Left and right move one lane, once there is a gap; faster and brake work while held, and the speed reached is kept. The ship eases off behind slower traffic by itself. The approach, docking, a lost focus and a reload all hand it back to the autopilot. Engine upgrades raise acceleration and top speed (`ENGINE_UPGRADES`): a starter ship tops out at the 300 m/s limit, better ones can break it.
 
+**Cargo papers** under the flight controls list the hold with what it cost, the fuel paid, the arrival day and the deliveries promised, and let you mark a port to look at next. Sale estimates appear only with a Navigation Array, as a range. Nothing can be traded or delivered until the ship docks.
+
+Now and then a **radio call** comes in: a distress signal, a convoy's pallet, a drifting pod, a science probe or a navigation anomaly. Its cost and any possible lost day are shown first. A call left alone fades and costs nothing, and the ship never stops for one. Which calls a flight gets, and what comes of them, is fixed when it departs, so a reload changes neither. A lost day moves the arrival day.
+
 The view above the instruments is `src/components/flight/FlightStage.tsx`. A heavier view is loaded on demand by setting `loadFlightView` in `flightView.ts`; the built-in road view is shown while it loads and if it fails.
 
 ## PocketBase persistence

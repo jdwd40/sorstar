@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
-import { readFlight, type FlightInput, type FlightReadout } from '../../flight'
+import { HighwayDirector, readFlight, type FlightInput, type FlightReadout, type TrafficVehicle } from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
 import type { Journey } from '../../types/game'
 import { fmt, fmtClock } from '../../utils/format'
@@ -8,7 +8,7 @@ import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
 import FlightStage from './FlightStage'
 import ManualControls from './ManualControls'
-import { useHelm } from './useHelm'
+import { useHelm, type HelmControls } from './useHelm'
 
 interface FlightDeckProps {
   journey: Journey
@@ -16,6 +16,8 @@ interface FlightDeckProps {
   setPaused: (paused: boolean) => void
   setManual: (manual: boolean) => { ok: boolean }
   releaseStop: (stopId: string) => void
+  /** Whatever goes under the controls, given the figures on show. */
+  children?: (now: FlightReadout) => ReactNode
 }
 
 const PHASE_LABEL: Record<FlightReadout['phase'], string> = {
@@ -37,17 +39,27 @@ const SETTLE_MS = 600
  * Moves the flight every frame. `live` is always the newest position, for the
  * view; the value returned follows it a few times a second, for the instruments.
  */
-function useFlight(journey: Journey, tick: () => FlightReadout | null): [FlightReadout, RefObject<FlightReadout>] {
+function useFlight(
+  journey: Journey,
+  { tick, yieldLane }: Pick<HelmControls, 'tick' | 'yieldLane'>,
+): [FlightReadout, RefObject<FlightReadout>, RefObject<TrafficVehicle[]>] {
   const [shown, setShown] = useState(() => readFlight(journeyRoute(journey), journey.flight))
   const live = useRef(shown)
+  const traffic = useRef<TrafficVehicle[]>([])
+  const { id, seed, originPlanetId, destinationPlanetId } = journey
   useEffect(() => {
+    // Traffic and the autopilot that flies through it. Rebuilt from the
+    // journey seed on every mount; nothing about it is saved.
+    const director = new HighwayDirector(journeyRoute({ originPlanetId, destinationPlanetId }), seed)
+    traffic.current = director.follow(live.current)
     let frame = 0
     let drawnAt = 0
     const next = (at: number) => {
       frame = requestAnimationFrame(next)
-      const now = tick()
+      const now = tick(director.input(), traffic.current)
       if (!now) return
       live.current = now
+      traffic.current = director.follow(now, { yieldLane: yieldLane() })
       if (at - drawnAt >= FIGURES_MS) {
         drawnAt = at
         setShown(now)
@@ -55,8 +67,8 @@ function useFlight(journey: Journey, tick: () => FlightReadout | null): [FlightR
     }
     frame = requestAnimationFrame(next)
     return () => cancelAnimationFrame(frame)
-  }, [tick])
-  return [shown, live]
+  }, [tick, yieldLane, id, seed, originPlanetId, destinationPlanetId])
+  return [shown, live, traffic]
 }
 
 const fmtRoad = (metres: number): string =>
@@ -80,10 +92,10 @@ function Instrument({ label, value, hint }: { label: string; value: ReactNode; h
  * Shown by the page rather than the Travel tab, so no tab can put it away. The
  * controls sit under the picture and never over the ship.
  */
-export default function FlightDeck({ journey, tick, setPaused, setManual, releaseStop }: FlightDeckProps) {
+export default function FlightDeck({ journey, tick, setPaused, setManual, releaseStop, children }: FlightDeckProps) {
   const route = journeyRoute(journey)
   const helm = useHelm(journey, tick, setManual)
-  const [now, live] = useFlight(journey, helm.tick)
+  const [now, live, traffic] = useFlight(journey, helm)
   const [soundOn, setSoundOn] = useSoundEnabled()
   const deck = useRef<HTMLElement>(null)
   // Only a flight still at its berth was launched just now; a reloaded one was not.
@@ -124,7 +136,7 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
         </span>
       </div>
 
-      <FlightStage journey={journey} route={route} readout={live} />
+      <FlightStage journey={journey} route={route} readout={live} traffic={traffic} />
 
       <div>
         <div
@@ -201,6 +213,8 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
           {soundOn ? 'Sound on' : 'Sound off'}
         </button>
       </div>
+
+      {children?.(now)}
 
       <p className="text-xs text-slate-300">
         Trading, contracts and upgrades reopen when you dock. The flight carries on if you switch tabs or close the
