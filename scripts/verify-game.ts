@@ -42,10 +42,12 @@ import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyJourney } from './verify-journey'
 import { verifyManual } from './verify-manual'
+import { verifyPatrol } from './verify-patrol'
 import { verifySound } from './verify-sound'
 import { verifyRadio } from './verify-radio'
 import { verifyServices } from './verify-services'
 import { verifyFuelWiring } from './verify-fuel'
+import { verifyStops } from './verify-stops'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2126,6 +2128,12 @@ verifyTraffic(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)
+
+// Patrols, pull-overs and stops: the rules, then the same in the game. The long
+// version of the rules (`npm run verify -- --long`) tries every route and more traffic.
+const long = process.argv.includes('--long')
+verifyStops(check, long)
+await verifyPatrol(check, long)
 
 // Prepaid fuel and engine condition: the rules, then the game that uses them.
 verifyServices(check)

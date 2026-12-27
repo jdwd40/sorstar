@@ -1,4 +1,5 @@
 import type { FuelReceipt } from '../services/propulsionService'
+import type { RoadsideState } from '../flight/manoeuvre'
 import type { FlightState } from '../flight/progress'
 
 export type CommodityId =
@@ -290,6 +291,8 @@ export interface Journey {
   paused: boolean
   /** Radio calls answered on this flight. Each can be answered once. */
   radio: RadioAnswer[]
+  /** Patrols, fines and stops on this flight. */
+  roadside: RoadsideState
 }
 
 export interface GameState {
