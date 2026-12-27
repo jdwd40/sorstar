@@ -103,3 +103,6 @@ export const SIGN_LEAD_MS = 8_000
 
 /** Roughly one signed exit for every this much open cruise, and at least one. */
 export const EXIT_SPACING_MS = 180_000
+
+/** How much longer the time-left estimate assumes a hold-up behind traffic will last. */
+export const HOLD_UP_MS = 10_000

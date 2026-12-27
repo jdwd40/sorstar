@@ -1,6 +1,7 @@
 import type { GameState, Journey } from '../types/game'
 import { PLANET_MAP } from '../data/gameData'
 import {
+  CRUISE_LIMIT,
   advanceFlight,
   createFlight,
   planFlight,
@@ -115,8 +116,17 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
   const known = journey.checkpointAt > 0
   const elapsed = known && !journey.paused ? Math.max(0, now - journey.checkpointAt) : 0
   const manual = journey.control === 'manual' && input !== undefined && elapsed <= MANUAL_GAP_MS
-  // Traffic holds the autopilot up too, but only while something is watching it.
-  const asked: FlightInput = manual ? input : elapsed <= MANUAL_GAP_MS ? { speedCap: input?.speedCap } : {}
+  // Traffic steers the autopilot too, but only while something is watching it:
+  // a lane, a ceiling on speed, and a cruise speed never above the limit.
+  const asked: FlightInput = manual
+    ? input
+    : elapsed <= MANUAL_GAP_MS && input
+      ? {
+          speedCap: input.speedCap,
+          lane: input.lane,
+          cruiseSpeed: input.cruiseSpeed === undefined ? undefined : Math.min(input.cruiseSpeed, CRUISE_LIMIT),
+        }
+      : {}
   const step = advanceFlight(route, journey.flight, elapsed, {
     ...asked,
     paused: journey.paused,

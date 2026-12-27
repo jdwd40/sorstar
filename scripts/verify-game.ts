@@ -39,6 +39,7 @@ import {
 import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
+import { verifyTraffic } from './verify-traffic'
 import { verifyJourney } from './verify-journey'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
@@ -2108,6 +2109,9 @@ verifyFlight(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
+
+// Highway traffic and the autopilot that flies through it (src/flight/traffic.ts).
+verifyTraffic(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)
