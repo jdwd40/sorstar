@@ -28,6 +28,7 @@ import { Kit, sequence } from './kit'
 import { buildPort } from './ports'
 import { ONCOMING_HEIGHT, ONCOMING_LATERAL, createRoadPath, smooth, type RoadPath, type RoadPoint } from './roadPath'
 import { RoadSections } from './roadSections'
+import { stageScenery } from './stages'
 import { buildStarhopper, type Starhopper } from './starhopper'
 
 export type CameraMode = 'chase' | 'forward'
@@ -124,6 +125,7 @@ export class HighwayScene {
 
     for (const sign of route.signs) this.buildSign(sign)
     this.buildRings(planetStyle(to).rim)
+    for (const { distance, model, range } of stageScenery(kit, route)) this.landmark(distance, model, range)
 
     this.ship = buildStarhopper(kit)
     scene.add(this.ship.model)
