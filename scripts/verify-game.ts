@@ -38,6 +38,7 @@ import {
 } from '../src/services/contractService'
 import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
+import { verifyFlight } from './verify-flight'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2100,6 +2101,9 @@ check(
   })
   check(brokenFlight.pendingEncounter === null, 'a flight that could not have happened is dropped')
 }
+
+// Highway flight: timing, speed zones and progression (src/flight).
+verifyFlight(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)
