@@ -1,6 +1,7 @@
 import type { GameState, Journey } from '../types/game'
 import {
   SLIP_LENGTH,
+  STATION_PLANS,
   advanceRoadside,
   cancelExit,
   createFlight,
@@ -10,6 +11,7 @@ import {
   requestExit,
   type FlightRoute,
   type RouteExit,
+  type StationService,
 } from '../flight'
 import { journeyRoute } from './journeyService'
 
@@ -17,29 +19,17 @@ import { journeyRoute } from './journeyService'
  * The service stops along the highways.
  *
  * Where a stop can be is the route's business: its exits. What is built at one
- * is written here, once per pair of worlds, so a stop is the same place with
- * the same counters in both directions. An exit with nothing at it is not
+ * is written once per pair of worlds, in `STATION_PLANS`, so a stop is the same
+ * place with the same counters in both directions. An exit with nothing at it is not
  * offered. Nothing here is saved: a flight remembers only the exit it asked for
  * and the berth it rests at.
  */
 
-export type StationService = 'fuel' | 'garage'
+export type { StationService }
 
 export const SERVICE_NAME: Record<StationService, string> = {
   fuel: 'Fuel depot',
   garage: 'Garage',
-}
-
-interface StationPlan {
-  name: string
-  services: readonly StationService[]
-  /** Which exit it is at, counted from 1, coming from the first world named in the key. */
-  exit: number
-}
-
-/** Keyed `a|b`, whichever way round reads best. More roads and more stops are more lines. */
-const STATIONS: Readonly<Record<string, readonly StationPlan[]>> = {
-  'eden|ironreach': [{ name: 'Halfway Orbital', services: ['fuel', 'garage'], exit: 1 }],
 }
 
 export interface Station {
@@ -53,8 +43,8 @@ export interface Station {
 
 /** The stops on this road, in the order the ship comes to them. */
 export function stationsOn(route: FlightRoute): Station[] {
-  const there = STATIONS[`${route.fromId}|${route.toId}`]
-  const plans = there ?? STATIONS[`${route.toId}|${route.fromId}`] ?? []
+  const there = STATION_PLANS[`${route.fromId}|${route.toId}`]
+  const plans = there ?? STATION_PLANS[`${route.toId}|${route.fromId}`] ?? []
   return plans
     .flatMap(({ name, services, exit: number }) => {
       const exit = route.exits[there ? number - 1 : route.exits.length - number]

@@ -8,11 +8,13 @@
 import { PLANETS } from '../src/data/gameData'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
+import { stationsOn } from '../src/services/stationService'
 import {
   HighwayDirector,
   PORTS,
   STATION_PLANS,
   createFlight,
+  placePatrols,
   planFlight,
   portProfile,
   readFlight,
@@ -43,13 +45,8 @@ const seconds = (route: FlightRoute, from: number, to: number): number =>
 /** The plan for the road between two worlds, whichever way round it is keyed. */
 const planFor = (a: string, b: string) => STATION_PLANS[`${a}|${b}`] ?? STATION_PLANS[`${b}|${a}`] ?? []
 
-/** The exit a road's stop is at, flying this way: the station service's own rule. */
-function stationExit(route: FlightRoute) {
-  const there = STATION_PLANS[`${route.fromId}|${route.toId}`]
-  const plan = planFor(route.fromId, route.toId)[0]
-  if (!plan) return undefined
-  return route.exits[there ? plan.exit - 1 : route.exits.length - plan.exit]
-}
+/** The exit a road's stop is at, flying this way, as the game itself finds it. */
+const stationExit = (route: FlightRoute) => stationsOn(route)[0]?.exit
 
 type Counts = Record<RoadKind, number> & { meetings: number; km: number }
 const noCounts = (): Counts => ({ bulk: 0, freighter: 0, liner: 0, courier: 0, meetings: 0, km: 0 })
@@ -430,6 +427,22 @@ export function verifyNetwork(check: Check): void {
       quietShips === 0 && patrolCouriers === 0 && waveShips > 100 && waveLength === quietLength,
       `network: on the long road a quiet stage is empty (${quietShips} ships in 80 journeys), a wave is not (${waveShips}), and no courier races through a patrol stretch (${patrolCouriers})`,
     )
+
+    let beats = 0
+    let watched = 0
+    for (const route of routes) {
+      for (const stage of route.stages.filter((s) => s.kind === 'patrol')) {
+        beats++
+        const always = Array.from({ length: 40 }, (_, seed) => placePatrols(route, seed * 7919)).every(
+          (patrols) =>
+            patrols.some((p) => p.distance >= stage.start && p.distance <= stage.end) &&
+            // Never two watching one piece of road.
+            patrols.every((p, i) => i === 0 || p.from >= patrols[i - 1].to - 1),
+        )
+        if (always) watched++
+      }
+    }
+    check(beats > 0 && watched === beats, `network: every patrol stretch has a patrol in it on every journey (${watched}/${beats})`)
     check(portProfile('nowhere').mix.bulk > 0, 'network: a world the table does not know still gets ordinary traffic')
   }
 }
