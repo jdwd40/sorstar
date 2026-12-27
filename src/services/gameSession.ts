@@ -5,6 +5,7 @@ import type { GameStore } from './gameStore'
 import { settleContracts } from './contractService'
 import { netWorth } from './gameService'
 import { answerCall } from './radioService'
+import { buyFuel } from './serviceStop'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
 import { marketEventLogEntries } from './marketEventService'
 import { SaveConflictError } from './saveConflict'
@@ -58,12 +59,18 @@ function stampProgress(next: GameState): GameState {
   return { ...next, stats }
 }
 
+/** "18 cr fuel", with what came out of the tank when any did. */
+export function fuelWords(r: TravelResult): string {
+  const fromTank = r.fuel?.fromTank ?? 0
+  return `${r.fuelCost} cr fuel${fromTank > 0 ? ` and ${fromTank} units from the tank` : ''}`
+}
+
 /** The one line a completed trip leaves in the log. */
 export function jumpLogLine(r: TravelResult): LogLine {
   const days = r.days ?? 0
   return {
     icon: '🚀',
-    text: `Jumped ${r.distanceLy} ly from ${r.fromName} to ${r.toName} (${r.fuelCost} cr fuel, ${days} day${
+    text: `Jumped ${r.distanceLy} ly from ${r.fromName} to ${r.toName} (${fuelWords(r)}, ${days} day${
       days > 1 ? 's' : ''
     }).`,
   }
@@ -324,6 +331,11 @@ export class GameSession {
   /** Takes or turns down the radio call on the air. Leaving it alone needs no call here. */
   answerCall(callId: string, accept: boolean): ActionResult {
     return this.adjustJourney((state) => answerCall(state, callId, accept))
+  }
+
+  /** Buys the fuel pack shown at the depot the ship is resting at. */
+  buyFuel(stopId: string, offerId: string): ActionResult {
+    return this.adjustJourney((state) => buyFuel(state, stopId, offerId))
   }
 
   /** Notes a port to look at later. Not an act of trade, so it is open in flight too. */

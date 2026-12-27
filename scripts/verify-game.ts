@@ -42,7 +42,11 @@ import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyNetwork } from './verify-network'
 import { verifyJourney } from './verify-journey'
+import { verifyManual } from './verify-manual'
+import { verifySound } from './verify-sound'
 import { verifyRadio } from './verify-radio'
+import { verifyServices } from './verify-services'
+import { verifyFuelWiring } from './verify-fuel'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2112,12 +2116,22 @@ verifyFlight(check)
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
 
+// The same flight with a pilot at the controls.
+verifyManual(check)
+
+// The engine sound: one at a time, and every node let go.
+await verifySound(check)
+
 // Highway traffic and the autopilot that flies through it (src/flight/traffic.ts).
 verifyTraffic(check)
 verifyNetwork(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)
+
+// Prepaid fuel and engine condition: the rules, then the game that uses them.
+verifyServices(check)
+await verifyFuelWiring(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

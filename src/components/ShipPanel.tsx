@@ -6,14 +6,18 @@ import {
   UPGRADE_META,
   cargoCapacityAtLevel,
   dailyUpkeep,
+  engineAtLevel,
   fuelCostAtLevel,
 } from '../data/gameData'
 import { isMaxUpgrade, nextUpgradeCost } from '../services/playerService'
 import { carriedGoods, netWorth } from '../services/gameService'
 import { cargoFree, cargoUsed } from '../services/marketService'
+import { TANK_CAPACITY } from '../services/propulsionService'
+import { hasPrepaidFuel, shipTank } from '../services/serviceStop'
 import { fmt, fmtMoney } from '../utils/format'
 import type { ActionResult } from '../context/GameContext'
 import { StatTile } from './ui/StatusChip'
+import { highwayOn } from './flight/pilot'
 import GameBadge from './ui/GameBadge'
 import { IconCargo, IconShip, IconTravel } from './ui/Icons'
 
@@ -40,6 +44,36 @@ function tierCount(type: ShipUpgradeType): number {
     case 'nav':
       return NAV_UPGRADES.length
   }
+}
+
+/** What each engine is like to fly, shown once there is a highway to fly it on. */
+function Handling({ level, maxed }: { level: number; maxed: boolean }) {
+  const now = engineAtLevel(level)
+  const next = maxed ? null : engineAtLevel(level + 1)
+  const rows = [
+    { label: 'Acceleration', unit: 'm/s²', now: now.acceleration, next: next?.acceleration },
+    { label: 'Top speed', unit: 'm/s', now: now.topSpeed, next: next?.topSpeed },
+  ]
+  return (
+    <dl className="num grid gap-x-4 gap-y-1 rounded-lg bg-slate-900/40 px-3 py-2 text-xs sm:grid-cols-2">
+      {rows.map((row) => (
+        <div key={row.label} className="flex justify-between gap-2">
+          <dt className="text-slate-300">{row.label}</dt>
+          <dd className="font-semibold text-white">
+            {row.now}
+            {row.next !== undefined && (
+              <>
+                <span className="mx-1 text-slate-400">to</span>
+                <span className="text-indigo-200">{row.next}</span>
+              </>
+            )}{' '}
+            <span className="font-normal text-slate-300">{row.unit}</span>
+          </dd>
+        </div>
+      ))}
+      <p className="text-slate-300 sm:col-span-2">For overtaking on the highway. The open road limit is 300 m/s.</p>
+    </dl>
+  )
 }
 
 function UpgradeCard({
@@ -107,6 +141,8 @@ function UpgradeCard({
         ))}
       </div>
 
+      {type === 'engine' && highwayOn && <Handling level={level} maxed={maxed} />}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="num text-xs text-slate-400">
           Current: <span className="font-semibold text-white">{current}</span>
@@ -141,6 +177,7 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
   const sellsFor = goods.reduce((sum, g) => sum + g.sellsFor, 0)
   const holdProfit = goods.reduce((sum, g) => sum + g.sellsFor - g.breakEven, 0)
   const nw = netWorth(game)
+  const tank = shipTank(game)
 
   return (
     <div className="space-y-4">
@@ -188,6 +225,19 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
             value={`${fmtMoney(dailyUpkeep(game.ship))}`}
             hint={`cr/day · ${fmt(game.stats.tripsMade)} trips`}
           />
+          {/* Nothing to say until there has been a depot to fill it at. */}
+          {hasPrepaidFuel(game) && (
+            <StatTile
+              label="Fuel tank"
+              value={`${fmt(tank.aboard)}/${fmt(TANK_CAPACITY)}`}
+              hint={
+                tank.committed > 0
+                  ? `${fmt(tank.committed)} for this flight, ${fmt(tank.stored)} spare`
+                  : 'prepaid, used before credits'
+              }
+              title="Fuel the ship burns. It is separate from Fuel you carry as cargo, and cannot be sold."
+            />
+          )}
         </div>
 
         <div className="mt-3" aria-hidden="true">

@@ -1,7 +1,8 @@
 import type { GameState, Journey, RadioAnswer } from '../types/game'
-import { PLANET_MAP } from '../data/gameData'
+import { PLANET_MAP, engineAtLevel } from '../data/gameData'
 import {
   CRUISE_LIMIT,
+  TRAFFIC_GAP_MS,
   advanceFlight,
   createFlight,
   planFlight,
@@ -12,8 +13,10 @@ import {
   type FlightReadout,
   type FlightRoute,
 } from '../flight'
+import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
-import { arrive, depart, type TravelResult } from './travelService'
+import { summariseTripFuel } from './propulsionService'
+import { arrive, depart, flightReserve, type TravelResult } from './travelService'
 
 /**
  * A highway flight as part of the save: booked once, moved on by the clock on
@@ -69,6 +72,7 @@ export function bookJourney(
   return {
     state: {
       ...departure.state,
+      receipts: [],
       journey: {
         id,
         seed: hashString(id),
@@ -116,16 +120,25 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
   const route = journeyRoute(journey)
   const known = journey.checkpointAt > 0
   const elapsed = known && !journey.paused ? Math.max(0, now - journey.checkpointAt) : 0
-  const manual = journey.control === 'manual' && input !== undefined && elapsed <= MANUAL_GAP_MS
+  // Leaving port, the approach and docking are the autopilot's, whoever had the ship before.
+  const manual =
+    journey.control === 'manual' &&
+    input !== undefined &&
+    elapsed <= MANUAL_GAP_MS &&
+    canFlyManually(route, journey.flight.distance)
+  // Left to itself the flight model drifts to its usual lane without looking.
+  // While the traffic round the ship still stands, it stays in the lane it is in
+  // unless somebody who has looked says otherwise.
+  const lane = input?.lane ?? (elapsed <= TRAFFIC_GAP_MS ? journey.flight.lane : undefined)
   // Traffic steers the autopilot too, but only while something is watching it:
   // a lane, a ceiling on speed, and a cruise speed never above the limit.
   const asked: FlightInput = manual
-    ? input
-    : elapsed <= MANUAL_GAP_MS && input
+    ? throughEngine({ ...input, lane }, engineAtLevel(state.ship.engineLevel))
+    : elapsed <= MANUAL_GAP_MS
       ? {
-          speedCap: input.speedCap,
-          lane: input.lane,
-          cruiseSpeed: input.cruiseSpeed === undefined ? undefined : Math.min(input.cruiseSpeed, CRUISE_LIMIT),
+          speedCap: input?.speedCap,
+          lane,
+          cruiseSpeed: input?.cruiseSpeed === undefined ? undefined : Math.min(input.cruiseSpeed, CRUISE_LIMIT),
         }
       : {}
   const step = advanceFlight(route, journey.flight, elapsed, {
@@ -135,11 +148,12 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
     releaseStopId: undefined,
   })
   const readout = readFlight(route, step.state, asked)
+  if (manual) readout.remainingMs = timeLeftByHand(route, step.state)
 
   if (step.state.docked) {
     const to = PLANET_MAP[journey.destinationPlanetId]
     const daysLeft = journey.departureDay + journey.gameDays - state.day
-    const settled = arrive({ ...state, journey: null }, to.id, daysLeft)
+    const settled = arrive({ ...state, journey: null, receipts: [] }, to.id, daysLeft)
     return {
       state: settled,
       events: step.events,
@@ -151,6 +165,11 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
         toName: to.name,
         distanceLy: route.distanceLy,
         fuelCost: journey.fuelPaid,
+        fuel: summariseTripFuel(
+          { reserved: flightReserve(state, journey), paid: journey.fuelPaid },
+          state.receipts,
+          settled.ship.propulsionUnits,
+        ),
         days: journey.gameDays,
         arriveDay: settled.day,
         notes: journey.radio.filter((a) => a.accepted).map((a) => a.summary),

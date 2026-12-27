@@ -51,6 +51,7 @@ export function createNewGame(version = GAME_VERSION): GameState {
     // interrupted and is waiting on an encounter.
     pendingEncounter: null,
     journey: null,
+    receipts: [],
     markedPlanetId: null,
     stats: {
       tradingProfit: 0,

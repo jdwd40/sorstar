@@ -72,6 +72,8 @@ export interface FlightInput {
   speedCap?: number
   /** The lane wanted. Left out, the autopilot's lane for this stretch. */
   lane?: number
+  /** How quickly pace builds, per second. Left out, the standard ship's. */
+  paceGain?: number
   /** An explicit pause. No time passes at all. */
   paused?: boolean
   /** Lets the ship leave the named stop. Naming one stop never clears another. */
@@ -183,7 +185,7 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   }
   s.pace =
     s.pace < target
-      ? Math.min(target, s.pace + PACE_GAIN_PER_SECOND * dt)
+      ? Math.min(target, s.pace + (input.paceGain ?? PACE_GAIN_PER_SECOND) * dt)
       : Math.max(target, s.pace - PACE_SHED_PER_SECOND * dt)
 
   // The ship moves along the standard profile at `pace` times its rate, so it

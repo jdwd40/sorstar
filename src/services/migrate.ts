@@ -20,6 +20,7 @@ import { marketEventId } from './marketEventService'
 import { contractId } from './contractService'
 import { encounterId } from './encounterService'
 import { cleanJourney } from './journeyService'
+import { cleanReceipts, cleanStoredUnits } from './propulsionService'
 
 function assertNumber(v: unknown, label: string): asserts v is number {
   if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`Corrupt save: ${label} must be a number`)
@@ -255,6 +256,9 @@ export function migrate(raw: GameState): GameState {
   // written by a future bug, not an old build.
   const stats = state.stats
   const pendingEncounter = cleanPendingEncounter(state.pendingEncounter, statOr(stats.tripsMade, 0, 'tripsMade'))
+  // The ship can only be on one journey. No build writes both, but an old tab
+  // that does not know about flights could, and the encounter is the newer.
+  const journey = pendingEncounter ? null : cleanJourney(state.journey, state)
   state = {
     ...state,
     revision: wholeOrUndef(state.revision) ?? 0,
@@ -276,9 +280,11 @@ export function migrate(raw: GameState): GameState {
     activeEvents: cleanEvents(state.activeEvents, state.day),
     contracts: cleanContracts(state.contracts),
     pendingEncounter,
-    // The ship can only be on one journey. No build writes both, but an old tab
-    // that does not know about flights could, and the encounter is the newer.
-    journey: pendingEncounter ? null : cleanJourney(state.journey, state),
+    journey,
+    // Also after v7. A ship with no tank reading has nothing prepaid, and one
+    // with no receipts has bought nothing on this flight.
+    ship: { ...state.ship, propulsionUnits: cleanStoredUnits(state.ship.propulsionUnits) },
+    receipts: cleanReceipts(state.receipts, journey?.id ?? null),
     // Added after v7 without a version of its own: absent simply means no mark.
     markedPlanetId:
       typeof state.markedPlanetId === 'string' && PLANET_MAP[state.markedPlanetId] ? state.markedPlanetId : null,
