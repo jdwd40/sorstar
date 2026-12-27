@@ -10,6 +10,7 @@ import {
   RingGeometry,
   ShaderMaterial,
   SphereGeometry,
+  Vector3,
   type Texture,
 } from 'three'
 import type { Planet } from '../../../types/game'
@@ -29,6 +30,9 @@ import { worldLook } from './worlds'
  */
 export interface Port {
   model: Group
+  /** The world itself, and where it hangs as seen from the berth. */
+  world: Group
+  hangs: Vector3
   /** What drifts past beside the road near this port. */
   scatter: 'farm' | 'rock'
 }
@@ -49,9 +53,7 @@ export function buildPort(kit: Kit, planet: Planet, arriving: boolean): Port {
   const [x, y, z, radius] = look.sky[arriving ? 'arriving' : 'leaving']
   const world = buildWorld(kit, style, radius)
   // Leaving, "beyond the berth" is behind the ship; these are given ahead of it.
-  world.position.set(x, y, arriving ? z : -z)
-  model.add(world)
-  return { model, scatter: look.scatter }
+  return { model, world, hangs: new Vector3(x, y, arriving ? z : -z), scatter: look.scatter }
 }
 
 /** The docking cradle: an open-topped slip with lights that run in to the berth. */

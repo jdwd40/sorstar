@@ -1,0 +1,58 @@
+import { TorusGeometry } from 'three'
+import type { WorldLook } from './look'
+
+/** Nextera: clean white gantries square over the road, and fields of blue research arrays all turned the same way. */
+export const nextera: WorldLook = {
+  // High and whole on the right.
+  sky: { arriving: [3300, 2100, -9500, 2100], leaving: [-5600, 1500, 7000, 2300] },
+  scatter: 'farm',
+  build(kit, station, style) {
+    const white = kit.paint('#f1f5f9', true)
+    const panel = kit.light(style.core, true)
+    const line = kit.light(style.rim, true)
+
+    // Gantries: thin white frames, exactly alike.
+    for (let i = 0; i < 7; i++) {
+      const z = 130 + i * 180
+      for (const x of [-262, 62]) kit.add(station, kit.box, white, [x, 42, z], [6, 120, 6])
+      kit.add(station, kit.box, white, [-100, 100, z], [330, 6, 6])
+      kit.add(station, kit.box, line, [-100, 96, z], [318, 1.6, 2])
+    }
+
+    // Arrays: a mast, a yoke, and a tilted face ruled into cells.
+    const array = (x: number, y: number, z: number, size: number) => {
+      kit.add(station, kit.box, white, [x, y - 60 * size, z], [5 * size, 110 * size, 5 * size])
+      const tilt = 0.45
+      const face = (across: number, along: number, w: number, h: number, light: boolean) => {
+        const part = kit.add(
+          station,
+          kit.box,
+          light ? line : panel,
+          [x + across * size, y + along * Math.cos(tilt) * size, z - along * Math.sin(tilt) * size],
+          [w * size, h * size, (light ? 3.4 : 2) * size],
+        )
+        part.rotation.x = -tilt
+      }
+      face(0, 0, 120, 74, false)
+      for (const across of [-60, -20, 20, 60]) face(across, 0, 1.4, 74, true)
+      for (const along of [-37, 0, 37]) face(0, along, 121, 1.4, true)
+    }
+    for (let i = 0; i < 6; i++) {
+      array(260 + (i % 2) * 130, 70, 100 + i * 200, 1)
+      array(-370 - (i % 2) * 130, 60, 160 + i * 200, 1)
+    }
+
+    // The great dish past the berth, and its ring of receivers.
+    kit.add(station, kit.box, white, [40, 40, -330], [16, 330, 16])
+    const bowl = kit.add(station, kit.cone, white, [40, 230, -300], [130, 60, 130])
+    bowl.rotation.x = -Math.PI / 2
+    kit.add(station, kit.own(new TorusGeometry(131, 4, 6, 48)), line, [40, 230, -270], [1, 1, 1])
+    kit.add(station, kit.ball, line, [40, 230, -215], [11, 11, 11])
+
+    // White laboratories beyond the apron.
+    for (let i = 0; i < 6; i++) {
+      kit.add(station, kit.box, white, [66, 0, -50 + i * 34], [26, 14, 26])
+      kit.add(station, kit.box, line, [66, 3, -50 + i * 34], [26.6, 1.6, 26.6])
+    }
+  },
+}

@@ -39,6 +39,9 @@ const SPACE = '#050814'
 const CUT_METRES = 400
 const CRUISE = 240
 
+/** A world further off than this is drawn this far off, and as much smaller: the same to look at, and in range. */
+const WORLD_RANGE = 30_000
+
 const DUST = 140
 const DUST_RUN = 700
 
@@ -61,6 +64,7 @@ export class HighwayScene {
   private readonly sections: RoadSections
   private readonly ship: Starhopper
   private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number }[] = []
+  private readonly worlds: { distance: number; lateral: number; world: Object3D; hangs: Vector3 }[] = []
   private readonly stars: Points
   private readonly dust: Points
   private readonly dustSeeds: { at: number; lateral: number; height: number }[] = []
@@ -71,6 +75,7 @@ export class HighwayScene {
   private look = { yaw: 0, pitch: 0 }
   private drawn = { distance: NaN, lateral: 0, sway: 0, roll: 0, at: 0 }
   private stale = true
+  private readonly aside = new Vector3()
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -97,6 +102,14 @@ export class HighwayScene {
     const slip = ({ laneCentres, defaultLane }: RouteSegment) => laneCentres[defaultLane]
     this.landmark(0, berth.model, Infinity, slip(route.segments[0]))
     this.landmark(route.length, dock.model, Infinity, slip(route.segments[route.segments.length - 1]))
+
+    for (const [port, segment, distance] of [
+      [berth, route.segments[0], 0],
+      [dock, route.segments[route.segments.length - 1], route.length],
+    ] as const) {
+      this.worlds.push({ distance, lateral: slip(segment), world: port.world, hangs: port.hangs })
+      scene.add(port.world)
+    }
 
     this.sections = new RoadSections(
       kit,
@@ -298,6 +311,13 @@ export class HighwayScene {
     for (const { distance, model, range, lateral } of this.landmarks) {
       model.visible = Math.abs(distance - now.distance) < range
       if (model.visible) this.place(model, distance, lateral, 0)
+    }
+    for (const { distance, lateral, world, hangs } of this.worlds) {
+      this.place(world, distance, lateral, 0)
+      world.position.add(this.aside.copy(hangs).applyQuaternion(world.quaternion))
+      const nearer = Math.min(1, WORLD_RANGE / world.position.length())
+      world.position.multiplyScalar(nearer)
+      world.scale.setScalar(nearer)
     }
     this.place(this.ship.model, now.distance, now.lateral, 0)
     this.ship.model.rotateZ(drawn.roll)
