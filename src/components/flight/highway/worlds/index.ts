@@ -21,5 +21,7 @@ const LOOKS: Readonly<Record<string, WorldLook>> = {
   vorgon,
 }
 
+export const worldsWithLooks = Object.keys(LOOKS)
+
 /** A world with no look of its own borrows Ironreach's. */
 export const worldLook = (planetId: string): WorldLook => LOOKS[planetId] ?? ironreach

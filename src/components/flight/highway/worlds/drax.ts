@@ -8,7 +8,7 @@ import type { WorldLook } from './look'
 export const drax: WorldLook = {
   // A wide red horizon right under the road.
   sky: { arriving: [-2600, -5850, -9500, 6500], leaving: [2600, -4400, 7500, 4900] },
-  scatter: 'rock',
+  scatter: 'none',
   hall: false,
   build(kit, station, style) {
     const random = sequence(41)

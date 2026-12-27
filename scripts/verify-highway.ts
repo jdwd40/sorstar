@@ -5,6 +5,7 @@
  */
 import { DoubleSide, Group, Mesh, Raycaster, Vector3, type Material } from 'three'
 import { buildPort } from '../src/components/flight/highway/ports'
+import { worldsWithLooks } from '../src/components/flight/highway/worlds'
 import { STAGE_PROPS } from '../src/components/flight/highway/stages'
 import { Kit } from '../src/components/flight/highway/kit'
 import { ONCOMING_LATERAL, createRoadPath, type RoadPoint } from '../src/components/flight/highway/roadPath'
@@ -64,6 +65,11 @@ export function verifyHighway(check: Check): void {
     step = Math.max(step, ...path.edges(s + 1).map((edge, i) => Math.abs(edge - path.edges(s)[i])))
   }
   check(step < 4, `highway: the road widens and narrows without a step (${step.toFixed(1)} m per metre at most)`)
+
+  check(
+    PLANETS.every(({ id }) => worldsWithLooks.includes(id)),
+    'highway: every world has a port of its own',
+  )
 
   // Kit draws its textures on a canvas. Only the shapes matter here.
   Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => null }) } })

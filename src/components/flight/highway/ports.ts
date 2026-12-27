@@ -17,6 +17,7 @@ import type { Planet } from '../../../types/game'
 import { planetStyle, type PlanetStyle } from '../../ui/planetStyle'
 import { sequence, type Kit } from './kit'
 import { worldLook } from './worlds'
+import type { Scatter } from './worlds/look'
 
 /**
  * A port and the world it orbits, with the berth at the origin and the station
@@ -34,7 +35,7 @@ export interface Port {
   world: Group
   hangs: Vector3
   /** What drifts past beside the road near this port. */
-  scatter: 'farm' | 'rock'
+  scatter: Scatter
 }
 
 export function buildPort(kit: Kit, planet: Planet, arriving: boolean): Port {

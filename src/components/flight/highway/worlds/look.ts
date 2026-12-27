@@ -2,6 +2,8 @@ import type { Group } from 'three'
 import type { PlanetStyle } from '../../../ui/planetStyle'
 import type { Kit } from '../kit'
 
+export type Scatter = 'farm' | 'rock' | 'none'
+
 /** Where a world hangs: across, up, and along, with its radius. */
 export type SkyPlace = readonly [x: number, y: number, z: number, radius: number]
 
@@ -25,7 +27,7 @@ export interface WorldLook {
     leaving: SkyPlace
   }
   /** What drifts past beside the road near this world. */
-  scatter: 'farm' | 'rock'
+  scatter: Scatter
   /** False for a berth with no hall behind it. */
   hall?: boolean
   /** Adds the port's own parts to `station`. Baked afterwards, one mesh per material. */
