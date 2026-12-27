@@ -32,12 +32,14 @@ The loop: **Buy** a commodity at a planet where it's cheap → **Travel** to a p
 
 Player guide, settings, switching it on or off and rolling back: [docs/space-highways.md](docs/space-highways.md).
 
-Eden Prime and Ironreach Colony can be joined by a real-time highway flight instead of a jump. It is off by default while it is being tested:
+Any trip between two worlds can be a real-time highway flight instead of a jump. It is off by default while it is being tested:
 
 - Open any page with `?highway=on` to switch it on, e.g. `http://localhost:5173/sorstar/?highway=on`. The choice is remembered in that browser (`sorstar.highway` in localStorage).
 - `?highway=off` switches it off again. A flight already under way still finishes.
 
-With it on, that route is marked **highway** in the Travel tab, and choosing it there or on the sector map shows the flight time, arrival day, fuel, any shortfall and what the arrival day does to your deliveries. Launching charges the fuel once and opens the flight instruments above the tabs. The autopilot flies and docks in 90 seconds; the flight can be paused, and carries on through tab switches and reloads. Every other route, and this one with the switch off, jumps as before.
+With it on, every route is marked **highway** in the Travel tab, and choosing one there or on the sector map shows the flight time, arrival day, fuel, any shortfall and what the arrival day does to your deliveries. Launching charges the fuel once and opens the flight instruments above the tabs. The autopilot flies and docks in one to ten minutes, depending on the distance (Eden to Ironreach is 90 seconds, Nextera to Telos ten minutes); the flight can be paused, and carries on through tab switches and reloads. With the switch off, every route jumps as before.
+
+The 72 directed roads are built from one entry per world in `src/flight/network.ts`: the traffic it is known for and the name on its stops. A road's open stretch is a run of stages (busy, quiet, an interchange, a service stop, a patrol stretch, the destination coming into view), passed in reverse on the way back. Roads of three light years or more have one stop, near the middle.
 
 On the open stretch the pilot can switch the autopilot off and fly: arrow keys or WASD, or the buttons under the picture. Left and right move one lane, once there is a gap; faster and brake work while held, and the speed reached is kept. The ship eases off behind slower traffic by itself. The approach, docking, a lost focus and a reload all hand it back to the autopilot. Engine upgrades raise acceleration and top speed (`ENGINE_UPGRADES`): a starter ship tops out at the 300 m/s limit, better ones can break it.
 
@@ -51,7 +53,7 @@ In flight the engine is synthesised in the browser and follows the ship: brighte
 
 Some flights pass a **Space Patrol**. It is named in the strip above the controls before it comes into range, along with any change of speed limit. The autopilot never speeds. Flying by hand, more than 5% over the limit in view of a patrol starts a three-second warning, and slowing down in time costs nothing. Otherwise the patrol takes the ship to the shoulder, says what it measured, fines 5 to 25 credits, and puts the ship back on the highway on autopilot. The fuel money for leaving the next port is never taken, so a pilot without spare credits gets a warning instead. An offence too close to the port to stop for is settled on docking. Each fine appears once in the log and once in the arrival report.
 
-Halfway along is a **service stop**, Halfway Orbital, with a fuel depot and a garage. A strip under the controls says how far it is, what it has and what calling there adds to the flight. Press Stop here, by hand or on autopilot, and the ship takes the exit by itself; a stop not asked for simply goes by. At the berth the flight waits, through reloads too, for as long as the player likes. No days pass, no market opens, and leaving is free. The ship rejoins on autopilot when there is a gap. Stops are listed per pair of worlds in `src/services/stationService.ts`.
+Near the middle of every road of three light years or more is a **service stop** with a fuel depot and a garage; on the Eden and Ironreach road it is Halfway Orbital. A strip under the controls says how far it is, what it has and what calling there adds to the flight. Press Stop here, by hand or on autopilot, and the ship takes the exit by itself; a stop not asked for simply goes by. At the berth the flight waits, through reloads too, for as long as the player likes. No days pass, no market opens, and leaving is free. The ship rejoins on autopilot when there is a gap. Stops are listed per pair of worlds in `STATION_PLANS`, in `src/flight/network.ts`.
 
 Now and then a **radio call** comes in: a distress signal, a convoy's pallet, a drifting pod, a science probe or a navigation anomaly. Its cost and any possible lost day are shown first. A call left alone fades and costs nothing, and the ship never stops for one. Which calls a flight gets, and what comes of them, is fixed when it departs, so a reload changes neither. A lost day moves the arrival day.
 
@@ -60,6 +62,11 @@ The view above the instruments is a 3D highway drawn with three.js, in `src/comp
 - **Chase / Forward** changes camera. Drag, or focus the picture and use the arrow keys, to look around; **Reset view** faces front again. In port the view turns to the front by itself.
 - **Less motion** stops the ship leaning and the dust rushing past. It follows the device's reduced-motion setting until it is pressed.
 - **Big view** folds the instruments to one line.
+- **Simple view / 3D view** changes between the road view and 3D at any time without touching the flight. The choice is remembered (`sorstar.view` in localStorage) and always kept.
+
+Until that choice is made, the game decides (`viewChoice.ts`). A browser with no graphics acceleration starts on the road view and never fetches the 3D one. If the 3D view runs under about 17 frames a second for several seconds it is drawn with fewer pixels, and if that is not enough, or could not be, the road view takes over for the rest of the browser session, with a note saying so. Hidden tabs, the first seconds and single stalls do not count.
+
+Headless browsers usually draw in software, so they get the road view too. To test the 3D one there, open any page with `?view=3d`, or set `sorstar.view` to `3d` in localStorage; `?view=simple` picks the road view and `?view=auto` forgets the choice.
 
 Everything in the scene is placed by route distance through `roadPath.ts`. Other vehicles go in `HighwayScene.traffic`, positioned with `place`.
 

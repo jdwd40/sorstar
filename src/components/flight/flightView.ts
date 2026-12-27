@@ -15,6 +15,10 @@ export interface FlightViewProps {
   traffic: RefObject<TrafficVehicle[]>
   /** Call if the view cannot carry on, e.g. a lost WebGL context. The road view takes over. */
   onFail: () => void
+  /** Call after drawing each frame, with its time, so a view too slow to fly on can be noticed. */
+  onFrame?: (at: number) => void
+  /** Draw no finer than this. Lowered when frames are slow. */
+  maxPixelRatio?: number
 }
 
 /** The frame a view is drawn in. Taller when the instruments are folded away. */
