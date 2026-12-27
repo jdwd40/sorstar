@@ -37,6 +37,8 @@ Eden Prime and Ironreach Colony can be joined by a real-time highway flight inst
 
 With it on, that route is marked **highway** in the Travel tab, and choosing it there or on the sector map shows the flight time, arrival day, fuel, any shortfall and what the arrival day does to your deliveries. Launching charges the fuel once and opens the flight instruments above the tabs. The autopilot flies and docks in 90 seconds; the flight can be paused, and carries on through tab switches and reloads. Every other route, and this one with the switch off, jumps as before.
 
+In flight the engine is synthesised in the browser and follows the ship: brighter and rising under acceleration, relaxed at cruise, hissing under braking, pulsing near the berth. It has its own saved **Engine volume** (`sorstar.engine`) under the flight controls, so it can be silenced while trade sounds stay on; the header mute silences both. It stops on pause, when the page is hidden and on docking. `node scripts/verify-audio.mjs` renders it offline and measures peak level, clicks, repetition and balance; it needs a headless Chromium (set `CHROMIUM` if Playwright's is not installed) and is not part of `npm run verify`.
+
 The view above the instruments is `src/components/flight/FlightStage.tsx`. A heavier view is loaded on demand by setting `loadFlightView` in `flightView.ts`; the built-in road view is shown while it loads and if it fails.
 
 ## PocketBase persistence
