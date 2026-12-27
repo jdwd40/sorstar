@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
-import { readFlight, type FlightReadout } from '../../flight'
+import { readFlight, type FlightInput, type FlightReadout } from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
 import type { Journey } from '../../types/game'
 import { fmt, fmtClock } from '../../utils/format'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
 import FlightStage from './FlightStage'
+import ManualControls from './ManualControls'
+import { useHelm } from './useHelm'
 
 interface FlightDeckProps {
   journey: Journey
-  tick: () => FlightReadout | null
+  tick: (input?: FlightInput) => FlightReadout | null
   setPaused: (paused: boolean) => void
+  setManual: (manual: boolean) => { ok: boolean }
   releaseStop: (stopId: string) => void
 }
 
@@ -77,9 +80,10 @@ function Instrument({ label, value, hint }: { label: string; value: ReactNode; h
  * Shown by the page rather than the Travel tab, so no tab can put it away. The
  * controls sit under the picture and never over the ship.
  */
-export default function FlightDeck({ journey, tick, setPaused, releaseStop }: FlightDeckProps) {
+export default function FlightDeck({ journey, tick, setPaused, setManual, releaseStop }: FlightDeckProps) {
   const route = journeyRoute(journey)
-  const [now, live] = useFlight(journey, tick)
+  const helm = useHelm(journey, tick, setManual)
+  const [now, live] = useFlight(journey, helm.tick)
   const [soundOn, setSoundOn] = useSoundEnabled()
   const deck = useRef<HTMLElement>(null)
   // Only a flight still at its berth was launched just now; a reloaded one was not.
@@ -142,6 +146,8 @@ export default function FlightDeck({ journey, tick, setPaused, releaseStop }: Fl
           <span>{to.name}</span>
         </div>
       </div>
+
+      <ManualControls helm={helm} route={route} now={now} paused={paused} />
 
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Instrument

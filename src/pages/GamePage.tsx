@@ -172,6 +172,7 @@ export default function GamePage() {
     bookJourney,
     tickJourney,
     setJourneyPaused,
+    setManualControl,
     releaseStop,
     journeyArrival,
     dismissJourneyArrival,
@@ -221,7 +222,6 @@ export default function GamePage() {
     [dismissJourneyArrival],
   )
   const closeReport = useCallback(() => goAshore('market'), [goAshore])
-  const tickFlight = useCallback(() => tickJourney(), [tickJourney])
 
   if (!ready) {
     return (
@@ -358,8 +358,9 @@ export default function GamePage() {
           <FlightDeck
             key={game.journey.id}
             journey={game.journey}
-            tick={tickFlight}
+            tick={tickJourney}
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
+            setManual={(manual) => runFlight(setManualControl(manual))}
             releaseStop={(id) => runFlight(releaseStop(id))}
           />
         )}

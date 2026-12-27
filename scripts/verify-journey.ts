@@ -409,8 +409,8 @@ async function verifyClock(check: Check): Promise<void> {
     }
     const manual = tab.game.journey!
     check(
-      manual.control === 'manual' && manual.flight.pace > 1.4,
-      'journey: at the controls the ship flies at the speed asked for',
+      manual.control === 'manual' && manual.flight.pace > 1.2,
+      'journey: at the controls the ship builds towards the speed asked for',
     )
     tab.session.handOver()
     check(

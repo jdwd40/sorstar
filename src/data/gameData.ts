@@ -353,10 +353,14 @@ interface CargoTier {
   capacity: number
 }
 
-interface EngineTier {
+export interface EngineTier {
   level: number
   cost: number
   fuelPerLy: number
+  /** How fast a pilot can build speed on the highway, in m/s². The autopilot flies the same on every tier. */
+  acceleration: number
+  /** The most a pilot can ask for on open road, in m/s. The posted limit there is 300. */
+  topSpeed: number
 }
 
 interface NavTier {
@@ -374,12 +378,12 @@ export const CARGO_UPGRADES: CargoTier[] = [
 ]
 
 export const ENGINE_UPGRADES: EngineTier[] = [
-  { level: 0, cost: 0, fuelPerLy: 6 },
-  { level: 1, cost: 600, fuelPerLy: 5 },
-  { level: 2, cost: 1600, fuelPerLy: 4 },
-  { level: 3, cost: 3800, fuelPerLy: 3 },
-  { level: 4, cost: 8200, fuelPerLy: 2 },
-  { level: 5, cost: 17000, fuelPerLy: 1.5 },
+  { level: 0, cost: 0, fuelPerLy: 6, acceleration: 24, topSpeed: 300 },
+  { level: 1, cost: 600, fuelPerLy: 5, acceleration: 30, topSpeed: 310 },
+  { level: 2, cost: 1600, fuelPerLy: 4, acceleration: 36, topSpeed: 320 },
+  { level: 3, cost: 3800, fuelPerLy: 3, acceleration: 42, topSpeed: 330 },
+  { level: 4, cost: 8200, fuelPerLy: 2, acceleration: 50, topSpeed: 345 },
+  { level: 5, cost: 17000, fuelPerLy: 1.5, acceleration: 60, topSpeed: 360 },
 ]
 
 export const NAV_UPGRADES: NavTier[] = [
@@ -413,9 +417,12 @@ export function cargoCapacityAtLevel(level: number): number {
   return tier ? tier.capacity : CARGO_UPGRADES[0].capacity
 }
 
+export function engineAtLevel(level: number): EngineTier {
+  return ENGINE_UPGRADES.find((t) => t.level === level) ?? ENGINE_UPGRADES[0]
+}
+
 export function fuelCostAtLevel(level: number): number {
-  const tier = ENGINE_UPGRADES.find((t) => t.level === level)
-  return tier ? tier.fuelPerLy : ENGINE_UPGRADES[0].fuelPerLy
+  return engineAtLevel(level).fuelPerLy
 }
 
 /**

@@ -26,6 +26,9 @@ function readSwitch(): boolean {
 // Read once, on load, before the router drops the query string.
 const pilotOn = readSwitch()
 
+/** Whether this browser has the highway switched on at all. */
+export const highwayOn = pilotOn
+
 /** Whether a trip between these two worlds is flown on the highway rather than jumped. */
 export function fliesHighway(fromId: string, toId: string): boolean {
   return pilotOn && fromId !== toId && PILOT_PORTS.includes(fromId) && PILOT_PORTS.includes(toId)

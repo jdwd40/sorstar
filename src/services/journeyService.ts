@@ -1,5 +1,5 @@
 import type { GameState, Journey } from '../types/game'
-import { PLANET_MAP } from '../data/gameData'
+import { PLANET_MAP, engineAtLevel } from '../data/gameData'
 import {
   advanceFlight,
   createFlight,
@@ -11,6 +11,7 @@ import {
   type FlightReadout,
   type FlightRoute,
 } from '../flight'
+import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { arrive, depart, type TravelResult } from './travelService'
 
@@ -114,9 +115,18 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
   const route = journeyRoute(journey)
   const known = journey.checkpointAt > 0
   const elapsed = known && !journey.paused ? Math.max(0, now - journey.checkpointAt) : 0
-  const manual = journey.control === 'manual' && input !== undefined && elapsed <= MANUAL_GAP_MS
+  // Leaving port, the approach and docking are the autopilot's, whoever had the ship before.
+  const manual =
+    journey.control === 'manual' &&
+    input !== undefined &&
+    elapsed <= MANUAL_GAP_MS &&
+    canFlyManually(route, journey.flight.distance)
   // Traffic holds the autopilot up too, but only while something is watching it.
-  const asked: FlightInput = manual ? input : elapsed <= MANUAL_GAP_MS ? { speedCap: input?.speedCap } : {}
+  const asked: FlightInput = manual
+    ? throughEngine(input, engineAtLevel(state.ship.engineLevel))
+    : elapsed <= MANUAL_GAP_MS
+      ? { speedCap: input?.speedCap }
+      : {}
   const step = advanceFlight(route, journey.flight, elapsed, {
     ...asked,
     paused: journey.paused,
@@ -124,6 +134,7 @@ export function syncJourney(state: GameState, now: number, input?: FlightInput):
     releaseStopId: undefined,
   })
   const readout = readFlight(route, step.state, asked)
+  if (manual) readout.remainingMs = timeLeftByHand(route, step.state)
 
   if (step.state.docked) {
     const to = PLANET_MAP[journey.destinationPlanetId]

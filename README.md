@@ -37,6 +37,8 @@ Eden Prime and Ironreach Colony can be joined by a real-time highway flight inst
 
 With it on, that route is marked **highway** in the Travel tab, and choosing it there or on the sector map shows the flight time, arrival day, fuel, any shortfall and what the arrival day does to your deliveries. Launching charges the fuel once and opens the flight instruments above the tabs. The autopilot flies and docks in 90 seconds; the flight can be paused, and carries on through tab switches and reloads. Every other route, and this one with the switch off, jumps as before.
 
+On the open stretch the pilot can switch the autopilot off and fly: arrow keys or WASD, or the buttons under the picture. Left and right move one lane, once there is a gap; faster and brake work while held, and the speed reached is kept. The ship eases off behind slower traffic by itself. The approach, docking, a lost focus and a reload all hand it back to the autopilot. Engine upgrades raise acceleration and top speed (`ENGINE_UPGRADES`): a starter ship tops out at the 300 m/s limit, better ones can break it.
+
 The view above the instruments is `src/components/flight/FlightStage.tsx`. A heavier view is loaded on demand by setting `loadFlightView` in `flightView.ts`; the built-in road view is shown while it loads and if it fails.
 
 ## PocketBase persistence
