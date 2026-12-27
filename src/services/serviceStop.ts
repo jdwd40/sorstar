@@ -1,6 +1,7 @@
 import type { GameState } from '../types/game'
 import { withLog } from '../data/gameData'
 import { readFlight } from '../flight'
+import { payForRepair, quoteRepair, type GarageVisit, type RepairOffer } from './engineConditionService'
 import { journeyRoute } from './journeyService'
 import {
   ORIGIN_UNIT_PRICE,
@@ -11,10 +12,11 @@ import {
   type FuelPackOffer,
   type TankReading,
 } from './propulsionService'
+import { stopSells } from './stationService'
 import { flightReserve } from './travelService'
 
 /**
- * The ship's tank and the depot counter, read from and written to the save.
+ * The ship's tank, the depot counter and the garage, read from and written to the save.
  *
  * What was bought is kept as receipts on the save itself, under the journey's
  * id, and not inside the journey. A tab still running an older build rebuilds
@@ -43,10 +45,10 @@ export function hasPrepaidFuel(state: GameState): boolean {
   return ship.propulsionUnits > 0 || (journey !== null && flightReserve(state, journey) > journey.fuelPaid)
 }
 
-/** The ship at a service stop, or null if it is not resting at that one. */
+/** The ship at a depot's counter, or null if it is not resting at that one. */
 function depotVisit(state: GameState, stopId: string): DepotVisit | null {
   const { journey } = state
-  if (!journey || journey.flight.holdingStopId !== stopId) return null
+  if (!journey || !stopSells(journey, stopId, 'fuel')) return null
   const visitId = `${journey.id}/${stopId}`
   return {
     credits: state.credits,
@@ -65,13 +67,12 @@ export function fuelOffer(state: GameState, stopId: string): FuelPackOffer | nul
 }
 
 /**
- * Buys the pack the player was shown. The caller says the stop is a depot; this
- * only knows that the ship is resting there. `offerId` has to be the one the
- * button was drawn with, which is what makes a double tap harmless.
+ * Buys the pack the player was shown. `offerId` has to be the one the button was
+ * drawn with, so a tap that arrives twice, or after a reload, pays once.
  */
 export function buyFuel(state: GameState, stopId: string, offerId: string): { state: GameState; error?: string } {
   const visit = depotVisit(state, stopId)
-  if (!visit) return { state, error: 'The ship is not waiting there.' }
+  if (!visit) return { state, error: 'The ship is not at that counter.' }
   const bought = buyFuelPack(visit, offerId)
   if (!bought.ok) return { state, error: bought.reason }
   const { units, cost } = bought.receipt
@@ -84,4 +85,38 @@ export function buyFuel(state: GameState, stopId: string, offerId: string): { st
   return {
     state: withLog(next, '⛽', `Topped up ${units} units of ship fuel for ${cost} cr (${units * ORIGIN_UNIT_PRICE} cr at a port).`),
   }
+}
+
+function garageVisit(state: GameState, stopId: string): GarageVisit | null {
+  const { journey } = state
+  if (!journey || !stopSells(journey, stopId, 'garage')) return null
+  const visitId = `${journey.id}/${stopId}`
+  return {
+    credits: state.credits,
+    condition: state.ship.engineCondition,
+    visitId,
+    repairsDone: state.receipts.filter((r) => r.id.startsWith(`${visitId}/repair#`)).length,
+  }
+}
+
+/** The garage's one service at this stop: the price, and performance before and after. */
+export function repairOffer(state: GameState, stopId: string): RepairOffer | null {
+  const visit = garageVisit(state, stopId)
+  return visit && quoteRepair(visit)
+}
+
+/** Pays for the service the player was shown, on the same terms as `buyFuel`. */
+export function repairEngine(state: GameState, stopId: string, offerId: string): { state: GameState; error?: string } {
+  const visit = garageVisit(state, stopId)
+  if (!visit) return { state, error: 'The ship is not at that counter.' }
+  const paid = payForRepair(visit, offerId)
+  if (!paid.ok) return { state, error: paid.reason }
+  const { cost, conditionBefore, conditionAfter } = paid.receipt
+  const next: GameState = {
+    ...state,
+    credits: paid.credits,
+    ship: { ...state.ship, engineCondition: paid.condition },
+    receipts: [...state.receipts, paid.receipt],
+  }
+  return { state: withLog(next, '🔧', `Engine serviced for ${cost} cr, from ${conditionBefore}% to ${conditionAfter}%.`) }
 }

@@ -117,6 +117,15 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
         </dl>
       )}
 
+      {info.repairs?.map((repair) => (
+        <div key={repair.id} className="num mb-4 flex justify-between gap-4 text-sm text-slate-200">
+          <span>
+            Engine service, {fmt(repair.conditionBefore)}% to {fmt(repair.conditionAfter)}%
+          </span>
+          <span>{fmtMoney(repair.cost)}</span>
+        </div>
+      ))}
+
       {info.fines && info.fines.length > 0 && (
         <section
           aria-labelledby="arrival-patrol"

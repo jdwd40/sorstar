@@ -490,6 +490,8 @@ export const STARTING_SHIP = {
   engineLevel: 0,
   navLevel: 0,
   propulsionUnits: 0,
+  engineCondition: 100,
+  engineStrainMs: 0,
 }
 
 /**
