@@ -10,12 +10,19 @@ import { ENGINE_UPGRADES, engineAtLevel } from '../src/data/gameData'
 import {
   CRUISE_LIMIT,
   CRUISE_SPEED,
+  HighwayDirector,
+  askOfTraffic,
+  laneNeighbours,
   LATERAL_SPEED,
   MAX_PACE,
+  SHIP_LENGTH,
   advanceFlight,
   createFlight,
   readFlight,
+  type FlightInput,
   type FlightState,
+  type TrafficOptions,
+  type TrafficVehicle,
 } from '../src/flight'
 import {
   HAND_BACK_RUN,
@@ -31,7 +38,6 @@ import {
   throughEngine,
   type HeldControls,
   type Helm,
-  type Neighbour,
 } from '../src/flight/manual'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
@@ -40,12 +46,11 @@ import type { GameState } from '../src/types/game'
 type Check = (cond: boolean, label: string) => void
 
 const FRAME = 16
-const SHIP_LENGTH = 40
 const route = journeyRoute({ originPlanetId: 'eden', destinationPlanetId: 'ironreach' })
 const long = journeyRoute({ originPlanetId: 'nextera', destinationPlanetId: 'telos' })
 const cruise = route.segments.find((s) => s.phase === 'cruise')!
 
-const vehicle = (id: number, over: Partial<Neighbour>): Neighbour => ({
+const vehicle = (id: number, over: Partial<TrafficVehicle>): TrafficVehicle => ({
   id,
   kind: 'bulk',
   distance: 0,
@@ -73,7 +78,7 @@ class Pass {
   constructor(
     readonly road = route,
     readonly level = 0,
-    public traffic: Neighbour[] = [],
+    public traffic: TrafficVehicle[] = [],
     startMs = 14_000,
     readonly frame = FRAME,
   ) {
@@ -420,7 +425,186 @@ function verifyHandover(check: Check): void {
   )
 }
 
+/** A booked flight in real traffic, driven the way the flight deck drives it. */
+export class Highway {
+  state: GameState
+  now = 1_700_000_000_000
+  readonly road
+  readonly director: HighwayDirector
+  vehicles: TrafficVehicle[]
+  helm: Helm | null = null
+  held: HeldControls = NOTHING_HELD
+  overlaps = 0
+  jumps = 0
+  closest = Infinity
+  handBacks = 0
+  /** Paid to the patrol, once docked. */
+  fined = 0
+  signal: number | null | undefined
+  tellTraffic = true
+
+  constructor(from: string, to: string, day: number, trips: number, level: number, options: TrafficOptions = {}) {
+    const game = createNewGame()
+    this.state = bookJourney(
+      {
+        ...game,
+        day,
+        planetId: from,
+        ship: { ...game.ship, engineLevel: level },
+        stats: { ...game.stats, tripsMade: trips },
+      },
+      to,
+      this.now,
+    ).state
+    this.road = journeyRoute({ originPlanetId: from, destinationPlanetId: to })
+    this.director = new HighwayDirector(this.road, this.state.journey!.seed, options)
+    this.vehicles = this.director.follow(readFlight(this.road, this.flight))
+  }
+
+  get flight(): FlightState {
+    return this.state.journey!.flight
+  }
+
+  control(control: 'manual' | 'autopilot'): void {
+    this.state = { ...this.state, journey: { ...this.state.journey!, control } }
+    this.helm = control === 'manual' ? takeHelm(readFlight(this.road, this.flight)) : null
+    if (control === 'autopilot') this.held = NOTHING_HELD
+  }
+
+  /** One frame. `away` is the frame on which the window lost focus: nobody asks for anything. */
+  step(frame: number, away = false): void {
+    const before = this.state.journey!
+    const ship = readFlight(this.road, before.flight)
+    let input: FlightInput | undefined = this.director.input()
+    this.signal = undefined
+    if (this.helm && canFlyManually(this.road, ship.distance)) {
+      const asked = flyByHand(this.road, this.helm, this.held, ship, this.vehicles, frame)
+      this.helm = asked.helm
+      this.signal = asked.signal
+      input = asked.input
+    }
+    this.now += frame
+    const moved = syncJourney(this.state, this.now, away ? undefined : input, laneNeighbours(this.vehicles))
+    this.state = moved.state
+    this.fined += moved.arrival?.fines?.reduce((sum, fine) => sum + fine.charged, 0) ?? 0
+    const after = moved.readout!
+    if (before.control === 'manual' && this.state.journey?.control !== 'manual') {
+      this.handBacks++
+      this.helm = null
+      this.held = NOTHING_HELD
+    }
+    this.vehicles = this.director.follow(after, askOfTraffic(after, this.tellTraffic ? this.signal : null))
+    const slid = Math.abs(after.lateral - ship.lateral)
+    if (after.distance < ship.distance || slid > (LATERAL_SPEED * (frame + 10)) / 1000) this.jumps++
+    for (const v of this.vehicles) {
+      if (v.opposing || v.lane === null || Math.abs(v.lateral - after.lateral) >= 20) continue
+      const gap = Math.abs(v.distance - after.distance) - (v.length + SHIP_LENGTH) / 2
+      this.closest = Math.min(this.closest, gap)
+      if (gap < 0) this.overlaps++
+    }
+  }
+}
+
+function verifyAmongTraffic(check: Check): void {
+  // Pilots who change their minds all the time, in the traffic real journeys get.
+  let flights = 0
+  let docked = 0
+  let overlaps = 0
+  let nudges = 0
+  let jumps = 0
+  let changes = 0
+  let handBacks = 0
+  let closest = Infinity
+  let charged = true
+  const legs: [string, string, number][] = [
+    ['eden', 'ironreach', 24],
+    ['ironreach', 'eden', 24],
+    ['nextera', 'telos', 3],
+  ]
+  for (const [from, to, count] of legs) {
+    for (let i = 0; i < count; i++) {
+      const h = new Highway(from, to, 1 + i * 3, i, i % 2 ? 5 : 0, { density: (['normal', 'busy', 'sparse'] as const)[i % 3] })
+      const paid = h.state.credits
+      const day = h.state.day
+      const frame = [16, 33, 100][i % 3]
+      let dice = 7919 * (i + 1)
+      const chance = (everyMs: number) => {
+        dice = (Math.imul(dice, 1_103_515_245) + 12_345) & 0x7fffffff
+        return dice / 0x7fffffff < frame / everyMs
+      }
+      for (let n = 0; n < 1_800_000 / frame && h.state.journey; n++) {
+        const open = canFlyManually(h.road, h.flight.distance)
+        if (open && !h.helm && chance(600)) h.control('manual')
+        if (h.helm) {
+          if (chance(1_500)) {
+            h.helm = steer(h.helm, chance(2 * frame) ? 'left' : 'right', 3)
+            changes++
+          }
+          if (chance(3_000)) h.held = chance(1.5 * frame) ? press(NOTHING_HELD, 'KeyW', 'faster') : NOTHING_HELD
+          if (chance(12_000)) h.held = press(NOTHING_HELD, 'KeyS', 'slower')
+          if (chance(9_000)) h.control('autopilot')
+        }
+        h.step(frame, h.helm !== null && chance(9_000))
+      }
+      flights++
+      if (!h.state.journey && h.state.planetId === to) docked++
+      if (h.state.credits !== paid - h.fined || h.state.day !== day + h.road.distanceLy) charged = false
+      overlaps += h.overlaps
+      nudges += h.director.traffic!.nudges
+      jumps += h.jumps
+      handBacks += h.handBacks
+      closest = Math.min(closest, h.closest)
+    }
+  }
+  check(
+    docked === flights && overlaps === 0 && nudges === 0 && jumps === 0,
+    `manual: ${flights} flights among real traffic with ${changes} lane changes asked for and ${handBacks} sudden hand-backs all dock, with nothing touched, shoved or jumped (closest ${closest.toFixed(0)} m; overlaps ${overlaps}, shoves ${nudges}, jumps ${jumps}, docked ${docked})`,
+  )
+  check(charged, 'manual: ... on the day booked, with nothing more to pay than the fines on the receipt')
+
+  // Just ahead of a hauler in the next lane, wanting to move over in front of it.
+  const joining = (tell: boolean) => {
+    const h = new Highway('nextera', 'telos', 1, 0, 0, { blocks: ['convoy'], density: 'normal', rampHauler: false })
+    h.tellTraffic = tell
+    // Braking to its speed from here leaves its bows just behind the ship's stern.
+    const level = () => h.vehicles.some((v) => v.lane === 2 && Math.abs(v.distance - h.flight.distance + 32) < 5)
+    for (let n = 0; n < 60_000 && !(canFlyManually(h.road, h.flight.distance) && h.flight.lateral === 0 && level()); n++) h.step(16)
+    h.control('manual')
+    h.held = press(NOTHING_HELD, 'KeyS', 'slower')
+    for (let n = 0; n < 1_000 && h.flight.speed > 152; n++) h.step(16)
+    h.held = NOTHING_HELD
+    h.helm = steer({ ...h.helm!, speed: 150 }, 'right', 3)
+    let ms = 0
+    let asked = false
+    while (h.flight.lane !== 2 && ms < 20_000) {
+      h.step(16)
+      if (h.signal === 2) asked = true
+      ms += 16
+    }
+    return { ms, asked, joined: h.flight.lane === 2, safe: h.overlaps === 0 && h.director.traffic!.nudges === 0 }
+  }
+  const told = joining(true)
+  const untold = joining(false)
+  check(
+    told.asked && told.joined && told.safe && untold.asked && (!untold.joined || untold.ms > told.ms + 2_000),
+    `manual: a hauler behind drops back from the lane the pilot is waiting for, in ${(told.ms / 1000).toFixed(1)} s (${untold.joined ? `${(untold.ms / 1000).toFixed(1)} s` : 'not within 20 s'} if nobody tells it)`,
+  )
+
+  // Focus lost in the passing lane.
+  const passing = new Highway('eden', 'ironreach', 1, 0, 5, { blocks: ['quiet'], density: 'sparse', rampHauler: false })
+  while (!canFlyManually(passing.road, passing.flight.distance) || passing.flight.lateral !== 0) passing.step(16)
+  passing.control('manual')
+  passing.helm = steer(passing.helm!, 'left', 3)
+  for (let n = 0; n < 200; n++) passing.step(16)
+  passing.step(16, true)
+  check(
+    passing.state.journey!.control === 'autopilot' && passing.flight.lane === 0 && Math.abs(passing.flight.lateral + 30) < 1e-9,
+    'manual: when focus goes, the ship stays in its lane until the autopilot has looked for a gap',
+  )
+}
+
 export function verifyManual(check: Check): void {
+  verifyAmongTraffic(check)
   verifyEngines(check)
   verifyControls(check)
   verifyHandover(check)

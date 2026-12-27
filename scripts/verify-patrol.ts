@@ -3,6 +3,7 @@
  * real stores, with the ship flown past a patrol by hand. The rules themselves
  * are checked in verify-stops.ts. Run as part of `npm run verify`.
  */
+import { press, NOTHING_HELD, canFlyManually } from '../src/flight/manual'
 import { SAVE_KEY } from '../src/data/gameData'
 import {
   advanceFlight,
@@ -22,11 +23,13 @@ import { journeyPatrols } from '../src/services/patrolService'
 import { stationBusy } from '../src/services/radioService'
 import type { GameState } from '../src/types/game'
 import { Browser, copy, same, settle, type Tab } from './verify-journey'
+import { Highway } from './verify-manual'
 
 type Check = (cond: boolean, label: string) => void
 
 const FLAT_OUT = { cruiseSpeed: 400 }
-const STAGES: ManoeuvreStage[] = ['lining-up', 'leaving', 'holding', 'waiting', 'merging', 'settling']
+/** Every stage a save can catch the ship in. Once it is back in the lanes the autopilot simply has it. */
+const STAGES: ManoeuvreStage[] = ['lining-up', 'leaving', 'holding', 'waiting', 'merging']
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const finesIn = (s: GameState): string[] => s.log.filter((l) => l.icon === '🚓').map((l) => l.text)
@@ -82,7 +85,7 @@ function drive(tab: Tab, until: (s: GameState) => boolean = () => false, hands =
   }
 }
 
-export async function verifyPatrol(check: Check): Promise<void> {
+export async function verifyPatrol(check: Check, long = false): Promise<void> {
   const quiet = console.error
   console.error = () => {}
   try {
@@ -91,6 +94,7 @@ export async function verifyPatrol(check: Check): Promise<void> {
     await verifyOlderBuild(check)
     await verifyEdges(check)
     verifyAdapters(check)
+    verifyRealTraffic(check, long)
   } finally {
     console.error = quiet
     Reflect.deleteProperty(globalThis, 'window')
@@ -358,5 +362,79 @@ function verifyAdapters(check: Check): void {
     bookStop(route, cruising, { id: 'x', distance: cruising.distance + 100 }).ok === false &&
       requestExit(route, cruising, game.journey!.roadside, 'nowhere').ok === false,
     'patrol: the stop rules are the ones exported by the flight model',
+  )
+}
+
+/** Pull-overs among the vehicles the player sees, a frame at a time as the flight deck does it. */
+function verifyRealTraffic(check: Check, long: boolean): void {
+  interface Outcome {
+    h: Highway
+    stages: Set<string>
+    port: boolean
+    waitMs: number
+    passed: number
+  }
+  /** Flat out by hand until stopped. `away` closes the tab for that long when the stage is reached. */
+  const pullOver = (day: number, density: 'normal' | 'busy', from = 'eden', away?: { stage: ManoeuvreStage; ms: number }): Outcome | null => {
+    const h = new Highway(from, from === 'eden' ? 'ironreach' : 'eden', day, day, 5, { density })
+    if (journeyPatrols(h.road, h.state.journey!).length === 0) return null
+    const out: Outcome = { h, stages: new Set(), port: false, waitMs: 0, passed: 0 }
+    let left = away
+    const beside = new Set<number>()
+    for (let n = 0; n < 12_000 && h.state.journey; n++) {
+      const { roadside, control } = h.state.journey
+      if (control === 'autopilot' && !roadside.manoeuvre && !roadside.patrol.receipts.length && canFlyManually(h.road, h.flight.distance)) {
+        h.control('manual')
+        h.held = press(NOTHING_HELD, 'KeyW', 'faster')
+        // The passing lane is the only way to keep up speed in thick traffic.
+        if (h.helm) h.helm = { ...h.helm, lane: 0 }
+      }
+      const stage = roadside.manoeuvre?.stage
+      if (stage) out.stages.add(stage)
+      if (stage === 'to-port') out.port = true
+      if (stage === 'waiting') out.waitMs += 33
+      if (stage === 'holding' || stage === 'waiting') {
+        for (const v of h.vehicles) {
+          if (v.opposing || v.lane === null) continue
+          if (v.distance < h.flight.distance) beside.add(v.id)
+          else if (beside.delete(v.id)) out.passed++
+        }
+      }
+      let frame = 33
+      if (left && stage === left.stage) {
+        frame += left.ms
+        left = undefined
+      }
+      h.step(frame)
+    }
+    return out
+  }
+  const safe = ({ h }: Outcome) => h.overlaps === 0 && h.jumps === 0 && h.director.traffic!.nudges === 0 && !h.state.journey
+  const once = ({ h }: Outcome) => h.fined === 25 && finesIn(h.state).length === 1
+  const show = (runs: Outcome[]) =>
+    `closest ${Math.min(...runs.map((r) => r.h.closest)).toFixed(0)} m; overlaps ${runs.reduce((n, r) => n + r.h.overlaps, 0)}, shoves ${runs.reduce((n, r) => n + r.h.director.traffic!.nudges, 0)}, jumps ${runs.reduce((n, r) => n + r.h.jumps, 0)}`
+
+  const runs: Outcome[] = []
+  for (let day = 1; runs.length < (long ? 120 : 14) && day < 400; day++) {
+    const run = pullOver(day, day % 3 ? 'busy' : 'normal', day % 2 ? 'eden' : 'ironreach')
+    if (run && run.h.fined > 0) runs.push(run)
+  }
+  const shoulder = runs.filter((r) => r.stages.has('merging'))
+  const port = runs.filter((r) => r.port)
+  const longest = Math.max(...shoulder.map((r) => r.waitMs))
+  check(
+    shoulder.length >= 6 && shoulder.every(safe) && shoulder.every(once) && shoulder.some((r) => r.passed > 0),
+    `patrol: in real traffic ${shoulder.length} ships are stopped and rejoin, vehicles flying on past, nothing touched or shoved (${show(shoulder)}, longest wait ${(longest / 1000).toFixed(1)} s)`,
+  )
+  check(
+    port.length > 0 && port.every(safe) && port.every(once),
+    `patrol: in real traffic ${port.length} ships caught too near the port are seen to the dock and pay there (${port.length ? show(port) : 'none'})`,
+  )
+
+  const day = [...Array(200).keys()].find((d) => d > 0 && d % 2 && pullOver(d, 'busy')?.stages.has('merging'))!
+  const hidden = STAGES.flatMap((stage) => [3_000, 40_000, DAY_MS].map((ms) => pullOver(day, 'busy', 'eden', { stage, ms })!))
+  check(
+    hidden.every(safe) && hidden.every(once),
+    `patrol: a tab hidden at any stage, for seconds or a day, comes back to real traffic with one fine and no contact (${hidden.length} flights, ${show(hidden)})`,
   )
 }

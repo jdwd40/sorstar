@@ -573,6 +573,9 @@ export function advanceRoadside(
     events: [],
   }
 
+  /** Whether the autopilot is flying through traffic, and so picks its own lane once it has the ship. */
+  const steered = input.autopilot?.lane !== undefined
+
   for (let i = 0; i < ticks; i++) {
     // --- Who has the ship ---
     let m: Manoeuvre | null = w.manoeuvre
@@ -620,7 +623,7 @@ export function advanceRoadside(
           w.request = null
         }
       } else if (m.stage === 'settling') {
-        if (w.manual || (w.flight.lane === defaultLane && centred)) finish(w, m)
+        if (w.manual || steered || (w.flight.lane === defaultLane && centred)) finish(w, m)
       } else if (m.stage !== 'to-port') {
         // From here the flight's own stop is the truth. If something else let
         // the ship go, carry on from there rather than wait for ever.
@@ -653,9 +656,10 @@ export function advanceRoadside(
     // --- What to ask of the flight model ---
     // A manoeuvre flies the timetable, so its gaps can be worked out ahead. All
     // it takes from outside is a ceiling for the ship in front.
+    // Bound for the port it has nowhere else to be, so the autopilot flies it.
     let ask: FlightInput = w.manual
       ? { ...input.pilot, paused: false }
-      : m
+      : m && !(m.stage === 'to-port' && steered)
         ? { speedCap: input.autopilot?.speedCap }
         : { ...input.autopilot, paused: false }
     if (!w.manual && ask.cruiseSpeed !== undefined) ask.cruiseSpeed = Math.min(CRUISE_LIMIT, ask.cruiseSpeed)
@@ -684,7 +688,7 @@ export function advanceRoadside(
 
     if (m && (m.stage === 'lining-up' || m.stage === 'settling' || m.stage === 'to-port')) {
       const goal = m.stage === 'lining-up' ? outer : defaultLane
-      if (!w.manual && phase === 'cruise') {
+      if (!w.manual && phase === 'cruise' && ask.lane === undefined) {
         const next = w.flight.lane + Math.sign(goal - w.flight.lane)
         let lane = w.flight.lane
         const around = next === lane ? [] : nearby(input, w.flight, i)
@@ -852,6 +856,20 @@ export function readRoadside(
       !patrol.offence &&
       !(exit?.requested && exit.standardMsAhead <= EXIT_QUIET_MS),
   }
+}
+
+/**
+ * What to tell traffic about the ship: the lane it must get into and whether it
+ * is off the road. A stop speaks for the ship only while it has it. Otherwise
+ * that is the pilot's `lane`, or undefined to let the autopilot's own request
+ * stand. On the way to port the autopilot is the one flying.
+ */
+export function askOfTraffic(
+  { roadside }: { roadside?: RoadsideReadout },
+  lane?: number | null,
+): { yieldLane?: number | null; hullClear?: boolean } {
+  if (!roadside?.owned || roadside.stage === 'to-port') return { yieldLane: lane }
+  return { yieldLane: roadside.yieldLane, hullClear: roadside.hullClear }
 }
 
 // --- Saves ------------------------------------------------------------------

@@ -1,6 +1,8 @@
 import type { GameState, Journey, RadioAnswer } from '../types/game'
 import { PLANET_MAP, engineAtLevel } from '../data/gameData'
 import {
+  CRUISE_LIMIT,
+  TRAFFIC_GAP_MS,
   advanceFlight,
   advanceRoadside,
   cheapestFuelOut,
@@ -140,10 +142,21 @@ export function syncJourney(
     input !== undefined &&
     elapsed <= MANUAL_GAP_MS &&
     canFlyManually(route, journey.flight.distance)
-  // Traffic holds the autopilot up too, but only while something is watching it.
+  // Left to itself the flight model drifts to its usual lane without looking.
+  // While the traffic round the ship still stands, it stays in the lane it is in
+  // unless somebody who has looked says otherwise.
+  const lane = input?.lane ?? (elapsed <= TRAFFIC_GAP_MS ? journey.flight.lane : undefined)
+  // Traffic steers the autopilot too, but only while something is watching it:
+  // a lane, a ceiling on speed, and a cruise speed never above the limit.
   const watched = elapsed <= MANUAL_GAP_MS
-  const pilot = manual ? throughEngine(input, engineAtLevel(state.ship.engineLevel)) : undefined
-  const autopilot: FlightInput = watched ? { speedCap: input?.speedCap } : {}
+  const pilot = manual ? throughEngine({ ...input, lane }, engineAtLevel(state.ship.engineLevel)) : undefined
+  const autopilot: FlightInput = watched
+    ? {
+        speedCap: input?.speedCap,
+        lane,
+        cruiseSpeed: input?.cruiseSpeed === undefined ? undefined : Math.min(input.cruiseSpeed, CRUISE_LIMIT),
+      }
+    : {}
   const patrols = journeyPatrols(route, journey)
   const step = advanceRoadside(route, patrols, journey.flight, journey.roadside, elapsed, {
     control: manual ? 'manual' : 'autopilot',

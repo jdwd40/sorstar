@@ -1,5 +1,6 @@
 import {
   CRUISE_SPEED,
+  HOLD_UP_MS,
   LATERAL_SPEED,
   MAX_CATCH_UP_MS,
   MAX_PACE,
@@ -113,6 +114,10 @@ export interface FlightReadout {
   remainingMs: number
   /** Time left on the standard timetable from here. */
   standardRemainingMs: number
+  /** Real milliseconds flown so far, including time held at a stop. */
+  elapsedMs: number
+  /** How far behind the timetable the ship is. Negative when ahead of it. */
+  delayMs: number
   holdingStopId: string | null
   docked: boolean
   /** Patrols and stops. Filled in when the flight is read as part of a journey. */
@@ -304,6 +309,15 @@ export function readFlight(route: FlightRoute, state: FlightState, input: Flight
     const left = piece.endMs - Math.max(piece.startMs, state.standardMs)
     if (left > 0) remainingMs += left / wantedPace(input, MAX_PACE[piece.phase])
   }
+  // A slower ship ahead costs time too, but nobody follows one all the way to
+  // the port. The estimate assumes the hold-up lasts HOLD_UP_MS more and no
+  // longer, so it moves by seconds when traffic closes in, not by minutes.
+  const standardSpeed = standardSpeedAtMs(route, state.standardMs)
+  if (input.speedCap !== undefined && Number.isFinite(input.speedCap) && standardSpeed > 0 && !state.docked) {
+    const wanted = wantedPace(input, segment.maxPace)
+    const held = Math.min(wanted, Math.max(0, input.speedCap) / standardSpeed)
+    if (held < wanted) remainingMs += Math.min(HOLD_UP_MS, remainingMs) * (1 - held / wanted)
+  }
   return {
     progress: state.docked ? 1 : state.distance / route.length,
     distance: state.distance,
@@ -318,6 +332,8 @@ export function readFlight(route: FlightRoute, state: FlightState, input: Flight
     lateral: state.lateral,
     remainingMs: state.docked ? 0 : remainingMs,
     standardRemainingMs: route.scheduledMs - state.standardMs,
+    elapsedMs: state.elapsedMs,
+    delayMs: state.elapsedMs - state.standardMs,
     holdingStopId: state.holdingStopId,
     docked: state.docked,
   }
