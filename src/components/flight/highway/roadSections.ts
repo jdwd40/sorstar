@@ -19,6 +19,7 @@ import { segmentAt, type FlightRoute } from '../../../flight'
 import { hashString } from '../../../utils/hash'
 import { sequence, tint, type Kit } from './kit'
 import { ONCOMING_HEIGHT, ONCOMING_LATERAL, type RoadPath, type RoadPoint } from './roadPath'
+import type { Scatter } from './worlds/look'
 
 /** Metres of road in one section, and how many are laid at a time. */
 export const SECTION = 480
@@ -68,7 +69,7 @@ export class RoadSections {
     kit: Kit,
     private readonly route: FlightRoute,
     private readonly path: RoadPath,
-    private readonly scatterAt: { from: 'farm' | 'rock'; to: 'farm' | 'rock' },
+    private readonly scatterAt: { from: Scatter; to: Scatter },
     private readonly tones: { from: string; to: string },
   ) {
     this.seed = hashString(`scatter:${route.id}`)
@@ -242,7 +243,7 @@ export class RoadSections {
     const kind = leaving ? this.scatterAt.from : this.scatterAt.to
     const paint = new Color(leaving ? this.tones.from : this.tones.to)
     const near = Math.abs(share - 0.5) * 2
-    const count = share > 0 && share < 1 ? Math.round(2 + near * near * (SCATTER - 2)) : 0
+    const count = kind !== 'none' && share > 0 && share < 1 ? Math.round(2 + near * near * (SCATTER - 2)) : 0
     const strewn = kind === 'rock' ? section.rocks : section.pods
     section.rocks.count = 0
     section.pods.count = 0

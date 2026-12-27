@@ -68,6 +68,8 @@ Until that choice is made, the game decides (`viewChoice.ts`). A browser with no
 
 Headless browsers usually draw in software, so they get the road view too. To test the 3D one there, open any page with `?view=3d`, or set `sorstar.view` to `3d` in localStorage; `?view=simple` picks the road view and `?view=auto` forgets the choice.
 
+Each world is one file in `highway/worlds/`, holding its place in the sky, what drifts beside the road and its port. `look.ts` lists the space that must stay clear, and `npm run verify` flies every lane through all nine ports. `stages.ts` holds the scenery for the stretches of a long road.
+
 Everything in the scene is placed by route distance through `roadPath.ts`. Other vehicles go in `HighwayScene.traffic`, positioned with `place`.
 
 ## PocketBase persistence
