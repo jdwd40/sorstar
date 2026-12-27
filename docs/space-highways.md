@@ -1,0 +1,73 @@
+# Space highways
+
+A trip can be flown in real time along a highway instead of made in one jump. This page covers what a player can do, the settings, and how to switch it on, switch it off and roll it back.
+
+## In a flight
+
+- **Travel.** With the highway on, routes are marked **highway** in the Travel tab. The booking screen shows flight time, arrival day, fuel, any shortfall and the effect on deliveries. Fuel is charged once, at launch. A trip takes one to ten minutes (Eden Prime to Ironreach Colony is 90 seconds).
+- **Sit back.** The autopilot flies and docks by itself. Pause and resume whenever you like. A flight carries on through tab switches and reloads.
+- **Fly.** On the open road, take control with the arrow keys, WASD or the buttons: left and right change lane, faster and brake work while held. The approach, docking, losing focus and reloading hand control back to the autopilot.
+- **Space Patrol.** Flying by hand more than 5% over the limit within sight of a patrol starts a three-second warning. Slow down in time and it costs nothing. Otherwise you are pulled over and fined 5 to 25 credits. The autopilot never speeds.
+- **Service stop.** Roads of three light years or more have one, with a fuel depot and a garage. Press **Stop here** to call in. The flight waits at the berth as long as you like, no days pass, and leaving is free.
+- **Ship.** Fuel can be bought in advance (a 60-unit tank). Holding the ship well above cruise by hand wears the engine after 20 seconds; the garage repairs it.
+- **Radio calls and cargo papers.** Optional calls show their cost before you answer, and can be ignored for free. **Cargo papers** lists the hold, the arrival day and your deliveries. Nothing can be traded until you dock.
+
+## Settings
+
+All are kept in the browser, not in the save.
+
+| Setting | How to change it | Saved as |
+| --- | --- | --- |
+| Highway on or off | `?highway=on` or `?highway=off` on any page | `localStorage` `sorstar.highway` |
+| Simple or 3D view | **Simple view** / **3D view** button in flight | `localStorage` `sorstar.view` (`simple` or `3d`) |
+| 3D proved too slow | Set by the game; cleared by `?view=auto` | `sessionStorage` `sorstar.view.slow` |
+| Camera and less motion | **Chase** / **Forward**, **Less motion** | `localStorage` `sorstar.flightview` |
+| Big view (instruments folded) | **Big view** button | `localStorage` `sorstar.flightdeck` |
+| Sound | Header mute button | `localStorage` `sorstar.sound` |
+| Engine volume | Slider under the flight controls | `localStorage` `sorstar.engine` |
+
+Less motion follows the device's reduced-motion setting until it is pressed.
+
+The 3D view has worlds for Eden Prime and Ironreach Colony only (`MODELLED` in `src/components/flight/FlightStage.tsx`); other roads use the simple view and have no view button.
+
+Until you choose a view, a browser without graphics acceleration starts on the simple view, and a 3D view running under about 17 frames a second is made smaller and then replaced by the simple view. A view you chose yourself is kept.
+
+**For testing:** headless browsers usually draw in software, so they get the simple view. Open `?view=3d` to force 3D, `?view=simple` for the road view, or `?view=auto` to forget the choice.
+
+## Turning it on or off
+
+**For one browser:** open any page with `?highway=on` or `?highway=off`. The choice is remembered and beats the default.
+
+**For everyone:** the default is in `src/components/flight/pilot.ts`, and is **off** today. The branch `issue-16-switch-on` turns it on; `?highway=off` still wins there. Merge it to `main` to ship it (a merge to `main` deploys). To turn the default off again, revert that commit on `main`. Browsers that opened `?highway=on` keep it on.
+
+The switch is read once, when a page loads. A tab that is already open keeps what it had until it is reloaded.
+
+### A flight already under way
+
+The switch only decides how a **new** departure is offered. A flight in the save is shown, flown and docked whatever the switch says.
+
+## Rolling back a bad release
+
+**Prefer turning the default off, or fixing forward, over deploying an old build.** The new code stays in place, so flights in saves still finish.
+
+If old code must go back, revert on `main` and let the normal deploy run. Re-running an old deploy workflow run would publish old code without `main` saying so.
+
+An old build can load a newer save, so know what it does with one:
+
+- **A build from before the highway** shows the ship docked at the port it left, with the flight's fuel already paid. It keeps the stored flight without showing it. If the newer build returns before the player travels, the flight resumes. If the player has jumped to another port in the meantime and is still away, the newer build drops the flight, and the fuel paid for it is not returned.
+- **The same old build** rounds each cargo cost down to a whole number when it loads, so a later sale can report slightly more trading profit than was made.
+- **An earlier highway build** keeps only the flight details it knows. Anything added later, such as a service visit or a patrol pull-over in progress, can be lost from that flight. Credits and cargo stay.
+
+A rollback cannot restore a save that has already been rewritten. On the live site saves are in the player's browser (`sorstar.save.v2`).
+
+## Still needs people or real hardware
+
+Automated checks cannot settle these:
+
+- Frame rate on a mid-range phone and an integrated-graphics laptop (aim: 30 fps) and on a desktop (aim: 60 fps), with device and frame times recorded.
+- Memory and GPU use over repeated flights on real hardware.
+- Listening on headphones and a phone speaker: the engine through acceleration, cruise, braking and approach, and passing ships.
+- Touch with real fingers, orientation changes, and sound blocked by a real phone's autoplay rules. Safari and iOS have not been run.
+- Whether **Less motion** actually feels calmer.
+- Watching the 90-second trip in each direction and the ten-minute Nextera Station to Telos Outpost run: are the two directions distinct, and where does a long trip lose interest?
+- Whether a police stop feels fair, and whether players would choose a long trip again and why.
