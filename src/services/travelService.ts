@@ -4,6 +4,7 @@ import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import { advanceDay } from './marketService'
 import { settleContracts } from './contractService'
 import { chooseEncounter, encounterDaysFlown, rollEncounter } from './encounterService'
+import type { RepairReceipt } from './engineConditionService'
 import {
   bookTripFuel,
   quoteTripFuel,
@@ -73,6 +74,8 @@ export interface TravelResult {
   fuelCost?: number
   /** Everything about the trip's fuel: used, from the tank, topped up, left. */
   fuel?: TripFuelSummary
+  /** Garage work paid for on the way. */
+  repairs?: RepairReceipt[]
   days?: number
   arriveDay?: number
   /** Speeding fines and warnings on a highway flight, already paid. */

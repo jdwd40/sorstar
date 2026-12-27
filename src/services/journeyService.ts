@@ -1,7 +1,8 @@
-import type { GameState, Journey, RadioAnswer } from '../types/game'
+import type { GameState, Journey, RadioAnswer, Ship } from '../types/game'
 import { PLANET_MAP, engineAtLevel } from '../data/gameData'
 import {
   CRUISE_LIMIT,
+  MAX_PACE,
   TRAFFIC_GAP_MS,
   advanceFlight,
   advanceRoadside,
@@ -22,6 +23,7 @@ import {
 } from '../flight'
 import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
+import { engineLoad, paceGain, wearEngine } from './engineConditionService'
 import { journeyPatrols, logFines } from './patrolService'
 import { summariseTripFuel } from './propulsionService'
 import { arrive, depart, flightReserve, type TravelResult } from './travelService'
@@ -102,6 +104,23 @@ export function bookJourney(
   }
 }
 
+/** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
+function throughWorn(input: FlightInput, ship: Ship, pace: number): FlightInput {
+  const asked = throughEngine(input, engineAtLevel(ship.engineLevel))
+  return { ...asked, paceGain: paceGain(asked.paceGain!, pace, ship.engineCondition) }
+}
+
+/** The ship after flying at that load. The same object if nothing changed, as on autopilot. */
+function wornBy(ship: Ship, load: number, elapsedMs: number): Ship {
+  const { condition, strainMs } = wearEngine(
+    { condition: ship.engineCondition, strainMs: ship.engineStrainMs },
+    load,
+    elapsedMs,
+  )
+  if (condition === ship.engineCondition && strainMs === ship.engineStrainMs) return ship
+  return { ...ship, engineCondition: condition, engineStrainMs: strainMs }
+}
+
 export interface JourneySync {
   state: GameState
   events: RoadsideEvent[]
@@ -151,7 +170,7 @@ export function syncJourney(
   // Traffic steers the autopilot too, but only while something is watching it:
   // a lane, a ceiling on speed, and a cruise speed never above the limit.
   const watched = elapsed <= MANUAL_GAP_MS
-  const pilot = manual ? throughEngine({ ...input, lane }, engineAtLevel(state.ship.engineLevel)) : undefined
+  const pilot = manual ? throughWorn({ ...input, lane }, state.ship, journey.flight.pace) : undefined
   const autopilot: FlightInput = watched
     ? {
         speedCap: input?.speedCap,
@@ -177,7 +196,12 @@ export function syncJourney(
   if (byHand) readout.remainingMs = timeLeftByHand(route, step.flight)
   readout.roadside = readRoadside(route, patrols, step.flight, step.roadside)
   const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
-  const paid = step.charged > 0 ? { ...state, credits: state.credits - step.charged } : state
+  const load = manual && byHand ? engineLoad(step.flight.pace, MAX_PACE.cruise) : 0
+  const paid: GameState = {
+    ...state,
+    credits: state.credits - step.charged,
+    ship: wornBy(state.ship, load, step.simulatedMs),
+  }
 
   if (step.flight.docked) {
     const to = PLANET_MAP[journey.destinationPlanetId]
@@ -197,9 +221,10 @@ export function syncJourney(
         fuelCost: journey.fuelPaid,
         fuel: summariseTripFuel(
           { reserved: flightReserve(state, journey), paid: journey.fuelPaid },
-          state.receipts,
+          state.receipts.filter((r) => r.kind === 'fuel'),
           settled.ship.propulsionUnits,
         ),
+        repairs: state.receipts.filter((r) => r.kind === 'repair'),
         days: journey.gameDays,
         arriveDay: settled.day,
         fines: step.roadside.patrol.receipts,

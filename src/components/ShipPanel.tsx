@@ -12,6 +12,7 @@ import {
 import { isMaxUpgrade, nextUpgradeCost } from '../services/playerService'
 import { carriedGoods, netWorth } from '../services/gameService'
 import { cargoFree, cargoUsed } from '../services/marketService'
+import { conditionPercent, overtakingMultiplier } from '../services/engineConditionService'
 import { TANK_CAPACITY } from '../services/propulsionService'
 import { hasPrepaidFuel, shipTank } from '../services/serviceStop'
 import { fmt, fmtMoney } from '../utils/format'
@@ -225,6 +226,16 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
             value={`${fmtMoney(dailyUpkeep(game.ship))}`}
             hint={`cr/day · ${fmt(game.stats.tripsMade)} trips`}
           />
+          {/* An engine only wears when flown hard by hand. */}
+          {conditionPercent(game.ship.engineCondition) < 100 && (
+            <StatTile
+              label="Engine condition"
+              value={`${conditionPercent(game.ship.engineCondition)}%`}
+              tone="text-amber-200"
+              hint={`builds overtaking speed at ${Math.floor(overtakingMultiplier(game.ship.engineCondition) * 100)}%`}
+              title="Worn by long spells of hard flying. A roadside garage restores it. The autopilot flies the same in any condition."
+            />
+          )}
           {/* Nothing to say until there has been a depot to fill it at. */}
           {hasPrepaidFuel(game) && (
             <StatTile
