@@ -41,6 +41,7 @@ import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyJourney } from './verify-journey'
+import { verifyManual } from './verify-manual'
 import { verifySound } from './verify-sound'
 import { verifyRadio } from './verify-radio'
 import { verifyServices } from './verify-services'
@@ -2113,6 +2114,9 @@ verifyFlight(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
+
+// The same flight with a pilot at the controls.
+verifyManual(check)
 
 // The engine sound: one at a time, and every node let go.
 await verifySound(check)

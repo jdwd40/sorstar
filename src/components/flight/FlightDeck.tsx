@@ -8,12 +8,15 @@ import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
 import EngineVolume from './EngineVolume'
 import FlightStage from './FlightStage'
+import ManualControls from './ManualControls'
+import { useHelm, type HelmControls } from './useHelm'
 import { useEngineSound } from './useEngineSound'
 
 interface FlightDeckProps {
   journey: Journey
   tick: (input?: FlightInput) => FlightReadout | null
   setPaused: (paused: boolean) => void
+  setManual: (manual: boolean) => { ok: boolean }
   releaseStop: (stopId: string) => void
   /** Whatever goes under the controls, given the figures on show. */
   children?: (now: FlightReadout) => ReactNode
@@ -40,7 +43,7 @@ const SETTLE_MS = 600
  */
 function useFlight(
   journey: Journey,
-  tick: (input?: FlightInput) => FlightReadout | null,
+  { tick, yieldLane }: Pick<HelmControls, 'tick' | 'yieldLane'>,
 ): [FlightReadout, RefObject<FlightReadout>, RefObject<TrafficVehicle[]>] {
   const [shown, setShown] = useState(() => readFlight(journeyRoute(journey), journey.flight))
   const live = useRef(shown)
@@ -55,10 +58,10 @@ function useFlight(
     let drawnAt = 0
     const next = (at: number) => {
       frame = requestAnimationFrame(next)
-      const now = tick(director.input())
+      const now = tick(director.input(), traffic.current)
       if (!now) return
       live.current = now
-      traffic.current = director.follow(now)
+      traffic.current = director.follow(now, { yieldLane: yieldLane() })
       if (at - drawnAt >= FIGURES_MS) {
         drawnAt = at
         setShown(now)
@@ -66,7 +69,7 @@ function useFlight(
     }
     frame = requestAnimationFrame(next)
     return () => cancelAnimationFrame(frame)
-  }, [tick, id, seed, originPlanetId, destinationPlanetId])
+  }, [tick, yieldLane, id, seed, originPlanetId, destinationPlanetId])
   return [shown, live, traffic]
 }
 
@@ -91,9 +94,10 @@ function Instrument({ label, value, hint }: { label: string; value: ReactNode; h
  * Shown by the page rather than the Travel tab, so no tab can put it away. The
  * controls sit under the picture and never over the ship.
  */
-export default function FlightDeck({ journey, tick, setPaused, releaseStop, children }: FlightDeckProps) {
+export default function FlightDeck({ journey, tick, setPaused, setManual, releaseStop, children }: FlightDeckProps) {
   const route = journeyRoute(journey)
-  const [now, live, traffic] = useFlight(journey, tick)
+  const helm = useHelm(journey, tick, setManual)
+  const [now, live, traffic] = useFlight(journey, helm)
   const [soundOn, setSoundOn] = useSoundEnabled()
   useEngineSound(journey.paused, live, traffic)
   const deck = useRef<HTMLElement>(null)
@@ -157,6 +161,8 @@ export default function FlightDeck({ journey, tick, setPaused, releaseStop, chil
           <span>{to.name}</span>
         </div>
       </div>
+
+      <ManualControls helm={helm} route={route} now={now} paused={paused} />
 
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Instrument

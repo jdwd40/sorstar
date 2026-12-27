@@ -28,7 +28,6 @@ import { sound } from '../utils/sound'
 import type { ActionResult } from '../context/GameContext'
 import type { TravelResult } from '../services/travelService'
 import type { CommodityId, GameState } from '../types/game'
-import type { FlightInput } from '../flight'
 import PlanetVisual from '../components/ui/PlanetVisual'
 import { planetStyle } from '../components/ui/planetStyle'
 import GameBadge from '../components/ui/GameBadge'
@@ -226,7 +225,6 @@ export default function GamePage() {
     [dismissJourneyArrival],
   )
   const closeReport = useCallback(() => goAshore('market'), [goAshore])
-  const tickFlight = useCallback((input?: FlightInput) => tickJourney(input), [tickJourney])
 
   if (!ready) {
     return (
@@ -362,8 +360,9 @@ export default function GamePage() {
           <FlightDeck
             key={game.journey.id}
             journey={game.journey}
-            tick={tickFlight}
+            tick={tickJourney}
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
+            setManual={(manual) => runFlight(setManualControl(manual))}
             releaseStop={(id) => runFlight(releaseStop(id))}
           >
             {(now) => (
