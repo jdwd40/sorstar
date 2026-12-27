@@ -279,6 +279,9 @@ export function migrate(raw: GameState): GameState {
     // The ship can only be on one journey. No build writes both, but an old tab
     // that does not know about flights could, and the encounter is the newer.
     journey: pendingEncounter ? null : cleanJourney(state.journey, state),
+    // Added after v7 without a version of its own: absent simply means no mark.
+    markedPlanetId:
+      typeof state.markedPlanetId === 'string' && PLANET_MAP[state.markedPlanetId] ? state.markedPlanetId : null,
     stats: {
       ...stats,
       tradingProfit: statOr(stats.tradingProfit, 0, 'tradingProfit'),

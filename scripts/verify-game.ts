@@ -41,6 +41,7 @@ import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyJourney } from './verify-journey'
 import { verifyManual } from './verify-manual'
+import { verifyRadio } from './verify-radio'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2112,6 +2113,9 @@ await verifyJourney(check)
 
 // The same flight with a pilot at the controls.
 verifyManual(check)
+
+// Radio calls and the cargo papers, read and answered in flight.
+await verifyRadio(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

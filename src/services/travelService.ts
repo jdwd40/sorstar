@@ -38,6 +38,8 @@ export interface TravelResult {
   fuelCost?: number
   days?: number
   arriveDay?: number
+  /** What the player agreed to on the way, one sentence each. */
+  notes?: string[]
   /**
    * Set when the jump was interrupted: the ship has left, and the encounter is
    * waiting to be played out. There is no arrival until it is.
@@ -110,7 +112,9 @@ export function depart(state: GameState, destId: string): Departure | { error: s
 export function arrive(state: GameState, destId: string, daysLeft: number): GameState {
   let next = state
   for (let i = 0; i < daysLeft; i++) next = advanceDay(next)
-  return settleContracts({ ...next, planetId: destId })
+  // A marked port has served its purpose once the ship is there.
+  const markedPlanetId = next.markedPlanetId === destId ? null : next.markedPlanetId
+  return settleContracts({ ...next, planetId: destId, markedPlanetId })
 }
 
 /**

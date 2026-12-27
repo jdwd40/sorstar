@@ -239,6 +239,17 @@ export interface EncounterResult {
 }
 
 /**
+ * An answered radio call. Only answers are kept: which calls a flight gets, and
+ * when, is worked out from the journey. See `radioService`.
+ */
+export interface RadioAnswer {
+  id: string
+  accepted: boolean
+  /** What came of it, for the arrival report. Empty when declined. */
+  summary: string
+}
+
+/**
  * A confirmed highway flight, from leaving the berth to docking.
  *
  * Fuel and the trip count are settled when it is booked, and everything else -
@@ -274,6 +285,8 @@ export interface Journey {
   control: 'autopilot' | 'manual'
   /** An explicit pause. Real time passing does not move the ship. */
   paused: boolean
+  /** Radio calls answered on this flight. Each can be answered once. */
+  radio: RadioAnswer[]
 }
 
 export interface GameState {
@@ -317,6 +330,8 @@ export interface GameState {
    * other journey can start and nothing can be traded until it is over.
    */
   journey: Journey | null
+  /** A port the player means to look at next. A note to self; it does nothing. */
+  markedPlanetId: string | null
   stats: Stats
   log: LogEntry[]
 }

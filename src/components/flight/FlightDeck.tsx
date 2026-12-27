@@ -16,6 +16,8 @@ interface FlightDeckProps {
   setPaused: (paused: boolean) => void
   setManual: (manual: boolean) => { ok: boolean }
   releaseStop: (stopId: string) => void
+  /** Whatever goes under the controls, given the figures on show. */
+  children?: (now: FlightReadout) => ReactNode
 }
 
 const PHASE_LABEL: Record<FlightReadout['phase'], string> = {
@@ -80,7 +82,14 @@ function Instrument({ label, value, hint }: { label: string; value: ReactNode; h
  * Shown by the page rather than the Travel tab, so no tab can put it away. The
  * controls sit under the picture and never over the ship.
  */
-export default function FlightDeck({ journey, tick, setPaused, setManual, releaseStop }: FlightDeckProps) {
+export default function FlightDeck({
+  journey,
+  tick,
+  setPaused,
+  setManual,
+  releaseStop,
+  children,
+}: FlightDeckProps) {
   const route = journeyRoute(journey)
   const helm = useHelm(journey, tick, setManual)
   const [now, live] = useFlight(journey, helm.tick)
@@ -201,6 +210,8 @@ export default function FlightDeck({ journey, tick, setPaused, setManual, releas
           {soundOn ? 'Sound on' : 'Sound off'}
         </button>
       </div>
+
+      {children?.(now)}
 
       <p className="text-xs text-slate-300">
         Trading, contracts and upgrades reopen when you dock. The flight carries on if you switch tabs or close the
