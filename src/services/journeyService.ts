@@ -169,7 +169,7 @@ export function syncJourney(
     neighbours: watched ? neighbours : undefined,
     wallet: {
       credits: state.credits,
-      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, state.ship.engineLevel),
+      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, state.ship.engineLevel, state.ship.propulsionUnits),
     },
   })
   const byHand = step.control === 'manual'

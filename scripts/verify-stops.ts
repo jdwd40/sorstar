@@ -561,7 +561,7 @@ function verifyFines(check: Check): void {
   let affordable = 0
   for (const planet of PLANETS) {
     for (let engine = 0; engine <= 3; engine++) {
-      const least = cheapestFuelOut(planet.id, engine)
+      const least = cheapestFuelOut(planet.id, engine, 0)
       if (least > 0 && PLANETS.some((p) => p !== planet && fuelCostBetween(planet.id, p.id, engine) === least)) affordable++
     }
   }
@@ -975,7 +975,7 @@ function verifyWithSave(check: Check): void {
       control: journey.control,
       paused: journey.paused,
       pilot: { cruiseSpeed },
-      wallet: { credits: game.credits, fuelReserve: cheapestFuelOut(journey.destinationPlanetId, game.ship.engineLevel) },
+      wallet: { credits: game.credits, fuelReserve: cheapestFuelOut(journey.destinationPlanetId, game.ship.engineLevel, game.ship.propulsionUnits) },
     })
     const paid: GameState = {
       ...game,

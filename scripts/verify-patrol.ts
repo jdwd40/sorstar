@@ -307,6 +307,18 @@ async function verifyEdges(check: Check): Promise<void> {
     'patrol: a pilot who needs the money for fuel gets a warning, logged as one',
   )
 
+  // The same few credits, with the fuel to leave already in the tank.
+  const fuelled = await depart({ ...rich, credits: 26, ship: { ...rich.ship, propulsionUnits: 30 } })
+  drive(fuelled.tab)
+  await settle()
+  const paid = fuelled.tab.arrivals[0]?.fines?.[0]
+  const { credits: left, ship } = fuelled.tab.game
+  check(
+    paid?.charged === 25 && left === 1 && ship.propulsionUnits > 0 &&
+      fuelled.tab.arrivals[0].fuel?.carriedForward === ship.propulsionUnits,
+    `patrol: with ${ship.propulsionUnits} units of prepaid fuel in the tank, the same pilot pays the fine, and the fuel is untouched`,
+  )
+
   // Storage fills up just as the fine is taken.
   const full = await depart(rich)
   drive(full.tab, (s) => stageOf(s) === 'leaving')
