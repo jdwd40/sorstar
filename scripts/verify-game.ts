@@ -41,6 +41,7 @@ import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyHighway } from './verify-highway'
+import { verifySwitch } from './verify-switch'
 import { verifyRoadUsers } from './verify-road-users'
 import { verifyJourney } from './verify-journey'
 import { verifyManual } from './verify-manual'
@@ -2136,6 +2137,9 @@ verifyTraffic(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)
+
+// Who gets the highway.
+verifySwitch(check)
 
 // Patrols, pull-overs and stops: the rules, then the same in the game. The long
 // version of the rules (`npm run verify -- --long`) tries every route and more traffic.

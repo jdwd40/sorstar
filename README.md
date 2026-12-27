@@ -32,10 +32,10 @@ The loop: **Buy** a commodity at a planet where it's cheap → **Travel** to a p
 
 Player guide, settings, switching it on or off and rolling back: [docs/space-highways.md](docs/space-highways.md).
 
-Eden Prime and Ironreach Colony can be joined by a real-time highway flight instead of a jump. It is off by default while it is being tested:
+Eden Prime and Ironreach Colony can be joined by a real-time highway flight instead of a jump. It is on by default:
 
-- Open any page with `?highway=on` to switch it on, e.g. `http://localhost:5173/sorstar/?highway=on`. The choice is remembered in that browser (`sorstar.highway` in localStorage).
-- `?highway=off` switches it off again. A flight already under way still finishes.
+- Open any page with `?highway=off` to switch it off, e.g. `http://localhost:5173/sorstar/?highway=off`. The choice is remembered in that browser (`sorstar.highway` in localStorage). A flight already under way still finishes.
+- `?highway=on` switches it on again.
 
 With it on, that route is marked **highway** in the Travel tab, and choosing it there or on the sector map shows the flight time, arrival day, fuel, any shortfall and what the arrival day does to your deliveries. Launching charges the fuel once and opens the flight instruments above the tabs. The autopilot flies and docks in 90 seconds; the flight can be paused, and carries on through tab switches and reloads. Every other route, and this one with the switch off, jumps as before.
 
@@ -69,7 +69,7 @@ Production uses browser-local saves by default: progress stays in that browser a
 
 A save in flight is part of the save: a jump interrupted by an encounter carries its type, the two planets, the days, and the fuel already spent, and nothing else — no strings, no functions. A v5 save loads docked at its planet rather than mid-jump, a save naming an encounter this build no longer has lands the ship instead of stranding it, and a flight whose dates could not have happened (more days flown than the flight is long, a departure in the future) is dropped.
 
-A highway flight (`journey`, offered behind the pilot switch below) is part of the save from departure to docking. Fuel and the trip count are charged when it is booked; the days, the contracts and the planet change together when it docks, in the same write that removes the flight, so there is no half-settled state to reload into. The ship moves by the clock on the wall, so a reload, a hidden tab and a sleeping device all catch up the same way, on autopilot, as far as the next required stop or the dock. It is written at transitions and every ten seconds, not per frame. If the road is retuned between builds a saved flight keeps its share of it. A damaged flight loses at most its progress along the road; one with no usable destination leaves the ship at its origin.
+A highway flight (`journey`, offered unless the switch below is off) is part of the save from departure to docking. Fuel and the trip count are charged when it is booked; the days, the contracts and the planet change together when it docks, in the same write that removes the flight, so there is no half-settled state to reload into. The ship moves by the clock on the wall, so a reload, a hidden tab and a sleeping device all catch up the same way, on autopilot, as far as the next required stop or the dock. It is written at transitions and every ten seconds, not per frame. If the road is retuned between builds a saved flight keeps its share of it. A damaged flight loses at most its progress along the road; one with no usable destination leaves the ship at its origin.
 
 `revision` counts writes. A store refuses to write over a save it did not last read or write itself, and the tab that was out of date loads the stored game instead. Nothing on the PocketBase side has to change for this.
 
