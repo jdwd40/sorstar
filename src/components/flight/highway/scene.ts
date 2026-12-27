@@ -52,6 +52,8 @@ const DUST_RUN = 700
 export class HighwayScene {
   /** For other ships (#7). Position them with `place`, every frame. */
   readonly traffic = new Group()
+  /** Called each frame before it is drawn, with the camera where it will be. */
+  beforeRender?: (camera: Vector3) => void
 
   private readonly renderer: WebGLRenderer
   private readonly scene = new Scene()
@@ -231,6 +233,11 @@ export class HighwayScene {
     object.rotation.set(oncoming ? -p.pitch : p.pitch, (oncoming ? Math.PI : 0) - p.heading, 0, 'YXZ')
   }
 
+  /** Something other than the ship has moved: draw even if it has not. */
+  redraw(): void {
+    this.stale = true
+  }
+
   resize(width: number, height: number, pixelRatio: number): void {
     if (width < 1 || height < 1) return
     this.renderer.setPixelRatio(Math.min(pixelRatio, MAX_PIXEL_RATIO))
@@ -306,6 +313,7 @@ export class HighwayScene {
     if (this.dust.visible) this.blowDust(now.distance)
     this.aim(now)
     this.stars.position.copy(this.camera.position)
+    this.beforeRender?.(this.camera.position)
     this.renderer.render(this.scene, this.camera)
   }
 

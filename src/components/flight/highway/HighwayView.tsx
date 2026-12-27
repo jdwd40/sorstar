@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import RoadView from '../RoadView'
 import { STAGE_BOX, type FlightViewProps } from '../flightView'
+import { journeyPatrols } from '../../../services/patrolService'
+import { stationsOn } from '../../../services/stationService'
+import { Roadside } from './roadside'
 import { HighwayScene, type CameraMode } from './scene'
+import { Fleet } from './vehicles'
 import { readViewPrefs, writeViewPrefs, type ViewPrefs } from './viewPrefs'
 
 const TURN: Record<string, [number, number]> = {
@@ -28,6 +32,7 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
   const calm = prefs.calm ?? deviceCalm()
 
   // The newest callback, without rebuilding the scene when it changes.
+  const { seed } = journey
   const fail = useRef(onFail)
   useEffect(() => {
     fail.current = onFail
@@ -45,6 +50,10 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
 
     let frame = 0
     let made: HighwayScene | null = null
+    let fleet: Fleet | null = null
+    let roadside: Roadside | null = null
+    // Traffic is a new list each time it moves, which it does even while we are stopped.
+    let seen = traffic.current
     let gone = false
     const giveUp = (reason: unknown) => {
       console.error('[sorstar] 3D view stopped; flying on instruments:', reason)
@@ -64,6 +73,10 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
     const next = (at: number) => {
       frame = requestAnimationFrame(next)
       try {
+        if (seen !== traffic.current) {
+          seen = traffic.current
+          made?.redraw()
+        }
         if (readout.current) made?.draw(readout.current, at)
       } catch (err) {
         giveUp(err)
@@ -72,6 +85,15 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
     try {
       made = new HighwayScene(canvas, route)
       scene.current = made
+      const road = made
+      const others = (fleet = new Fleet())
+      const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route)))
+      road.traffic.add(others.group, sides.group)
+      const place = road.place.bind(road)
+      road.beforeRender = (camera) => {
+        others.update(traffic.current ?? [], camera, place)
+        if (readout.current) sides.update(readout.current, camera, place)
+      }
       fit()
       watcher.observe(holder)
       made.prepare().then(
@@ -96,11 +118,13 @@ export default function HighwayView({ journey, route, readout, traffic, onFail }
       cancelAnimationFrame(frame)
       watcher.disconnect()
       canvas.removeEventListener('webglcontextlost', lost)
+      fleet?.dispose()
+      roadside?.dispose()
       made?.dispose()
       scene.current = null
       canvas.remove()
     }
-  }, [route, readout])
+  }, [route, readout, traffic, seed])
 
   // After the scene is made, and again whenever a setting changes.
   useEffect(() => {
