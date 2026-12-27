@@ -60,6 +60,9 @@ interface GameContextValue {
   requestStation: (exitId: string) => ActionResult
   cancelStation: () => ActionResult
   leaveStation: () => ActionResult
+  /** Pays for the offer shown at a berth's counter. `offerId` is the one the button was drawn with. */
+  buyFuel: (stopId: string, offerId: string) => ActionResult
+  repairEngine: (stopId: string, offerId: string) => ActionResult
   /** Takes or turns down a radio call. A call left alone needs neither. */
   answerCall: (callId: string, accept: boolean) => ActionResult
   /** Notes a port to look at later, or clears the note. */
@@ -400,6 +403,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const requestStation = useCallback((exitId: string) => session.requestStation(exitId), [session])
   const cancelStation = useCallback(() => session.cancelStation(), [session])
   const leaveStation = useCallback(() => session.leaveStation(), [session])
+  const buyFuel = useCallback((stopId: string, id: string) => session.buyFuel(stopId, id), [session])
+  const repairEngine = useCallback((stopId: string, id: string) => session.repairEngine(stopId, id), [session])
   const answerCall = useCallback((id: string, accept: boolean) => session.answerCall(id, accept), [session])
   const markPlanet = useCallback((id: string | null) => session.markPlanet(id), [session])
   const dismissJourneyArrival = useCallback(() => setJourneyArrival(null), [])
@@ -441,6 +446,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       requestStation,
       cancelStation,
       leaveStation,
+      buyFuel,
+      repairEngine,
       answerCall,
       markPlanet,
       journeyArrival,
@@ -480,6 +487,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       requestStation,
       cancelStation,
       leaveStation,
+      buyFuel,
+      repairEngine,
       answerCall,
       markPlanet,
       journeyArrival,

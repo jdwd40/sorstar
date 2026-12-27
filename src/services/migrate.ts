@@ -20,6 +20,7 @@ import { marketEventId } from './marketEventService'
 import { contractId } from './contractService'
 import { encounterId } from './encounterService'
 import { cleanJourney } from './journeyService'
+import { cleanCondition, cleanRepairs, cleanStrainMs } from './engineConditionService'
 import { cleanReceipts, cleanStoredUnits } from './propulsionService'
 
 function assertNumber(v: unknown, label: string): asserts v is number {
@@ -281,10 +282,19 @@ export function migrate(raw: GameState): GameState {
     contracts: cleanContracts(state.contracts),
     pendingEncounter,
     journey,
-    // Also after v7. A ship with no tank reading has nothing prepaid, and one
-    // with no receipts has bought nothing on this flight.
-    ship: { ...state.ship, propulsionUnits: cleanStoredUnits(state.ship.propulsionUnits) },
-    receipts: cleanReceipts(state.receipts, journey?.id ?? null),
+    // Also after v7. A ship with no tank reading has nothing prepaid, one with no
+    // engine reading is as new, and one with no receipts has bought nothing on
+    // this flight.
+    ship: {
+      ...state.ship,
+      propulsionUnits: cleanStoredUnits(state.ship.propulsionUnits),
+      engineCondition: cleanCondition(state.ship.engineCondition),
+      engineStrainMs: cleanStrainMs(state.ship.engineStrainMs),
+    },
+    receipts: [
+      ...cleanReceipts(state.receipts, journey?.id ?? null),
+      ...cleanRepairs(state.receipts, journey?.id ?? null),
+    ],
     // Added after v7 without a version of its own: absent simply means no mark.
     markedPlanetId:
       typeof state.markedPlanetId === 'string' && PLANET_MAP[state.markedPlanetId] ? state.markedPlanetId : null,

@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from 'react'
 import { PLANETS, PLANET_MAP, distanceBetween } from '../../data/gameData'
 import type { FlightReadout } from '../../flight'
 import { describeContract } from '../../services/contractService'
+import { conditionPercent, overtakingMultiplier } from '../../services/engineConditionService'
 import { flightManifest } from '../../services/manifestService'
 import { quoteTripFuel } from '../../services/propulsionService'
 import { hasPrepaidFuel, shipTank } from '../../services/serviceStop'
@@ -59,6 +60,12 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
   return (
     <div className="space-y-3">
       {hasPrepaidFuel(game) && <FuelLine tank={shipTank(game, now.progress)} to={to.name} />}
+      {conditionPercent(game.ship.engineCondition) < 100 && (
+        <p className="num text-sm text-amber-200">
+          Engine at {conditionPercent(game.ship.engineCondition)}%. By hand it builds speed at{' '}
+          {Math.floor(overtakingMultiplier(game.ship.engineCondition) * 100)}% of normal. Autopilot is not affected.
+        </p>
+      )}
 
       <RadioCard
         game={game}

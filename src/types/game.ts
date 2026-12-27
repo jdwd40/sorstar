@@ -1,3 +1,4 @@
+import type { RepairReceipt } from '../services/engineConditionService'
 import type { FuelReceipt } from '../services/propulsionService'
 import type { RoadsideState } from '../flight/manoeuvre'
 import type { FlightState } from '../flight/progress'
@@ -59,6 +60,10 @@ export interface Ship {
   navLevel: number
   /** Prepaid fuel for later trips. Not cargo, and not the commodity named Fuel. */
   propulsionUnits: number
+  /** 0 to 100. Only slows how fast a pilot builds speed. See `engineConditionService`. */
+  engineCondition: number
+  /** Hard flying not yet rested off, in ms. Wear starts once it runs out of grace. */
+  engineStrainMs: number
 }
 
 export interface Cargo {
@@ -340,7 +345,7 @@ export interface GameState {
    * What has been bought at stops on the flight under way. Emptied when it
    * docks. Kept beside the journey rather than in it: see `serviceStop`.
    */
-  receipts: FuelReceipt[]
+  receipts: (FuelReceipt | RepairReceipt)[]
   /** A port the player means to look at next. A note to self; it does nothing. */
   markedPlanetId: string | null
   stats: Stats

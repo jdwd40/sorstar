@@ -5,7 +5,7 @@ import type { GameStore } from './gameStore'
 import { settleContracts } from './contractService'
 import { netWorth } from './gameService'
 import { answerCall } from './radioService'
-import { buyFuel } from './serviceStop'
+import { buyFuel, repairEngine } from './serviceStop'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
 import { cancelStation, leaveStation, requestStation } from './stationService'
 import { marketEventLogEntries } from './marketEventService'
@@ -360,6 +360,11 @@ export class GameSession {
   /** Buys the fuel pack shown at the depot the ship is resting at. */
   buyFuel(stopId: string, offerId: string): ActionResult {
     return this.adjustJourney((state) => buyFuel(state, stopId, offerId))
+  }
+
+  /** Pays for the service shown at the garage the ship is resting at. */
+  repairEngine(stopId: string, offerId: string): ActionResult {
+    return this.adjustJourney((state) => repairEngine(state, stopId, offerId))
   }
 
   /** Notes a port to look at later. Not an act of trade, so it is open in flight too. */
