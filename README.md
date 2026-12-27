@@ -49,7 +49,13 @@ Some flights pass a **Space Patrol**. It is named in the strip above the control
 
 Now and then a **radio call** comes in: a distress signal, a convoy's pallet, a drifting pod, a science probe or a navigation anomaly. Its cost and any possible lost day are shown first. A call left alone fades and costs nothing, and the ship never stops for one. Which calls a flight gets, and what comes of them, is fixed when it departs, so a reload changes neither. A lost day moves the arrival day.
 
-The view above the instruments is `src/components/flight/FlightStage.tsx`. A heavier view is loaded on demand by setting `loadFlightView` in `flightView.ts`; the built-in road view is shown while it loads and if it fails.
+The view above the instruments is a 3D highway drawn with three.js, in `src/components/flight/highway/`. It is a separate file, fetched when a flight is shown and never while docked. The simple road view (`RoadView.tsx`) is shown while it gets ready, and takes over if it fails to load, WebGL is missing or the graphics context is lost. Either way the instruments, the controls and the flight itself carry on: the 3D view only reads where the ship is.
+
+- **Chase / Forward** changes camera. Drag, or focus the picture and use the arrow keys, to look around; **Reset view** faces front again. In port the view turns to the front by itself.
+- **Less motion** stops the ship leaning and the dust rushing past. It follows the device's reduced-motion setting until it is pressed.
+- **Big view** folds the instruments to one line.
+
+Everything in the scene is placed by route distance through `roadPath.ts`. Other vehicles go in `HighwayScene.traffic`, positioned with `place`.
 
 ## PocketBase persistence
 
