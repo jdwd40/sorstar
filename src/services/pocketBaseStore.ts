@@ -2,6 +2,7 @@ import PocketBase from 'pocketbase'
 import type { GameState } from '../types/game'
 import { SAVE_KEY } from '../data/gameData'
 import { migrate } from './migrate'
+import { SaveConflictError, saveStamp } from './saveConflict'
 import type { AuthStore, AuthUser, GameStore, SessionLostReason } from './gameStore'
 
 const USERS_COLLECTION = 'users'
@@ -352,8 +353,12 @@ export class PocketBaseGameStore implements GameStore {
   // Baseline used to detect another tab/device overwriting our save (PB writes
   // are last-write-wins). Pinned to the identity it was captured under so an
   // account switch (register/login) never false-positives against the previous
-  // pilot's record.
-  private lastUpdatedForUser: { userId: string; updated: string | null } | null = null
+  // pilot's record. The stamp is read from the save itself, so this works on a
+  // collection with no `updated` field, which is how the migration creates it.
+  private baseline: { userId: string; updated: string | null; stamp: string } | null = null
+  // The last write sent, as text. If its reply is lost the server may hold it
+  // without us knowing, and our own save must not look like someone else's.
+  private lastSent: string | null = null
 
   constructor(url: string) {
     this.pb = new PocketBase(url)
@@ -377,7 +382,11 @@ export class PocketBaseGameStore implements GameStore {
     if (record) {
       const currentId = this.pb.authStore.model?.id as string | undefined
       if (currentId) {
-        this.lastUpdatedForUser = { userId: currentId, updated: (record.updated as string | undefined) ?? null }
+        this.baseline = {
+          userId: currentId,
+          updated: (record.updated as string | undefined) ?? null,
+          stamp: saveStamp(record.game),
+        }
       }
       const raw = record.game as GameState | null
       if (raw && typeof raw === 'object' && raw.version != null) {
@@ -442,24 +451,27 @@ export class PocketBaseGameStore implements GameStore {
         // so the player can reload and merge their moves instead of losing one
         // side wholesale.
         const remoteUpdated = existing.updated as string | undefined
-        const baseline = this.lastUpdatedForUser
-        const conflict =
-          baseline != null &&
-          baseline.userId === userId &&
-          baseline.updated != null &&
-          remoteUpdated != null &&
-          remoteUpdated > baseline.updated
-        if (conflict) {
-          throw new Error('Save was changed in another window or device. Reload to continue.')
-        }
+        const known = this.baseline?.userId === userId ? this.baseline : null
+        const moved =
+          known != null &&
+          (saveStamp(existing.game) !== known.stamp ||
+            (known.updated != null && remoteUpdated != null && remoteUpdated > known.updated))
+        if (moved && JSON.stringify(existing.game) !== this.lastSent) throw new SaveConflictError()
+        this.lastSent = JSON.stringify(snapshot)
         const saved = await this.pb.collection(SAVES_COLLECTION).update(existing.id as string, { game: snapshot })
-        this.lastUpdatedForUser = {
+        this.baseline = {
           userId,
           updated: (saved.updated as string | undefined) ?? remoteUpdated ?? null,
+          stamp: saveStamp(snapshot),
         }
       } else {
+        this.lastSent = JSON.stringify(snapshot)
         const saved = await this.pb.collection(SAVES_COLLECTION).create({ user: userId, game: snapshot })
-        this.lastUpdatedForUser = { userId, updated: (saved.updated as string | undefined) ?? null }
+        this.baseline = {
+          userId,
+          updated: (saved.updated as string | undefined) ?? null,
+          stamp: saveStamp(snapshot),
+        }
       }
       // The server now holds this state; drop any stale local backup.
       this.removeLocalSave()

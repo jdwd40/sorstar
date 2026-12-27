@@ -1,4 +1,4 @@
-import type { EncounterResult, GameState, PendingEncounter } from '../types/game'
+import type { EncounterResult, GameState, PendingEncounter, Planet } from '../types/game'
 import { PLANET_MAP, distanceBetween, fuelCostBetween } from '../data/gameData'
 import { advanceDay } from './marketService'
 import { settleContracts } from './contractService'
@@ -7,6 +7,8 @@ import { chooseEncounter, encounterDaysFlown, rollEncounter } from './encounterS
 export function travelCost(state: GameState, destId: string): number {
   return fuelCostBetween(state.planetId, destId, state.ship.engineLevel)
 }
+
+export const IN_FLIGHT = 'The ship is in flight. Wait until it docks.'
 
 export function canTravel(state: GameState, destId: string): { ok: boolean; reason?: string } {
   const from = PLANET_MAP[state.planetId]
@@ -18,6 +20,7 @@ export function canTravel(state: GameState, destId: string): { ok: boolean; reas
   if (state.pendingEncounter) {
     return { ok: false, reason: 'An encounter is still unresolved mid-jump.' }
   }
+  if (state.journey) return { ok: false, reason: IN_FLIGHT }
   const cost = travelCost(state, destId)
   if (cost > state.credits) {
     return { ok: false, reason: `Not enough credits for fuel (${cost} cr).` }
@@ -52,6 +55,64 @@ export interface EncounterResolution {
   travel?: TravelResult
 }
 
+export interface Departure {
+  /** The save with the fuel charged and the trip counted. */
+  state: GameState
+  from: Planet
+  to: Planet
+  days: number
+  cost: number
+}
+
+/**
+ * The bill for leaving, paid once: fuel, and one more trip on the count.
+ *
+ * Every way of setting off comes through here, so a ship that is already on its
+ * way - in a jump or on the highway - cannot leave a second time and cannot be
+ * charged twice.
+ */
+export function depart(state: GameState, destId: string): Departure | { error: string } {
+  const from = PLANET_MAP[state.planetId]
+  const to = PLANET_MAP[destId]
+  if (!from || !to || from.id === to.id) return { error: 'Invalid destination.' }
+  // Same guard as `canTravel`, in the service rather than only in the UI: a
+  // stale button must not be able to start a second flight out of a jump that
+  // has already burned its fuel.
+  if (state.pendingEncounter) return { error: 'An encounter is still unresolved mid-jump.' }
+  if (state.journey) return { error: IN_FLIGHT }
+  const cost = travelCost(state, destId)
+  if (cost > state.credits) return { error: `Not enough credits for fuel (${cost} cr).` }
+  return {
+    state: {
+      ...state,
+      credits: state.credits - cost,
+      stats: {
+        ...state.stats,
+        // Counted once, when the ship leaves. Arriving never counts it again.
+        tripsMade: state.stats.tripsMade + 1,
+      },
+    },
+    from,
+    to,
+    days: distanceBetween(from, to),
+    cost,
+  }
+}
+
+/**
+ * Flies the days still to go and docks.
+ *
+ * Contracts settle once, on arrival, not once per day in transit: a contract
+ * that expired on the way is a single failure with a single log line wherever
+ * the ship ends up. Settling here also means new work is offered by the planet
+ * the player actually reached.
+ */
+export function arrive(state: GameState, destId: string, daysLeft: number): GameState {
+  let next = state
+  for (let i = 0; i < daysLeft; i++) next = advanceDay(next)
+  return settleContracts({ ...next, planetId: destId })
+}
+
 /**
  * Flies a jump, and occasionally not all the way.
  *
@@ -71,32 +132,9 @@ export function travel(
   state: GameState,
   destId: string,
 ): TravelResult {
-  const from = PLANET_MAP[state.planetId]
-  const to = PLANET_MAP[destId]
-  if (!from || !to || from.id === to.id) {
-    return { state, error: 'Invalid destination.' }
-  }
-  // Same guard as `canTravel`, in the service rather than only in the UI: a
-  // stale button must not be able to start a second flight out of a jump that
-  // has already burned its fuel.
-  if (state.pendingEncounter) {
-    return { state, error: 'An encounter is still unresolved mid-jump.' }
-  }
-  const cost = travelCost(state, destId)
-  if (cost > state.credits) {
-    return { state, error: `Not enough credits for fuel (${cost} cr).` }
-  }
-
-  const days = distanceBetween(from, to)
-  const departed: GameState = {
-    ...state,
-    credits: state.credits - cost,
-    stats: {
-      ...state.stats,
-      // Counted once, when the ship leaves. Resolution never counts it again.
-      tripsMade: state.stats.tripsMade + 1,
-    },
-  }
+  const departure = depart(state, destId)
+  if ('error' in departure) return { state, error: departure.error }
+  const { state: departed, from, to, days, cost } = departure
 
   const encounter = rollEncounter(state, destId, days, cost)
   if (encounter) {
@@ -117,16 +155,7 @@ export function travel(
     }
   }
 
-  let next = departed
-  for (let i = 0; i < days; i++) {
-    next = advanceDay(next)
-  }
-  next = settleContracts({ ...next, planetId: to.id })
-  // Contracts settle once, on arrival, not once per day in transit: a contract
-  // that expired mid-jump is still a single failure with a single log line
-  // wherever the ship happens to end up. Settling here also means new work is
-  // offered by the planet the player actually reached.
-  next = settleContracts(next)
+  const next = arrive(departed, to.id, days)
   return {
     state: next,
     toId: to.id,
@@ -168,14 +197,10 @@ export function resolveEncounter(
 
   const from = PLANET_MAP[pending.originPlanetId]
   const to = PLANET_MAP[pending.destinationPlanetId]
-  let next: GameState = { ...chosen.state, planetId: pending.destinationPlanetId }
 
   // Whatever is left of the flight, after the days the encounter itself spent.
   const remaining = Math.max(0, pending.journeyDays - encounterDaysFlown(pending))
-  for (let i = 0; i < remaining; i++) {
-    next = advanceDay(next)
-  }
-  next = settleContracts(next)
+  const next = arrive(chosen.state, pending.destinationPlanetId, remaining)
 
   return {
     state: next,
