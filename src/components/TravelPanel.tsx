@@ -234,6 +234,11 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
                                 highway
                               </GameBadge>
                             )}
+                            {game.markedPlanetId === planet.id && (
+                              <GameBadge tone="info" title="You marked this port in flight">
+                                marked
+                              </GameBadge>
+                            )}
                             {due > 0 && (
                               <GameBadge
                                 tone="contract"

@@ -7,6 +7,7 @@ import MarketPanel from '../components/MarketPanel'
 import TravelPanel from '../components/TravelPanel'
 import ArrivalReport from '../components/ArrivalReport'
 import FlightDeck from '../components/flight/FlightDeck'
+import FlightDesk from '../components/flight/FlightDesk'
 import EncounterModal from '../components/EncounterModal'
 import ContractsPanel from '../components/ContractsPanel'
 import ShipPanel from '../components/ShipPanel'
@@ -172,7 +173,10 @@ export default function GamePage() {
     bookJourney,
     tickJourney,
     setJourneyPaused,
+    setManualControl,
     releaseStop,
+    answerCall,
+    markPlanet,
     journeyArrival,
     dismissJourneyArrival,
     resolveEncounter,
@@ -360,7 +364,17 @@ export default function GamePage() {
             tick={tickFlight}
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
             releaseStop={(id) => runFlight(releaseStop(id))}
-          />
+          >
+            {(now) => (
+              <FlightDesk
+                game={game}
+                now={now}
+                answerCall={(id, accept) => runFlight(answerCall(id, accept))}
+                markPlanet={(id) => runFlight(markPlanet(id))}
+                engageAutopilot={() => runFlight(setManualControl(false))}
+              />
+            )}
+          </FlightDeck>
         )}
 
         {/* Where the ship is, what it is worth, and the only button that is
@@ -575,7 +589,13 @@ export default function GamePage() {
       )}
 
       {journeyArrival && !game.journey && (
-        <ArrivalReport game={game} info={journeyArrival} onClose={closeReport} onGo={goAshore} />
+        <ArrivalReport
+          game={game}
+          info={journeyArrival}
+          note={journeyArrival.notes?.join(' ')}
+          onClose={closeReport}
+          onGo={goAshore}
+        />
       )}
 
       {arrival && (
