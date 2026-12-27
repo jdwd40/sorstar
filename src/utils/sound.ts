@@ -1,4 +1,5 @@
 const SOUND_KEY = 'sorstar.sound'
+const CLOSE_AFTER_MS = 200
 
 let ctx: AudioContext | null = null
 let enabled = true
@@ -30,8 +31,10 @@ export function setSoundEnabled(on: boolean): void {
     // noop
   }
   if (!on) {
-    ctx?.close().catch(() => {})
+    // A moment's grace, so anything still sounding can fade instead of clicking.
+    const closing = ctx
     ctx = null
+    if (closing) setTimeout(() => void closing.close().catch(() => {}), CLOSE_AFTER_MS)
   }
 }
 
@@ -41,10 +44,18 @@ function ensure(): AudioContext | null {
     window.AudioContext ??
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!Ctor) return null
-  if (!ctx) ctx = new Ctor()
-  if (ctx.state === 'suspended') void ctx.resume()
+  try {
+    if (!ctx) ctx = new Ctor()
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+  } catch {
+    // No audio to be had. The game carries on without it.
+    return null
+  }
   return ctx
 }
+
+/** The one shared context, or null if sound is off or the browser refuses. */
+export const audioContext = ensure
 
 function tone(
   freq: number,
