@@ -20,7 +20,8 @@ import { Browser, copy, same, type Tab } from './verify-journey'
 type Check = (cond: boolean, label: string) => void
 
 const START = 1_700_000_000_000
-const STOP = 'service:depot'
+// A plain stop, released by Continue. The `service:` ones belong to the roadside rules.
+const STOP = 'depot'
 
 const withShip = (s: GameState, ship: Partial<GameState['ship']>): GameState => ({ ...s, ship: { ...s.ship, ...ship } })
 const game = (over: Partial<GameState> = {}, ship: Partial<GameState['ship']> = {}): GameState =>
