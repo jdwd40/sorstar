@@ -59,8 +59,12 @@ export interface TrafficVehicle {
   opposing: boolean
   /** True while it is slowing. */
   braking: boolean
-  /** The world whose trade it carries, for a view that wants to dress it. */
-  home: string | null
+  /**
+   * The world whose trade it carries, for a view that wants to dress it.
+   * Everything highway traffic puts on the road has one; a vehicle made by
+   * hand elsewhere may leave it out.
+   */
+  home?: string | null
 }
 
 type Bound = 'through' | 'port' | 'ramp'
@@ -90,7 +94,11 @@ interface Rail {
 export type TrafficDensity = 'sparse' | 'normal' | 'busy'
 export type TrafficBlock = 'quiet' | 'single' | 'convoy' | 'blocked' | 'courier'
 
-/** Overrides for fixtures. A journey leaves all of these to its seed. */
+/**
+ * Overrides for fixtures. A journey leaves all of these to its seed and to the
+ * worlds it joins. What a fixture asks for by name is plain traffic, the same
+ * on every road, so a check written against it does not depend on the ports.
+ */
 export interface TrafficOptions {
   density?: TrafficDensity
   /** What each stretch of open cruise holds, repeated along the road. */
@@ -243,6 +251,15 @@ function pickKind<K extends RoadKind>(mix: Record<RoadKind, number>, among: read
   return among[0]
 }
 
+/** What a fixture's stretches are made of, whichever worlds the road joins. */
+const PLAIN = {
+  mix: { bulk: 4, freighter: 3, liner: 3, courier: 0 },
+  convoyKind: 'bulk',
+  overtaker: 'bulk',
+  convoy: [3, 4],
+} as const satisfies Pick<PortProfile, 'mix' | 'convoyKind' | 'overtaker' | 'convoy'>
+const EVEN_HAULAGE = { bulk: 1, freighter: 1, liner: 0, courier: 0 } as const
+
 const HAULAGE = ['bulk', 'freighter', 'liner'] as const
 const PORT_BOUND = ['bulk', 'freighter'] as const
 /** Where each kind keeps to on open road. */
@@ -310,15 +327,17 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
     let at = m.openStart + (b + 0.3 + 0.4 * roll(seed, 2, b)) * BLOCK
     // Each half of the road carries the traffic of the port it is nearer.
     const home = at < half ? route.fromId : route.toId
-    const port = at < half ? origin : destination
+    const near = at < half ? origin : destination
+    let port: Pick<PortProfile, 'mix' | 'convoyKind' | 'overtaker' | 'convoy'> = near
     let kind: TrafficBlock
     if (options.blocks && options.blocks.length > 0) {
       kind = options.blocks[b % options.blocks.length]
+      port = PLAIN
     } else if (b % 5 === 4) {
       // Every fifth stretch is left empty whatever the seed says: a clear view of space.
       kind = 'quiet'
     } else {
-      const odds = blockOdds(density, stageAt(route, at)?.kind, port)
+      const odds = blockOdds(density, stageAt(route, at)?.kind, near)
       let r = roll(seed, 1, b) * 100
       kind = 'quiet'
       for (let i = 0; i < odds.length; i++) {
@@ -352,7 +371,7 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
     (origin.hauler !== null && roll(seed, 5, 0) < (density === 'sparse' ? 0.3 : density === 'normal' ? 0.6 : 1))
   if (hauler) {
     rails.push({
-      kind: origin.hauler ?? 'bulk',
+      kind: options.rampHauler === undefined ? (origin.hauler ?? 'bulk') : 'bulk',
       lane: 3,
       p0: m.mergeStart + 260,
       v: 0,
@@ -369,7 +388,7 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
   const queue = options.queue ?? Math.min(4, Math.max(0, usual + destination.queue))
   const arriveAt = standardMsAtDistance(route, m.approachStart) / 1000
   for (let i = 0; i < queue; i++) {
-    const kind = pickKind(destination.mix, PORT_BOUND, roll(seed, 6, i))
+    const kind = pickKind(options.queue === undefined ? destination.mix : EVEN_HAULAGE, PORT_BOUND, roll(seed, 6, i))
     const v = VEHICLE_KINDS[kind].speed
     rails.push({
       kind,
