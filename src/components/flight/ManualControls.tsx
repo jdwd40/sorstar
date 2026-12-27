@@ -69,6 +69,16 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
   const open = !now.docked && now.holdingStopId === null && canFlyManually(route, now.distance)
   const over = Math.round(overLimit(now))
 
+  // Read out only when something happened. The speed changes all the time, and
+  // saying so would talk over the calls that matter.
+  const said = !manual
+    ? 'Autopilot has the ship.'
+    : status.waiting
+      ? `Waiting for a gap on the ${status.waiting}.`
+      : status.edge
+        ? `No lane further ${status.edge}.`
+        : ''
+
   let note: string
   if (!manual) {
     note = open
@@ -78,8 +88,7 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
         : now.holdingStopId
           ? 'You can take over once the ship is moving again.'
           : 'It flies the approach and docks.'
-  } else if (status.waiting) note = `Waiting for a gap on the ${status.waiting}.`
-  else if (status.edge) note = `No lane further ${status.edge}.`
+  } else if (said) note = said
   else if (status.easing) note = 'Easing off behind the ship ahead.'
   else note = status.speedHold ? `Holding ${fmt(status.speed)} m/s.` : 'Coasts to cruising speed when you let go.'
 
@@ -89,7 +98,7 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
         type="button"
         role="switch"
         aria-checked={!manual}
-        aria-describedby="helm-note"
+        aria-describedby={manual ? undefined : 'helm-note'}
         disabled={!manual && (!open || paused)}
         onClick={() => (manual ? helm.giveBack() : helm.take())}
         className={`${manual ? 'btn-primary' : 'btn-ghost'} flex min-h-12 w-full items-center justify-between gap-3`}
@@ -127,9 +136,12 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
         </span>
       </p>
 
-      <p id="helm-note" role="status" className="text-center text-sm text-slate-200">
+      <p id="helm-note" className="text-center text-sm text-slate-200">
         {note}
       </p>
+      <span role="status" className="sr-only">
+        {said}
+      </span>
 
       {manual && (
         <>
