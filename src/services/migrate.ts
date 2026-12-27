@@ -19,6 +19,7 @@ import {
 import { marketEventId } from './marketEventService'
 import { contractId } from './contractService'
 import { encounterId } from './encounterService'
+import { cleanJourney } from './journeyService'
 
 function assertNumber(v: unknown, label: string): asserts v is number {
   if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`Corrupt save: ${label} must be a number`)
@@ -26,9 +27,8 @@ function assertNumber(v: unknown, label: string): asserts v is number {
 
 /**
  * A non-negative whole number, or `undefined` for anything else. Used for
- * per-unit records (cargo counts, cost basis) where a missing or malformed
- * entry can be dropped without losing the rest of the save, rather than
- * thrown over the way a top-level field is.
+ * counts, where a missing or malformed entry can be dropped without losing the
+ * rest of the save, rather than thrown over the way a top-level field is.
  */
 function wholeOrUndef(v: unknown): number | undefined {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return undefined
@@ -49,6 +49,22 @@ function cleanCargo(record: unknown): GameState['cargo'] {
     cargo[id] = cleaned[id] ?? 0
   }
   return cargo
+}
+
+/**
+ * What each line cost per unit, kept to the fraction.
+ *
+ * It is an average - 12 units for 197 cr is 16.42 each - so it is hardly ever
+ * whole. Rounding it down here booked the difference as trading profit on every
+ * sale made after a reload.
+ */
+function cleanBasis(record: unknown): GameState['costBasis'] {
+  const out: Partial<Record<string, number>> = {}
+  if (record === null || typeof record !== 'object') return out
+  for (const [cid, v] of Object.entries(record)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) out[cid] = v
+  }
+  return out
 }
 
 /** Strip non-finite entries from a per-unit record, keeping the rest. */
@@ -227,12 +243,21 @@ export function migrate(raw: GameState): GameState {
     state = { ...state, pendingEncounter: null, version: 6 }
   }
 
+  if (state.version < 7) {
+    // v7: highway flights, and a count of saves. An older save is either docked
+    // or waiting on an encounter, and either way stays exactly as it is: it
+    // has no highway flight to finish.
+    state = { ...state, revision: 0, journey: null, version: 7 }
+  }
+
   // Self-healing pass. Runs on every load, not just version upgrades, because
   // the realistic way to reach one of these is a save edited by hand or
   // written by a future bug, not an old build.
   const stats = state.stats
+  const pendingEncounter = cleanPendingEncounter(state.pendingEncounter, statOr(stats.tripsMade, 0, 'tripsMade'))
   state = {
     ...state,
+    revision: wholeOrUndef(state.revision) ?? 0,
     // Credits and day are deliberately absent: `assertModel` rejects a
     // non-finite value for both before this point. Defaulting them would be
     // worse than the error it replaces - a player handed 0 credits has lost
@@ -243,14 +268,17 @@ export function migrate(raw: GameState): GameState {
     // handles: the local market price, which is what a sale is measured
     // against.
     cargo: cleanCargo(state.cargo),
-    costBasis: cleanUnits(state.costBasis),
+    costBasis: cleanBasis(state.costBasis),
     // The market panel draws its day-over-day arrow from `prevPrice`. A
     // listing missing it (or holding a non-number) renders "NaN%" next to a
     // price, so fall back to treating the price as unchanged.
     markets: repairPrevPrices(state.markets),
     activeEvents: cleanEvents(state.activeEvents, state.day),
     contracts: cleanContracts(state.contracts),
-    pendingEncounter: cleanPendingEncounter(state.pendingEncounter, statOr(stats.tripsMade, 0, 'tripsMade')),
+    pendingEncounter,
+    // The ship can only be on one journey. No build writes both, but an old tab
+    // that does not know about flights could, and the encounter is the newer.
+    journey: pendingEncounter ? null : cleanJourney(state.journey, state),
     stats: {
       ...stats,
       tradingProfit: statOr(stats.tradingProfit, 0, 'tradingProfit'),
@@ -339,7 +367,7 @@ function cleanContracts(contracts: unknown): Contract[] {
     if (typeof storedId === 'string' && storedId.length > 0) {
       if (seen.has(storedId)) continue
       seen.add(storedId)
-      out.push({ ...fields, id: storedId })
+      out.push({ id: storedId, ...fields })
     } else {
       const id = contractId(
         offeredDay,
@@ -347,7 +375,7 @@ function cleanContracts(contracts: unknown): Contract[] {
         firstFreeSlot(seen, offeredDay, contract.originPlanetId),
       )
       seen.add(id)
-      out.push({ ...fields, id })
+      out.push({ id, ...fields })
     }
   }
   return boundContracts(out)

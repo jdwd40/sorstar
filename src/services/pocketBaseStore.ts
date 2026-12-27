@@ -2,6 +2,7 @@ import PocketBase from 'pocketbase'
 import type { GameState } from '../types/game'
 import { SAVE_KEY } from '../data/gameData'
 import { migrate } from './migrate'
+import { SaveConflictError, saveStamp } from './saveConflict'
 import type { AuthStore, AuthUser, GameStore, SessionLostReason } from './gameStore'
 
 const USERS_COLLECTION = 'users'
@@ -347,13 +348,20 @@ export class PocketBaseGameStore implements GameStore {
   // Each drained snapshot remembers the identity (and generation) it belongs
   // to, so a queued write can never land on - or clobber - a different account,
   // and a clear() forces everything queued before it to be dropped.
-  private pendingSave: { state: GameState; userId: string; generation: number } | null = null
+  private pendingSave: { state: GameState; userId: string; generation: number; epoch: number } | null = null
   private generation = 0
   // Baseline used to detect another tab/device overwriting our save (PB writes
   // are last-write-wins). Pinned to the identity it was captured under so an
   // account switch (register/login) never false-positives against the previous
-  // pilot's record.
-  private lastUpdatedForUser: { userId: string; updated: string | null } | null = null
+  // pilot's record. The stamp is read from the save itself, so this works on a
+  // collection with no `updated` field, which is how the migration creates it.
+  private baseline: { userId: string; updated: string | null; stamp: string } | null = null
+  // Counts the times a load found a different save from the one in hand. A write
+  // asked for before that was made from the older game, however long it queued.
+  private epoch = 0
+  // The last write sent, as text. If its reply is lost the server may hold it
+  // without us knowing, and our own save must not look like someone else's.
+  private lastSent: string | null = null
 
   constructor(url: string) {
     this.pb = new PocketBase(url)
@@ -377,7 +385,13 @@ export class PocketBaseGameStore implements GameStore {
     if (record) {
       const currentId = this.pb.authStore.model?.id as string | undefined
       if (currentId) {
-        this.lastUpdatedForUser = { userId: currentId, updated: (record.updated as string | undefined) ?? null }
+        const stamp = saveStamp(record.game)
+        if (this.baseline && this.baseline.stamp !== stamp) this.epoch++
+        this.baseline = {
+          userId: currentId,
+          updated: (record.updated as string | undefined) ?? null,
+          stamp,
+        }
       }
       const raw = record.game as GameState | null
       if (raw && typeof raw === 'object' && raw.version != null) {
@@ -415,13 +429,14 @@ export class PocketBaseGameStore implements GameStore {
   }
 
   async save(state: GameState): Promise<void> {
+    const epoch = this.epoch
     await this.init()
     const userId = this.pb.authStore.model?.id as string
     // Serialize saves so rapid commits can't race the create/update decision,
     // and coalesce: a burst of commits collapses onto the newest snapshot, so
     // the server write backlog never grows unboundedly (a many-tasks-deep
     // queue risks losing the latest moves if the tab closes mid-backlog).
-    this.pendingSave = { state, userId, generation: this.generation }
+    this.pendingSave = { state, userId, generation: this.generation, epoch }
     const task = this.saveChain.then(() => this.drainSaves(this.generation))
     this.saveChain = task.catch(() => undefined)
     await task
@@ -429,37 +444,42 @@ export class PocketBaseGameStore implements GameStore {
 
   private async drainSaves(generation: number): Promise<void> {
     while (this.pendingSave && this.pendingSave.generation === generation) {
-      const { state: snapshot, userId } = this.pendingSave
+      const { state: snapshot, userId, epoch } = this.pendingSave
       this.pendingSave = null
       // The identity may have switched while this write was queued (login /
       // logout / reset) - acting now would write stale state into - or worse,
       // overwrite - the *new* identity's save, so drop the queued write.
       if (this.pb.authStore.model?.id !== userId) continue
       const existing = await this.findSaveRecord()
+      // After the read, not before it: a reload can finish while this waits.
+      if (epoch !== this.epoch) throw new SaveConflictError()
       if (existing) {
         // Another tab/device may have written since we last loaded *this
         // identity's* save. Refuse to clobber it silently - surface a conflict
         // so the player can reload and merge their moves instead of losing one
         // side wholesale.
         const remoteUpdated = existing.updated as string | undefined
-        const baseline = this.lastUpdatedForUser
-        const conflict =
-          baseline != null &&
-          baseline.userId === userId &&
-          baseline.updated != null &&
-          remoteUpdated != null &&
-          remoteUpdated > baseline.updated
-        if (conflict) {
-          throw new Error('Save was changed in another window or device. Reload to continue.')
-        }
+        const known = this.baseline?.userId === userId ? this.baseline : null
+        const moved =
+          known != null &&
+          (saveStamp(existing.game) !== known.stamp ||
+            (known.updated != null && remoteUpdated != null && remoteUpdated > known.updated))
+        if (moved && JSON.stringify(existing.game) !== this.lastSent) throw new SaveConflictError()
+        this.lastSent = JSON.stringify(snapshot)
         const saved = await this.pb.collection(SAVES_COLLECTION).update(existing.id as string, { game: snapshot })
-        this.lastUpdatedForUser = {
+        this.baseline = {
           userId,
           updated: (saved.updated as string | undefined) ?? remoteUpdated ?? null,
+          stamp: saveStamp(snapshot),
         }
       } else {
+        this.lastSent = JSON.stringify(snapshot)
         const saved = await this.pb.collection(SAVES_COLLECTION).create({ user: userId, game: snapshot })
-        this.lastUpdatedForUser = { userId, updated: (saved.updated as string | undefined) ?? null }
+        this.baseline = {
+          userId,
+          updated: (saved.updated as string | undefined) ?? null,
+          stamp: saveStamp(snapshot),
+        }
       }
       // The server now holds this state; drop any stale local backup.
       this.removeLocalSave()

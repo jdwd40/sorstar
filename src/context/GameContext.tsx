@@ -1,26 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { CommodityId, GameState, LogEntry, ShipUpgradeType } from '../types/game'
-import { createGameStore, type AuthUser, type GameStore, type SessionLostReason } from '../services/gameStore'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { CommodityId, GameState, ShipUpgradeType } from '../types/game'
+import type { FlightInput, FlightReadout } from '../flight'
+import { GameSession, HEARTBEAT_MS, jumpLogLine, type ActionResult } from '../services/gameSession'
+import { createGameStore, type AuthUser, type SessionLostReason } from '../services/gameStore'
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
-import { marketEventLogEntries } from '../services/marketEventService'
 import { travel as travelService, resolveEncounter as resolveEncounterService, type TravelResult } from '../services/travelService'
 import { describeEncounter } from '../services/encounterService'
 import { buyUpgrade, describeUpgrade } from '../services/playerService'
-import { createNewGame, netWorth } from '../services/gameService'
+import { createNewGame } from '../services/gameService'
 import {
   acceptContract as acceptContractService,
   deliverContract as deliverContractService,
   describeAcceptance,
   describeContract,
-  settleContracts,
 } from '../services/contractService'
-import { COMMODITY_MAP, GAME_TARGET_NET_WORTH, PLANET_MAP, withLog } from '../data/gameData'
+import { COMMODITY_MAP, PLANET_MAP } from '../data/gameData'
 
-export interface ActionResult {
-  ok: boolean
-  message: string
-  info?: TravelResult
-}
+export type { ActionResult }
 
 interface GameContextValue {
   game: GameState | null
@@ -47,30 +43,23 @@ interface GameContextValue {
   travelUpgrade: (type: ShipUpgradeType) => ActionResult
   acceptContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
+  /**
+   * Highway flights. `game.journey` is the flight as last saved, which is enough
+   * to say that there is one and where it is going; a view that draws it calls
+   * `tickJourney` every frame and reads the answer. The flight goes on without
+   * a view, and across pages.
+   */
+  bookJourney: (destId: string) => ActionResult
+  tickJourney: (input?: FlightInput) => FlightReadout | null
+  setJourneyPaused: (paused: boolean) => ActionResult
+  setManualControl: (manual: boolean) => ActionResult
+  releaseStop: (stopId: string) => ActionResult
+  /** A flight that has docked and not yet been reported, including one that did so while away. */
+  journeyArrival: TravelResult | null
+  dismissJourneyArrival: () => void
 }
 
 const GameContext = createContext<GameContextValue | undefined>(undefined)
-
-function stampProgress(next: GameState): GameState {
-  const nw = netWorth(next)
-  let stats = next.stats
-  if (nw > stats.maxNetWorth) {
-    stats = { ...stats, maxNetWorth: nw }
-  }
-  // Net worth alone is not an achievement: a ship bought outright with
-  // starting credits clears the bar without ever trading. Require actual
-  // realised profit from sales on top of the headline number.
-  if (
-    nw >= GAME_TARGET_NET_WORTH &&
-    stats.goodsSold > 0 &&
-    stats.tradingProfit > 0 &&
-    !stats.victory
-  ) {
-    stats = { ...stats, victory: true, victorySeen: false, victoryDay: next.day }
-  }
-  if (stats === next.stats) return next
-  return { ...next, stats }
-}
 
 function logProfit(profit: number): string {
   const p = Math.round(profit)
@@ -83,134 +72,77 @@ function atPlanet(state: GameState): string {
   return planet ? ` at ${planet.name}` : ''
 }
 
-/** Loads a save and settles the contract book against the day it was left on. */
-function loadedState(loaded: GameState): GameState {
-  // `settleContracts` first: a save can be left on the last day of a deadline,
-  // and an expired contract has to fail before the player is shown the board.
-  // It never writes a new save, so this stays a pure read path.
-  return stampProgress(settleContracts(loaded))
-}
-
 export function GameProvider({ children }: { children: ReactNode }) {
   const [game, setGame] = useState<GameState | null>(null)
   const [ready, setReady] = useState(false)
-  const [loadNonce, setLoadNonce] = useState(0)
   const [loadError, setLoadError] = useState(false)
   const [persistError, setPersistError] = useState(false)
   const [authBusy, setAuthBusy] = useState(false)
   const [pilotLost, setPilotLost] = useState<SessionLostReason | null>(null)
-  const [externalChange, setExternalChange] = useState(0)
-  const storeRef = useRef<GameStore | null>(null)
-  if (storeRef.current === null) storeRef.current = createGameStore()
-  const store = storeRef.current
-  const gameRef = useRef<GameState | null>(null)
+  const [journeyArrival, setJourneyArrival] = useState<TravelResult | null>(null)
+  const [store] = useState(createGameStore)
+  const [session] = useState(
+    () =>
+      new GameSession(store, {
+        onGame: setGame,
+        onLoad: (ok) => {
+          setLoadError(!ok)
+          setReady(true)
+        },
+        onPersistError: setPersistError,
+        onArrival: setJourneyArrival,
+      }),
+  )
   const [authUser, setAuthUser] = useState<AuthUser | null>(store.auth?.user ?? null)
-  // Monotonic token so a slower/older load() can never overwrite the result of
-  // a newer one (e.g. the mount-time load resolving after a login reloads).
-  const loadTokenRef = useRef(0)
 
   useEffect(() => {
     store.onPilotLost = (reason) => setPilotLost(reason)
-    store.onExternalChange = () => setExternalChange((n) => n + 1)
+    // Another tab / device wrote the same save: reload so we track it instead of
+    // silently last-write-wins over that progress.
+    store.onExternalChange = () => void session.load()
+    void session.load()
     return () => {
       store.onPilotLost = undefined
       store.onExternalChange = undefined
+      session.abandonLoad()
     }
-  }, [store])
+  }, [session, store])
 
+  // A flight goes on whichever page is showing. While the tab is in view the
+  // heartbeat keeps it moving; looking away saves it on autopilot, and coming
+  // back catches it up.
+  const flying = game?.journey != null
   useEffect(() => {
-    let active = true
-    const token = ++loadTokenRef.current
-    ;(async () => {
-      try {
-        const loaded = await store.load()
-        if (!active || token !== loadTokenRef.current) return
-        if (loaded) {
-          const stamped = loadedState(loaded)
-          gameRef.current = stamped
-          setGame(stamped)
-        } else {
-          gameRef.current = null
-          setGame(null)
-        }
-        setLoadError(false)
-      } catch (err) {
-        if (!active || token !== loadTokenRef.current) return
-        console.error('Failed to load game:', err)
-        setLoadError(true)
-      } finally {
-        if (active && token === loadTokenRef.current) setReady(true)
-      }
-    })()
+    if (!flying) return
+    const visible = () => document.visibilityState === 'visible'
+    const leave = () => session.handOver()
+    const back = () => {
+      if (visible()) session.beat()
+    }
+    const change = () => (visible() ? back() : leave())
+    const timer = window.setInterval(back, HEARTBEAT_MS)
+    document.addEventListener('visibilitychange', change)
+    window.addEventListener('blur', leave)
+    window.addEventListener('focus', back)
+    window.addEventListener('pagehide', leave)
     return () => {
-      active = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', change)
+      window.removeEventListener('blur', leave)
+      window.removeEventListener('focus', back)
+      window.removeEventListener('pagehide', leave)
     }
-  }, [loadNonce, store])
+  }, [flying, session])
 
-  const trackSave = useCallback((operation: Promise<void>, message: string) => {
-    void operation
-      .then(() => setPersistError(false))
-      .catch((err: unknown) => {
-        console.error(message, err)
-        setPersistError(true)
-      })
-  }, [])
-
-  const retryLoad = useCallback(() => {
-    setLoadNonce((n) => n + 1)
-  }, [])
-
-  const commit = useCallback((next: GameState) => {
-    const stamped = stampProgress(next)
-    gameRef.current = stamped
-    setGame(stamped)
-    trackSave(store.save(stamped), 'Failed to save game:')
-  }, [trackSave, store])
-
+  const retryLoad = useCallback(() => void session.load(), [session])
   const startNewGame = useCallback(() => {
-    const next = createNewGame()
-    gameRef.current = next
-    setGame(next)
-    trackSave(store.save(next), 'Failed to save game:')
-  }, [trackSave, store])
-
+    setJourneyArrival(null)
+    session.replace(createNewGame())
+  }, [session])
   const resetGame = useCallback(() => {
-    trackSave(store.clear(), 'Failed to clear save:')
-    gameRef.current = null
-    setGame(null)
-  }, [trackSave, store])
-
-  const reloadFromStore = useCallback(async () => {
-    const token = ++loadTokenRef.current
-    try {
-      const loaded = await store.load()
-      if (token !== loadTokenRef.current) return
-      if (loaded) {
-        const stamped = loadedState(loaded)
-        gameRef.current = stamped
-        setGame(stamped)
-      } else {
-        gameRef.current = null
-        setGame(null)
-      }
-      setLoadError(false)
-    } catch (err) {
-      if (token !== loadTokenRef.current) return
-      console.error('Failed to reload game:', err)
-      setLoadError(true)
-      // Keep the in-memory game: we don't know what the server holds, and
-      // clearing it here would throw away the player's current session.
-    } finally {
-      if (token === loadTokenRef.current) setReady(true)
-    }
-  }, [store])
-
-  // Another tab / device wrote the same save: reload so we track it instead of
-  // silently last-write-wins over that progress.
-  useEffect(() => {
-    if (externalChange === 0) return
-    void reloadFromStore()
-  }, [externalChange, reloadFromStore])
+    setJourneyArrival(null)
+    session.replace(null)
+  }, [session])
 
   const login = useCallback(
     async (email: string, password: string): Promise<string | null> => {
@@ -220,13 +152,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
         const err = await store.auth.login(email, password)
         if (err) return err
         setAuthUser(store.auth.user)
-        await reloadFromStore()
+        await session.load()
         return null
       } finally {
         setAuthBusy(false)
       }
     },
-    [reloadFromStore, store.auth],
+    [session, store.auth],
   )
 
   const register = useCallback(
@@ -237,21 +169,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
         const err = await store.auth.register(email, password, name)
         if (err) return err
         setAuthUser(store.auth.user)
-        if (gameRef.current) {
+        if (session.game) {
           // Push the current save onto the new account so registration never
           // leaves the account without the browser's game (adoption inside the
           // store is only a fallback for the case where nothing is loaded yet).
-          trackSave(store.save(gameRef.current), 'Failed to save game:')
+          session.resave()
         } else {
           // No in-memory game: pull whatever the account holds (maybe nothing).
-          await reloadFromStore()
+          await session.load()
         }
         return null
       } finally {
         setAuthBusy(false)
       }
     },
-    [trackSave, store, reloadFromStore],
+    [session, store.auth],
   )
 
   const logout = useCallback(async () => {
@@ -262,81 +194,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setAuthUser(null)
       // Switching identities means the in-memory game belongs to the previous
       // account, so reload from the (fresh) anonymous identity.
-      await reloadFromStore()
+      await session.load()
     } finally {
       setAuthBusy(false)
     }
-  }, [reloadFromStore, store.auth])
+  }, [session, store.auth])
 
   const dismissVictory = useCallback(() => {
-    if (!gameRef.current) return
-    commit({ ...gameRef.current, stats: { ...gameRef.current.stats, victorySeen: true } })
-  }, [commit])
-
-/** A log line before it is stamped with the day `withLog` writes it on. */
-type LogLine = Omit<LogEntry, 'day'>
-
-/**
- * The shared spine of every player action: guard against "no active game", run
- * a pure service function, surface its error verbatim, then commit the result
- * with a log line.
- *
- * Each action supplies only what makes it distinct - how it runs, what its log
- * says, and what success reads like. Without this, the same six lines were
- * copy-pasted across buy/sell/wait/travel/upgrade, and they had already drifted:
- * the buy and sell logs were each deriving trade totals from a listed price
- * instead of the credits that actually moved.
- *
- * A log may be more than one entry: an interrupted jump ends with two facts
- * worth keeping - what the encounter did, and that the ship got there.
- *
- * `allowMidJump` exists for the one action that may run while a journey is
- * interrupted. Every other action is refused, because the ship is between
- * planets: trading, waiting, upgrading or setting off again would all be acts
- * from two places at once. That refusal is here rather than in the buttons so
- * it holds whatever the UI does.
- */
-const apply = useCallback(
-  <R extends { state: GameState; error?: string }>(
-    run: (state: GameState) => R,
-    log: (before: GameState, after: GameState, result: R) => LogLine | LogLine[],
-    done: (after: GameState, result: R) => { message: string; info?: TravelResult },
-    allowMidJump = false,
-  ): ActionResult => {
-    const before = gameRef.current
-    if (!before) return { ok: false, message: 'No active game.' }
-    if (!allowMidJump && before.pendingEncounter) {
-      return { ok: false, message: 'An encounter is unresolved mid-jump — deal with it first.' }
-    }
-    const result = run(before)
-    if (result.error) return { ok: false, message: result.error }
-    const entries = log(before, result.state, result)
-    // Market events turn over as part of the same action, so they are logged
-    // alongside it rather than by each caller. Scoped to the planet the player
-    // ends up at, which is what keeps a long jump from reporting on every
-    // disruption that opened and closed in the sector behind them.
-    let next = result.state
-    for (const entry of Array.isArray(entries) ? entries : [entries]) {
-      next = withLog(next, entry.icon, entry.text)
-    }
-    for (const entry of marketEventLogEntries(
-      before.activeEvents,
-      result.state.activeEvents,
-      result.state.planetId,
-      result.state.day,
-    )) {
-      next = withLog(next, entry.icon, entry.text)
-    }
-    commit(next)
-    const { message, info } = done(result.state, result)
-    return info ? { ok: true, message, info } : { ok: true, message }
-  },
-  [commit],
-)
+    const current = session.game
+    if (current) session.commit({ ...current, stats: { ...current.stats, victorySeen: true } })
+  }, [session])
 
   const buy = useCallback(
     (commodityId: CommodityId, qty: number): ActionResult =>
-      apply(
+      session.act(
         (state) => buyCommodity(state, commodityId, qty),
         (before, after) => ({
           icon: '🛒',
@@ -348,12 +219,12 @@ const apply = useCallback(
         }),
         () => ({ message: 'Purchase complete.' }),
       ),
-    [apply],
+    [session],
   )
 
   const sell = useCallback(
     (commodityId: CommodityId, qty: number): ActionResult =>
-      apply(
+      session.act(
         (state) => sellCommodity(state, commodityId, qty),
         (before, after) => {
           // Read through the same basis helper the sale used, so the profit the
@@ -371,12 +242,12 @@ const apply = useCallback(
         },
         () => ({ message: 'Sale complete.' }),
       ),
-    [apply],
+    [session],
   )
 
   const waitDay = useCallback(
     (): ActionResult =>
-      apply(
+      session.act(
         waitDayService,
         (_before, after, r) => ({
           icon: '🌓',
@@ -386,12 +257,12 @@ const apply = useCallback(
         }),
         (after) => ({ message: `Day ${after.day} begins.` }),
       ),
-    [apply],
+    [session],
   )
 
   const travel = useCallback(
     (destId: string): ActionResult =>
-      apply(
+      session.act(
         (state) => travelService(state, destId),
         (_before, _after, r) =>
           r.encounter
@@ -401,23 +272,18 @@ const apply = useCallback(
                 icon: '🚀',
                 text: `Left ${r.fromName} for ${r.toName} (${r.distanceLy} ly, ${r.fuelCost} cr fuel).`,
               }
-            : {
-                icon: '🚀',
-                text: `Jumped ${r.distanceLy} ly from ${r.fromName} to ${r.toName} (${r.fuelCost} cr fuel, ${
-                  r.days ?? 0
-                } day${(r.days ?? 0) > 1 ? 's' : ''}).`,
-              },
+            : jumpLogLine(r),
         (_after, r) =>
           r.encounter
             ? { message: `Something is out there on the way to ${r.toName}.` }
             : { message: `Arrived at ${r.toName}.`, info: r },
       ),
-    [apply],
+    [session],
   )
 
   const resolveEncounter = useCallback(
     (choiceId: string): ActionResult =>
-      apply(
+      session.act(
         (state) => resolveEncounterService(state, choiceId),
         (before, _after, r) => {
           // The encounter is read off the state *before* the choice: resolving it
@@ -447,22 +313,22 @@ const apply = useCallback(
         // The one action allowed while a journey is interrupted.
         true,
       ),
-    [apply],
+    [session],
   )
 
   const travelUpgrade = useCallback(
     (type: ShipUpgradeType): ActionResult =>
-      apply(
+      session.act(
         (state) => buyUpgrade(state, type),
         (_before, _after, r) => ({ icon: '🧰', text: describeUpgrade(r) }),
         (_after, r) => ({ message: describeUpgrade(r) }),
       ),
-    [apply],
+    [session],
   )
 
   const acceptContract = useCallback(
     (contractId: string): ActionResult =>
-      apply(
+      session.act(
         (state) => acceptContractService(state, contractId),
         (before) => {
           const contract = before.contracts.find((c) => c.id === contractId)
@@ -481,12 +347,12 @@ const apply = useCallback(
           }
         },
       ),
-    [apply],
+    [session],
   )
 
   const deliverContract = useCallback(
     (contractId: string): ActionResult =>
-      apply(
+      session.act(
         (state) => deliverContractService(state, contractId),
         (before) => {
           const contract = before.contracts.find((c) => c.id === contractId)
@@ -507,8 +373,15 @@ const apply = useCallback(
           } completed.`,
         }),
       ),
-    [apply],
+    [session],
   )
+
+  const bookJourney = useCallback((destId: string) => session.bookJourney(destId), [session])
+  const tickJourney = useCallback((input?: FlightInput) => session.tick(input), [session])
+  const setJourneyPaused = useCallback((paused: boolean) => session.setJourneyPaused(paused), [session])
+  const setManualControl = useCallback((manual: boolean) => session.setManualControl(manual), [session])
+  const releaseStop = useCallback((stopId: string) => session.releaseStop(stopId), [session])
+  const dismissJourneyArrival = useCallback(() => setJourneyArrival(null), [])
 
   const dismissPilotLost = useCallback(() => setPilotLost(null), [])
 
@@ -538,6 +411,13 @@ const apply = useCallback(
       travelUpgrade,
       acceptContract,
       deliverContract,
+      bookJourney,
+      tickJourney,
+      setJourneyPaused,
+      setManualControl,
+      releaseStop,
+      journeyArrival,
+      dismissJourneyArrival,
     }),
     [
       game,
@@ -564,6 +444,13 @@ const apply = useCallback(
       travelUpgrade,
       acceptContract,
       deliverContract,
+      bookJourney,
+      tickJourney,
+      setJourneyPaused,
+      setManualControl,
+      releaseStop,
+      journeyArrival,
+      dismissJourneyArrival,
     ],
   )
 

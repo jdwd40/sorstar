@@ -30,6 +30,7 @@ export function createNewGame(version = GAME_VERSION): GameState {
   const day = 1
   const starter: GameState = {
     version,
+    revision: 0,
     createdAt: Date.now(),
     updatedAt: Date.now(),
     day,
@@ -49,6 +50,7 @@ export function createNewGame(version = GAME_VERSION): GameState {
     // No journey is under way in a new game. Non-null means a jump was
     // interrupted and is waiting on an encounter.
     pendingEncounter: null,
+    journey: null,
     stats: {
       tradingProfit: 0,
       goodsBought: 0,

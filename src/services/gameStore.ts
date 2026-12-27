@@ -2,6 +2,7 @@ import type { CommodityId, GameState, Ship } from '../types/game'
 import { COMMODITIES, SAVE_KEY } from '../data/gameData'
 import { migrate } from './migrate'
 import { PocketBaseGameStore } from './pocketBaseStore'
+import { SaveConflictError } from './saveConflict'
 
 const LEGACY_SAVE_KEY = 'sorstar.save.v1'
 
@@ -78,7 +79,16 @@ export type SessionLostReason = 'pilot' | 'account'
 
 export interface GameStore {
   load(): Promise<GameState | null>
+  /**
+   * Rejects with a `SaveConflictError`, writing nothing, if the stored save has
+   * been changed by someone else since this store last read or wrote it.
+   */
   save(state: GameState): Promise<void>
+  /**
+   * The same question asked up front, on stores that can answer it without
+   * waiting: whether acting now would be acting on an out-of-date copy.
+   */
+  changedElsewhere?(): boolean
 /**
    * Wipes the current save - the local backup and, when signed in, the remote
    * record - but leaves the account and pilot identity intact. It does NOT log
@@ -100,8 +110,13 @@ export interface GameStore {
   readonly auth: AuthStore | null
 }
 
-class LocalStorageGameStore implements GameStore {
+export class LocalStorageGameStore implements GameStore {
   onExternalChange?: () => void
+  /**
+   * The stored text as this tab last read or wrote it; undefined before either.
+   * Compared as text, so a write by any build counts, whatever it knew to stamp.
+   */
+  private lastSeen: string | null | undefined
 
   constructor(private readonly key: string = SAVE_KEY) {
     if (typeof window !== 'undefined') {
@@ -119,10 +134,9 @@ class LocalStorageGameStore implements GameStore {
   async load(): Promise<GameState | null> {
     try {
       let raw = window.localStorage.getItem(this.key)
-      let fromLegacy = false
+      this.lastSeen = raw
       if (!raw) {
         raw = window.localStorage.getItem(LEGACY_SAVE_KEY)
-        fromLegacy = raw !== null
       }
       if (!raw) return null
       const parsed = JSON.parse(raw) as unknown
@@ -131,8 +145,12 @@ class LocalStorageGameStore implements GameStore {
         return null
       }
       const migrated = migrate(parsed)
-      if (fromLegacy || migrated !== parsed) {
-        this.save(migrated)
+      // Written back only when it has moved: to a new version, or from the legacy
+      // key. Not whenever the text differs. A tab still open on an older build
+      // rewrites every save it is told about in its own field order, and if this
+      // one answered in kind the two would never stop.
+      if (raw !== this.lastSeen || parsed.version !== migrated.version) {
+        await this.save(migrated).catch(() => undefined)
       }
       return migrated
     } catch (err) {
@@ -141,9 +159,23 @@ class LocalStorageGameStore implements GameStore {
     }
   }
 
-  async save(state: GameState): Promise<void> {
+  changedElsewhere(): boolean {
     try {
-      window.localStorage.setItem(this.key, JSON.stringify(state))
+      const current = window.localStorage.getItem(this.key)
+      // A save that has gone altogether is not someone else's progress. Writing
+      // over the gap keeps the game in hand rather than losing it as well.
+      return current !== null && this.lastSeen !== undefined && current !== this.lastSeen
+    } catch {
+      return false
+    }
+  }
+
+  async save(state: GameState): Promise<void> {
+    if (this.changedElsewhere()) throw new SaveConflictError()
+    try {
+      const text = JSON.stringify(state)
+      window.localStorage.setItem(this.key, text)
+      this.lastSeen = text
       // The legacy key has served its migration purpose; drop it so a later
       // clear()/reset cannot resurrect the old copy through the fallback.
       window.localStorage.removeItem(LEGACY_SAVE_KEY)
@@ -155,6 +187,7 @@ class LocalStorageGameStore implements GameStore {
   async clear(): Promise<void> {
     try {
       window.localStorage.removeItem(this.key)
+      this.lastSeen = null
       window.localStorage.removeItem(LEGACY_SAVE_KEY)
     } catch {
       // noop

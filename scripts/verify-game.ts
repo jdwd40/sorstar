@@ -39,6 +39,7 @@ import {
 import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
+import { verifyJourney } from './verify-journey'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2104,6 +2105,9 @@ check(
 
 // Highway flight: timing, speed zones and progression (src/flight).
 verifyFlight(check)
+
+// The same flight as part of the save: reloads, tabs, settlement, old saves.
+await verifyJourney(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

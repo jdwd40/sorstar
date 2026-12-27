@@ -12,7 +12,7 @@ import type {
 } from '../types/game'
 
 export const GAME_TARGET_NET_WORTH = 100_000
-export const GAME_VERSION = 6
+export const GAME_VERSION = 7
 export const STARTING_CREDITS = 1200
 export const STARTING_PLANET = 'eden'
 // Deliberately still "v2": the key names the *save*, not the schema, and

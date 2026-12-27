@@ -1,3 +1,5 @@
+import type { FlightState } from '../flight/progress'
+
 export type CommodityId =
   | 'food'
   | 'water'
@@ -236,8 +238,52 @@ export interface EncounterResult {
   message: string
 }
 
+/**
+ * A confirmed highway flight, from leaving the berth to docking.
+ *
+ * Fuel and the trip count are settled when it is booked, and everything else -
+ * the days, the contracts, the change of planet - when it docks, in the same
+ * write that removes this record. So a save either has a flight to finish or
+ * has finished it, and there is no state in between to settle twice.
+ *
+ * `planetId` stays the origin for as long as this is set.
+ */
+export interface Journey {
+  /** Derived from (origin, destination, departure day, journey count). */
+  id: string
+  /** For anything drawn along the way: traffic, radio calls. */
+  seed: number
+  originPlanetId: string
+  destinationPlanetId: string
+  departureDay: number
+  /**
+   * Game days booked. The ship docks on `departureDay + gameDays` however long
+   * the flight took in real time. Days already behind the save's own `day` have
+   * been processed; docking processes only the rest.
+   */
+  gameDays: number
+  /** Credits charged as fuel at departure. */
+  fuelPaid: number
+  /** The timetable and road length when last saved. See `restoreFlight`. */
+  scheduledMs: number
+  roadLength: number
+  /** Where the ship is, including any stops it still has to make. */
+  flight: FlightState
+  /** Wall-clock time `flight` was true at, or 0 if that is not known. */
+  checkpointAt: number
+  control: 'autopilot' | 'manual'
+  /** An explicit pause. Real time passing does not move the ship. */
+  paused: boolean
+}
+
 export interface GameState {
   version: number
+  /**
+   * Counts up with every save. With `createdAt` it says whether a stored save
+   * is the one this copy was loaded from, or whether another tab or device has
+   * moved it on.
+   */
+  revision: number
   createdAt: number
   updatedAt: number
   day: number
@@ -266,6 +312,11 @@ export interface GameState {
    * until this is settled.
    */
   pendingEncounter: PendingEncounter | null
+  /**
+   * A highway flight under way, or null when docked. As with an encounter, no
+   * other journey can start and nothing can be traded until it is over.
+   */
+  journey: Journey | null
   stats: Stats
   log: LogEntry[]
 }

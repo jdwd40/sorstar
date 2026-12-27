@@ -1,0 +1,222 @@
+import type { GameState, Journey } from '../types/game'
+import { PLANET_MAP } from '../data/gameData'
+import {
+  advanceFlight,
+  createFlight,
+  planFlight,
+  readFlight,
+  restoreFlight,
+  type FlightEvent,
+  type FlightInput,
+  type FlightReadout,
+  type FlightRoute,
+} from '../flight'
+import { hashString } from '../utils/hash'
+import { arrive, depart, type TravelResult } from './travelService'
+
+/**
+ * A highway flight as part of the save: booked once, moved on by the clock on
+ * the wall, and settled once when it docks.
+ *
+ * Time is always "now, less when the ship was last known to be somewhere". A
+ * frame, a one-second heartbeat, a tab coming back and a reload the next day
+ * are all the same call with a different gap, so there is nothing to reconcile
+ * separately and nothing to count twice.
+ */
+
+/**
+ * The longest gap a pilot at the controls can be away for. Past it - a sleeping
+ * device, a frozen tab - nobody was steering, so the autopilot flew it.
+ */
+export const MANUAL_GAP_MS = 2_000
+
+/** A sanity bound on booked days read from a save. The longest trip is 9 ly. */
+const MAX_GAME_DAYS = 60
+
+const routes = new Map<string, FlightRoute>()
+
+/** The road a journey is on. Rebuilt from the endpoints, never saved. */
+export function journeyRoute(journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'>): FlightRoute {
+  const key = `${journey.originPlanetId}>${journey.destinationPlanetId}`
+  let route = routes.get(key)
+  if (!route) {
+    const plan = planFlight(journey.originPlanetId, journey.destinationPlanetId)
+    if (!plan.ok) throw new Error(plan.reason)
+    route = plan.route
+    routes.set(key, route)
+  }
+  return route
+}
+
+const journeyId = (from: string, to: string, day: number, trip: number): string =>
+  `jrn@${from}>${to}@${day}#${trip}`
+
+/**
+ * Confirms a highway flight. Charges the fuel and counts the trip; nothing else
+ * in the economy moves until it docks. No encounter is rolled.
+ */
+export function bookJourney(
+  state: GameState,
+  destId: string,
+  now: number,
+): { state: GameState; error?: string } {
+  const departure = depart(state, destId)
+  if ('error' in departure) return { state, error: departure.error }
+  const { from, to, days, cost } = departure
+  const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id })
+  const id = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
+  return {
+    state: {
+      ...departure.state,
+      journey: {
+        id,
+        seed: hashString(id),
+        originPlanetId: from.id,
+        destinationPlanetId: to.id,
+        departureDay: state.day,
+        gameDays: days,
+        fuelPaid: cost,
+        scheduledMs: route.scheduledMs,
+        roadLength: route.length,
+        flight: createFlight(route),
+        checkpointAt: now,
+        control: 'autopilot',
+        paused: false,
+      },
+    },
+  }
+}
+
+export interface JourneySync {
+  state: GameState
+  events: FlightEvent[]
+  /** Where the ship is now, or null if there is no journey. */
+  readout: FlightReadout | null
+  /** Set by the one call that docks the ship. `state` is then already settled. */
+  arrival?: TravelResult
+}
+
+/**
+ * Brings a journey up to `now`, as far as its next required stop or the dock.
+ *
+ * `input` is what the pilot and the traffic ask for. Without it, or after a gap
+ * too long to have been flown by hand, the autopilot has the ship. A clock that
+ * has gone backwards moves nothing and is measured from again.
+ *
+ * Docking settles everything in the state returned: the days not yet processed,
+ * then the contracts, then the planet, with the journey removed. Calling again
+ * finds no journey and does nothing.
+ */
+export function syncJourney(state: GameState, now: number, input?: FlightInput): JourneySync {
+  const journey = state.journey
+  if (!journey) return { state, events: [], readout: null }
+
+  const route = journeyRoute(journey)
+  const known = journey.checkpointAt > 0
+  const elapsed = known && !journey.paused ? Math.max(0, now - journey.checkpointAt) : 0
+  const manual = journey.control === 'manual' && input !== undefined && elapsed <= MANUAL_GAP_MS
+  // Traffic holds the autopilot up too, but only while something is watching it.
+  const asked: FlightInput = manual ? input : elapsed <= MANUAL_GAP_MS ? { speedCap: input?.speedCap } : {}
+  const step = advanceFlight(route, journey.flight, elapsed, {
+    ...asked,
+    paused: journey.paused,
+    // Stops are released by `releaseStop` alone.
+    releaseStopId: undefined,
+  })
+  const readout = readFlight(route, step.state, asked)
+
+  if (step.state.docked) {
+    const to = PLANET_MAP[journey.destinationPlanetId]
+    const daysLeft = journey.departureDay + journey.gameDays - state.day
+    const settled = arrive({ ...state, journey: null }, to.id, daysLeft)
+    return {
+      state: settled,
+      events: step.events,
+      readout,
+      arrival: {
+        state: settled,
+        toId: to.id,
+        fromName: PLANET_MAP[journey.originPlanetId].name,
+        toName: to.name,
+        distanceLy: route.distanceLy,
+        fuelCost: journey.fuelPaid,
+        days: journey.gameDays,
+        arriveDay: settled.day,
+      },
+    }
+  }
+
+  return {
+    state: {
+      ...state,
+      journey: {
+        ...journey,
+        flight: step.state,
+        checkpointAt: now,
+        control: manual ? 'manual' : 'autopilot',
+      },
+    },
+    events: step.events,
+    readout,
+  }
+}
+
+/**
+ * Lets the ship leave the stop it is resting at.
+ *
+ * Done here and now, on no elapsed time, because the flight model ignores a
+ * release that arrives with a paused step. A paused journey stays paused, with
+ * the stop behind it.
+ */
+export function releaseStop(state: GameState, stopId: string): { state: GameState; error?: string } {
+  const journey = state.journey
+  if (!journey || journey.flight.holdingStopId !== stopId) {
+    return { state, error: 'The ship is not waiting there.' }
+  }
+  const step = advanceFlight(journeyRoute(journey), journey.flight, 0, { releaseStopId: stopId })
+  return { state: { ...state, journey: { ...journey, flight: step.state } } }
+}
+
+const whole = (v: unknown, low: number, high: number): number | undefined =>
+  typeof v === 'number' && Number.isInteger(v) && v >= low && v <= high ? v : undefined
+
+/**
+ * A journey read back from a save.
+ *
+ * Everything but the destination can be worked out again, so damage costs some
+ * progress along the road and never the booking. Without a destination there is
+ * nowhere to dock, and the ship is left at its origin. A journey that says it
+ * left from some other planet belongs to a trip this save has already moved on
+ * from - an old tab can do that - and is dropped.
+ */
+export function cleanJourney(raw: unknown, state: GameState): Journey | null {
+  if (!raw || typeof raw !== 'object') return null
+  const saved = raw as Partial<Record<keyof Journey, unknown>>
+  const origin = state.planetId
+  const destination = saved.destinationPlanetId
+  if (typeof destination !== 'string' || !PLANET_MAP[destination] || destination === origin) return null
+  const from = saved.originPlanetId
+  if (typeof from === 'string' && PLANET_MAP[from] && from !== origin) return null
+
+  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination })
+  const departureDay = whole(saved.departureDay, 0, state.day) ?? state.day
+  const id =
+    typeof saved.id === 'string' && saved.id
+      ? saved.id
+      : journeyId(origin, destination, departureDay, Math.max(0, (state.stats.tripsMade || 0) - 1))
+  return {
+    id,
+    seed: whole(saved.seed, 0, 0xffffffff) ?? hashString(id),
+    originPlanetId: origin,
+    destinationPlanetId: destination,
+    departureDay,
+    gameDays: whole(saved.gameDays, 1, MAX_GAME_DAYS) ?? route.distanceLy,
+    fuelPaid: whole(saved.fuelPaid, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    scheduledMs: route.scheduledMs,
+    roadLength: route.length,
+    flight: restoreFlight(route, saved.flight, saved.roadLength),
+    checkpointAt: whole(saved.checkpointAt, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    control: saved.control === 'manual' ? 'manual' : 'autopilot',
+    paused: saved.paused === true,
+  }
+}
