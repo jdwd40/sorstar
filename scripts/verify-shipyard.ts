@@ -8,7 +8,7 @@ import { buyCommodity, cargoUsed } from '../src/services/marketService'
 import { migrate } from '../src/services/migrate'
 import { exchangeShip, shipOffer } from '../src/services/shipyardService'
 import { confirmOutfit, outfitOffers } from '../src/services/outfittingService'
-import { engineSpec, holdCapacity, maxStep, withStep } from '../src/services/shipService'
+import { HULL_SPECS, capacityAt, engineSpec, holdCapacity, maxStep, nextStep, withStep } from '../src/services/shipService'
 import { emptyMass } from '../src/services/massService'
 import { tankCapacity, tankOf, tripPlan, withTank } from '../src/services/fuelService'
 import { travel } from '../src/services/travelService'
@@ -27,6 +27,13 @@ const trade = (s: GameState, hull: HullId): GameState => {
 }
 
 export function verifyShipyard(check: Check): void {
+  for (const [hull, { hold, maxStep: tops }] of Object.entries(HULL_SPECS)) {
+    let sold = true
+    for (let s = 0; s < tops.cargo; s = nextStep('cargo', s, hold)) {
+      sold &&= Math.floor(capacityAt(Math.min(tops.cargo, nextStep('cargo', s, hold))) * hold) > Math.floor(capacityAt(s) * hold)
+    }
+    check(sold, `shipyard: every hold step sold for the ${hull} adds a bay`)
+  }
   check(
     Object.values(HULLS).every(({ size: [w, h, l] }) => w <= 20 && l <= 40 && w <= LARGEST_HULL.width && h <= LARGEST_HULL.height && l <= LARGEST_HULL.length),
     'shipyard: every hull fits the largest the roads allow, and the 40 by 20 m that traffic and docking assume',

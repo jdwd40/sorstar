@@ -137,8 +137,10 @@ export const engineRating = (ship: EngineShip): number => engineStep(ship) / STE
  * hold tier is eight bays over ten steps, so some of its steps would add
  * nothing: a purchase there goes on to the next whole bay.
  */
-export function nextStep(part: SteppedPart, from: number): number {
+export function nextStep(part: SteppedPart, from: number, hold = 1): number {
   let to = Math.min(MAX_STEP, from + 1)
-  if (part === 'cargo') while (to < MAX_STEP && capacityAt(to) === capacityAt(from)) to++
+  // Bays as this hull counts them: a smaller hold has more steps that add none.
+  const bays = (step: number) => Math.floor(capacityAt(step) * hold)
+  if (part === 'cargo') while (to < MAX_STEP && bays(to) === bays(from)) to++
   return to
 }

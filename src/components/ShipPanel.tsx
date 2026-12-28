@@ -27,7 +27,7 @@ import { expansionOn } from '../utils/expansion'
 import { loadedShip } from '../services/massService'
 import {
   MAX_STEP,
-  capacityAt,
+  withStep,
   cargoStep,
   engineSpec,
   engineSpecAt,
@@ -123,7 +123,7 @@ function UpgradeCard({
   switch (type) {
     case 'cargo':
       current = `${holdCapacity(game.ship)} units`
-      next = maxed ? 'MAX' : `${capacityAt(offer?.to ?? nextAnchor(cargoStep(game.ship)))} units`
+      next = maxed ? 'MAX' : `${holdCapacity(withStep(game.ship, 'cargo', offer?.to ?? nextAnchor(cargoStep(game.ship))))} units`
       break
     case 'engine':
       current = `${engineNow.fuelPerLy} cr/ly`

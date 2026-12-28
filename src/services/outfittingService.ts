@@ -21,6 +21,7 @@ import {
   costBetweenSteps,
   engineStep,
   holdCapacity,
+  hullSpec,
   nextStep,
   withStep,
   type SteppedPart,
@@ -59,10 +60,10 @@ export interface OutfitOffer {
 }
 
 /** The step a purchase would have come from: one for the engine, the last with fewer bays for the hold. */
-export function previousStep(part: SteppedPart, from: number): number {
+export function previousStep(part: SteppedPart, from: number, hold = 1): number {
   if (part === 'engine') return Math.max(0, from - 1)
   let at = 0
-  while (nextStep('cargo', at) < from) at = nextStep('cargo', at)
+  while (nextStep('cargo', at, hold) < from) at = nextStep('cargo', at, hold)
   return at
 }
 
@@ -89,11 +90,11 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
     const at = part === 'engine' ? engineStep(ship) : cargoStep(ship)
     const name = part === 'engine' ? 'engine' : 'cargo hold'
     if (at < maxStep(ship, part)) {
-      const to = nextStep(part, at)
+      const to = nextStep(part, at, hullSpec(ship).hold)
       buy(`${part}-up-${to}`, part, `Improve the ${name} to step ${to}`, `Every ${STEPS_PER_LEVEL} steps changes its shape.`, costBetweenSteps(part, at, to), withStep(ship, part, to))
     }
     if (at > 0) {
-      const to = previousStep(part, at)
+      const to = previousStep(part, at, hullSpec(ship).hold)
       sell(`${part}-down-${to}`, part, `Take the ${name} down to step ${to}`, 'The yard pays half of what the step cost.', costBetweenSteps(part, to, at), withStep(ship, part, to))
     }
   }
