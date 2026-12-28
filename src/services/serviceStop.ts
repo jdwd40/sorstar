@@ -2,7 +2,7 @@ import type { GameState } from '../types/game'
 import { withLog } from '../data/gameData'
 import { readFlight } from '../flight'
 import { payForRepair, quoteRepair, type GarageVisit, type RepairOffer } from './engineConditionService'
-import { depotPrice, fuelBill, fuelOf, readFuel, withFuel } from './fuelService'
+import { depotPrice, fuelBill, fuelOf, readFuel, tankCapacity, tankOf, withFuel } from './fuelService'
 import { balanceSheet } from './gameService'
 import { journeyRoute, rulesOf } from './journeyService'
 import { ledgerId, settle } from './ledgerService'
@@ -46,10 +46,14 @@ export function shipTank(state: GameState, progress?: number): TankReading {
       capacity: gauge.capacity,
     }
   }
+  if (!journey) {
+    const [aboard, capacity] = [tankOf(state.ship), tankCapacity(state.ship)]
+    return { stored: aboard, committed: 0, used: 0, aboard, freeSpace: Math.floor(capacity - aboard), capacity }
+  }
   return readTank({
     stored: state.ship.propulsionUnits,
-    reserved: journey ? flightReserve(state, journey) : 0,
-    progress: journey ? (progress ?? readFlight(journeyRoute(journey), journey.flight).progress) : 0,
+    reserved: flightReserve(state, journey),
+    progress: progress ?? readFlight(journeyRoute(journey), journey.flight).progress,
   })
 }
 

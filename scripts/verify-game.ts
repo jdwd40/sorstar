@@ -46,6 +46,7 @@ import { verifyRoadUsers } from './verify-road-users'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
+import { verifyMetered } from './verify-metered'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
 import { verifySound } from './verify-sound'
@@ -2134,6 +2135,7 @@ await verifySaves(check)
 
 // What a load weighs, what that does to the ship, and buying by the step.
 await verifyMass(check)
+verifyMetered(check)
 
 // The same flight with a pilot at the controls.
 verifyManual(check)

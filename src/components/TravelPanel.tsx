@@ -2,6 +2,7 @@ import { engineSpec } from '../services/shipService'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState, Planet } from '../types/game'
 import { PLANET_MAP, PLANETS, distanceBetween } from '../data/gameData'
+import { portPrice, type FuelChoice } from '../services/fuelService'
 import { canTravel, travelCost, tripFuel } from '../services/travelService'
 import { getTradeLeads } from '../services/intelService'
 import {
@@ -11,7 +12,8 @@ import {
   sectorEvents,
 } from '../services/marketEventService'
 import { contractDests } from '../services/contractService'
-import { fmt, fmtMoney } from '../utils/format'
+import { fmt, fmtMoney, fmtPrice, fmtUnits } from '../utils/format'
+import { rulesNow } from '../utils/expansion'
 import { sound } from '../utils/sound'
 import Modal from './Modal'
 import type { ActionResult } from '../context/GameContext'
@@ -28,7 +30,7 @@ interface TravelPanelProps {
   game: GameState
   travel: (destId: string) => ActionResult
   /** Departs on the highway instead, on the routes that have one. */
-  bookJourney: (destId: string) => ActionResult
+  bookJourney: (destId: string, fuel?: FuelChoice) => ActionResult
   /**
    * Hands the arrival report up to the page.
    *
@@ -60,8 +62,8 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
 
   const destinations = useMemo(() => {
     return PLANETS.filter((p) => p.id !== game.planetId).map((planet) => {
-      const cost = travelCost(game, planet.id)
-      const check = canTravel(game, planet.id)
+      const cost = travelCost(game, planet.id, rulesNow)
+      const check = canTravel(game, planet.id, rulesNow)
       const ly = distanceBetween(current, planet)
       // A docked ship can always look at a highway booking: one it cannot pay
       // for says there what is missing.
@@ -87,7 +89,7 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
 
   const intel = useMemo(() => {
     if (game.ship.navLevel < 1) return []
-    return getTradeLeads(game)
+    return getTradeLeads(game, rulesNow)
   }, [game])
 
   // A market disruption at a planet is a mark on the chart even without the
@@ -130,10 +132,10 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
     if (flying) setConfirmDest(null)
   }, [flying])
 
-  const launchFlight = () => {
+  const launchFlight = (fuel?: FuelChoice) => {
     if (!confirmDest) return
     setConfirmDest(null)
-    const res = bookJourney(confirmDest.id)
+    const res = bookJourney(confirmDest.id, fuel)
     if (!res.ok) setMapError(res.message)
   }
 
@@ -175,7 +177,8 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
             </span>
           </h2>
           <span className="text-[11px] text-slate-500">
-            Engine <span className="num text-slate-300">{fuelPerLy}</span> cr / ly
+            Engine <span className="num text-slate-300">{fuelPerLy}</span>{' '}
+            {rulesNow === 'chill' ? `units / ly, ${fmtPrice(portPrice(current.id))} a unit here` : 'cr / ly'}
           </span>
         </div>
 
@@ -266,7 +269,7 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
                       {fmtMoney(cost)}
                       {game.ship.propulsionUnits > 0 && (
                         <div className="text-[11px] font-normal text-slate-300">
-                          +{fmt(tripFuel(game, planet.id).fromTank)} from tank
+                          +{fmtUnits(tripFuel(game, planet.id, rulesNow).fromTank)} from tank
                         </div>
                       )}
                     </td>
