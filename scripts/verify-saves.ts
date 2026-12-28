@@ -60,6 +60,15 @@ function asV7(state: GameState): GameState {
   return { ...old, version: 7, revision: 0 } as unknown as GameState
 }
 
+/** A flight booked under the new rules starts on its own road's slip: the same place, in another lane. */
+const onFirstSlip = (state: GameState, first: GameState): GameState => ({
+  ...state,
+  journey: {
+    ...state.journey!,
+    flight: { ...state.journey!.flight, lane: first.journey!.flight.lane, lateral: first.journey!.flight.lateral },
+  },
+})
+
 /** In any order: a field added later is not a difference. */
 const sorted = (v: unknown): unknown =>
   Array.isArray(v)
@@ -412,7 +421,7 @@ async function verifyTerms(check: Check): Promise<void> {
   const classic = bookJourney(start, 'ironreach', START).state
   check(
     rulesOf(chill.journey) === 'chill' && rulesOf(classic.journey) === 'classic' && classic.voyage === null &&
-      alike({ ...classic.journey, fuelPaid: 0 }, { ...asV7(chill).journey, fuelPaid: 0 }) &&
+      alike({ ...classic.journey, fuelPaid: 0 }, { ...asV7(onFirstSlip(chill, classic)).journey, fuelPaid: 0 }) &&
       rulesOf(start.journey) === 'classic',
     'saves: a flight remembers the rules it was booked under, and the old rules need no remembering',
   )
