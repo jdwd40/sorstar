@@ -90,8 +90,9 @@ function Speed({ speed }: { speed: SpeedReading }) {
     </span>
   )
   // Short enough for the foot of the dial and for half a phone.
+  const roadBrief = (m: number) => (m < 10_000 ? fmtRoad(m).replace(' ', '') : `${Math.round(m / 1000)}km`)
   const notice = over ? `▲ over +${fmt(speed.over)}` : speed.lower ? `▼ ${fmt(speed.lower.limit)} · ${fmtRoad(speed.lower.metres)}` : ''
-  const brief = over ? `▲ +${fmt(speed.over)}` : speed.lower ? `▼${fmt(speed.lower.limit)} ${fmtRoad(speed.lower.metres)}` : ''
+  const brief = over ? `▲ +${fmt(speed.over)}` : speed.lower ? `▼${fmt(speed.lower.limit)} ${roadBrief(speed.lower.metres)}` : ''
   return (
     <div
       className={`cockpit-speed relative order-1 min-w-0 rounded-lg border px-2 py-0.5 sm:order-3 sm:h-[100px] sm:w-[100px] sm:rounded-full sm:border-0 sm:p-0 ${
@@ -112,7 +113,7 @@ function Speed({ speed }: { speed: SpeedReading }) {
             <span className="sr-only">Speed </span>
             {fmt(speed.speed)}
           </span>
-          <span className="text-xs font-semibold leading-3 text-slate-300">m/s</span>
+          <span className="text-[10px] font-semibold leading-3 text-slate-300 sm:text-xs sm:leading-3">m/s</span>
           <span className="num ml-auto whitespace-nowrap text-[10px] font-semibold text-amber-200 sm:hidden">{brief}</span>
         </div>
         <div className="mt-0.5 hidden leading-none sm:block">{limit}</div>

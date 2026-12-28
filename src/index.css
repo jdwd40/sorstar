@@ -394,7 +394,7 @@ input[type='number'] {
   scroll-margin-top: calc(var(--page-head, 3.5rem) + 0.5rem);
 }
 .flight-deck-bare {
-  --share: 0.62;
+  --share: 0.605;
 }
 .flight-deck-call {
   --share: 0.34;
@@ -507,7 +507,7 @@ input[type='number'] {
     --share: 0.575;
   }
   .flight-deck-bare {
-    --share: 0.74;
+    --share: 0.695;
   }
   .flight-deck-call {
     --share: 0.42;
