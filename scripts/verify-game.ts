@@ -73,6 +73,7 @@ import { verifyStops } from './verify-stops'
 import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
 import { verifyBalance } from './verify-balance'
+import { verifyRunningCosts } from './running-costs'
 import { verifyGates } from './verify-gates'
 import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
@@ -2217,6 +2218,7 @@ verifyOutfitting(check)
 verifyHardship(check)
 verifyGates(check)
 verifyBalance(check)
+verifyRunningCosts(check)
 verifyShipyard(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
