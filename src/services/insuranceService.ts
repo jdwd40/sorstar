@@ -248,7 +248,7 @@ const whole = (v: number): number => (Number.isFinite(v) && v > 0 ? Math.floor(v
 
 /** What an incident comes to under the policy that was in force at the time. Pure: asking twice pays nothing. */
 export function claimFor(
-  state: Pick<GameState, 'insurance'>,
+  state: Pick<GameState, 'insurance' | 'ship'>,
   incident: Pick<Incident, 'id' | 'day' | 'fault' | 'policyId'>,
   statement: IncidentStatement,
 ): ClaimSettlement {
@@ -266,7 +266,8 @@ export function claimFor(
       return limit - lines[name].covered
     }
     share('thirdParty', policy.terms.thirdPartyLimit)
-    share('recovery', share('ownRepairs', policy.terms.hullLimit))
+    // Own damage is covered on the hull that was quoted, and no other.
+    share('recovery', share('ownRepairs', policy.hull === state.ship.className ? policy.terms.hullLimit : 0))
     share('cargoLoss', policy.terms.cargoLimit)
   }
 

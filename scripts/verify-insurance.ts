@@ -115,6 +115,13 @@ export function verifyInsurance(check: Check): void {
   const unclear = claim(buy(rich()), 'unresolved')
   check(unclear.lines.thirdParty.gross === 0 && unclear.otherPayout === 0 && unclear.payout === 180, 'insurance: unresolved, nobody pays the other side and your own cover answers')
 
+  const insured = buy(rich())
+  const moved = claim({ ...insured, ship: { ...insured.ship, className: 'Other hull' } })
+  check(
+    moved.lines.ownRepairs.covered === 0 && moved.lines.recovery.covered === 0 && moved.payout === 240,
+    'insurance: on a hull that was not quoted, only the other ship is covered',
+  )
+
   // Never more than the loss, whatever the figures.
   let sound = true
   let x = 7
