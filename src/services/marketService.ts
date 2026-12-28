@@ -11,6 +11,7 @@ import { COMMODITY_MAP, PLANET_MAP, dailyUpkeep } from '../data/gameData'
 import { holdCapacity } from './shipService'
 import { settleContracts } from './contractService'
 import { billPremiums } from './insuranceService'
+import { billLoans } from './hardshipService'
 import { advanceMarketEvents, commodityEventScale } from './marketEventService'
 import { hashString } from '../utils/hash'
 import { recordPrices } from './priceHistoryService'
@@ -594,7 +595,7 @@ export function advanceDay(state: GameState, port = state.pendingEncounter?.dest
   }
   const priceHistory = recordPrices(state.priceHistory, state.day, state.markets, nextMarkets)
   // Premiums fall due by the day, however the day came to move.
-  return billPremiums({ ...state, day, markets: nextMarkets, activeEvents: events, priceHistory }, port)
+  return billLoans(billPremiums({ ...state, day, markets: nextMarkets, activeEvents: events, priceHistory }, port), port)
 }
 
 /**
