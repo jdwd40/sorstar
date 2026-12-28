@@ -41,7 +41,7 @@ A highway flight is seen from a truck cab: road name and destination along the t
 ### Choosing the view
 
 - **Cockpit** (from the driver's seat) is the usual view. **Chase** follows the ship from behind. **Simple** draws the road flat, and takes over if 3D is not available or is too slow.
-- Change view with the **Camera** button, or under **More** (on a phone, only there).
+- Change view with the **Camera** button, or under **More** (on a phone, only there). The simple picture has its own **3D view** button.
 - Also under **More**: **Reset view**, **Less motion**, **Big view** (the dashboard folds to one line), sound and volume.
 - The choice is remembered in this browser.
 

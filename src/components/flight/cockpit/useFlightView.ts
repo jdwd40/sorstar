@@ -22,8 +22,8 @@ export const VIEW_LABEL: Record<FlightViewName, string> = { cockpit: 'Cockpit', 
 export const NEXT_VIEW: Record<FlightViewName, FlightViewName> = { cockpit: 'chase', chase: 'simple', simple: 'cockpit' }
 
 const NOTICE: Record<FallbackReason, string> = {
-  slow: '3D was too slow on this device. Pick Cockpit or Chase to turn it back on.',
-  'no-gpu': '3D view unavailable: no graphics chip found. Pick Cockpit or Chase to try anyway.',
+  slow: '3D was too slow on this device. Press 3D view to turn it back on.',
+  'no-gpu': '3D view unavailable: no graphics chip found. Press 3D view to try anyway.',
   broken: '3D view unavailable. Flying on instruments.',
 }
 
@@ -87,6 +87,8 @@ export function useFlightView() {
   return {
     view,
     pick,
+    /** Back from the simple picture to whichever 3D camera was used last. Null in a build without 3D. */
+    to3d: loadFlightView ? () => pick(prefs.camera === 'forward' ? 'cockpit' : 'chase') : null,
     calm,
     setCalm: (next: boolean) => keep({ ...prefs, calm: next }),
     resets,

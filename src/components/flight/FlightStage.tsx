@@ -59,9 +59,23 @@ export default function FlightStage({ view, outside, ...props }: StageProps) {
         road
       )}
       {view.view === 'cockpit' && !outside && <CabFrame />}
+      {/* Behind the ship, where signs and traffic have already gone by. */}
+      {view.view === 'simple' && view.to3d && (
+        <button
+          type="button"
+          onClick={(e) => {
+            // The button goes with the picture: leave the keyboard on the deck.
+            e.currentTarget.closest<HTMLElement>('.flight-deck')?.focus({ preventScroll: true })
+            view.to3d?.()
+          }}
+          className="absolute left-2 top-2 z-10 min-h-11 min-w-11 rounded-lg border border-cyan-300 bg-slate-950/90 px-3 text-sm font-semibold text-cyan-100 hover:bg-slate-800"
+        >
+          3D view
+        </button>
+      )}
       <p
         role="status"
-        className={view.notice ? 'absolute inset-x-2 bottom-2 rounded-lg bg-slate-950/85 px-3 py-1.5 text-xs text-slate-200' : 'sr-only'}
+        className={view.notice ? 'cab-notice absolute inset-x-2 bottom-2 rounded-lg bg-slate-950/85 px-3 py-1.5 text-xs text-slate-200' : 'sr-only'}
       >
         {view.notice}
       </p>

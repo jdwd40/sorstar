@@ -158,14 +158,14 @@ export function AutopilotSwitch({ helm, route, now, paused }: ManualControlsProp
       disabled={!manual && (!mayTakeHelm(route, now, false) || paused)}
       onClick={() => (manual ? helm.giveBack() : helm.take())}
       title={manual && oneKey ? 'Space gives it back' : undefined}
-      className={`${manual ? 'btn-primary' : 'btn-ghost'} flex min-h-12 flex-wrap items-center justify-center gap-x-2 !px-1 text-sm leading-tight sm:justify-between sm:!px-3`}
+      className={`${manual ? 'btn-primary' : 'btn-ghost'} flex min-h-12 flex-wrap items-center justify-center gap-x-2 !px-1 text-sm leading-tight lg:justify-between lg:!px-3`}
     >
       Autopilot
-      <span className="flex items-center gap-1.5 text-[11px] sm:text-sm">
+      <span className="flex items-center gap-1.5 text-[11px] lg:text-sm">
         {manual ? 'Off' : 'On'}
         <span
           aria-hidden="true"
-          className={`cab-switch hidden h-5 w-9 items-center rounded-full p-0.5 sm:flex ${
+          className={`cab-switch hidden h-5 w-9 items-center rounded-full p-0.5 lg:flex ${
             manual ? 'justify-start bg-slate-900/60' : 'justify-end bg-cyan-500/80'
           }`}
         >
