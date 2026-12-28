@@ -46,10 +46,14 @@ export const nextera: WorldLook = {
 
     // The great dish past the berth, and its ring of receivers.
     kit.add(station, kit.box, white, [40, 40, -330], [16, 330, 16])
-    const bowl = kit.add(station, kit.cone, white, [40, 230, -300], [130, 60, 130])
+    // Held together, so that it faces the same way when the port is turned.
+    const dish = new Group()
+    dish.position.set(40, 230, -300)
+    station.add(dish)
+    const bowl = kit.add(dish, kit.cone, white, [0, 0, 0], [130, 60, 130])
     bowl.rotation.x = -Math.PI / 2
-    kit.add(station, kit.own(new TorusGeometry(131, 4, 6, 48)), line, [40, 230, -270], [1, 1, 1])
-    kit.add(station, kit.ball, line, [40, 230, -215], [11, 11, 11])
+    kit.add(dish, kit.own(new TorusGeometry(131, 4, 6, 48)), line, [0, 0, 30], [1, 1, 1])
+    kit.add(dish, kit.ball, line, [0, 0, 85], [11, 11, 11])
 
     // White laboratories beyond the apron.
     for (let i = 0; i < 6; i++) {

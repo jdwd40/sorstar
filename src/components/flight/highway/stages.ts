@@ -1,6 +1,8 @@
 import { Group, type Object3D } from 'three'
-import type { FlightRoute, StageKind } from '../../../flight'
+import { LANE_WIDTH, type FlightRoute, type StageKind } from '../../../flight'
 import { sequence, type Kit } from './kit'
+import { keepLeftAcross, reshape } from './reshape'
+import { roadShape } from './roadShape'
 
 /** One piece of a stage's scenery, repeated along it. */
 interface StageProp {
@@ -10,13 +12,18 @@ interface StageProp {
   range: number
 }
 
+/** The first road's slip, right of its middle lane. */
+const FIRST_SLIP = 60
+const CROSSING_ROOM = 1400
+
 /**
  * What stands along the open road, by the kind of stretch it is. Departures and
  * reveals have none: there the ports and their worlds are the view.
  *
  * Measured from the centre of the outbound road. Clear of every lane on both
  * roads, and nothing between 45 and 220 m to the right, where the exits, the
- * pull-overs and the service stops are. `verify-highway` checks it.
+ * pull-overs and the service stops are. `verify-highway` checks it. A keep-left
+ * road has the mirror image, fitted to its lanes.
  */
 export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
   // Lit pylons with bright boards: the busy stretch.
@@ -113,19 +120,38 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
  * middle of a stage, so the return trip passes the same ones.
  */
 export function stageScenery(kit: Kit, route: FlightRoute): { distance: number; model: Object3D; range: number }[] {
-  const built = new Map<StageKind, Group>()
+  const built = new Map<string, Group>()
+  const keepLeft = route.rules === 'keep-left'
+  const shape = roadShape(route)
+  const { crossings } = route.road
+  const modelOf = (kind: StageKind, prop: StageProp, distance: number): Group => {
+    const lanes = keepLeft ? shape.section(distance).lanes : 0
+    const key = `${kind}${lanes}`
+    if (!built.has(key)) {
+      const parts = new Group()
+      prop.build(kit, parts)
+      const model = kit.bake(parts)
+      if (keepLeft) {
+        // From the middle lane, where these are measured from, to the slip and back to the slow lane.
+        const across = keepLeftAcross(lanes)
+        reshape(model, (x) => across(x - FIRST_SLIP) - LANE_WIDTH)
+      }
+      built.set(key, model)
+    }
+    return built.get(key)!
+  }
+  /** Room for a real crossing with its slip roads, and nothing sticking out of a tunnel's rock. */
+  const free = (kind: StageKind, distance: number) =>
+    !shape.section(distance).tunnel &&
+    (kind !== 'interchange' || crossings.every((crossing) => Math.abs(crossing.distance - distance) > CROSSING_ROOM))
   return route.stages.flatMap(({ kind, start, end }) => {
     const prop = STAGE_PROPS[kind]
     if (!prop) return []
-    if (!built.has(kind)) {
-      const parts = new Group()
-      prop.build(kit, parts)
-      built.set(kind, kit.bake(parts))
-    }
-    const model = built.get(kind)!
     const count = Math.max(1, Math.floor((end - start) / prop.gap))
     const first = (start + end - (count - 1) * prop.gap) / 2
     // Copies share their geometry and materials, which the kit frees once.
-    return Array.from({ length: count }, (_, i) => ({ distance: first + i * prop.gap, model: model.clone(), range: prop.range }))
+    return Array.from({ length: count }, (_, i) => first + i * prop.gap)
+      .filter((distance) => !keepLeft || free(kind, distance))
+      .map((distance) => ({ distance, model: modelOf(kind, prop, distance).clone(), range: prop.range }))
   })
 }
