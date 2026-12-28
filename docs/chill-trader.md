@@ -45,9 +45,14 @@ A highway flight is seen from a truck cab: road name and destination along the t
 - Also under **More**: **Reset view**, **Less motion**, **Big view** (the dashboard folds to one line), sound and volume.
 - The choice is remembered in this browser.
 
+### Warnings
+
+The strip under the windscreen shows any patrol or signed camera, and one thing about the road ahead: a shut lane, a fuel warning or a change of speed limit. Radar is never announced.
+
 ### Driving
 
 - The **Autopilot** switch, or any arrow button or arrow key, hands the ship to you. **Left** and **Right** change lane; **Brake** and **Faster** work while held. **Space** gives the ship back.
+- **Services** shows the next service stop and how far it is; stop there or cancel from it.
 - **Pause** stops the flight. **More** has **Hold speed** and how long the autopilot waits before taking back an untouched ship.
 
 ### Road names
@@ -64,7 +69,7 @@ Each road has a permanent name and route number, the same in both directions: Ed
 | ETA to dock | Time left, with any delay ahead, and the day you are due. |
 | Drive | Autopilot or manual, and what the ship is doing. |
 
-A dry tank, a service visit or a collision puts its choices on the desk, with the readings on one line above them.
+A dry tank, a service visit or a collision puts its choices on the desk, with the readings on one line above them. The arrow buttons step aside for those, and while a patrol has you pulled over.
 
 ## When things go wrong
 
