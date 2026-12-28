@@ -47,7 +47,7 @@ A highway flight is seen from a truck cab: road name and destination along the t
 
 ### Warnings
 
-The strip under the windscreen shows any patrol or signed camera, and one thing about the road ahead: a shut lane, a fuel warning or a change of speed limit. Radar is never announced.
+The strip under the windscreen shows any patrol or signed camera, and one thing about the road ahead: a lane to move out of now first, then a fuel shortage, then other road works, then a change of speed limit. Radar is never announced.
 
 ### Driving
 

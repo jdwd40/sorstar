@@ -92,6 +92,15 @@ const round = (v: number, places = 0): number => Number(v.toFixed(places))
 export type CockpitObserver = (point: keyof CockpitFlight['points'], readout: FlightReadout, game: GameState, etaMs: number) => void
 
 export async function flyCockpitReference(see?: CockpitObserver): Promise<CockpitFlight> {
+  try {
+    return await fly(see)
+  } finally {
+    // The fake browser's window must not outlive the flight.
+    Reflect.deleteProperty(globalThis, 'window')
+  }
+}
+
+async function fly(see?: CockpitObserver): Promise<CockpitFlight> {
   const browser = new Browser()
   let tab: Tab = await browser.tab()
   // `createNewGame` stamps the real time; the flight is on the fixture's clock.
