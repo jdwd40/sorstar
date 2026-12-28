@@ -26,11 +26,11 @@ const fmtRoad = (metres: number): string => (metres < 1000 ? `${Math.round(metre
 
 function Instrument({ label, value, hint }: { label: string; value: ReactNode; hint: ReactNode }) {
   return (
-    <div className="stat-tile !p-2">
+    <div className="stat-tile !px-2 !py-1">
       <dt className="text-[11px] uppercase tracking-wider text-slate-300">{label}</dt>
-      <dd>
-        <span className="num block text-xl font-bold leading-tight text-white">{value}</span>
-        <span className="num block text-xs text-slate-300">{hint}</span>
+      <dd className="leading-tight">
+        <span className="num block truncate text-lg font-bold leading-tight text-white sm:text-xl">{value}</span>
+        <span className="num block truncate text-[11px] leading-tight text-slate-300 sm:text-xs">{hint}</span>
       </dd>
     </div>
   )
@@ -49,7 +49,7 @@ export default function Instruments({ now, journey, eta, held, paused, status, o
   }
   const limit = now.upcomingLimit
   return (
-    <dl className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-1 sm:grid-cols-4">
       <Instrument
         label="Docks in"
         value={fmtClock(eta)}
@@ -63,7 +63,7 @@ export default function Instruments({ now, journey, eta, held, paused, status, o
       />
       <Instrument
         label={manual ? 'Manual' : 'Autopilot'}
-        value={<span className="text-base">{status}</span>}
+        value={<span className="text-sm sm:text-base">{status}</span>}
         hint={manual ? 'you have the ship' : oneKey ? 'any arrow takes it' : 'docks by itself'}
       />
     </dl>

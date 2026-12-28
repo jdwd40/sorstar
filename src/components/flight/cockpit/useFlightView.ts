@@ -18,6 +18,9 @@ export type FlightViewName = 'cockpit' | 'chase' | 'simple'
 
 export const VIEW_LABEL: Record<FlightViewName, string> = { cockpit: 'Cockpit', chase: 'Chase', simple: 'Simple' }
 
+/** Where the Camera button goes from each. */
+export const NEXT_VIEW: Record<FlightViewName, FlightViewName> = { cockpit: 'chase', chase: 'simple', simple: 'cockpit' }
+
 const NOTICE: Record<FallbackReason, string> = {
   slow: '3D was too slow on this device. Pick Cockpit or Chase to turn it back on.',
   'no-gpu': '3D view unavailable: no graphics chip found. Pick Cockpit or Chase to try anyway.',
