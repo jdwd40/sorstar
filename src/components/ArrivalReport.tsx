@@ -89,7 +89,11 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
           value={`${fmt(info.days ?? info.distanceLy ?? 0)} d`}
           hint={`${fmt(info.distanceLy ?? 0)} ly`}
         />
-        <StatTile label="Fuel" value={fmtMoney(fuel?.metered ? fuel.cashSpent : (info.fuelCost ?? 0))} tone="text-amber-200" />
+        {info.toll ? (
+          <StatTile label="Gate toll" value={fmtMoney(info.toll)} tone="text-amber-200" />
+        ) : (
+          <StatTile label="Fuel" value={fmtMoney(fuel?.metered ? fuel.cashSpent : (info.fuelCost ?? 0))} tone="text-amber-200" />
+        )}
         <StatTile label="Day" value={fmt(info.arriveDay ?? game.day)} />
       </div>
 

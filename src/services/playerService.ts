@@ -1,8 +1,9 @@
 import type { GameState, ShipUpgradeType } from '../types/game'
 import { NAV_UPGRADES } from '../data/gameData'
 import {
-  MAX_STEP,
-  capacityAt,
+  maxStep,
+  holdCapacity,
+  hullSpec,
   cargoStep,
   costBetweenSteps,
   engineSpecAt,
@@ -52,9 +53,9 @@ export function nextUpgradeCost(state: GameState, type: ShipUpgradeType): number
 export function isMaxUpgrade(state: GameState, type: ShipUpgradeType): boolean {
   switch (type) {
     case 'cargo':
-      return cargoStep(state.ship) >= MAX_STEP
+      return cargoStep(state.ship) >= maxStep(state.ship, 'cargo')
     case 'engine':
-      return engineStep(state.ship) >= MAX_STEP
+      return engineStep(state.ship) >= maxStep(state.ship, 'engine')
     case 'nav':
       return state.ship.navLevel >= NAV_UPGRADES[NAV_UPGRADES.length - 1].level
   }
@@ -76,10 +77,10 @@ export interface StepOffer {
 /** The next small improvement to a part, on the expansion's rules. */
 export function stepOffer(state: GameState, part: SteppedPart): StepOffer {
   const from = part === 'engine' ? engineStep(state.ship) : cargoStep(state.ship)
-  const to = nextStep(part, from)
+  const to = Math.min(maxStep(state.ship, part), nextStep(part, from, hullSpec(state.ship).hold))
   const cost = costBetweenSteps(part, from, to)
   let refusal: string | null = null
-  if (from >= MAX_STEP) refusal = 'Already fully upgraded.'
+  if (from >= maxStep(state.ship, part)) refusal = 'Already fully upgraded.'
   else if (state.credits < cost) refusal = `Not enough credits (${cost} cr required).`
   return {
     part,
@@ -88,7 +89,7 @@ export function stepOffer(state: GameState, part: SteppedPart): StepOffer {
     cost,
     ...(part === 'engine'
       ? { engine: { now: engineSpecAt(from), next: engineSpecAt(to) } }
-      : { bays: { now: capacityAt(from), next: capacityAt(to) } }),
+      : { bays: { now: holdCapacity(state.ship), next: holdCapacity(withStep(state.ship, 'cargo', to)) } }),
     refusal,
   }
 }
@@ -128,10 +129,9 @@ export function buyUpgrade(state: GameState, type: ShipUpgradeType): UpgradeResu
   let upgradeDetail = ''
   switch (type) {
     case 'cargo': {
-      const from = cargoStep(ship)
       ship = withStep(ship, 'cargo', nextAnchor(cargoStep(ship)))
-      const before = capacityAt(from)
-      const after = capacityAt(cargoStep(ship))
+      const before = holdCapacity(state.ship)
+      const after = holdCapacity(ship)
       upgradeName = `Cargo Hold Lv${ship.cargoLevel}`
       // New total first, then what it gained. `(+${after})` read as "you just
       // got 20 units" for a tier that only adds 8.

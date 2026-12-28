@@ -5,6 +5,7 @@ import { journeyEnforcement, journeyPatrols } from '../../../services/patrolServ
 import { stationsOn } from '../../../services/stationService'
 import { routeConditions } from '../../../flight'
 import { blinkAt } from '../blink'
+import { yardsNear } from '../yard'
 import { roadShape } from './roadShape'
 import { Roadside } from './roadside'
 import { RoadHazards } from './roadHazards'
@@ -114,7 +115,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       const cars = (fleet = new Fleet(roadShape(route), route.rules === 'keep-left'))
       cars.setDetail(sharpest.current === Infinity)
       others.current = cars
-      const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route)))
+      const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route), road.path))
       // The same conditions the traffic was given: both come from the journey's seed.
       const ahead = (hazards = new RoadHazards(route, road.path, routeConditions(route, seed)))
       road.traffic.add(cars.group, sides.group, ahead.group)
@@ -124,8 +125,8 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       road.beforeRender = (camera) => {
         const now = readout.current
         const blink = blinkAt(now?.elapsedMs ?? 0, still.current)
-        cars.update(traffic.current ?? [], camera, place, blink)
         if (!now) return
+        cars.update([...(traffic.current ?? []), ...yardsNear(route, now)], camera, place, blink)
         sides.update(now, camera, place)
         ahead.update(now.distance, now.elapsedMs, place, blink)
         lenses.update(now.distance, place)

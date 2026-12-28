@@ -2,7 +2,7 @@ import type { CommodityId, GameState, Ship } from '../types/game'
 import { COMMODITIES } from '../data/gameData'
 import { UNLADEN, handlingFor, type Handling } from '../flight'
 import { rulesOf } from './journeyService'
-import { cargoStep, engineStep } from './shipService'
+import { cargoStep, engineStep, hullSpec } from './shipService'
 
 /**
  * What the ship weighs, in tonnes. Worked out from what is aboard each time it
@@ -22,12 +22,14 @@ export const TONNES_PER_BAY: Record<CommodityId, number> = {
   crystals: 1.5,
 }
 
-/** The Starhopper as it leaves the yard, and what each step bolted on adds. */
-const HULL_TONNES = 24
+/** What each step bolted on adds. */
 const TONNES_PER_STEP = { engine: 0.1, cargo: 0.5 }
+const TONNES_PER_SHIELD = 1.5
+const RESERVE_TONNES = 0.5
 
 export function emptyMass(ship: Pick<Ship, 'engineLevel' | 'cargoLevel'> & Partial<Ship>): number {
-  return HULL_TONNES + engineStep(ship) * TONNES_PER_STEP.engine + cargoStep(ship) * TONNES_PER_STEP.cargo
+  const fitted = (ship.shielding ?? 0) * TONNES_PER_SHIELD + (ship.reserveUnits === undefined ? 0 : RESERVE_TONNES)
+  return hullSpec(ship).tonnes + engineStep(ship) * TONNES_PER_STEP.engine + cargoStep(ship) * TONNES_PER_STEP.cargo + fitted
 }
 
 export const cargoMass = (cargo: GameState['cargo']): number =>

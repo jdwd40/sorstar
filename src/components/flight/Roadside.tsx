@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { BERTH_OFFSET, SHOULDER_OFFSET, laneCentre, type FlightReadout, type FlightRoute, type Camera, type Patrol } from '../../flight'
 import { stationsOn } from '../../services/stationService'
 import CameraMarks from './CameraMarks'
+import { approachSigns } from './yard'
 
 interface RoadsideProps {
   route: FlightRoute
@@ -95,7 +96,22 @@ export default function Roadside({ route, patrols, cameras, readout, roadScale, 
           {sign.kind === 'limit' && sign.speedLimit}
         </span>
       ))}
-      {stationsOn(route).flatMap((station) => [
+      {/* A keep-left road's stops are drawn with it: only their boards are here. */}
+      {route.rules === 'keep-left' &&
+        stationsOn(route).flatMap((station) =>
+          approachSigns(route, station).map(({ distance, name, away, price }) => (
+            <span
+              key={distance}
+              data-at={distance}
+              data-lateral={beside(SIGN_OFFSET)}
+              className="invisible absolute left-0 top-0 whitespace-nowrap rounded border border-emerald-200 bg-emerald-800 px-2 py-0.5 text-center text-[11px] font-bold leading-tight text-white"
+            >
+              {name} <span className="num">{away}</span>
+              {price && <span className="num block text-amber-200">Fuel {price}</span>}
+            </span>
+          )),
+        )}
+      {route.rules !== 'keep-left' && stationsOn(route).flatMap((station) => [
         <span
           key={`${station.exitId}-sign`}
           data-at={station.exit.signDistance}
