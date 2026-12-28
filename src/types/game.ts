@@ -383,6 +383,29 @@ export interface Debt {
   owed: number
   /** The day it was taken on. */
   day: number
+  /** Payments made on it, which keeps their ids apart. */
+  payments?: number
+  /** A loan's terms and where it has got to. See `hardshipService`. */
+  principal?: number
+  /** Charged on what is owed, each period. */
+  rate?: number
+  /** Principal due each period. */
+  instalment?: number
+  dueDay?: number
+  /** Interest added so far. Never passes its cap. */
+  interest?: number
+  missed?: number
+}
+
+/** What the way back from debt remembers. See `hardshipService`. */
+export interface Hardship {
+  /** Company jobs taken and loans ever given: keeps ids apart. */
+  jobs: number
+  loans: number
+  /** Set only while a company job's days pass, so that no bill falls due in them. */
+  working?: boolean
+  /** The debt when the pilot signed on, which sets the least each job clears. */
+  signedOn?: number
 }
 
 export interface GameState {
@@ -438,6 +461,8 @@ export interface GameState {
   debts: Debt[]
   /** Policies and claims. Absent until the first policy is bought. See `insuranceService`. */
   insurance?: Insurance
+  /** Absent until a loan or a company job is taken. */
+  hardship?: Hardship
   /** A port the player means to look at next. A note to self; it does nothing. */
   markedPlanetId: string | null
   stats: Stats

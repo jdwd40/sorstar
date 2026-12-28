@@ -15,6 +15,7 @@ import ContractsPanel from '../components/ContractsPanel'
 import ShipPanel from '../components/ShipPanel'
 import LogPanel from '../components/LogPanel'
 import InsurancePanel from '../components/insurance/InsurancePanel'
+import HardshipPanel from '../components/hardship/HardshipPanel'
 import VictoryModal from '../components/VictoryModal'
 import {
   COMMODITY_MAP,
@@ -189,6 +190,7 @@ export default function GamePage() {
     travelUpgrade,
     buyInsurance,
     cancelInsurance,
+    applyRemedy,
     acceptContract,
     deliverContract,
     resetGame,
@@ -368,6 +370,7 @@ export default function GamePage() {
           <FlightDeck
             key={game.journey.id}
             journey={game.journey}
+            ship={game.ship}
             tick={tickJourney}
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
             setManual={(manual) => runFlight(setManualControl(manual))}
@@ -550,6 +553,7 @@ export default function GamePage() {
 
         {/* Every action is refused in flight, so nothing here offers one. */}
         <fieldset disabled={game.journey !== null} className="min-w-0">
+          <HardshipPanel game={game} applyRemedy={(change, done) => runAction(() => applyRemedy(change, done))} />
           {tab === 'market' && (
             <MarketPanel
               game={game}

@@ -48,6 +48,8 @@ interface GameContextValue {
   /** Buys the insurance quote the player confirmed, or stops it renewing. */
   buyInsurance: (confirmed: Quote) => ActionResult
   cancelInsurance: () => ActionResult
+  /** Runs one confirmed way of paying what is owed. See `hardshipService`. */
+  applyRemedy: (change: (state: GameState) => { state: GameState; error?: string }, done: string) => ActionResult
   acceptContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
@@ -359,6 +361,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const applyRemedy = useCallback(
+    (change: (state: GameState) => { state: GameState; error?: string }, done: string): ActionResult =>
+      session.act(change, () => [], () => ({ message: done })),
+    [session],
+  )
+
   const acceptContract = useCallback(
     (contractId: string): ActionResult =>
       session.act(
@@ -455,6 +463,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       travelUpgrade,
       buyInsurance,
       cancelInsurance,
+      applyRemedy,
       acceptContract,
       deliverContract,
       bookJourney,
@@ -498,6 +507,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       travelUpgrade,
       buyInsurance,
       cancelInsurance,
+      applyRemedy,
       acceptContract,
       deliverContract,
       bookJourney,

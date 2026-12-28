@@ -204,7 +204,8 @@ export function cancelPolicy(state: GameState): { state: GameState; error?: stri
  * waiting, flights, gates and delays all bill the same periods, each once.
  */
 export function billPremiums(state: GameState): GameState {
-  if (!state.insurance) return state
+  // Nothing falls due while the pilot is away on a company job.
+  if (!state.insurance || state.hardship?.working) return state
   let next = state
   for (const { id } of state.insurance.policies) {
     for (;;) {
