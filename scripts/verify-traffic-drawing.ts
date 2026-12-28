@@ -11,6 +11,7 @@ import { RoadHazards } from '../src/components/flight/highway/roadHazards'
 import { createRoadPath } from '../src/components/flight/highway/roadPath'
 import { roadShape } from '../src/components/flight/highway/roadShape'
 import { KEEL, LAYERS, buildUnit } from '../src/components/flight/highway/vehicleShapes'
+import { LARGER, enlarged } from '../src/components/flight/highway/modelFleet'
 import { Fleet, type Place } from '../src/components/flight/highway/vehicles'
 import {
   HighwayDirector,
@@ -108,7 +109,8 @@ export function verifyTrafficDrawing(check: Check): void {
       for (let i = 0; i < part.count; i++) {
         part.getMatrixAt(i, matrix)
         const at = new Vector3().setFromMatrixPosition(matrix)
-        if (Math.abs(matrix.getMaxScaleOnAxis() - 1) < 1e-6) found.set(`${at.x.toFixed(2)},${at.z.toFixed(2)}`, at)
+        const [wide, high, long] = [0, 4, 8].map((k) => Math.hypot(matrix.elements[k], matrix.elements[k + 1], matrix.elements[k + 2]))
+        if (Math.abs(long - 1) < 1e-6 && Math.abs(wide - high) < 1e-6) found.set(`${at.x.toFixed(2)},${at.z.toFixed(2)}`, at)
       }
     })
     return [...found.values()].sort((a, b) => a.z - b.z)
@@ -133,6 +135,25 @@ export function verifyTrafficDrawing(check: Check): void {
   fleet.update([make('ore-train')], new Vector3(0, 5, -300 - train.units![2].offset), place)
   check(fleet.counts()!.shapes === 3, 'traffic drawing: only the part the camera is inside is left out')
   check(blinkAt(0, false) && !blinkAt(400, false) && blinkAt(400, true), 'traffic drawing: lamps flash on the flight clock, and stay lit for reduced motion')
+
+  // --- Larger than life, some way off -------------------------------------------------
+  const widths = Object.values(VEHICLE_MODELS).flatMap((model) => [model.body.width, ...model.trailers.map((t) => t.width)])
+  let [spills, shrinks, close] = [0, 0, 0]
+  for (const width of widths) {
+    let before = Infinity
+    for (let away = 10; away < 1500; away += 5) {
+      const share = enlarged(away, width)
+      if (width * share > Math.max(width, LARGER.room) + 1e-9) spills++
+      if (away <= LARGER.from && share !== 1) close++
+      // What is nearer always looks larger, so a gap is never seen to open while it closes.
+      if (share / away >= before) shrinks++
+      before = share / away
+    }
+  }
+  check(
+    spills === 0 && shrinks === 0 && close === 0 && LARGER.room < 30 && enlarged(175, 18) > 1.4,
+    `traffic drawing: a vehicle ahead is drawn larger at the autopilot's distance, never wider than its lane, true to size close by (${spills}, ${shrinks}, ${close})`,
+  )
 
   // --- What is only drawn close by ---------------------------------------------------
   const at300 = (away: number, over: Partial<TrafficVehicle> = {}) => {

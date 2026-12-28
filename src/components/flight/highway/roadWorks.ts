@@ -11,10 +11,10 @@ import {
   Vector3,
 } from 'three'
 import { PLANET_MAP } from '../../../data/gameData'
-import { heightAt, laneCentre, sectionAt, type FlightRoute, type RoadCrossing, type RoadSign } from '../../../flight'
-import { sequence, type Kit } from './kit'
+import { heightAt, highwayFor, laneCentre, sectionAt, type FlightRoute, type RoadCrossing, type RoadSign } from '../../../flight'
+import { sequence, tint, type Kit } from './kit'
 import type { RoadPath } from './roadPath'
-import { BORE_MARGIN, borePoints } from './roadSections'
+import { BORE_MARGIN, SURFACE, borePoints } from './roadSections'
 import { SHOULDER_WIDTH } from './roadShape'
 
 /**
@@ -118,7 +118,7 @@ function crossingRoad(kit: Kit, route: FlightRoute, path: RoadPath, crossing: Ro
   const parts = new Group()
   // From here the ship is at height 0, and a road's surface is 4 m under its traffic.
   const surface = crossing.height - heightAt(road, distance) - 4
-  const deck = kit.paint('#1e293b')
+  const deck = kit.paint('#2b3b52')
   const steel = kit.paint('#475569')
   kit.add(parts, kit.box, deck, [0, surface - 3, 0], [2 * REACH, 6, width])
   for (const side of [-1, 1]) {
@@ -173,7 +173,7 @@ function ramp(kit: Kit, route: FlightRoute, path: RoadPath, crossing: RoadCrossi
   const color: number[] = []
   const index: number[] = []
   const strips: [number, number, number, [number, number, number]][] = [
-    [-RAMP_HALF, RAMP_HALF, -4.3, [0.006, 0.008, 0.03]],
+    [-RAMP_HALF, RAMP_HALF, -4.3, tint(SURFACE.plate)],
     [-RAMP_HALF - 1, -RAMP_HALF, -4.1, [0.95, 0.75, 0.1]],
     [RAMP_HALF, RAMP_HALF + 1, -4.1, [0.95, 0.75, 0.1]],
   ]
@@ -331,12 +331,111 @@ function boards(kit: Kit, route: FlightRoute, path: RoadPath): RoadWork[] {
   return found
 }
 
+/** From one route board to the next, and on a frontier road, where little is put up. */
+const ROUTE_BOARD_GAP = 2400
+const FRONTIER_BOARD_GAP = 5400
+/** How far off a route board is drawn. Its letters cannot be made out from further. */
+const ROUTE_BOARD_RANGE = 1700
+/** No route board this near a sign that names the same place, or tells the pilot to do something. */
+const ROUTE_BOARD_ROOM = 420
+
+/**
+ * Where the boards that only say which road this is stand: at even distances,
+ * wherever there is nothing else to read, no exit and no bridge. They come last,
+ * after `others`: no board that tells the pilot something ever moves for one.
+ */
+export function routeBoardSpots(route: FlightRoute, others: readonly number[]): number[] {
+  if (route.rules !== 'keep-left') return []
+  const { sections, crossings } = route.road
+  const taken = [...signSpots(route), ...route.signs.map((sign) => sign.distance), ...others]
+  const free = (at: number) => {
+    const { tunnel, slip } = sectionAt(route.road, at)
+    return (
+      !tunnel &&
+      slip === 'none' &&
+      taken.every((other) => Math.abs(other - at) >= ROUTE_BOARD_ROOM) &&
+      crossings.every((crossing) => Math.abs(crossing.distance - at) >= crossing.width / 2 + ROUTE_BOARD_ROOM) &&
+      sections.every((s) => !s.tunnel || (Math.abs(s.start - at) >= ROUTE_BOARD_ROOM && Math.abs(s.end - at) >= ROUTE_BOARD_ROOM))
+    )
+  }
+  const found: number[] = []
+  let last = -Infinity
+  for (let at = 1300; at < route.length - 1500; at += 100) {
+    const gap = sectionAt(route.road, at).feature === 'frontier' ? FRONTIER_BOARD_GAP : ROUTE_BOARD_GAP
+    if (at - last < gap || !free(at)) continue
+    found.push(at)
+    last = at
+  }
+  return found
+}
+
+/** The road's number, where it goes and an arrow, on one wide board over the lanes. All of them share one picture. */
+export function routeBoards(kit: Kit, route: FlightRoute, path: RoadPath, others: readonly number[]): RoadWork[] {
+  const spots = routeBoardSpots(route, others)
+  if (spots.length === 0) return []
+  const { code } = highwayFor(route.fromId, route.toId)
+  // As the mock-up has it: the place, without what kind of place it is.
+  const place = PLANET_MAP[route.toId].name.split(' ')[0].toUpperCase()
+  const map = kit.draw(1024, 224, (g) => {
+    g.fillStyle = '#0d3b3a'
+    g.fillRect(0, 0, 1024, 224)
+    g.strokeStyle = '#a7f3d0'
+    g.lineWidth = 10
+    g.strokeRect(12, 12, 1000, 200)
+    g.textBaseline = 'middle'
+    g.textAlign = 'left'
+    g.fillStyle = '#fcd34d'
+    g.font = '800 124px system-ui, sans-serif'
+    g.fillText(code, 44, 120, 300)
+    g.fillStyle = '#f0fdfa'
+    g.font = '800 132px system-ui, sans-serif'
+    g.fillText(place, 372, 120, 500)
+    g.strokeStyle = '#f0fdfa'
+    g.lineCap = g.lineJoin = 'round'
+    g.lineWidth = 20
+    g.beginPath()
+    g.moveTo(942, 176)
+    g.lineTo(942, 54)
+    g.moveTo(900, 98)
+    g.lineTo(942, 54)
+    g.lineTo(984, 98)
+    g.stroke()
+  })
+  const face = kit.own(new PlaneGeometry(1, 1))
+  const paint = kit.own(new MeshBasicMaterial({ map }))
+  return spots.map((distance) => {
+    const model = gantry(kit, path, distance)
+    const [left, right] = path.edges(distance)
+    const wide = Math.min(76, right - left + 16)
+    const panel = new Mesh(face, paint)
+    panel.scale.set(wide, wide * (224 / 1024), 1)
+    // From the slow side, where the autopilot keeps, so that a narrow screen has all of it;
+    // its foot no lower than any other board's.
+    panel.position.set(Math.min((left + right) / 2, left + wide / 2 - 8), 35 + panel.scale.y / 2, 1.7)
+    model.add(panel)
+    return { distance, model, range: ROUTE_BOARD_RANGE }
+  })
+}
+
+/** Two boards nearer than this could not both be read. */
+export const BOARD_ROOM = 170
+
+/** Where each of these boards can stand, in turn, clear of the ones before it and of `taken`. */
+export function boardPlaces<T extends { distance: number }>(route: FlightRoute, boards: readonly T[], taken: readonly number[]): { board: T; at: number }[] {
+  const busy = [...taken]
+  return boards.map((board) => {
+    const at = clearSpot(route, board.distance, busy)
+    busy.push(at)
+    return { board, at }
+  })
+}
+
 /** Where a gantry can stand: as asked, or a little sooner if another board, a bridge or a tunnel's mouth is there. */
 export function clearSpot(route: FlightRoute, wanted: number, taken: readonly number[]): number {
   const { sections, crossings } = route.road
   const busy = (at: number) =>
-    taken.some((other) => Math.abs(other - at) < 170) ||
-    route.signs.some((sign) => sign.distance > 0 && Math.abs(sign.distance - at) < 170) ||
+    taken.some((other) => Math.abs(other - at) < BOARD_ROOM) ||
+    route.signs.some((sign) => sign.distance > 0 && Math.abs(sign.distance - at) < BOARD_ROOM) ||
     crossings.some((crossing) => Math.abs(crossing.distance - at) < crossing.width / 2 + 60) ||
     sections.some((s) => s.tunnel && (Math.abs(s.start - at) < 70 || Math.abs(s.end - at) < 70))
   let at = wanted

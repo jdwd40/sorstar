@@ -129,7 +129,7 @@ function buildYard(kit: Kit, station: Group): void {
 /** A town beyond the port, low against the sky: dark towers with a few floors lit. */
 function buildTown(kit: Kit, station: Group, style: PlanetStyle, seed: number): void {
   const random = sequence(seed)
-  const walls = [kit.light('#0f1930', true), kit.light('#152240', true)]
+  const walls = [kit.light('#1b3048', true), kit.light('#243d58', true)]
   const floors = [kit.light('#a98f4d', true), kit.light('#4a5f86', true), kit.light(style.rim, true)]
   for (let i = 0; i < 26; i++) {
     const right = i % 2 === 0

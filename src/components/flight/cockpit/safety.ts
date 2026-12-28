@@ -63,7 +63,23 @@ const FUEL_TEXT = {
   'will-run-dry': 'Fuel will not last: see below',
 }
 
-/** The one other thing to act on. Something in the way first, then fuel, then the next limit. */
+/** How close to a shut lane moving out of it can no longer wait: where the MERGE board stands. */
+const MOVE_NOW_M = 600
+
+function hazard(event: RoadEvent, distance: number): RoadNotice {
+  const side = mergeSide(event)
+  const what = closureText(event)
+  const text =
+    distance >= event.start
+      ? `${what} here · ${ahead(event.end - distance)} left`
+      : `${side ? `Move ${side}: ${what.toLowerCase()}` : `${what} ahead`} · ${ahead(event.start - distance)}`
+  return { kind: 'hazard', text, said: warningText(event, distance) }
+}
+
+/**
+ * The one other thing to act on. A lane to move out of now, then fuel, then
+ * anything else in the way, then the next limit.
+ */
 export function roadNotice(
   route: FlightRoute,
   now: FlightReadout,
@@ -71,16 +87,10 @@ export function roadNotice(
   fuel: FuelOutlook['warning'],
 ): RoadNotice | null {
   const event = eventAhead(events, now.distance, now.elapsedMs)
-  if (event) {
-    const side = mergeSide(event)
-    const what = closureText(event)
-    const text =
-      now.distance >= event.start
-        ? `${what} here · ${ahead(event.end - now.distance)} left`
-        : `${side ? `Move ${side}: ${what.toLowerCase()}` : `${what} ahead`} · ${ahead(event.start - now.distance)}`
-    return { kind: 'hazard', text, said: warningText(event, now.distance) }
-  }
+  const away = event ? event.start - now.distance : 0
+  if (event && mergeSide(event) && away > 0 && away <= MOVE_NOW_M) return hazard(event, now.distance)
   if (fuel) return { kind: 'fuel', text: FUEL_TEXT[fuel], said: `${FUEL_TEXT[fuel]}.` }
+  if (event) return hazard(event, now.distance)
   const limit = route.signs.find(
     (sign) => sign.kind === 'limit' && now.distance >= sign.distance && now.distance < sign.appliesAt,
   )

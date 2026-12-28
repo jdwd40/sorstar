@@ -218,9 +218,12 @@ function verifySafetyStrip(check: Check): void {
   const sign = route.signs.find((s) => s.kind === 'limit')!
   const change = roadNotice(route, read(shipAt(sign.distance + 1, 250), []), [], null)
   check(change?.kind === 'limit' && /^Limit (drops|rises) to /.test(change.text), 'safety strip: a change of limit is announced from its sign')
-  const jam: RoadEvent = { id: 'jam', kind: 'closure', label: 'Road works', start: sign.distance + 500, end: sign.distance + 900, warnAt: sign.distance - 100, shut: [1, 0], clearsAtMs: null, delayS: 0 }
-  const shut = roadNotice(route, read(shipAt(sign.distance + 1, 250), []), [jam], 'take-stop')
-  check(shut?.kind === 'hazard' && shut.text.startsWith('Move right: left lane closed'), 'safety strip: something in the way outranks fuel and the limit')
+  const jam: RoadEvent = { id: 'jam', kind: 'closure', label: 'Road works', start: sign.distance + 1_000, end: sign.distance + 1_400, warnAt: sign.distance - 100, shut: [1, 0], clearsAtMs: null, delayS: 0 }
+  const from = (distance: number, fuel: 'take-stop' | null) => roadNotice(route, read(shipAt(distance, 250), []), [jam], fuel)
+  const near = from(jam.start - 500, 'take-stop')
+  check(near?.kind === 'hazard' && near.text.startsWith('Move right: left lane closed'), 'safety strip: a lane to move out of now comes before fuel')
+  check(from(jam.start - 800, 'take-stop')?.kind === 'fuel' && from(jam.start + 100, 'take-stop')?.kind === 'fuel', 'safety strip: otherwise a fuel shortage comes before road works')
+  check(from(jam.start - 800, null)?.kind === 'hazard' && from(jam.start + 100, null)?.kind === 'hazard', 'safety strip: with fuel enough, road works show')
   check(roadNotice(route, read(shipAt(sign.distance + 1, 250), []), [], 'take-stop')?.kind === 'fuel', 'safety strip: then fuel, before the limit')
 }
 
