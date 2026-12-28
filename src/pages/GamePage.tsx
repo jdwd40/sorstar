@@ -366,6 +366,7 @@ export default function GamePage() {
           <FlightDeck
             key={game.journey.id}
             journey={game.journey}
+            ship={game.ship}
             tick={tickJourney}
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
             setManual={(manual) => runFlight(setManualControl(manual))}

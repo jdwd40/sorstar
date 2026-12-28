@@ -15,6 +15,7 @@ import { fmt, fmtMoney, fmtUnits } from '../utils/format'
 import type { ActionResult } from '../context/GameContext'
 import { StatTile } from './ui/StatusChip'
 import { highwayOn } from './flight/pilot'
+import HangarBay from './hangar/HangarBay'
 import { expansionOn } from '../utils/expansion'
 import { loadedShip } from '../services/massService'
 import {
@@ -224,6 +225,8 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
             <span className="text-sm font-bold text-indigo-300">{fmtMoney(invested)}</span>
           </div>
         </div>
+
+        <HangarBay game={game} />
 
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <StatTile
