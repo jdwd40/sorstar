@@ -36,7 +36,6 @@ import FlightStage from './FlightStage'
 import { AutopilotSwitch, HelmButtons, HelmNote, HelmSettings } from './ManualControls'
 import { cameraSigns } from '../../flight'
 import { journeyEnforcement } from '../../services/patrolService'
-import RoadAhead from './RoadAhead'
 import { useHelm, type HelmControls } from './useHelm'
 import { useEngineSound } from './useEngineSound'
 
@@ -217,7 +216,11 @@ export default function FlightDeck({
   // Launching closes the dialog and disables the button it came from, which
   // would leave the keyboard nowhere.
   useEffect(() => {
-    if (!document.activeElement || document.activeElement === document.body) deck.current?.focus()
+    if (!document.activeElement || document.activeElement === document.body) deck.current?.focus({ preventScroll: true })
+    // The Travel tab was further down the page: start with the whole cab in sight.
+    window.scrollTo(0, 0)
+    const frame = requestAnimationFrame(() => window.scrollTo(0, 0))
+    return () => cancelAnimationFrame(frame)
   }, [])
 
   // A stop puts controls away as it goes on: the flight controls first, the berth
@@ -266,7 +269,7 @@ export default function FlightDeck({
       ref={deck}
       tabIndex={-1}
       aria-labelledby="flight-title"
-      className={`flight-deck select-none outline-none ${bare ? 'flight-deck-bare' : ''} ${call || pulledOver ? 'flight-deck-call' : ''}`}
+      className={`flight-deck select-none outline-none ${bare ? 'flight-deck-bare' : ''} ${call || pulledOver ? 'flight-deck-call' : ''} ${pulledOver ? 'flight-deck-stopped' : ''}`}
     >
       <div className="cab">
         <CockpitRail
@@ -275,10 +278,8 @@ export default function FlightDeck({
           road={<RoadLabel fromId={journey.originPlanetId} toId={journey.destinationPlanetId} />}
         />
 
-        {/* Over the top of the picture, so nothing under it moves when a warning comes and goes. */}
         <div className="cab-windscreen relative">
           <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} />
-          {route.rules === 'keep-left' && <RoadAhead now={now} conditions={conditions} />}
         </div>
 
         {!recovery && (

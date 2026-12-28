@@ -1,33 +1,5 @@
-import { eventAhead, type FlightReadout, type RouteConditions } from '../../flight'
-import { fmt, fmtDuration } from './roadText'
-import { warningText } from './hazards'
-
-interface RoadAheadProps {
-  now: FlightReadout
-  conditions: RouteConditions
-}
-
-/**
- * What is in the way, from its first board until the ship is past it. Read out
- * once when it changes; the distance counts down silently beside it. Laid over
- * the top of the picture: give it a positioned parent.
- */
-export default function RoadAhead({ now, conditions }: RoadAheadProps) {
-  const event = eventAhead(conditions.events, now.distance, now.elapsedMs)
-  const away = event ? event.start - now.distance : 0
-  return (
-    <div role="status" className="pointer-events-none absolute inset-x-2 top-2">
-      {event && (
-        <p className="flex items-baseline justify-between gap-3 rounded-lg border border-amber-400/60 bg-slate-950/85 px-3 py-1.5 text-sm font-semibold text-amber-100">
-          <span>{warningText(event, now.distance)}</span>
-          <span aria-hidden="true" className="num shrink-0">
-            {away > 0 ? fmt(away) : `${fmt(event.end - now.distance)} left`}
-          </span>
-        </p>
-      )}
-    </div>
-  )
-}
+import type { RouteConditions } from '../../flight'
+import { fmtDuration } from './roadText'
 
 /** The road before booking: the hour, how busy it is, what is in the way and what that may cost. */
 export function RoadConditionsLine({ conditions }: { conditions: RouteConditions }) {
