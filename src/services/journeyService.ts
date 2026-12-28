@@ -101,6 +101,7 @@ export function bookJourney(
         paused: false,
         radio: [],
         roadside: createRoadside(),
+        ...(rules === 'classic' ? {} : { rules }),
       },
     },
   }
@@ -124,14 +125,13 @@ function wornBy(ship: Ship, load: number, elapsedMs: number): Ship {
 }
 
 /** The rules the flight under way was booked under, and finishes on. Without one, or on an older save, the old ones. */
-export const rulesOf = (state: Pick<GameState, 'journey' | 'voyage'>): Rules =>
-  state.journey && state.voyage?.tripId === state.journey.id ? state.voyage.rules : 'classic'
+export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journey?.rules ?? 'classic'
 
-/** What a save says about this journey. A record of any other trip is over and done with. */
-export function cleanVoyage(raw: unknown, journey: Journey | null): Voyage | null {
-  if (!journey || !raw || typeof raw !== 'object') return null
+/** What a save says about this trip. A record of any other is over and done with. */
+export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
+  if (!journeyId || !raw || typeof raw !== 'object') return null
   const { tripId, rules, reserved } = raw as Partial<Record<keyof Voyage, unknown>>
-  if (tripId !== journey.id || rules !== 'chill') return null
+  if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
   return { tripId, rules, ...(planned === undefined ? {} : { reserved: planned }) }
 }
@@ -318,12 +318,13 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
   const from = saved.originPlanetId
   if (typeof from === 'string' && PLANET_MAP[from] && from !== origin) return null
 
-  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination })
   const departureDay = whole(saved.departureDay, 0, state.day) ?? state.day
   const id =
     typeof saved.id === 'string' && saved.id
       ? saved.id
       : journeyId(origin, destination, departureDay, Math.max(0, (state.stats.tripsMade || 0) - 1))
+  const rules = cleanVoyage(state.voyage, id)?.rules
+  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination })
   const { flight, roadside } = restoreRoadside(
     route,
     restoreFlight(route, saved.flight, saved.roadLength),
@@ -345,5 +346,6 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     paused: saved.paused === true,
     radio: cleanRadio(saved.radio),
     roadside,
+    ...(rules ? { rules } : {}),
   }
 }

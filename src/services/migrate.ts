@@ -307,7 +307,7 @@ export function migrate(raw: GameState): GameState {
       ...cleanReceipts(state.receipts, journey?.id ?? null),
       ...cleanRepairs(state.receipts, journey?.id ?? null),
     ],
-    voyage: cleanVoyage(state.voyage, journey),
+    voyage: cleanVoyage(state.voyage, journey?.id ?? null),
     ledger: cleanLedger(state.ledger),
     debts: cleanDebts(state.debts),
     // Added after v7 without a version of its own: absent simply means no mark.

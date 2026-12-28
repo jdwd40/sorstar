@@ -305,6 +305,12 @@ export interface Journey {
   radio: RadioAnswer[]
   /** Patrols, fines and stops on this flight. */
   roadside: RoadsideState
+  /**
+   * What it was booked under; absent means `classic`. A copy for code that has
+   * only the journey. The save's word is `voyage`, which an older build cannot
+   * drop, and this is filled in from it on every load.
+   */
+  rules?: Rules
 }
 
 /**

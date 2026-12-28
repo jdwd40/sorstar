@@ -56,6 +56,7 @@ function asV7(state: GameState): GameState {
   const old = copy(state) as unknown as Record<string, unknown> & { ship: Record<string, unknown> }
   for (const key of ['voyage', 'ledger', 'debts']) delete old[key]
   for (const key of ['engineStep', 'cargoStep']) delete old.ship[key]
+  if (old.journey) delete (old.journey as Record<string, unknown>).rules
   return { ...old, version: 7, revision: 0 } as unknown as GameState
 }
 
@@ -392,12 +393,12 @@ async function verifyTerms(check: Check): Promise<void> {
   const chill = bookJourney(start, 'ironreach', START, 'chill').state
   const classic = bookJourney(start, 'ironreach', START).state
   check(
-    rulesOf(chill) === 'chill' && rulesOf(classic) === 'classic' && classic.voyage === null &&
-      alike(asV7(classic), { ...asV7(chill) }) && rulesOf(start) === 'classic',
+    rulesOf(chill.journey) === 'chill' && rulesOf(classic.journey) === 'classic' && classic.voyage === null &&
+      alike(asV7(classic), asV7(chill)) && rulesOf(start.journey) === 'classic',
     'saves: a flight remembers the rules it was booked under, and the old rules need no remembering',
   )
   check(
-    Object.values(fixtures.saves).every((s) => rulesOf(migrate(copy(s))) === 'classic'),
+    Object.values(fixtures.saves).every((s) => rulesOf(migrate(copy(s)).journey) === 'classic'),
     'saves: every flight from before finishes on the terms it was booked on',
   )
   // The owed money and the ledger as well, to be handed back whole.
@@ -408,7 +409,7 @@ async function verifyTerms(check: Check): Promise<void> {
   }
   const returned = migrate(throughOldBuild(busy))
   check(
-    alike({ ...returned, revision: busy.revision }, busy) && rulesOf(returned) === 'chill',
+    alike({ ...returned, revision: busy.revision }, busy) && rulesOf(returned.journey) === 'chill',
     'saves: a flight on the new rules, steps, ledger and debt come back whole from a build that knows none of them',
   )
   // Docked there, and off again.
@@ -417,13 +418,13 @@ async function verifyTerms(check: Check): Promise<void> {
   const next = bookJourney(elsewhere, 'eden', START).state
   check(
     home.voyage === null && elsewhere.voyage === null &&
-      rulesOf(migrate({ ...copy(next), voyage: busy.voyage })) === 'classic' &&
+      rulesOf(migrate({ ...copy(next), voyage: busy.voyage }).journey) === 'classic' &&
       home.debts.length === 1 && home.ship.cargoStep === 7,
     'saves: the terms of one flight never reach the next, and debts and steps outlive both',
   )
   const { tab } = await open(busy)
   tab.fly(20_000)
-  check(rulesOf(tab.game) === 'chill', 'saves: a flight on the new rules carries on under them wherever it is opened')
+  check(rulesOf(tab.game.journey) === 'chill', 'saves: a flight on the new rules carries on under them wherever it is opened')
 }
 
 async function verifySwitch(check: Check): Promise<void> {
