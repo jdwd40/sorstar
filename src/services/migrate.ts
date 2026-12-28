@@ -329,14 +329,15 @@ export function migrate(raw: GameState): GameState {
   return state
 }
 
-/** Money owed. One that names itself and an amount is kept: losing a debt quietly is a gift, and losing a loan's id a bill. */
+/** Money owed, with whatever a later build has added to it. One that names itself and an amount is kept: losing a debt quietly is a gift, and losing a loan's id a bill. */
 function cleanDebts(raw: unknown): Debt[] {
   const out: Debt[] = []
   for (const item of Array.isArray(raw) ? (raw as unknown[]) : []) {
-    const { id, kind, lender, owed, day } = (item ?? {}) as Partial<Record<keyof Debt, unknown>>
+    const { id, kind, lender, owed, day, ...later } = (item ?? {}) as Partial<Record<keyof Debt, unknown>>
     const amount = wholeOrUndef(owed)
     if (typeof id !== 'string' || !id || !amount || out.some((d) => d.id === id)) continue
     out.push({
+      ...later,
       id,
       kind: kind === 'bill' ? 'bill' : 'loan',
       lender: typeof lender === 'string' ? lender : 'Unknown lender',

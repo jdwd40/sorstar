@@ -417,8 +417,24 @@ export function cargoCapacityAtLevel(level: number): number {
   return tier ? tier.capacity : CARGO_UPGRADES[0].capacity
 }
 
+/**
+ * An engine tier, or one part way between two: level 1.3 is three tenths of the
+ * way from the first to the second. See `engineRating` in `shipService`.
+ */
 export function engineAtLevel(level: number): EngineTier {
-  return ENGINE_UPGRADES.find((t) => t.level === level) ?? ENGINE_UPGRADES[0]
+  const low = ENGINE_UPGRADES[Math.floor(level)]
+  const high = ENGINE_UPGRADES[Math.floor(level) + 1]
+  if (!low) return ENGINE_UPGRADES[0]
+  if (low.level === level) return low
+  if (!high) return ENGINE_UPGRADES[0]
+  const mix = (a: number, b: number) => Math.round((a + (b - a) * (level - low.level)) * 1000) / 1000
+  return {
+    level,
+    cost: low.cost,
+    fuelPerLy: mix(low.fuelPerLy, high.fuelPerLy),
+    acceleration: mix(low.acceleration, high.acceleration),
+    topSpeed: mix(low.topSpeed, high.topSpeed),
+  }
 }
 
 export function fuelCostAtLevel(level: number): number {

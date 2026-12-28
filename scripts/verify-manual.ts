@@ -39,6 +39,7 @@ import {
   type HeldControls,
   type Helm,
 } from '../src/flight/manual'
+import { flightHandling } from '../src/services/massService'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 import type { GameState } from '../src/types/game'
@@ -476,7 +477,7 @@ export class Highway {
   /** One frame. `away` is the frame on which the window lost focus: nobody asks for anything. */
   step(frame: number, away = false): void {
     const before = this.state.journey!
-    const ship = readFlight(this.road, before.flight)
+    const ship = { ...readFlight(this.road, before.flight), handling: flightHandling(this.state) }
     let input: FlightInput | undefined = this.director.input()
     this.signal = undefined
     if (this.helm && canFlyManually(this.road, ship.distance)) {

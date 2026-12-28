@@ -44,10 +44,6 @@ export const emptyLedger = (): Ledger => ({ entries: [], settled: [], windfall: 
  */
 const NOT_EARNED: ReadonlySet<LedgerKind> = new Set(['incident', 'claim', 'premium', 'loan', 'sale'])
 
-const KINDS: ReadonlySet<string> = new Set<LedgerKind>([
-  'service', 'equipment', 'travel', 'fine', 'wages', 'incident', 'claim', 'premium', 'loan', 'sale',
-])
-
 const mark = (id: string): string => hashString(id).toString(36)
 
 /** Whether this has already been paid for, or paid out. */
@@ -86,17 +82,21 @@ export function settle(
     return { state, applied: false, error: `Not enough credits (${-entry.amount} cr required).` }
   }
   const after = change({ ...state, credits: state.credits + entry.amount })
-  const all = [...state.ledger.entries, { ...entry, day: state.day }]
+  // `change` may have settled something itself: carry on from its ledger, not the old one.
+  const { ledger } = after
+  const all = [...ledger.entries, { ...entry, day: state.day }]
   const gone = all.slice(0, Math.max(0, all.length - LEDGER_ENTRIES))
-  const gained = NOT_EARNED.has(entry.kind) ? netWorth(after) - netWorth(state) : 0
+  const within = ledger.windfall - state.ledger.windfall
+  const gained = NOT_EARNED.has(entry.kind) ? netWorth(after) - netWorth(state) - within : 0
   return {
     applied: true,
     state: {
       ...after,
       ledger: {
+        ...ledger,
         entries: all.slice(gone.length),
-        settled: [...state.ledger.settled, ...gone.map((e) => mark(e.id))].slice(-LEDGER_MARKS),
-        windfall: state.ledger.windfall + gained,
+        settled: [...ledger.settled, ...gone.map((e) => mark(e.id))].slice(-LEDGER_MARKS),
+        windfall: ledger.windfall + gained,
       },
     },
   }
@@ -104,16 +104,18 @@ export function settle(
 
 /** A ledger read from a save. An entry that names what it settled is kept however damaged the rest is. */
 export function cleanLedger(raw: unknown): Ledger {
-  const { entries, settled, windfall } = (raw && typeof raw === 'object' ? raw : {}) as Partial<
+  const { entries, settled, windfall, ...later } = (raw && typeof raw === 'object' ? raw : {}) as Partial<
     Record<keyof Ledger, unknown>
   >
   const kept: LedgerEntry[] = []
   for (const item of Array.isArray(entries) ? (entries as unknown[]) : []) {
-    const { id, kind, day, amount, text, tripId } = (item ?? {}) as Partial<Record<keyof LedgerEntry, unknown>>
+    const { id, kind, day, amount, text, tripId, ...later } = (item ?? {}) as Partial<Record<keyof LedgerEntry, unknown>>
     if (typeof id !== 'string' || !id || kept.some((e) => e.id === id)) continue
+    // A kind or a field this build does not know is a later one's, and is kept.
     kept.push({
+      ...later,
       id,
-      kind: typeof kind === 'string' && KINDS.has(kind) ? (kind as LedgerKind) : 'service',
+      kind: typeof kind === 'string' && kind ? (kind as LedgerKind) : 'service',
       day: Number.isInteger(day) ? (day as number) : 0,
       amount: Number.isSafeInteger(amount) ? (amount as number) : 0,
       text: typeof text === 'string' ? text : '',
@@ -123,6 +125,7 @@ export function cleanLedger(raw: unknown): Ledger {
   const marks = (Array.isArray(settled) ? (settled as unknown[]) : []).filter((m): m is string => typeof m === 'string')
   const gone = kept.slice(0, Math.max(0, kept.length - LEDGER_ENTRIES))
   return {
+    ...later,
     entries: kept.slice(gone.length),
     settled: [...marks, ...gone.map((e) => mark(e.id))].slice(-LEDGER_MARKS),
     windfall: typeof windfall === 'number' && Number.isFinite(windfall) ? windfall : 0,

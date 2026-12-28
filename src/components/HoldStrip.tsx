@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { COMMODITIES, PLANET_MAP, cargoCapacityAtLevel } from '../data/gameData'
-import { cargoSaleValue, netWorth } from '../services/gameService'
+import { COMMODITIES, PLANET_MAP } from '../data/gameData'
+import { balanceSheet, cargoSaleValue } from '../services/gameService'
 import { commodityEventScale } from '../services/marketEventService'
 import { cargoUsed, quoteBuy } from '../services/marketService'
 import { TANK_CAPACITY } from '../services/propulsionService'
+import { holdCapacity } from '../services/shipService'
 import type { GameState } from '../types/game'
 import { fmt, fmtMoney } from '../utils/format'
 import { holdSummary } from '../utils/hold'
@@ -77,9 +78,10 @@ export default function HoldStrip({ game }: { game: GameState }) {
     }
   }, [open])
 
-  const capacity = cargoCapacityAtLevel(game.ship.cargoLevel)
+  const capacity = holdCapacity(game.ship)
   const used = cargoUsed(game)
-  const { cash, room, state, short } = holdSummary(game.credits, used, capacity, cheapestUnit(game))
+  const money = balanceSheet(game)
+  const { cash, room, state, short } = holdSummary(money.available, used, capacity, cheapestUnit(game))
   const full = state === 'full'
   const port = PLANET_MAP[game.planetId]?.name ?? 'last port'
   const details: [string, string][] = [
@@ -87,8 +89,10 @@ export default function HoldStrip({ game }: { game: GameState }) {
     ['Fuel bought ahead', `${fmt(game.ship.propulsionUnits)} of ${TANK_CAPACITY}`],
     ['Engine condition', `${Math.floor(game.ship.engineCondition)}%`],
     [`Cargo sells for at ${port}`, fmtMoney(cargoSaleValue(game))],
-    ['Net worth', fmtMoney(netWorth(game))],
+    ['Net worth', fmtMoney(money.netWorth)],
   ]
+  if (money.reserved > 0) details.push(['Cash held for this trip', fmtMoney(money.reserved)])
+  if (money.debt > 0) details.push(['Owed', fmtMoney(money.debt)])
 
   return (
     <div ref={root} className="relative min-w-0 flex-1 sm:flex-none">
