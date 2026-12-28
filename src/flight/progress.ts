@@ -19,6 +19,7 @@ import {
   type FlightPhase,
   type FlightRoute,
 } from './route'
+import { heightAt, sectionAt } from './road'
 
 /**
  * A place the ship has to come to rest before it may carry on: a patrol stop,
@@ -118,6 +119,9 @@ export interface FlightReadout {
   elapsedMs: number
   /** How far behind the timetable the ship is. Negative when ahead of it. */
   delayMs: number
+  /** The deck the ship is on and the road's height there, in metres above the datum. */
+  level: number
+  height: number
   holdingStopId: string | null
   docked: boolean
   /** Patrols and stops. Filled in when the flight is read as part of a journey. */
@@ -334,6 +338,8 @@ export function readFlight(route: FlightRoute, state: FlightState, input: Flight
     standardRemainingMs: route.scheduledMs - state.standardMs,
     elapsedMs: state.elapsedMs,
     delayMs: state.elapsedMs - state.standardMs,
+    level: sectionAt(route.road, state.distance).level,
+    height: heightAt(route.road, state.distance),
     holdingStopId: state.holdingStopId,
     docked: state.docked,
   }

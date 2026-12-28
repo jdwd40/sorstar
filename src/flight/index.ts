@@ -5,6 +5,8 @@
  * no clock, and no effect on the calendar or the fuel bill.
  */
 export * from './constants'
+export * from './road'
+export * from './roadPlan'
 export * from './route'
 export * from './progress'
 export * from './restore'

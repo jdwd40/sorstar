@@ -65,6 +65,18 @@ export interface TrafficVehicle {
    * hand elsewhere may leave it out.
    */
   home?: string | null
+  /**
+   * The deck it is on and its height above the road's datum, in metres. Left
+   * out, it is on the ship's own road at the height the road has there. Compare
+   * with the ship's using `sameLevel`: things on different levels never touch.
+   */
+  level?: number
+  height?: number
+  /**
+   * Set for traffic on a crossing road: metres per second across the ship's
+   * road, positive to the right. Its `speed` along the road is then 0.
+   */
+  across?: number
 }
 
 type Bound = 'through' | 'port' | 'ramp'
