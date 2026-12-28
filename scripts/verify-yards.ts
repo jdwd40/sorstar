@@ -50,7 +50,6 @@ export function verifyYards(check: Check): void {
   let wrongPrice = 0
   let late = 0
   let built = 0
-  let parts = 0
   let seen = 0
   const kit = new Kit()
   for (const [route, station] of stops) {
@@ -107,7 +106,6 @@ export function verifyYards(check: Check): void {
       model.updateMatrixWorld(true)
       model.traverse((part) => {
         if (!(part instanceof Mesh) || part instanceof InstancedMesh) return
-        parts++
         const at = part.geometry.getAttribute('position')
         for (let i = 0; i < at.count; i++) {
           point.fromBufferAttribute(at, i).applyMatrix4(part.matrixWorld)

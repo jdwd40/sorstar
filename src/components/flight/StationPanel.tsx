@@ -46,6 +46,12 @@ const STAGE_TEXT: Partial<Record<ManoeuvreStage, string>> = {
 /** What a fuel stop in the trip's plan says at the pump, where nobody has asked to stay. */
 const FILLING = 'Pumping the fuel you approved, then flying on by itself.'
 
+/** Whether the ship is only in for its fuel: a few seconds, too short to open the counters for. */
+function onlyFilling({ voyage }: GameState, exitId: string): boolean {
+  const fuel = voyage?.fuel
+  return fuel !== undefined && !fuel.stay && fuel.stops.some((s) => s.exitId === exitId)
+}
+
 /** What the ship is doing. Leave pressed while the flight is paused takes effect on Resume, and says so. */
 function stageText(journey: Journey, stage: ManoeuvreStage | null): string {
   if (stage === null) return ''
@@ -62,8 +68,7 @@ function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProp
   const journey = game.journey!
   const berth = berthOf(journey)
   const { stage } = now.roadside!
-  const fuel = game.voyage?.fuel
-  const passing = stage === 'holding' && !fuel?.stay && (fuel?.stops.some((s) => s.exitId === station.exitId) ?? false)
+  const passing = berth !== null && onlyFilling(game, station.exitId)
 
   return (
     <section
@@ -76,7 +81,7 @@ function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProp
         </h2>
         <p>{passing ? FILLING : stageText(journey, stage)}</p>
       </div>
-      {berth && (
+      {berth && !passing && (
         <>
           <dl className="grid grid-cols-3 gap-2 text-center">
             {[
@@ -153,8 +158,9 @@ export default function StationPanel(props: StationPanelProps) {
     return (
       <div>
         <p role="status" className="sr-only">
-          {stageText(journey, roadside.stage)}
-          {berthOf(journey) && ` ${behind.name}: ${servicesOf(behind)}. Leaving is free.`}
+          {berthOf(journey) && onlyFilling(game, behind.exitId)
+            ? FILLING
+            : stageText(journey, roadside.stage) + (berthOf(journey) ? ` ${behind.name}: ${servicesOf(behind)}. Leaving is free.` : '')}
         </p>
         <Berth {...props} station={behind} />
       </div>

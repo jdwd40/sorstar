@@ -35,7 +35,7 @@ export default function OfferCounter({ service, stopId, game, answer }: {
             buy={() => answer(buyOffer(stopId, offer.id)).ok}
             bought={offer.kind === 'freight' ? 'Job taken.' : `Bought for ${fmtMoney(offer.cost)}.`}
           >
-            {offer.kind === 'freight' ? 'Take the job' : `Buy, ${fmtMoney(offer.cost)}`}
+            {offer.kind === 'freight' ? 'Take the job' : offer.cost === 0 ? 'Buy' : `Buy, ${fmtMoney(offer.cost)}`}
           </BuyButton>
         </div>
       ))}
