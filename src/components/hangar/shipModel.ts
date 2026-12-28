@@ -136,8 +136,16 @@ export function closedShip(kit: Kit, look: ShipLook): Pieces {
     if (from > 0) kit.add(all.cargo, kit.box, trim, at, [size[0] + 0.06, 0.25, size[2] + 0.06])
   }
 
+  buildExtras(kit, all, look)
   buildNav(kit, all.nav, look)
   return all
+}
+
+/** Shield plates go with the hold, the reserve tank with the engines. */
+function buildExtras(kit: Kit, all: Pieces, look: ShipLook): void {
+  const trim = kit.paint(TRIM, true)
+  for (const { at, size } of fitted(look, 'shield')) kit.add(all.cargo, kit.box, trim, at, size)
+  for (const { at, size } of fitted(look, 'reserve')) kit.add(all.engine, kit.box, kit.paint('#fbbf24', true), at, size)
 }
 
 /** The ship with its sides off: frames where the walls were, and the works inside. */
@@ -169,6 +177,7 @@ export function openShip(kit: Kit, look: ShipLook): Pieces {
     kit.add(all.cargo, kit.box, dark, [at[0], at[1] - size[1] / 2 + 0.05, at[2]], [size[0], 0.1, size[2]])
   }
 
+  buildExtras(kit, all, look)
   buildNav(kit, all.nav, look)
   // The computer under the mount: dark until there is something for it to run.
   kit.add(all.nav, kit.box, kit.paint(TRIM, true), [0, 0.2, -1.2], [1.3, 1.5, 0.8])

@@ -6,6 +6,7 @@ import { activeContracts, describeContract } from './contractService'
 import { claimFor, fareOut, recordClaim } from './insuranceService'
 import { incidentUnderWay } from './incidentService'
 import { ledgerId, settle } from './ledgerService'
+import { shieldedShare } from './outfittingService'
 import { arrive } from './travelService'
 
 /**
@@ -42,16 +43,12 @@ export const FRAGILITY: Record<CommodityId, number> = {
   electronics: 0.5,
 }
 
-/** Share of that saved by cargo shielding, by level. Mirrors `SHIELD_SAVES` in outfitting (#42). */
-const SHIELD_SAVES: readonly number[] = [0, 0.3, 0.6]
-const shielded = (ship: Ship): number => SHIELD_SAVES[(ship as { shielding?: number }).shielding ?? 0] ?? 0
-
 /** Reports kept for the insurer and the ledger. */
 const KEPT_REPORTS = 5
 
 /** Units of one load lost. Rounded to the nearest, so a light knock on a small load loses none. */
 export const unitsLost = (id: CommodityId, held: number, energy: number, ship: Ship): number =>
-  Math.min(held, Math.round(held * FRAGILITY[id] * energy * (1 - shielded(ship))))
+  Math.min(held, Math.round(held * FRAGILITY[id] * energy * (1 - shieldedShare(ship))))
 
 /**
  * The port it is towed to: the nearer end of the road it was on, since there is

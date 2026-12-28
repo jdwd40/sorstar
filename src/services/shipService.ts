@@ -1,4 +1,4 @@
-import type { Ship } from '../types/game'
+import type { EngineMake, Ship } from '../types/game'
 import { CARGO_UPGRADES, ENGINE_UPGRADES, engineAtLevel, type EngineTier } from '../data/gameData'
 
 /**
@@ -28,7 +28,7 @@ export function reconcileStep(level: unknown, step: unknown): number {
   return Math.min(MAX_STEP, Math.max(0, tier) * STEPS_PER_LEVEL + past)
 }
 
-type EngineShip = Pick<Ship, 'engineLevel'> & Partial<Pick<Ship, 'engineStep'>>
+type EngineShip = Pick<Ship, 'engineLevel'> & Partial<Pick<Ship, 'engineStep' | 'engineMake' | 'navTier'>>
 type CargoShip = Pick<Ship, 'cargoLevel'> & Partial<Pick<Ship, 'cargoStep'>>
 
 export const engineStep = (ship: EngineShip): number => reconcileStep(ship.engineLevel, ship.engineStep)
@@ -73,6 +73,14 @@ export const nextAnchor = (step: number): number =>
 
 export type EngineSpec = Pick<EngineTier, 'fuelPerLy' | 'acceleration' | 'topSpeed'>
 
+/** What each other maker's engine does to the yard's figures at the same step. */
+export const ENGINE_MAKES: Record<EngineMake, { name: string; fuel: number; acceleration: number }> = {
+  kestrel: { name: 'Kestrel Sprint', fuel: 1.1, acceleration: 1.12 },
+  orlov: { name: 'Orlov Frugal', fuel: 0.9, acceleration: 0.9 },
+}
+/** Share of cruise fuel each computer tier saves. */
+export const NAV_FUEL_SAVING: readonly number[] = [0, 0.03, 0.06]
+
 export const engineSpecAt = (step: number): EngineSpec => engineAtLevel(step / STEPS_PER_LEVEL)
 
 /** Whole bays. On an anchor exactly the tier; between two, in proportion. */
@@ -84,7 +92,17 @@ export function capacityAt(step: number): number {
 }
 
 /** What this ship's engine does, and how much its hold takes. For every screen and every rule that asks. */
-export const engineSpec = (ship: EngineShip): EngineSpec => engineSpecAt(engineStep(ship))
+export function engineSpec(ship: EngineShip): EngineSpec {
+  const { fuelPerLy, acceleration, topSpeed } = engineSpecAt(engineStep(ship))
+  const make = ship.engineMake ? ENGINE_MAKES[ship.engineMake] : undefined
+  const saved = NAV_FUEL_SAVING[ship.navTier ?? 0] ?? 0
+  const round = (v: number) => Math.round(v * 1000) / 1000
+  return {
+    fuelPerLy: round(fuelPerLy * (make?.fuel ?? 1) * (1 - saved)),
+    acceleration: round(acceleration * (make?.acceleration ?? 1)),
+    topSpeed,
+  }
+}
 export const holdCapacity = (ship: CargoShip): number => capacityAt(cargoStep(ship))
 
 /** The engine as a tier, tenths and all, for whatever is priced by `engineLevel`. */

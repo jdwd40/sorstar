@@ -27,6 +27,8 @@ import { cleanInsurance } from './insuranceService'
 import { cleanHardship } from './hardshipService'
 import { cleanRecoveries } from './recoveryService'
 import { cleanPriceHistory } from './priceHistoryService'
+import { RESERVE_CAPACITY } from './outfittingService'
+import { ENGINE_MAKES } from './shipService'
 import { cargoStep, engineStep, withStep } from './shipService'
 import { cleanCondition, cleanRepairs, cleanStrainMs } from './engineConditionService'
 import { cleanReceipts, cleanStoredUnits } from './propulsionService'
@@ -306,6 +308,7 @@ export function migrate(raw: GameState): GameState {
       ...withStep(withStep(state.ship, 'engine', engineStep(state.ship)), 'cargo', cargoStep(state.ship)),
       propulsionUnits: cleanStoredUnits(state.ship.propulsionUnits, tankCapacity(state.ship)),
       ...(state.ship.fuelPart === undefined ? {} : { fuelPart: cleanFuelPart(state.ship.fuelPart) }),
+      ...cleanOutfit(state.ship),
       engineCondition: cleanCondition(state.ship.engineCondition),
       engineStrainMs: cleanStrainMs(state.ship.engineStrainMs),
     },
@@ -347,6 +350,18 @@ function cleanDebtTerms(raw: Record<string, unknown>): Partial<Debt> {
     if (v !== undefined && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) delete kept[name]
   }
   return kept as Partial<Debt>
+}
+
+/** Outfitting read from a save: what can be read is kept, the rest is as not fitted. */
+function cleanOutfit(ship: GameState['ship']): Partial<GameState['ship']> {
+  const within = (v: unknown, top: number) => (typeof v === 'number' && v > 0 ? Math.min(top, Math.floor(v)) : 0)
+  return {
+    ...(ship.engineMake === undefined ? {} : { engineMake: ship.engineMake in ENGINE_MAKES ? ship.engineMake : undefined }),
+    ...(ship.navTier === undefined ? {} : { navTier: within(ship.navTier, 2) }),
+    ...(ship.shielding === undefined ? {} : { shielding: within(ship.shielding, 2) }),
+    ...(ship.reserveUnits === undefined ? {} : { reserveUnits: within(ship.reserveUnits, RESERVE_CAPACITY) }),
+    ...(ship.refits === undefined ? {} : { refits: within(ship.refits, Number.MAX_SAFE_INTEGER) }),
+  }
 }
 
 /** Money owed, with whatever a later build has added to it. One that names itself and an amount is kept: losing a debt quietly is a gift, and losing a loan's id a bill. */
