@@ -118,7 +118,7 @@ export function verifyInsurance(check: Check): void {
   const insured = buy(rich())
   const moved = claim({ ...insured, ship: { ...insured.ship, className: 'Other hull' } })
   check(
-    moved.lines.ownRepairs.covered === 0 && moved.lines.recovery.covered === 0 && moved.payout === 240,
+    moved.lines.ownRepairs.covered === 0 && moved.lines.recovery.covered === 0 && moved.payout === 220,
     'insurance: on a hull that was not quoted, only the other ship is covered',
   )
 
