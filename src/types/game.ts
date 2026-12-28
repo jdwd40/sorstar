@@ -414,6 +414,8 @@ export interface VoyageFuel {
   filled: number
   /** Metres' worth of fuel burned beyond cruise, by flying fast. */
   effort: number
+  /** Metres covered with nothing in the tank: gliding to the shoulder, or under tow. They burn nothing. */
+  coasted?: number
   /** `ship.propulsionUnits` as last written, to notice fuel an older build has sold. */
   spare: number
   stops: FuelStop[]

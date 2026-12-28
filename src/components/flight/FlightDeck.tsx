@@ -39,6 +39,8 @@ interface FlightDeckProps {
   releaseStop: (stopId: string) => void
   /** The next service stop, and the berth once the ship is there. */
   stops?: (now: FlightReadout) => ReactNode
+  /** Set while the ship stands dry: goes above everything else there is to press. */
+  rescue?: ReactNode
   /** Set after a collision: takes the place of the controls and everything under them. */
   recovery?: ((now: FlightReadout) => ReactNode) | null
   /** Whatever goes under the controls, given the figures on show. */
@@ -180,6 +182,7 @@ export default function FlightDeck({
   setManual,
   releaseStop,
   stops,
+  rescue,
   recovery,
   children,
 }: FlightDeckProps) {
@@ -227,6 +230,8 @@ export default function FlightDeck({
     ? 'Paused'
     : recovery
       ? 'Waiting for recovery'
+    : owned && now.roadside?.owner === 'fuel'
+      ? 'Out of fuel'
     : owned && now.roadside?.owner === 'patrol'
       ? 'Pulled over'
       : visiting && stage
@@ -289,6 +294,7 @@ export default function FlightDeck({
       ) : (
         <>
           <PatrolPanel route={route} now={now} paused={paused} />
+          {rescue}
 
           {/* Under the controls while there are any, so they stay put; the berth goes above what is left of them. */}
           {visiting && stops?.(now)}

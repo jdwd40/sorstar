@@ -37,8 +37,11 @@ import {
   cleanVoyageFuel,
   effortLimit,
   fuelOf,
+  glided,
   readFuel,
   stopsReserved,
+  plannedFills,
+  tankMetres,
   tripPlan,
   withFuel,
   withTank,
@@ -66,12 +69,6 @@ import { arrive, cannotLeave, depart, flightReserve, type TravelResult } from '.
  * device, a frozen tab - nobody was steering, so the autopilot flew it.
  */
 export const MANUAL_GAP_MS = 2_000
-
-/** Whether a pilot may burn what the ship needs to reach port. Not until there is help for a dry tank (#51). */
-const PILOT_MAY_RUN_DRY = false
-
-/** Spare fuel below which a pilot is told the ship is saving it. */
-const SAVING_UNITS = 0.25
 
 /** A sanity bound on booked days read from a save. The longest trip is 9 ly. */
 const MAX_GAME_DAYS = 60
@@ -335,7 +332,10 @@ export function syncJourney(
     neighbours: watched ? neighbours : undefined,
     handling,
     effortLimit: fuel ? effortLimit(fuel, route, journey.flight.distance) : undefined,
-    mayRunDry: PILOT_MAY_RUN_DRY,
+    // A pilot may burn what the ship needs to reach port: there is help for a dry tank (#51).
+    mayRunDry: fuel !== null,
+    tankMetres: fuel ? tankMetres(fuel, route) : undefined,
+    fills: fuel ? plannedFills(fuel, route) : undefined,
     itinerary: fuel ? itineraryOf(fuel, route, journey.flight.distance) : undefined,
     stay: fuel?.stay,
     wallet:
@@ -366,9 +366,9 @@ export function syncJourney(
   }
   const served = burnt && servePlan(charged, journey, route, step.flight, burnt)
   const paid = served?.state ?? charged
-  const used = served?.fuel ?? null
+  const used = served ? glided(served.fuel, route, flight.distance) : null
   const after = used && readFuel(used, route, state.ship, flight.distance)
-  if (after) readout.fuel = { ...after, saving: byHand && !PILOT_MAY_RUN_DRY && after.slack < SAVING_UNITS }
+  if (after) readout.fuel = after
   if (used) readout.remainingMs += stopsLeft(used) * PLANNED_STOP_MS
 
   if (step.flight.docked) {
@@ -442,7 +442,7 @@ function syncRecovery(state: GameState, journey: Journey, route: FlightRoute, no
   if (crash) readout.crash = crash
   const fuel = fuelOf(state, journey)
   const gauge = fuel && readFuel(fuel, route, state.ship, distance)
-  if (gauge) readout.fuel = { ...gauge, saving: false }
+  if (gauge) readout.fuel = gauge
   const waiting: GameState = {
     ...state,
     voyage: { ...state.voyage!, incident: { ...incident, ms } },

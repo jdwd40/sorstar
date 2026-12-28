@@ -1,4 +1,4 @@
-import type { GameState, LogEntry, Rules } from '../types/game'
+import type { FuelStop, GameState, LogEntry, Rules } from '../types/game'
 import { GAME_TARGET_NET_WORTH, withLog } from '../data/gameData'
 import { DRIVE_STEP_MS, TRAFFIC_GAP_MS, shipIsOwned, type Contact, type FlightInput, type FlightReadout, type Neighbours } from '../flight'
 import type { GameStore } from './gameStore'
@@ -11,6 +11,7 @@ import { buyFuel, repairEngine } from './serviceStop'
 import { incidentUnderWay, recordContact } from './incidentService'
 import { skipRecovery } from './recoveryService'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
+import { approveStop, takeRescue, type RescueOffer } from './fuelRescueService'
 import { cancelStation, leaveStation, requestStation } from './stationService'
 import { marketEventLogEntries } from './marketEventService'
 import { SaveConflictError } from './saveConflict'
@@ -400,6 +401,16 @@ export class GameSession {
   /** Leaves the berth, for nothing, at the next gap in the traffic. */
   leaveStation(): ActionResult {
     return this.adjustJourney(leaveStation)
+  }
+
+  /** Takes one of the ways on for a ship standing dry, as it was shown. */
+  takeRescue(offer: RescueOffer): ActionResult {
+    return this.adjustJourney((state) => takeRescue(state, offer))
+  }
+
+  /** Adds the fuel stop the player was shown to the plan. */
+  approveFuelStop(stop: FuelStop): ActionResult {
+    return this.adjustJourney((state) => approveStop(state, stop))
   }
 
   /** Takes or turns down the radio call on the air. Leaving it alone needs no call here. */

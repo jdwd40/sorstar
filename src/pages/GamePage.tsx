@@ -8,6 +8,8 @@ import MarketPanel from '../components/MarketPanel'
 import TravelPanel from '../components/TravelPanel'
 import ArrivalReport from '../components/ArrivalReport'
 import FlightDeck from '../components/flight/FlightDeck'
+import RescuePanel from '../components/flight/RescuePanel'
+import { isDry } from '../services/fuelRescueService'
 import RecoveryPanel from '../components/flight/RecoveryPanel'
 import { incidentUnderWay } from '../services/incidentService'
 import FlightDesk from '../components/flight/FlightDesk'
@@ -183,6 +185,8 @@ export default function GamePage() {
     driveJourney,
     crashJourney,
     skipRecovery,
+    takeRescue,
+    approveFuelStop,
     setJourneyPaused,
     setManualControl,
     releaseStop,
@@ -382,6 +386,7 @@ export default function GamePage() {
             tick={tickJourney}
             drive={driveJourney}
             onContact={crashJourney}
+            rescue={isDry(game) ? <RescuePanel game={game} take={(offer) => runFlight(takeRescue(offer))} /> : null}
             recovery={
               incidentUnderWay(game)
                 ? (now) => (
@@ -416,6 +421,7 @@ export default function GamePage() {
                 now={now}
                 answerCall={(id, accept) => runFlight(answerCall(id, accept))}
                 markPlanet={(id) => runFlight(markPlanet(id))}
+                approveStop={(stop) => runFlight(approveFuelStop(stop))}
                 engageAutopilot={() => runFlight(setManualControl(false))}
               />
             )}

@@ -148,6 +148,9 @@ export interface FlightReadout {
 
 /** Metered fuel, in units, fractions and all. See `readFuel`. */
 export interface FuelGauge {
+  /** Metres' worth burned by flying fast, and metres covered on nothing. See `VoyageFuel`. */
+  effort: number
+  coasted: number
   aboard: number
   /** To the dock from here, at cruise. */
   needed: number
@@ -159,8 +162,6 @@ export interface FuelGauge {
   range: number
   capacity: number
   room: number
-  /** The pilot is held to cruise so that the ship can still reach port. */
-  saving: boolean
 }
 
 /** A ship at the departure berth, about to leave. */

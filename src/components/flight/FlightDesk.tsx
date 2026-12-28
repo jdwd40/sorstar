@@ -9,10 +9,11 @@ import { journeyRoute } from '../../services/journeyService'
 import { flightManifest } from '../../services/manifestService'
 import { quoteTripFuel } from '../../services/propulsionService'
 import { hasPrepaidFuel, shipTank } from '../../services/serviceStop'
-import type { GameState } from '../../types/game'
+import type { FuelStop, GameState } from '../../types/game'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 import { IconCargo } from '../ui/Icons'
 import FuelLine from './FuelLine'
+import FuelWarning from './FuelWarning'
 import RadioCard from './RadioCard'
 
 interface FlightDeskProps {
@@ -20,6 +21,8 @@ interface FlightDeskProps {
   now: FlightReadout
   answerCall: (callId: string, accept: boolean) => void
   markPlanet: (planetId: string | null) => void
+  /** Adds the fuel stop the player was shown. */
+  approveStop: (stop: FuelStop) => void
   /** Hands the ship over before the pilot looks down to read. */
   engageAutopilot: () => void
 }
@@ -30,7 +33,7 @@ const signed = (n: number): string => `${n < 0 ? '-' : '+'}${fmtMoney(Math.abs(n
  * The trader's side of the bridge: radio calls, and the ship's papers for
  * anyone who wants them. Reading only. Closed, it is one button.
  */
-export default function FlightDesk({ game, now, answerCall, markPlanet, engageAutopilot }: FlightDeskProps) {
+export default function FlightDesk({ game, now, answerCall, markPlanet, approveStop, engageAutopilot }: FlightDeskProps) {
   const [open, setOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   const id = useId()
@@ -78,11 +81,7 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
         </p>
       )}
 
-      {now.fuel?.saving && (
-        <p role="status" className="text-sm text-amber-200">
-          Held to cruise speed: no fuel to spare for going faster.
-        </p>
-      )}
+      <FuelWarning game={game} now={now} approve={approveStop} />
 
       <RadioCard
         game={game}
