@@ -8,7 +8,6 @@ const LINE: readonly [LossName, string][] = [
   ['recovery', 'Tow'],
   ['ownRepairs', 'Your repairs'],
   ['thirdParty', "Other side's costs"],
-  ['cargoLoss', 'Cargo lost, at cost'],
   ['fines', 'Fines'],
 ]
 
@@ -41,12 +40,6 @@ export default function RecoveryStatement({ report, insurerId }: { report: Recov
             </div>
           )
         })}
-        {claim.reimbursement > 0 && (
-          <>
-            <dt>Paid to you for lost cargo</dt>
-            <dd className="text-right text-emerald-200">+{fmtMoney(claim.reimbursement)}</dd>
-          </>
-        )}
         <dt className="font-semibold text-white">{report.owed > 0 ? 'You pay now' : 'You pay'}</dt>
         <dd className="text-right font-semibold text-white">{fmtMoney(report.paid)}</dd>
         {report.owed > 0 && (
@@ -62,9 +55,15 @@ export default function RecoveryStatement({ report, insurerId }: { report: Recov
         </p>
       )}
       {lost.length > 0 && (
-        <p className="num mt-2">
-          Lost: {lost.map(([id, units]) => `${fmt(units)} ${COMMODITY_MAP[id].name}`).join(', ')}.
-        </p>
+        // Goods already paid for: a loss, but nothing to pay here.
+        <div className="num mt-3 border-t border-amber-400/30 pt-2">
+          <p>Cargo lost: {lost.map(([id, units]) => `${fmt(units)} ${COMMODITY_MAP[id].name}`).join(', ')}.</p>
+          <p className="text-slate-300">
+            It cost you {fmtMoney(claim.lines.cargoLoss.gross)} when you bought it, and is not part of the bill.
+          </p>
+          {claim.lines.cargoLoss.covered > 0 && <p className="text-emerald-200">You are paid {fmtMoney(claim.lines.cargoLoss.covered)} for it by {insurer}.</p>}
+          {claim.lines.cargoLoss.byOther > 0 && <p className="text-emerald-200">You are paid {fmtMoney(claim.lines.cargoLoss.byOther)} for it by the other side.</p>}
+        </div>
       )}
       <Deadlines report={report} />
     </section>

@@ -26,24 +26,17 @@ interface Sign {
 function signFor(route: FlightRoute, now: FlightReadout, roadside: RoadsideReadout, signs: readonly CameraSign[]): Sign {
   const { patrolAhead } = roadside
   const camera = signs.find((s) => now.distance >= s.distance && now.distance < s.cameraAt)
-  if (camera) {
-    return {
-      text: `Speed camera in ${fmtAhead(camera.cameraAt - now.distance)}`,
-      said: `Speed camera ahead. The limit is ${now.speedLimit}.`,
-      tone: 'notice',
-    }
-  }
+  const cameraIn = camera && `camera in ${fmtAhead(camera.cameraAt - now.distance)}`
   if (patrolAhead) {
     const { patrol, distanceAhead } = patrolAhead
-    if (now.distance >= patrol.from) {
-      return { text: 'Patrol watching this stretch', said: `Patrol watching. The limit is ${now.speedLimit}.`, tone: 'notice' }
-    }
+    const watching = now.distance >= patrol.from
     return {
-      text: `Patrol ahead in ${fmtAhead(distanceAhead)}`,
-      said: `Patrol ahead. The limit is ${now.speedLimit}.`,
+      text: `${watching ? 'Patrol watching this stretch' : `Patrol ahead in ${fmtAhead(distanceAhead)}`}${cameraIn ? `, ${cameraIn}` : ''}`,
+      said: `${watching ? 'Patrol watching' : 'Patrol ahead'}${camera ? ', and a speed camera' : ''}. The limit is ${now.speedLimit}.`,
       tone: 'notice',
     }
   }
+  if (camera) return { text: `Speed ${cameraIn}`, said: `Speed camera ahead. The limit is ${now.speedLimit}.`, tone: 'notice' }
   const limit = route.signs.find(
     (sign) => sign.kind === 'limit' && now.distance >= sign.distance && now.distance < sign.appliesAt,
   )
