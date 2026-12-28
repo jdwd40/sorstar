@@ -15,7 +15,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three'
-import { laneCentre, type FlightRoute, type RoadSection } from '../../../flight'
+import { MERGE_LENGTH, SLIP_LENGTH, laneCentre, type FlightRoute, type RoadSection } from '../../../flight'
 import { hashString } from '../../../utils/hash'
 import { sequence, tint, type Kit } from './kit'
 import { arrowsOn } from './roadMarks'
@@ -46,6 +46,13 @@ const BORE_ARC = 6
 export const BORE_MARGIN = 4
 /** From one tunnel lamp to the next. */
 export const LAMP_GAP = 40
+/** A guard rail stands this far outside the road, from this high to this high. */
+const RAIL_OUT = 2.4
+const RAIL = [-3.2, -1.5] as const
+/** On the slow side it is only a kerb, under the keel of any ship told to pull over there. */
+const KERB = [-4, -3.4] as const
+/** No rail this near a crossing that slip roads run to, nor beside a stop on the way in or out of it. */
+const RAMP_ROOM = 960
 /** A road this far off the ground stands on piers. */
 const PIER_HEIGHT = 5
 
@@ -73,11 +80,19 @@ const EDGE_TONES: Partial<Record<RoadSection['feature'], string>> = {
   tunnel: '#fde68a',
 }
 
+/** Something along the side of the road. */
+interface Edging {
+  x: number
+  stands: boolean
+}
+
 interface Strip {
   color(distance: number): [number, number, number]
   /** Left and right edge at a distance along the road. */
   edges: (distance: number) => [number, number]
   height: number
+  /** How much higher its right edge is than its left, for something that stands up. 0 where there is a gap in it. */
+  rise?: (distance: number) => number
 }
 
 /** One stretch of road. Its buffers are written again each time it is moved up to the front. */
@@ -142,6 +157,22 @@ export class RoadSections {
           height: shape.otherHeight - 4,
         },
       )
+      // Guard rails, with a line of light along the top of each.
+      const steel = plain('#26344f')
+      const dimmed = new Map([...edgeTones].map(([feature, tone]) => [feature, tone.map((c) => c * 0.55) as [number, number, number]]))
+      const quiet = tint('#3b5f86')
+      const line: Strip['color'] = (s) => dimmed.get(shape.section(s).feature) ?? quiet
+      for (const [at, [foot, top]] of [
+        [this.kerb, KERB],
+        [this.rightRail, RAIL],
+        [this.farRail, RAIL],
+      ] as const) {
+        const edges = (s: number): [number, number] => [at(s).x, at(s).x]
+        this.strips.push(
+          { color: steel, edges, height: foot, rise: (s) => (at(s).stands ? top - foot : 0) },
+          { color: line, edges, height: top, rise: (s) => (at(s).stands ? 0.32 : 0) },
+        )
+      }
     }
 
     const surface = kit.own(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }))
@@ -158,7 +189,7 @@ export class RoadSections {
     const lit = kit.own(new MeshBasicMaterial())
     const stone = kit.paint('#ffffff')
     const lightSlots = Math.ceil(SECTION / LIGHT_GAP) * 4
-    const boxSlots = keepLeft ? 360 : Math.ceil(SECTION / DASH_GAP) * 6 + lightSlots
+    const boxSlots = keepLeft ? 640 : Math.ceil(SECTION / DASH_GAP) * 6 + lightSlots
     const tunnels = route.road.sections.some((section) => section.tunnel)
     const around = borePoints([0, 1]).length
     const boreIndex: number[] = []
@@ -208,6 +239,36 @@ export class RoadSections {
     }
   }
 
+  /** The kerb outside the slow side, and the rails down the middle and beyond the other road: how far across, and whether there is one here. */
+  private readonly kerb = (s: number): Edging => {
+    const { shape } = this.path
+    const { slip, tunnel } = shape.section(s)
+    const stands = !tunnel && slip === 'none' && this.between(s) && !this.open(s)
+    return { x: shape.own(s)[0] - 1.2 - shape.shoulder(s) - RAIL_OUT, stands }
+  }
+  private readonly rightRail = (s: number): Edging => {
+    const { shape } = this.path
+    const { tunnel, feature } = shape.section(s)
+    // A trunk road has a wall there.
+    return { x: shape.own(s)[1] + RAIL_OUT, stands: !tunnel && feature !== 'trunk' }
+  }
+  private readonly farRail = (s: number): Edging => {
+    const { shape } = this.path
+    const stands = !shape.section(s).tunnel && this.between(s) && this.route.road.crossings.every((c) => Math.abs(c.distance - s) >= RAMP_ROOM)
+    return { x: shape.other(s)[1] + 1.2 + shape.shoulder(s) + RAIL_OUT, stands }
+  }
+  /** Between the ports, and not past either of them. */
+  private readonly between = (s: number): boolean => s > 0 && s < this.route.length
+
+  /** Whether the slow side is open here, for a slip road to a stop or to a crossing. */
+  private open(s: number): boolean {
+    const { route } = this
+    return (
+      route.exits.some(({ distance }) => s > distance - 40 && s < distance + SLIP_LENGTH + MERGE_LENGTH + 40) ||
+      route.road.crossings.some(({ distance }) => Math.abs(distance - s) < RAMP_ROOM)
+    )
+  }
+
   /**
    * Lays the road around `distance`, with `centre` at the scene's origin. What
    * is well behind the ship is drawn only for a view that is `turned`.
@@ -242,10 +303,11 @@ export class RoadSections {
     for (const strip of this.strips) {
       for (let i = 0; i <= this.steps; i++) {
         const s = start + (i / this.steps) * SECTION
-        for (const lateral of strip.edges(s)) {
-          const p = put(s, lateral, strip.height)
+        const [left, right] = strip.edges(s)
+        const tone = strip.color(s)
+        for (const p of [put(s, left, strip.height).clone(), put(s, right, strip.height + (strip.rise?.(s) ?? 0))]) {
           at.setXYZ(v, p.x, p.y, p.z)
-          color.setXYZ(v, ...strip.color(s))
+          color.setXYZ(v, ...tone)
           v++
         }
       }
@@ -274,7 +336,11 @@ export class RoadSections {
     const keepLeft = route.rules === 'keep-left'
     for (let s = start; s < start + SECTION; s += DASH_GAP) {
       const [left, right] = path.edges(s)
-      addBox(s, (left + right) / 2, -3.95, [right - left, 0.1, 1.4], '#1f2756')
+      if (keepLeft && shape.section(s).tunnel) {
+        // The light each lamp throws on the road, brightest under it.
+        addBox(s, (left + right) / 2, -3.96, [right - left, 0.08, 17], '#151c44')
+        addBox(s, (left + right) / 2, -3.94, [(right - left) * 0.86, 0.08, 9], '#1b2351')
+      } else addBox(s, (left + right) / 2, -3.95, [right - left, 0.1, 1.4], '#1f2756')
       for (const line of shape.lines(s)) addBox(s, line, -3.8, [0.7, 0.1, 14], '#a5b4fc')
       for (const line of shape.otherLines(s)) addBox(s, line, otherHeight - 3.8, [0.7, 0.1, 14], '#8a6456')
     }
@@ -309,10 +375,12 @@ export class RoadSections {
         [from - 4, otherHeight, '#fb923c'],
         [to + 4 + out, otherHeight, '#fb923c'],
       ]
-      for (const [lateral, height, paint] of pairs) {
-        addBox(s, lateral, height - 1, [0.8, 7, 0.8], '#334155')
-        shine(s, lateral, height + 3, paint)
-      }
+      pairs.forEach(([lateral, height, paint], i) => {
+        // On the shoulder a ship may be told to stop: its lamps are low enough to rest over.
+        const low = i === 0 && out > 1
+        addBox(s, lateral, height - (low ? 3.7 : 1), [0.8, low ? 1 : 7, 0.8], '#334155')
+        shine(s, lateral, height + (low ? -3 : 3), paint)
+      })
     }
     spots.needsUpdate = true
     glows.needsUpdate = true
@@ -353,6 +421,20 @@ export class RoadSections {
         )
       }
     }
+    this.reflect(start, addBox)
+    for (const { distance, width, kind } of road.crossings) {
+      if (kind !== 'over') continue
+      // The dark under a bridge, a shade lighter at either edge of it.
+      const half = width / 2
+      for (let s = Math.max(start, distance - half - 6); s < Math.min(start + SECTION, distance + half + 6); s += 12) {
+        const deep = Math.abs(s + 6 - distance) < half - 6
+        const [left, right] = shape.own(s)
+        const [from, to] = shape.other(s)
+        const verge = shape.shoulder(s)
+        addBox(s + 6, (left - verge + right) / 2, -3.92, [right - left + verge, 0.08, 12.2], deep ? '#060918' : '#090d22')
+        addBox(s + 6, (from + to + verge) / 2, shape.otherHeight - 3.92, [to - from + verge, 0.08, 12.2], deep ? '#060918' : '#090d22')
+      }
+    }
     for (let s = start; s < start + SECTION; s += DASH_GAP) {
       const { feature, tunnel, throughLanes } = shape.section(s)
       const [left, right] = shape.own(s)
@@ -361,6 +443,17 @@ export class RoadSections {
         for (const lateral of [left - 3, right + 3]) addBox(s, lateral, 22, [0.8, 1.2, 14], '#fde68a')
         // A rib overhead, close enough together to feel the speed by.
         addBox(s, (left + right) / 2, BORE_CROWN - 2.5, [(right - left) * 0.5, 1.2, 2], '#57534e')
+        // Lamps under it, a lit kerb, and a green light over each way out on foot.
+        for (const side of [-1, 1]) addBox(s, (left + right) / 2 + side * (right - left) * 0.16, BORE_CROWN - 3.4, [4.5, 0.5, 9], '#fff3c4')
+        // All of it back against the wall, which the widest hull only just clears.
+        for (const lateral of [left - 3.8, right + 3.8]) {
+          addBox(s, lateral, 2, [0.5, 11, 1.6], '#4a423d')
+          for (const on of [DASH_GAP / 4, (DASH_GAP * 3) / 4]) addBox(s + on, lateral, -2.9, [0.6, 0.7, 1.6], '#fbbf24')
+        }
+        if (Math.round(s / DASH_GAP) % 6 === 0) {
+          addBox(s + 12, left - 3.8, 0.5, [0.5, 8, 5], '#14532d')
+          addBox(s + 12, left - 3.8, 6, [0.6, 1.8, 6], '#34d399')
+        }
         continue
       }
       const middle = (right + from) / 2
@@ -379,6 +472,35 @@ export class RoadSections {
       const clear = road.crossings.every((crossing) => Math.abs(crossing.distance - s) > crossing.width / 2 + 12)
       if (clear && Math.round(s / DASH_GAP) % 2 === 0) {
         for (const lateral of [left, right, from, to]) addBox(s, lateral, -10 - lift / 2, [5, lift, 5], '#334155')
+      }
+    }
+  }
+
+  /** Studs in the road and lit heads on its rails, spaced evenly: how near and how fast can be told from them. */
+  private reflect(start: number, addBox: (s: number, lateral: number, height: number, size: number[], paint: string) => void): void {
+    const { shape } = this.path
+    for (let s = start + DASH_GAP / 2; s < start + SECTION; s += DASH_GAP) {
+      const { feature, tunnel } = shape.section(s)
+      const [left, right] = shape.own(s)
+      // Half way between one lane dash and the next.
+      for (const line of shape.lines(s)) addBox(s, line, -3.8, [0.6, 0.24, 0.9], '#e0f2fe')
+      for (const on of [-DASH_GAP / 4, DASH_GAP / 4]) {
+        addBox(s + on, left + 0.9, -3.8, [0.7, 0.3, 1], '#fca5a5')
+        addBox(s + on, right - 0.9, -3.8, [0.7, 0.3, 1], '#e0f2fe')
+      }
+      // A frontier road has a third as many lit heads, and nobody lights the far side of it.
+      if (tunnel || (feature === 'frontier' && Math.round((s - DASH_GAP / 2) / DASH_GAP) % 3 !== 0)) continue
+      const head = feature === 'frontier' ? '#fbbf24' : '#67e8f9'
+      const kerb = this.kerb(s)
+      if (kerb.stands) addBox(s, kerb.x, -3.35, [0.8, 0.6, 3], head)
+      for (const [rail, tone] of [
+        [this.rightRail(s), head],
+        [feature === 'frontier' ? null : this.farRail(s), '#fb923c'],
+      ] as const) {
+        if (!rail?.stands) continue
+        const lateral = rail.x
+        addBox(s, lateral, -2.4, [0.7, 3.4, 0.7], '#1e293b')
+        addBox(s, lateral, -0.2, [0.8, 1.7, 0.8], tone)
       }
     }
   }

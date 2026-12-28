@@ -54,13 +54,20 @@ export function verifyTrafficDrawing(check: Check): void {
   let parts = 0
   for (const model of Object.values(VEHICLE_MODELS)) {
     for (const trailer of model.trailers.length > 0 ? [false, true] : [false]) {
-      const { size, layers, panel } = buildUnit(model.id, trailer)
+      const { size, layers, near, panel } = buildUnit(model.id, trailer)
       const box = new Box3()
       for (const layer of LAYERS) {
         const geometry = layers[layer]
         if (!geometry) continue
         geometry.computeBoundingBox()
         box.union(geometry.boundingBox!)
+        geometry.dispose()
+      }
+      // The fine parts stay inside the same outline.
+      const outline = box.clone().expandByScalar(0.3)
+      for (const geometry of Object.values(near)) {
+        geometry.computeBoundingBox()
+        if (!outline.containsBox(geometry.boundingBox!)) wrong.push(`${model.id}${trailer ? '+' : ''} near ${JSON.stringify(geometry.boundingBox)}`)
         geometry.dispose()
       }
       const [half, front] = [size.length / 2, size.length / 2 + (trailer ? model.hitch + 0.5 : 0)]
@@ -119,13 +126,32 @@ export function verifyTrafficDrawing(check: Check): void {
     return fleet.counts()!.lamps
   }
   check(
-    lamps(make('van')) === 0 && lamps(make('van', { indicating: 'left' })) === 2 && lamps(make('ore-train', { indicating: 'right', braking: true })) === 3 &&
+    lamps(make('van')) === 0 && lamps(make('van', { indicating: 'left' })) === 2 && lamps(make('ore-train', { indicating: 'right', braking: true })) === 5 &&
       lamps(make('van', { parked: true })) === 4 && lamps(make('patrol-cruiser')) === 2,
-    'traffic drawing: indicators show at both ends on one side, brakes at the stern, hazards all round, beacons on the roof',
+    'traffic drawing: indicators show at both ends on one side, brakes in two clusters and a bar at the stern, hazards all round, beacons on the roof',
   )
   fleet.update([make('ore-train')], new Vector3(0, 5, -300 - train.units![2].offset), place)
   check(fleet.counts()!.shapes === 3, 'traffic drawing: only the part the camera is inside is left out')
   check(blinkAt(0, false) && !blinkAt(400, false) && blinkAt(400, true), 'traffic drawing: lamps flash on the flight clock, and stay lit for reduced motion')
+
+  // --- What is only drawn close by ---------------------------------------------------
+  const at300 = (away: number, over: Partial<TrafficVehicle> = {}) => {
+    fleet.update([make('box-hauler', { distance: away, ...over })], new Vector3(0, 0, 0), place)
+    return fleet.counts()!
+  }
+  const fine = [200, 330, 345, 370, 400, 345, 330, 200].map((away) => at300(away).fine)
+  check(fine.join() === '1,1,1,1,0,0,1,1', `traffic drawing: seams and hinges are laid over a vehicle as it nears, without flicker at the line (${fine})`)
+  check(
+    [200, 400, 1200].every((away) => at300(away).shapes === 1 && at300(away).boxes === 0 && at300(away).jets === 2) && at300(1500).boxes === 1,
+    'traffic drawing: the shape under them is the same at any distance, and its engines burn',
+  )
+  const behind = (id: keyof typeof VEHICLE_MODELS) => buildUnit(id, false)
+  const [heavy, light] = [behind('box-hauler'), behind('shuttle')]
+  check(
+    heavy.brakes.length === 3 && light.brakes.length === 3 && heavy.brakes[0].width / heavy.size.width < 0.16 && light.brakes[0].width / light.size.width > 0.2 &&
+      Math.abs(heavy.jets[0].x) / heavy.size.width > 0.4 && Math.abs(light.jets[0].x) / light.size.width < 0.25,
+    'traffic drawing: a hauler has its lamps and engines at its corners, a car one low bar with them inboard',
+  )
 
   // --- A busy hour, flown -------------------------------------------------------------
   const director = new HighwayDirector(route, 11, { density: 'busy', conditions: { hour: 8 } })

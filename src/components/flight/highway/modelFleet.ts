@@ -1,8 +1,13 @@
 import {
+  AdditiveBlending,
   BoxGeometry,
+  BufferAttribute,
   Color,
+  CylinderGeometry,
+  DoubleSide,
   DynamicDrawUsage,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshBasicMaterial,
@@ -14,21 +19,25 @@ import {
   type Material,
   type Texture,
 } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { LIVERIES, VEHICLE_MODELS, type TrafficVehicle, type VehicleModelId } from '../../../flight'
 import type { Lifted } from '../recoveryScene'
 import type { Kit } from './kit'
 import type { RoadShape } from './roadShape'
-import { KEEL, LAYERS, buildUnit, type Layer, type UnitShape } from './vehicleShapes'
+import { KEEL, LAYERS, buildUnit, type UnitShape } from './vehicleShapes'
 import type { Place, Way } from './vehicles'
 
 /**
  * The vehicles of a keep-left road: each its own design, in its owner's
  * colours, every trailer where the flight model has it.
  *
- * Detail goes with distance. Close by a vehicle is all there, name and all;
- * past `detail` it is a box in the right colour and size; past `HAZE` it is
- * lost in the fog. Its lamps, and what its indicators say, are drawn at every
- * distance and every setting.
+ * Detail goes with distance. Close by a vehicle is all there, seams, hinges,
+ * name and all; past `detail` it is a box in the right colour and size; past
+ * `HAZE` it is lost in the fog. Its lamps, and what its indicators say, are
+ * drawn at every distance and every setting.
+ *
+ * One design is one draw call however many of it there are and whoever owns
+ * them, and one more for the fine parts of any that are close.
  */
 
 /** Nothing can be made out through the fog further off than this. */
@@ -37,6 +46,16 @@ const HAZE = 2700
 export const DETAIL = 1300
 export const LOW_DETAIL = 650
 const NAMES = 0.35
+/** Seams, ribs and hinges, as a share of the same: they are finer than a pixel further off. */
+const FINE = 0.26
+/** Once something is drawn in full it stays so until it is this much further off, so nothing flickers at the line. */
+const LINGER = 1.12
+/** Lamps are drawn larger than life from here on, so that a brake or an indicator still shows half a mile away. */
+const LAMP_REACH = 320
+const LAMP_GROWTH = 2.6
+/** The dark under a vehicle, just over the road's own markings. */
+const SHADE = KEEL - 0.12
+const SHADE_RANGE = 800
 
 /** Vehicles of one design at a time. Trailers get as much for each one pulled. */
 const ROOM = 64
@@ -51,11 +70,63 @@ const BEACON: Record<string, [Color, Color]> = {
   red: [new Color('#ef4444'), new Color('#f8fafc')],
 }
 const DIM = 0.22
+/** How bright the light round a lamp is, against the lamp itself. */
+const HALO = 0.5
+const HALOS = 400
+
+/** Every vehicle of one design, welded into one mesh that takes two colours for each. */
+interface Painted {
+  mesh: InstancedMesh
+  hull: InstancedBufferAttribute
+  stripe: InstancedBufferAttribute
+  used: number
+}
 
 interface Drawn {
   shape: UnitShape
-  meshes: [Layer, InstancedMesh][]
-  used: number
+  body: Painted
+  near: Painted | null
+}
+
+/**
+ * Paint for a welded vehicle: `coat` says whose colour a point takes. 0 is the
+ * owner's hull colour, 1 their stripe, 2 its own, and 3 its own and lit.
+ */
+function vehiclePaint(): MeshLambertMaterial {
+  const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true })
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', 'attribute float coat; attribute vec3 hullPaint; attribute vec3 stripePaint; varying float vLit;\n#include <common>')
+      .replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+        if (coat < 0.5) vColor.rgb *= hullPaint; else if (coat < 1.5) vColor.rgb *= stripePaint;
+        vLit = step(2.5, coat);`,
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', 'varying float vLit;\n#include <common>')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * vLit;
+        diffuseColor.rgb *= 1.0 - vLit;`,
+      )
+  }
+  material.customProgramCacheKey = () => 'vehicle-paint'
+  return material
+}
+
+/** One geometry from the layers of a shape. The layers themselves are used up. */
+function weld(layers: UnitShape['layers']): BufferGeometry | null {
+  const pieces = LAYERS.flatMap((layer, coat) => {
+    const geometry = layers[layer]
+    if (!geometry) return []
+    geometry.setAttribute('coat', new BufferAttribute(new Float32Array(geometry.getAttribute('position').count).fill(coat), 1))
+    return [geometry]
+  })
+  const merged = pieces.length > 0 ? mergeGeometries(pieces) : null
+  pieces.forEach((piece) => piece.dispose())
+  return merged
 }
 
 /** The names, one under another on a single texture. */
@@ -68,27 +139,41 @@ export class ModelFleet {
   private readonly lamps: InstancedMesh
   private readonly plates = new Map<string, InstancedMesh>()
   private readonly paints = new Map<string, [Color, Color]>()
-  private readonly materials: Record<Layer, Material>
+  private readonly paint = vehiclePaint()
+  private readonly jets: InstancedMesh
+  private readonly halos: InstancedMesh
+  private readonly shades: InstancedMesh
   private readonly scratch = new Object3D()
   private readonly part = new Object3D()
   private readonly matrix = new Matrix4()
   private readonly inverse = new Matrix4()
   private readonly eye = new Vector3()
   private readonly tone = new Color()
+  private readonly burns = new Map<string, Color>()
   private lit = 0
   private boxes = 0
+  private burning = 0
+  private glowing = 0
+  private shaded = 0
+  /** Which parts were drawn in full, and finely, in the last picture and in this one. */
+  private kept = { full: new Set<number>(), fine: new Set<number>() }
+  private keeping = { full: new Set<number>(), fine: new Set<number>() }
   detail = DETAIL
+  /** The soft light round lamps is the first thing a slow device does without. */
+  glow = true
 
   constructor(
     private readonly kit: Kit,
     private readonly shape: Pick<RoadShape, 'oncoming'>,
   ) {
-    const painted = kit.own(new MeshLambertMaterial({ flatShading: true, vertexColors: true }))
-    const glowing = kit.own(new MeshBasicMaterial({ vertexColors: true }))
-    this.materials = { hull: painted, stripe: painted, fixed: painted, lamp: glowing }
+    kit.own(this.paint)
     const cube = kit.own(new BoxGeometry(1, 1, 1))
     this.far = this.instanced(cube, kit.own(new MeshLambertMaterial({ flatShading: true })), 256, true)
     this.lamps = this.instanced(cube, kit.own(new MeshBasicMaterial()), LAMPS, true)
+    this.jets = this.instanced(kit.own(new CylinderGeometry(0.5, 0.5, 1, 12).rotateX(Math.PI / 2)), kit.own(new MeshBasicMaterial()), 256, true)
+    this.shades = this.instanced(kit.own(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), kit.light('#04060f'), 256, false)
+    const soft = { map: kit.glow, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }
+    this.halos = this.instanced(kit.sheet, kit.own(new MeshBasicMaterial(soft)), HALOS, true)
     for (const { id, paint } of Object.values(LIVERIES)) this.paints.set(id, [new Color(paint[0]), new Color(paint[1])])
     this.paintNames()
     for (const model of Object.values(VEHICLE_MODELS)) {
@@ -112,13 +197,20 @@ export class ModelFleet {
   private unit(id: VehicleModelId, trailer: boolean): void {
     const shape = buildUnit(id, trailer)
     const room = ROOM * (trailer ? VEHICLE_MODELS[id].trailers.length : 1)
-    const meshes = LAYERS.flatMap((layer): [Layer, InstancedMesh][] => {
-      const geometry = shape.layers[layer]
-      return geometry
-        ? [[layer, this.instanced(this.kit.own(geometry), this.materials[layer], room, layer === 'hull' || layer === 'stripe')]]
-        : []
-    })
-    this.units.set(trailer ? `${id}+` : id, { shape, meshes, used: 0 })
+    const painted = (layers: UnitShape['layers']): Painted | null => {
+      const geometry = weld(layers)
+      if (!geometry) return null
+      const coat = (name: string) => {
+        const attribute = new InstancedBufferAttribute(new Float32Array(room * 3), 3)
+        attribute.setUsage(DynamicDrawUsage)
+        geometry.setAttribute(name, attribute)
+        return attribute
+      }
+      const [hull, stripe] = [coat('hullPaint'), coat('stripePaint')]
+      return { mesh: this.instanced(this.kit.own(geometry), this.paint, room, false), hull, stripe, used: 0 }
+    }
+    this.units.set(trailer ? `${id}+` : id, { shape, body: painted(shape.layers)!, near: painted(shape.near) })
+    if (!this.burns.has(shape.burn)) this.burns.set(shape.burn, new Color(shape.burn))
   }
 
   /** Every carrier's name, each on a plate that shows its own row of one texture. */
@@ -163,11 +255,29 @@ export class ModelFleet {
     this.lamps.setColorAt(this.lit++, this.tone.copy(color).multiplyScalar(share))
   }
 
+  /** The light in the air round a lamp, square to the road. It thins out with distance as the fog does. */
+  private halo(color: Color, share: number, x: number, y: number, z: number, size: number, away: number): void {
+    if (!this.glow || this.glowing >= HALOS || away > this.detail) return
+    this.halos.setMatrixAt(this.glowing, this.at(x, y, z, size, size, 1))
+    this.halos.setColorAt(this.glowing++, this.tone.copy(color).multiplyScalar(share * HALO * Math.exp(-((away * 0.00085) ** 2))))
+  }
+
+  private put(painted: Painted, room: number, [hull, stripe]: [Color, Color]): boolean {
+    if (painted.used >= room) return false
+    painted.mesh.setMatrixAt(painted.used, this.scratch.matrix)
+    hull.toArray(painted.hull.array, painted.used * 3)
+    stripe.toArray(painted.stripe.array, painted.used * 3)
+    painted.used++
+    return true
+  }
+
   begin(): void {
-    for (const unit of this.units.values()) unit.used = 0
+    for (const { body, near } of this.units.values()) {
+      body.used = 0
+      if (near) near.used = 0
+    }
     for (const plate of this.plates.values()) plate.count = 0
-    this.lit = 0
-    this.boxes = 0
+    this.lit = this.boxes = this.burning = this.glowing = this.shaded = 0
   }
 
   /** `blink` is which half of its beat a flashing lamp is in. False if the camera is inside every part of it. */
@@ -220,19 +330,37 @@ export class ModelFleet {
     const drawn = this.units.get(i === 0 ? id : `${id}+`)!
     const paint = this.paints.get(vehicle.livery ?? '') ?? this.paints.get('highways')!
     const room = ROOM * (i === 0 ? 1 : count - 1)
-    if (away < this.detail && drawn.used < room) {
-      for (const [layer, mesh] of drawn.meshes) {
-        mesh.setMatrixAt(drawn.used, scratch.matrix)
-        if (layer === 'hull' || layer === 'stripe') mesh.setColorAt(drawn.used, paint[layer === 'hull' ? 0 : 1])
-      }
-      drawn.used++
-      if (away < this.detail * NAMES) this.name(vehicle, drawn.shape, width, length)
+    const key = vehicle.id * 8 + i
+    const within = (reach: number, before: Set<number>, now: Set<number>): boolean => {
+      if (away >= (before.has(key) ? reach * LINGER : reach)) return false
+      now.add(key)
+      return true
+    }
+    const { shape } = drawn
+    if (within(this.detail, this.kept.full, this.keeping.full) && this.put(drawn.body, room, paint)) {
+      if (drawn.near && within(this.detail * FINE, this.kept.fine, this.keeping.fine)) this.put(drawn.near, room, paint)
+      if (away < this.detail * NAMES) this.name(vehicle, shape, width, length)
+      this.burn(vehicle, shape, length)
     } else if (this.boxes < 256) {
       this.far.setMatrixAt(this.boxes, this.at(0, KEEL + height * 0.46, 0, width * 0.94, height * 0.92, length))
       this.far.setColorAt(this.boxes++, paint[0])
     }
-    this.signals(vehicle, i === 0, i === count - 1, width, height, length, VEHICLE_MODELS[id].beacon, blink)
+    if (away < SHADE_RANGE && this.shaded < 256) {
+      // On the road, however high the vehicle itself has been lifted.
+      this.shades.setMatrixAt(this.shaded++, this.at(0, SHADE - (way === 'on' ? (vehicle.lift ?? 0) : 0), 0, width * 1.06, 1, length * 1.01))
+    }
+    this.signals(vehicle, i === 0, i === count - 1, shape, width, height, length, VEHICLE_MODELS[id].beacon, blink, away)
     return true
+  }
+
+  /** Engines burn as hard as the vehicle is being driven: low while it brakes, barely lit when it is parked. */
+  private burn(vehicle: TrafficVehicle, { jets, burn }: UnitShape, length: number): void {
+    const effort = vehicle.parked ? 0.12 : vehicle.braking ? 0.3 : 0.5 + 0.5 * Math.min(1, Math.abs(vehicle.across ?? vehicle.speed) / 240)
+    for (const { x, y, width, height } of jets) {
+      if (this.burning >= 256) return
+      this.jets.setMatrixAt(this.burning, this.at(x, y, length / 2 - 0.02, width, height, 0.24))
+      this.jets.setColorAt(this.burning++, this.tone.copy(this.burns.get(burn)!).multiplyScalar(effort))
+    }
   }
 
   private name(vehicle: TrafficVehicle, { panel }: UnitShape, width: number, length: number): void {
@@ -249,41 +377,86 @@ export class ModelFleet {
   }
 
   /** Brakes and indicators on the last part, beacons on the first. The part of a vehicle nobody can do without. */
-  private signals(vehicle: TrafficVehicle, first: boolean, last: boolean, w: number, h: number, l: number, beacon: string, blink: boolean): void {
-    if (vehicle.braking && last) this.lamp(RED, 1, 0, KEEL + h * 0.34, l / 2 + 0.3, w * 0.9, Math.max(0.7, h * 0.09), 0.5)
+  private signals(
+    vehicle: TrafficVehicle,
+    first: boolean,
+    last: boolean,
+    { brakes }: UnitShape,
+    w: number,
+    h: number,
+    l: number,
+    beacon: string,
+    blink: boolean,
+    away: number,
+  ): void {
+    const grown = Math.min(LAMP_GROWTH, Math.max(1, away / LAMP_REACH))
+    if (vehicle.braking && last) {
+      brakes.forEach(({ x, y, width, height }, k) => {
+        // The bar between the clusters reaches as far as they do; it is only made taller.
+        this.lamp(RED, 1, x, y, l / 2 + 0.2, k < 2 ? width * 1.1 : width, height * 1.3 * grown, 0.5)
+        if (k < 2) this.halo(RED, 1, x, y, l / 2 + 0.7, Math.max(3, width * 3.4) * grown, away)
+      })
+    }
     const hazard = vehicle.parked && beacon === 'none'
     const { indicating } = vehicle
     if ((indicating || hazard) && (first || last)) {
-      const size = Math.min(2.6, Math.max(1.3, w * 0.16))
+      const size = Math.min(2.6, Math.max(1.3, w * 0.16)) * Math.sqrt(grown)
       for (const side of [-1, 1]) {
         if (!hazard && (indicating === 'left' ? -1 : 1) !== side) continue
         for (const end of [-1, 1]) {
           if (end < 0 ? !first : !last) continue
-          this.lamp(AMBER, blink ? 1 : DIM, side * (w / 2 + 0.2), KEEL + h * 0.42, end * (l / 2 - 0.4), size, size, 1.6)
+          const [x, y] = [side * (w / 2 + 0.2), KEEL + h * 0.42]
+          this.lamp(AMBER, blink ? 1 : DIM, x, y, end * (l / 2 - 0.4), size, size, 1.6)
+          if (blink) this.halo(AMBER, 1, x, y, end * (l / 2 + 0.7), size * 3.4, away)
         }
       }
     }
     if (first && beacon !== 'none') {
       const size = Math.max(1, w * 0.12)
       const z = -l * 0.28
-      BEACON[beacon].forEach((tone, k) =>
-        this.lamp(tone, blink === (k === 0) ? 1 : DIM, (k ? 1 : -1) * w * 0.2, KEEL + h + size * 0.3, z, size * 1.5, size * 0.7, size),
-      )
+      BEACON[beacon].forEach((tone, k) => {
+        const [on, x, y] = [blink === (k === 0), (k ? 1 : -1) * w * 0.2, KEEL + h + size * 0.3]
+        this.lamp(tone, on ? 1 : DIM, x, y, z, size * 1.5, size * 0.7, size)
+        if (on) this.halo(tone, 1, x, y, z + size, size * 6, away)
+      })
     }
   }
 
   end(): void {
-    for (const { meshes, used } of this.units.values()) for (const [, mesh] of meshes) flush(mesh, used)
+    for (const { body, near } of this.units.values()) {
+      coats(body)
+      if (near) coats(near)
+    }
     for (const plate of this.plates.values()) flush(plate, plate.count)
     flush(this.far, this.boxes)
     flush(this.lamps, this.lit)
+    flush(this.jets, this.burning)
+    flush(this.halos, this.glowing)
+    flush(this.shades, this.shaded)
+    ;[this.kept, this.keeping] = [this.keeping, this.kept]
+    this.keeping.full.clear()
+    this.keeping.fine.clear()
   }
 
-  /** What was drawn last, for the checks. */
-  counts(): { shapes: number; boxes: number; lamps: number } {
+  /** What was drawn last, for the checks. `fine` are the shapes that had their seams and hinges on. */
+  counts(): { shapes: number; fine: number; boxes: number; lamps: number; halos: number; jets: number } {
     let shapes = 0
-    for (const { used } of this.units.values()) shapes += used
-    return { shapes, boxes: this.boxes, lamps: this.lit }
+    let fine = 0
+    for (const { body, near } of this.units.values()) {
+      shapes += body.used
+      fine += near?.used ?? 0
+    }
+    return { shapes, fine, boxes: this.boxes, lamps: this.lit, halos: this.glowing, jets: this.burning }
+  }
+}
+
+function coats({ mesh, hull, stripe, used }: Painted): void {
+  flush(mesh, used)
+  if (used === 0) return
+  for (const coat of [hull, stripe]) {
+    coat.clearUpdateRanges()
+    coat.addUpdateRange(0, used * 3)
+    coat.needsUpdate = true
   }
 }
 

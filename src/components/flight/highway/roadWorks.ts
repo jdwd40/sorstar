@@ -141,6 +141,10 @@ function crossingRoad(kit: Kit, route: FlightRoute, path: RoadPath, crossing: Ro
     }
     const [left, right] = path.edges(distance)
     const [from, to] = path.shape.other(distance)
+    // Lamps between the girders, over each road, for whoever is passing below.
+    for (const x of [(left * 3 + right) / 4, (left + right * 3) / 4, (from * 3 + to) / 4, (from + to * 3) / 4]) {
+      for (let z = -width / 2 + 16; z <= width / 2 - 16; z += 22) kit.add(parts, kit.box, kit.light('#fff3c4'), [x, surface - 6.4, z], [5, 0.5, 9])
+    }
     const beyond = SHOULDER_WIDTH + 14
     for (const x of [left - beyond, (right + from) / 2, to + beyond, -460, -700, to + 260, to + 520]) {
       for (const z of [-width / 2 + 14, width / 2 - 14]) kit.add(parts, kit.box, steel, [x, under / 2 - 2, z], [7, under + 4, 9])
@@ -358,7 +362,22 @@ export function gantry(kit: Kit, path: RoadPath, distance: number): Group {
     return kit.bake(parts)
   }
   const legs = [left - 9 - shape.shoulder(distance), right + 9]
-  for (const x of legs) kit.add(parts, kit.box, steel, [x, 14, 0], [2.4, 40, 2.4])
-  kit.add(parts, kit.box, steel, [(legs[0] + legs[1]) / 2, 34, 0], [legs[1] - legs[0], 2.4, 2.4])
+  const wide = legs[1] - legs[0]
+  const middle = (legs[0] + legs[1]) / 2
+  for (const [i, x] of legs.entries()) {
+    const inward = i === 0 ? 1 : -1
+    kit.add(parts, kit.box, steel, [x, 14, 0], [2.4, 40, 2.4])
+    // A lit collar at the height of a cab, and a brace into the beam.
+    kit.add(parts, kit.box, kit.light('#fbbf24'), [x, 2, 0], [2.7, 4, 2.7])
+    kit.add(parts, kit.box, steel, [x + inward * 4, 29, 0], [1, 11, 1.4]).rotation.z = inward * -0.75
+  }
+  // A lattice beam: two rails and a zigzag between them.
+  for (const y of [31.4, 36.6]) kit.add(parts, kit.box, steel, [middle, y, 0], [wide, 1.1, 1.6])
+  const bays = Math.max(4, Math.round(wide / 9))
+  const lean = Math.atan2(5.2, wide / bays)
+  for (let i = 0; i < bays; i++) {
+    const strut = kit.add(parts, kit.box, steel, [legs[0] + ((i + 0.5) / bays) * wide, 34, 0], [Math.hypot(5.2, wide / bays), 0.6, 0.8])
+    strut.rotation.z = i % 2 ? -lean : lean
+  }
   return kit.bake(parts)
 }
