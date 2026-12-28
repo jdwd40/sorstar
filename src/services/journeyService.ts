@@ -42,6 +42,7 @@ import {
   type FuelChoice,
 } from './fuelService'
 import { ledgerId, settle, tripEntries } from './ledgerService'
+import { PLANNED_STOP_MS, itineraryOf, servePlan, stopsLeft } from './pumpService'
 import { engineRating, engineSpec } from './shipService'
 import { arrive, cannotLeave, depart, flightReserve, type TravelResult } from './travelService'
 
@@ -149,14 +150,13 @@ function departMetered(state: GameState, destId: string, choice?: FuelChoice): R
   const to = PLANET_MAP[destId]
   const plan = tripPlan(state, destId, choice)
   if (plan.refusal) return { error: plan.refusal }
-  if (plan.stops.length > 0) return { error: 'This trip needs a refuelling stop on the way, which cannot be booked yet.' }
   const tripId = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
   const fuel: VoyageFuel = { need: plan.need, filled: plan.aboard + plan.buy, effort: 0, spare: 0, stops: plan.stops }
   const leave = (s: GameState): GameState =>
     withFuel(
       { ...s, voyage: { tripId, rules: 'chill' }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
       fuel,
-      journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id }),
+      journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules: 'chill' }),
       0,
     )
   const paid =
@@ -328,11 +328,14 @@ export function syncJourney(
     handling,
     effortLimit: fuel ? effortLimit(fuel, route, journey.flight.distance) : undefined,
     mayRunDry: PILOT_MAY_RUN_DRY,
+    itinerary: fuel ? itineraryOf(fuel, route, journey.flight.distance) : undefined,
+    stay: fuel?.stay,
     wallet:
       fuel && gauge
         ? {
             credits: state.credits - stopsReserved(fuel),
-            fuelReserve: cheapestWayOut(journey.destinationPlanetId, state.ship, Math.max(0, gauge.arrival)),
+            // Spare fuel a pilot can still burn is not fuel to leave port with.
+            fuelReserve: cheapestWayOut(journey.destinationPlanetId, state.ship, Math.max(0, gauge.arrival - gauge.slack)),
           }
         : {
             credits: state.credits,
@@ -340,7 +343,7 @@ export function syncJourney(
           },
   })
   const { effort, ...flight } = step.flight
-  const used: VoyageFuel | null = fuel && { ...fuel, effort: Math.max(fuel.effort, effort ?? 0) }
+  const burnt: VoyageFuel | null = fuel && { ...fuel, effort: Math.max(fuel.effort, effort ?? 0) }
   const byHand = step.control === 'manual'
   const readout = readFlight(route, step.flight, (byHand && pilot) || autopilot)
   if (byHand) readout.remainingMs = timeLeftByHand(route, step.flight)
@@ -348,13 +351,17 @@ export function syncJourney(
   readout.roadside = readRoadside(route, patrols, step.flight, step.roadside)
   const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
   const load = manual && byHand ? engineLoad(step.flight.pace, MAX_PACE.cruise) : 0
-  const paid: GameState = {
+  const charged: GameState = {
     ...state,
     credits: state.credits - step.charged,
     ship: wornBy(state.ship, load, step.simulatedMs),
   }
+  const served = burnt && servePlan(charged, journey, route, step.flight, burnt)
+  const paid = served?.state ?? charged
+  const used = served?.fuel ?? null
   const after = used && readFuel(used, route, state.ship, flight.distance)
   if (after) readout.fuel = { ...after, saving: byHand && !PILOT_MAY_RUN_DRY && after.slack < SAVING_UNITS }
+  if (used) readout.remainingMs += stopsLeft(used) * PLANNED_STOP_MS
 
   if (step.flight.docked) {
     const to = PLANET_MAP[journey.destinationPlanetId]

@@ -198,7 +198,7 @@ const PLAIN_PORT: PortProfile = {
 
 export const portProfile = (planetId: string): PortProfile => PORTS[planetId] ?? PLAIN_PORT
 
-export type StationService = 'fuel' | 'garage'
+export type StationService = 'fuel' | 'garage' | 'shop' | 'freight'
 
 /** A service stop on a road, in the shape the station service reads. */
 export interface StationPlan {

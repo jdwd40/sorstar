@@ -50,10 +50,12 @@ import { verifyHold } from './verify-hold'
 import { verifyRoadUsers } from './verify-road-users'
 import { verifyRoadDrawing } from './verify-road-drawing'
 import { verifyTrafficDrawing } from './verify-traffic-drawing'
+import { verifyYards } from './verify-yards'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
 import { verifyMetered } from './verify-metered'
+import { verifyPumps } from './verify-pumps'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
 import { verifySound } from './verify-sound'
@@ -2142,6 +2144,7 @@ verifyHighway(check)
 verifyRoadUsers(check)
 verifyRoadDrawing(check)
 verifyTrafficDrawing(check)
+verifyYards(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
@@ -2152,6 +2155,7 @@ await verifySaves(check)
 // What a load weighs, what that does to the ship, and buying by the step.
 await verifyMass(check)
 verifyMetered(check)
+verifyPumps(check)
 
 // The same flight with a pilot at the controls.
 verifyManual(check)

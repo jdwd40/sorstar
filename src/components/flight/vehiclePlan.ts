@@ -1,4 +1,6 @@
-import { LIVERIES, VEHICLE_MODELS, type TrafficVehicle, type VehicleModel } from '../../flight'
+import { LIVERIES, VEHICLE_MODELS, type FlightRoute, type TrafficVehicle, type VehicleModel } from '../../flight'
+import type { Station } from '../../services/stationService'
+import { NEAREST, YARD, berthLateral, crewAt, structuresAt, type StructureKind } from './yard'
 
 /**
  * Vehicles from above, for the simple view of a keep-left road: the same
@@ -228,4 +230,60 @@ function signals(
     })
     g.globalAlpha = 1
   }
+}
+
+const BUILDING: Record<StructureKind, { fill: string; edge: string; label?: string }> = {
+  pump: { fill: '#f8fafc', edge: '#6ee7b7' },
+  canopy: { fill: 'rgba(15, 118, 110, 0.35)', edge: '#6ee7b7', label: 'FUEL' },
+  shop: { fill: '#5b3f73', edge: '#f0abfc', label: 'SHOP' },
+  garage: { fill: '#7c5a3a', edge: '#fdba74', label: 'GARAGE' },
+  freight: { fill: '#334e74', edge: '#93c5fd', label: 'FREIGHT' },
+  tank: { fill: '#fcd34d', edge: '#fef3c7' },
+  portal: { fill: '#334155', edge: '#fbbf24' },
+}
+
+/** A service stop: its ground, or with `roofs` what stands over the ships parked there. */
+export function drawYard(view: PlanView, route: FlightRoute, station: Station, elapsedMs: number, roofs: boolean): void {
+  const { g, x, y, roadScale, laneScale } = view
+  const { outward } = route.road
+  const berth = berthLateral(route)
+  const at = (out: number, along: number, width: number, length: number): [number, number, number, number] => [
+    x(station.berthDistance + along - length / 2),
+    y(berth + outward * out) - (width * laneScale) / 2,
+    length * roadScale,
+    width * laneScale,
+  ]
+  if (!roofs) {
+    g.fillStyle = '#273244'
+    g.fillRect(...at((NEAREST + YARD.out) / 2, 0, YARD.out - NEAREST, YARD.along * 2))
+    g.fillStyle = '#1e293b'
+    g.fillRect(...at(-2, 0, 36, 200))
+    g.strokeStyle = '#6ee7b7'
+    g.lineWidth = 1.5
+    g.strokeRect(...at(0, 0, 30, 110))
+    g.fillStyle = '#64748b'
+    for (const out of [23.5, 44.5, 69.5]) g.fillRect(...at(out, 0, 1, 330))
+  }
+  for (const { kind, out, along, width, length } of structuresAt(station)) {
+    if ((kind === 'canopy' || kind === 'portal') !== roofs) continue
+    const { fill, edge, label } = BUILDING[kind]
+    const box = at(out, along, width, length)
+    g.fillStyle = fill
+    g.strokeStyle = edge
+    g.lineWidth = 1.5
+    g.beginPath()
+    if (kind === 'tank') g.ellipse(box[0] + box[2] / 2, box[1] + box[3] / 2, box[2] / 2, box[3] / 2, 0, 0, Math.PI * 2)
+    else g.rect(...box)
+    g.fill()
+    g.stroke()
+    if (!label) continue
+    g.font = '800 11px system-ui, sans-serif'
+    g.fillStyle = '#ffffff'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(label, box[0] + box[2] / 2, kind === 'canopy' ? box[1] + box[3] - 5 : box[1] + box[3] / 2)
+  }
+  if (!roofs) return
+  g.fillStyle = '#fbbf24'
+  for (const { out, along } of crewAt(station, elapsedMs)) g.fillRect(x(station.berthDistance + along) - 2, y(berth + outward * out) - 2, 4, 4)
 }

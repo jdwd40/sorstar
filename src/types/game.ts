@@ -381,6 +381,8 @@ export interface VoyageFuel {
   /** `ship.propulsionUnits` as last written, to notice fuel an older build has sold. */
   spare: number
   stops: FuelStop[]
+  /** The player wants to stay at the next planned stop, rather than fill up and go. */
+  stay?: boolean
 }
 
 export type LedgerKind =

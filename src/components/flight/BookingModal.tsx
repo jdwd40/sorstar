@@ -5,6 +5,7 @@ import { activeContracts, describeContract } from '../../services/contractServic
 import { routeConditions } from '../../flight'
 import { bookJourney, journeyRoute } from '../../services/journeyService'
 import { tripPlan, type FuelChoice } from '../../services/fuelService'
+import { PLANNED_STOP_MS } from '../../services/pumpService'
 import { tripFuel } from '../../services/travelService'
 import { quoteGate } from '../../services/gateService'
 import GateCompare, { type Way } from '../gate/GateCompare'
@@ -44,7 +45,7 @@ function roadAhead(game: GameState, destId: string) {
  * it costs nothing.
  */
 export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }: BookingModalProps) {
-  const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id })
+  const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id, rules: rulesNow })
   const trip = tripFuel(game, dest.id)
   // On the new rules the player says how much to take. Until they do, the plan does.
   const [choice, setChoice] = useState<FuelChoice>()
@@ -53,6 +54,7 @@ export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }:
     [game, dest.id, choice],
   )
   const conditions = useMemo(() => (rulesNow === 'chill' ? roadAhead(game, dest.id) : null), [game, dest.id])
+  const flightMs = route.scheduledMs + (plan?.stops.length ?? 0) * PLANNED_STOP_MS
   const fuel = plan ? plan.total : trip.cashDue
   const short = Math.max(0, fuel - game.credits)
   const gate = rulesNow === 'chill' ? quoteGate(game, dest.id) : null
@@ -92,14 +94,14 @@ export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }:
           game={game}
           dest={dest}
           gate={gate}
-          highway={{ cost: fuel, units: plan?.need ?? trip.required, ms: route.scheduledMs, arriveDay: game.day + route.distanceLy }}
+          highway={{ cost: fuel, units: plan?.need ?? trip.required, ms: flightMs, arriveDay: game.day + route.distanceLy }}
           way={way}
           choose={setWay}
         />
       )}
 
       <div className={gate ? 'hidden' : 'mb-4 grid grid-cols-3 gap-2'}>
-        <StatTile label="Flight time" value={fmtClock(route.scheduledMs)} hint={<Hint>real minutes</Hint>} />
+        <StatTile label="Flight time" value={fmtClock(flightMs)} hint={<Hint>real minutes</Hint>} />
         <StatTile label="Arrives" value={`Day ${fmt(arriveDay)}`} hint={<Hint>{fmt(route.distanceLy)} days on</Hint>} />
         <StatTile
           label="Fuel"

@@ -340,6 +340,10 @@ export function clearSpot(route: FlightRoute, wanted: number, taken: readonly nu
   return Math.max(200, at)
 }
 
+/** Where the boards for the road's own lanes and exits stand, for anything else that wants a gantry. */
+export const signSpots = (route: FlightRoute): number[] =>
+  route.roadSigns.flatMap((sign) => [sign.distance, sign.appliesAt + 40, sign.appliesAt - 640])
+
 /** The middle of a board: over the road, or tucked under a tunnel's roof. Its foot is never under 26 m. */
 export const boardHeight = (route: FlightRoute, distance: number): number => (sectionAt(route.road, distance).tunnel ? 36 : 44)
 
