@@ -3,6 +3,7 @@
  * the flight checker's matrix: Korbant to Aurelia in an empty Atlas, leaving at
  * a peak hour with a tank that needs one stop. Run as part of `npm run verify`.
  */
+import { MERGE_GAP } from '../src/flight/manoeuvre'
 import { createNewGame } from '../src/services/gameService'
 import { maxStep, withStep } from '../src/services/shipService'
 import { berthOf } from '../src/services/stationService'
@@ -28,12 +29,14 @@ export async function verifyMerge(check: Check): Promise<void> {
   const cockpit = new Cockpit(tab, true)
   const faults = new Set<string>()
   let stopped = false
+  let room = Infinity
   for (let frame = 0; frame < 30_000 && tab.session.game?.journey; frame++) {
     cockpit.frame(100)
     const now = tab.session.game?.journey
     // The road is judged while the ship is on it: the last frame draws the dock.
     if (!now) break
     for (const fault of cockpit.roadFaults()) faults.add(fault.replace(/[\d.]+/g, '#'))
+    if (cockpit.readout?.roadside?.stage === 'merging') room = Math.min(room, cockpit.roomAhead() ?? Infinity)
     if (berthOf(now)) {
       stopped = true
       tab.session.leaveStation()
@@ -43,9 +46,9 @@ export async function verifyMerge(check: Check): Promise<void> {
   const end = tab.session.game!
   const pumped = end.ledger.entries.filter((e) => e.id.includes('/planned-fuel#')).length
   check(
-    end.journey === null && end.planetId === 'aurelia' && stopped && pumped === 1 && faults.size === 0 && cockpit.contactsOnAutopilot === 0,
+    end.journey === null && end.planetId === 'aurelia' && stopped && pumped === 1 && faults.size === 0 && cockpit.contactsOnAutopilot === 0 && room >= MERGE_GAP && room < Infinity,
     `merge: a slow hull coming back from its fuel stop drops in behind the hauler that passed it, and nothing is pushed out of its way (${
-      faults.size ? [...faults].join('; ') : `docked, ${pumped} fuel stop, no vehicle moved aside`
+      faults.size ? [...faults].join('; ') : `docked, ${pumped} fuel stop, no vehicle moved aside, ${room.toFixed(0)} m from its nose to the hauler's tail as it crossed`
     })`,
   )
 }
