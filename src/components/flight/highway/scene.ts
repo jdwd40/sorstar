@@ -23,7 +23,7 @@ import {
   type Object3D,
 } from 'three'
 import { PLANET_MAP } from '../../../data/gameData'
-import { crossingAt, heightAt, laneCentre, type FlightReadout, type FlightRoute, type RouteSign } from '../../../flight'
+import { crossingAt, heightAt, highwayFor, laneCentre, type FlightReadout, type FlightRoute, type RouteSign } from '../../../flight'
 import type { ShipLook } from '../../hangar/hulls'
 import { buildShip, type ShipModel } from '../../hangar/shipModel'
 import { planetStyle } from '../../ui/planetStyle'
@@ -188,6 +188,9 @@ export class HighwayScene {
         : sign.kind === 'port'
           ? ['PORT', PLANET_MAP[sign.planetId].name.toUpperCase()]
           : [this.route.road.outward < 0 ? 'KEEP LEFT' : 'KEEP RIGHT', sign.exitId.replace('exit-', 'EXIT ')]
+    // Junction boards also carry the road's own shield line.
+    const { code, name } = highwayFor(this.route.fromId, this.route.toId)
+    const shield = sign.kind === 'exit' ? `${code} · ${name.toUpperCase()}` : null
     const board = kit.draw(512, 192, (g) => {
       g.fillStyle = '#0b1026'
       g.fillRect(0, 0, 512, 192)
@@ -197,9 +200,12 @@ export class HighwayScene {
       g.fillStyle = tone
       g.textAlign = 'center'
       g.font = '600 34px system-ui, sans-serif'
-      g.fillText(small, 256, 54)
-      g.font = `800 ${sign.kind === 'port' ? 52 : 104}px system-ui, sans-serif`
-      g.fillText(large, 256, sign.kind === 'port' ? 126 : 154, 470)
+      g.fillText(shield ?? small, 256, 54, 470)
+      g.font = `800 ${sign.kind === 'port' ? 52 : shield ? 84 : 104}px system-ui, sans-serif`
+      g.fillText(large, 256, sign.kind === 'port' ? 126 : shield ? 134 : 154, 470)
+      if (!shield) return
+      g.font = '600 30px system-ui, sans-serif'
+      g.fillText(small, 256, 172)
     })
     const [left, right] = this.path.edges(sign.distance)
     const face = kit.own(new MeshBasicMaterial({ map: board }))
