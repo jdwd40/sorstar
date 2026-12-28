@@ -1,6 +1,7 @@
 import type {
   CommodityId,
   Contract,
+  Debt,
   GameState,
   MarketEvent,
   MarketListing,
@@ -19,7 +20,9 @@ import {
 import { marketEventId } from './marketEventService'
 import { contractId } from './contractService'
 import { encounterId } from './encounterService'
-import { cleanJourney } from './journeyService'
+import { cleanJourney, cleanVoyage } from './journeyService'
+import { cleanLedger } from './ledgerService'
+import { cargoStep, engineStep, withStep } from './shipService'
 import { cleanCondition, cleanRepairs, cleanStrainMs } from './engineConditionService'
 import { cleanReceipts, cleanStoredUnits } from './propulsionService'
 
@@ -252,6 +255,15 @@ export function migrate(raw: GameState): GameState {
     state = { ...state, revision: 0, journey: null, version: 7 }
   }
 
+  if (state.version < 8) {
+    // v8: the expansion (#36). Steps, the ledger, debts and what a flight was
+    // booked under all start from nothing, which is what an older save has of
+    // them. The pass below fills them in, as it must for every later field, so
+    // nothing in the save is moved or renamed: a build that only knows v7 can
+    // still load this one, play on and hand it back.
+    state = { ...state, version: 8 }
+  }
+
   // Self-healing pass. Runs on every load, not just version upgrades, because
   // the realistic way to reach one of these is a save edited by hand or
   // written by a future bug, not an old build.
@@ -286,7 +298,7 @@ export function migrate(raw: GameState): GameState {
     // engine reading is as new, and one with no receipts has bought nothing on
     // this flight.
     ship: {
-      ...state.ship,
+      ...withStep(withStep(state.ship, 'engine', engineStep(state.ship)), 'cargo', cargoStep(state.ship)),
       propulsionUnits: cleanStoredUnits(state.ship.propulsionUnits),
       engineCondition: cleanCondition(state.ship.engineCondition),
       engineStrainMs: cleanStrainMs(state.ship.engineStrainMs),
@@ -295,6 +307,9 @@ export function migrate(raw: GameState): GameState {
       ...cleanReceipts(state.receipts, journey?.id ?? null),
       ...cleanRepairs(state.receipts, journey?.id ?? null),
     ],
+    voyage: cleanVoyage(state.voyage, journey),
+    ledger: cleanLedger(state.ledger),
+    debts: cleanDebts(state.debts),
     // Added after v7 without a version of its own: absent simply means no mark.
     markedPlanetId:
       typeof state.markedPlanetId === 'string' && PLANET_MAP[state.markedPlanetId] ? state.markedPlanetId : null,
@@ -312,6 +327,24 @@ export function migrate(raw: GameState): GameState {
     },
   }
   return state
+}
+
+/** Money owed. One that names itself and an amount is kept: losing a debt quietly is a gift, and losing a loan's id a bill. */
+function cleanDebts(raw: unknown): Debt[] {
+  const out: Debt[] = []
+  for (const item of Array.isArray(raw) ? (raw as unknown[]) : []) {
+    const { id, kind, lender, owed, day } = (item ?? {}) as Partial<Record<keyof Debt, unknown>>
+    const amount = wholeOrUndef(owed)
+    if (typeof id !== 'string' || !id || !amount || out.some((d) => d.id === id)) continue
+    out.push({
+      id,
+      kind: kind === 'bill' ? 'bill' : 'loan',
+      lender: typeof lender === 'string' ? lender : 'Unknown lender',
+      owed: amount,
+      day: wholeOrUndef(day) ?? 1,
+    })
+  }
+  return out
 }
 
 /**

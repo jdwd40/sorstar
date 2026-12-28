@@ -1,4 +1,4 @@
-import type { GameState, Journey, RadioAnswer, Ship } from '../types/game'
+import type { GameState, Journey, RadioAnswer, Rules, Ship, Voyage } from '../types/game'
 import { PLANET_MAP, engineAtLevel } from '../data/gameData'
 import {
   CRUISE_LIMIT,
@@ -73,6 +73,7 @@ export function bookJourney(
   state: GameState,
   destId: string,
   now: number,
+  rules: Rules = 'classic',
 ): { state: GameState; error?: string } {
   const departure = depart(state, destId)
   if ('error' in departure) return { state, error: departure.error }
@@ -83,6 +84,7 @@ export function bookJourney(
     state: {
       ...departure.state,
       receipts: [],
+      voyage: rules === 'classic' ? null : { tripId: id, rules },
       journey: {
         id,
         seed: hashString(id),
@@ -119,6 +121,19 @@ function wornBy(ship: Ship, load: number, elapsedMs: number): Ship {
   )
   if (condition === ship.engineCondition && strainMs === ship.engineStrainMs) return ship
   return { ...ship, engineCondition: condition, engineStrainMs: strainMs }
+}
+
+/** The rules the flight under way was booked under, and finishes on. Without one, or on an older save, the old ones. */
+export const rulesOf = (state: Pick<GameState, 'journey' | 'voyage'>): Rules =>
+  state.journey && state.voyage?.tripId === state.journey.id ? state.voyage.rules : 'classic'
+
+/** What a save says about this journey. A record of any other trip is over and done with. */
+export function cleanVoyage(raw: unknown, journey: Journey | null): Voyage | null {
+  if (!journey || !raw || typeof raw !== 'object') return null
+  const { tripId, rules, reserved } = raw as Partial<Record<keyof Voyage, unknown>>
+  if (tripId !== journey.id || rules !== 'chill') return null
+  const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
+  return { tripId, rules, ...(planned === undefined ? {} : { reserved: planned }) }
 }
 
 export interface JourneySync {
@@ -207,7 +222,7 @@ export function syncJourney(
     const to = PLANET_MAP[journey.destinationPlanetId]
     const daysLeft = journey.departureDay + journey.gameDays - state.day
     // A fine taken on docking belongs to the day the ship docked, like the arrival.
-    const settled = logFines(arrive({ ...paid, journey: null, receipts: [] }, to.id, daysLeft), fines)
+    const settled = logFines(arrive({ ...paid, journey: null, receipts: [], voyage: null }, to.id, daysLeft), fines)
     return {
       state: settled,
       events: step.events,

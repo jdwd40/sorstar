@@ -1,4 +1,5 @@
 import { planFlight } from '../../flight'
+import { expansionOn } from '../../utils/expansion'
 
 /**
  * The highway pilot switch.
@@ -6,7 +7,7 @@ import { planFlight } from '../../flight'
  * Off unless a player turns it on with `?highway=on` on any page; the choice is
  * remembered in this browser until `?highway=off`. It decides only how a new
  * departure is offered. A flight already under way is part of the save, and is
- * shown and finished whatever this says.
+ * shown and finished whatever this says. The expansion switch turns it on too.
  */
 const PILOT_KEY = 'sorstar.highway'
 
@@ -23,7 +24,7 @@ function readSwitch(): boolean {
 }
 
 // Read once, on load, before the router drops the query string.
-const pilotOn = readSwitch()
+const pilotOn = readSwitch() || expansionOn
 
 /** Whether this browser has the highway switched on at all. */
 export const highwayOn = pilotOn

@@ -1,11 +1,10 @@
 import type { GameState, ShipUpgradeType } from '../types/game'
 import {
-  CARGO_UPGRADES,
-  ENGINE_UPGRADES,
   NAV_UPGRADES,
   cargoCapacityAtLevel,
   fuelCostAtLevel,
 } from '../data/gameData'
+import { MAX_STEP, cargoStep, costBetweenSteps, engineStep, nextAnchor, withStep } from './shipService'
 
 export interface UpgradeResult {
   state: GameState
@@ -26,13 +25,14 @@ export interface UpgradeResult {
 
 export function nextUpgradeCost(state: GameState, type: ShipUpgradeType): number {
   switch (type) {
+    // A tier is ten steps. What is left of it costs what is left to pay.
     case 'cargo': {
-      const next = CARGO_UPGRADES.find((t) => t.level === state.ship.cargoLevel + 1)
-      return next ? next.cost : 0
+      const from = cargoStep(state.ship)
+      return costBetweenSteps('cargo', from, nextAnchor(from))
     }
     case 'engine': {
-      const next = ENGINE_UPGRADES.find((t) => t.level === state.ship.engineLevel + 1)
-      return next ? next.cost : 0
+      const from = engineStep(state.ship)
+      return costBetweenSteps('engine', from, nextAnchor(from))
     }
     case 'nav': {
       const next = NAV_UPGRADES.find((t) => t.level === state.ship.navLevel + 1)
@@ -44,9 +44,9 @@ export function nextUpgradeCost(state: GameState, type: ShipUpgradeType): number
 export function isMaxUpgrade(state: GameState, type: ShipUpgradeType): boolean {
   switch (type) {
     case 'cargo':
-      return state.ship.cargoLevel >= CARGO_UPGRADES[CARGO_UPGRADES.length - 1].level
+      return cargoStep(state.ship) >= MAX_STEP
     case 'engine':
-      return state.ship.engineLevel >= ENGINE_UPGRADES[ENGINE_UPGRADES.length - 1].level
+      return engineStep(state.ship) >= MAX_STEP
     case 'nav':
       return state.ship.navLevel >= NAV_UPGRADES[NAV_UPGRADES.length - 1].level
   }
@@ -68,7 +68,7 @@ export function buyUpgrade(state: GameState, type: ShipUpgradeType): UpgradeResu
   switch (type) {
     case 'cargo': {
       const from = ship.cargoLevel
-      ship = { ...ship, cargoLevel: from + 1 }
+      ship = withStep(ship, 'cargo', nextAnchor(cargoStep(ship)))
       const before = cargoCapacityAtLevel(from)
       const after = cargoCapacityAtLevel(ship.cargoLevel)
       upgradeName = `Cargo Hold Lv${ship.cargoLevel}`
@@ -79,7 +79,7 @@ export function buyUpgrade(state: GameState, type: ShipUpgradeType): UpgradeResu
     }
     case 'engine': {
       const from = ship.engineLevel
-      ship = { ...ship, engineLevel: from + 1 }
+      ship = withStep(ship, 'engine', nextAnchor(engineStep(ship)))
       upgradeName = `Warp Engine Lv${ship.engineLevel}`
       // Fuel only ever falls, so state the tier it came down from rather than
       // leaving the player to work it out from the Ship tab.
