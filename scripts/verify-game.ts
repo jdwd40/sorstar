@@ -42,6 +42,7 @@ import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyRoads } from './verify-roads'
 import { verifyAutopilot } from './verify-autopilot'
+import { verifyInstruments } from './verify-instruments'
 import { verifyConditions } from './verify-conditions'
 import { verifyVehicles } from './verify-vehicles'
 import { verifyNetwork } from './verify-network'
@@ -2179,6 +2180,7 @@ verifyRoads(check)
 verifyVehicles(check)
 verifyConditions(check)
 verifyAutopilot(check)
+verifyInstruments(check)
 verifyNetwork(check)
 
 // Collisions: contact, whose fault, and the record that holds the flight.

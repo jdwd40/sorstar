@@ -145,7 +145,7 @@ export default function PatrolPanel({ route, now, paused, cameras = [] }: Patrol
       ) : (
         <div
           aria-hidden="true"
-          className={`flex min-h-14 items-center justify-between gap-3 rounded-lg border px-3 py-1.5 text-sm ${
+          className={`flex min-h-11 items-center justify-between gap-3 border-y px-3 py-0.5 text-sm ${
             warning
               ? 'border-amber-200 bg-amber-300 font-bold text-slate-950'
               : sign.tone === 'notice'

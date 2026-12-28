@@ -1,3 +1,4 @@
+import { holdCapacity } from '../services/shipService'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { expansionOn } from '../utils/expansion'
 import { useNavigate } from 'react-router-dom'
@@ -13,6 +14,7 @@ import { isDry } from '../services/fuelRescueService'
 import RecoveryPanel from '../components/flight/RecoveryPanel'
 import { incidentUnderWay } from '../services/incidentService'
 import FlightDesk from '../components/flight/FlightDesk'
+import { hasPrepaidFuel, shipTank } from '../services/serviceStop'
 import ServiceCounter from '../components/flight/ServiceCounter'
 import StationPanel from '../components/flight/StationPanel'
 import EncounterModal from '../components/EncounterModal'
@@ -385,6 +387,9 @@ export default function GamePage() {
             key={game.journey.id}
             journey={game.journey}
             ship={game.ship}
+            cargo={game.cargo}
+            capacity={holdCapacity(game.ship)}
+            tank={game.journey.rules === 'chill' ? undefined : (progress) => (hasPrepaidFuel(game) ? shipTank(game, progress) : null)}
             tick={tickJourney}
             drive={driveJourney}
             onContact={crashJourney}
