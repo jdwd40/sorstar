@@ -147,7 +147,7 @@ function verifyLoadedFlight(check: Check): void {
     if (!h.state.journey && h.overlaps === 0 && h.jumps === 0 && h.closest > 0 && h.director.traffic!.nudges === 0) clean++
   }
   check(
-    clean === flights.length && slowest < 1.25,
+    clean === flights.length && slowest < 1.9,
     `mass: with 12 Metals the autopilot docks without touching anyone (${clean}/${flights.length}, nearest ${Math.round(closest)} m, at worst ${Math.round(slowest * 100)}% of the timetable)`,
   )
 

@@ -38,6 +38,8 @@ import {
   throughEngine,
   type HeldControls,
   type Helm,
+  type PilotOptions,
+  type PilotStep,
 } from '../src/flight/manual'
 import { flightHandling } from '../src/services/massService'
 import { createNewGame } from '../src/services/gameService'
@@ -445,6 +447,9 @@ export class Highway {
   tellTraffic = true
   /** The fastest the ship may slide sideways, in m/s. A slip road is quicker than a lane change. */
   slide = LATERAL_SPEED
+  /** What the assistance last said to the pilot: warnings, and whether it wants the ship back. */
+  pilot: PilotStep | null = null
+  pilotOptions: PilotOptions = {}
 
   constructor(
     from: string,
@@ -490,7 +495,12 @@ export class Highway {
     let input: FlightInput | undefined = this.director.input()
     this.signal = undefined
     if (this.helm && canFlyManually(this.road, ship.distance)) {
-      const asked = flyByHand(this.road, this.helm, this.held, ship, this.vehicles, frame)
+      // As the flight deck does it: the road with today's shut lanes, and the pilot's choice of hand-back.
+      const asked = flyByHand(this.road, this.helm, this.held, ship, this.vehicles, frame, {
+        road: this.director.traffic?.road,
+        ...this.pilotOptions,
+      })
+      this.pilot = asked
       this.helm = asked.helm
       this.signal = asked.signal
       input = asked.input
