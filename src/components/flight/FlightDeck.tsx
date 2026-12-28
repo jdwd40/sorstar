@@ -39,6 +39,8 @@ interface FlightDeckProps {
   releaseStop: (stopId: string) => void
   /** The next service stop, and the berth once the ship is there. */
   stops?: (now: FlightReadout) => ReactNode
+  /** Set after a collision: takes the place of the controls and everything under them. */
+  recovery?: ((now: FlightReadout) => ReactNode) | null
   /** Whatever goes under the controls, given the figures on show. */
   children?: (now: FlightReadout) => ReactNode
 }
@@ -178,6 +180,7 @@ export default function FlightDeck({
   setManual,
   releaseStop,
   stops,
+  recovery,
   children,
 }: FlightDeckProps) {
   const route = journeyRoute(journey)
@@ -219,6 +222,8 @@ export default function FlightDeck({
   const { paused } = journey
   const status = paused
     ? 'Paused'
+    : recovery
+      ? 'Waiting for recovery'
     : owned && now.roadside?.owner === 'patrol'
       ? 'Pulled over'
       : visiting && stage
@@ -276,12 +281,18 @@ export default function FlightDeck({
         </div>
       </div>
 
-      <PatrolPanel route={route} now={now} paused={paused} />
+      {recovery ? (
+        recovery(now)
+      ) : (
+        <>
+          <PatrolPanel route={route} now={now} paused={paused} />
 
-      {/* Under the controls while there are any, so they stay put; the berth goes above what is left of them. */}
-      {visiting && stops?.(now)}
-      <ManualControls helm={helm} route={route} now={now} paused={paused} />
-      {!visiting && stops?.(now)}
+          {/* Under the controls while there are any, so they stay put; the berth goes above what is left of them. */}
+          {visiting && stops?.(now)}
+          <ManualControls helm={helm} route={route} now={now} paused={paused} />
+          {!visiting && stops?.(now)}
+        </>
+      )}
 
       <div className="flex gap-2">
         {now.holdingStopId && !isManoeuvreStop(now.holdingStopId) && !paused && (
@@ -312,7 +323,7 @@ export default function FlightDeck({
         </button>
       </div>
 
-      {bare ? (
+      {recovery ? null : bare ? (
         <p className="num text-center text-sm font-semibold text-white">
           {fmtClock(now.remainingMs)} to dock · {fmt(paused ? 0 : Math.round(now.speed))} m/s · limit{' '}
           {fmt(now.speedLimit)}
@@ -348,7 +359,7 @@ export default function FlightDeck({
 
       <EngineVolume muted={!soundOn} />
 
-      {children?.(now)}
+      {!recovery && children?.(now)}
 
       <p className="text-xs text-slate-300">
         Trading, contracts and upgrades reopen when you dock. The flight carries on if you switch tabs or close the

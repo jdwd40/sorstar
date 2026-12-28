@@ -1,9 +1,11 @@
-import type { GameState, Journey, RadioAnswer, Rules, Ship, Voyage, VoyageFuel } from '../types/game'
+import type { GameState, Journey, RadioAnswer, RecoveryReport, Rules, Ship, Voyage, VoyageFuel } from '../types/game'
 import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import {
   CRUISE_LIMIT,
   CRUISE_SPEED,
   MAX_PACE,
+  RECOVERY_MS,
+  SLIDE_MS,
   TRAFFIC_GAP_MS,
   advanceFlight,
   advanceRoadside,
@@ -17,6 +19,7 @@ import {
   readRoadside,
   restoreFlight,
   restoreRoadside,
+  slideAt,
   type FlightInput,
   type FlightReadout,
   type FlightRoute,
@@ -41,7 +44,8 @@ import {
   withTank,
   type FuelChoice,
 } from './fuelService'
-import { cleanIncident, incidentUnderWay } from './incidentService'
+import { cleanIncident, incidentUnderWay, sceneOf } from './incidentService'
+import { recover, skipRecovery } from './recoveryService'
 import { ledgerId, settle, tripEntries } from './ledgerService'
 import { PLANNED_STOP_MS, itineraryOf, servePlan, stopsLeft } from './pumpService'
 import { engineRating, engineSpec } from './shipService'
@@ -292,7 +296,7 @@ export function syncJourney(
   const route = journeyRoute(journey)
   const known = journey.checkpointAt > 0
   const elapsed = known && !journey.paused ? Math.max(0, now - journey.checkpointAt) : 0
-  if (incidentUnderWay(state)) return holdAtIncident(state, journey, route, now, elapsed)
+  if (incidentUnderWay(state)) return syncRecovery(state, journey, route, now, elapsed)
   // Leaving port, the approach and docking are the autopilot's, whoever had the ship before.
   const manual =
     journey.control === 'manual' &&
@@ -418,23 +422,64 @@ export function syncJourney(
   }
 }
 
-/** After a collision only the clock moves. */
-function holdAtIncident(state: GameState, journey: Journey, route: FlightRoute, now: number, elapsed: number): JourneySync {
+/**
+ * After a collision only the clock moves, until the ship is brought in. That is
+ * one state like any other arrival, and the same one however long anyone watched.
+ */
+function syncRecovery(state: GameState, journey: Journey, route: FlightRoute, now: number, elapsed: number): JourneySync {
   const incident = incidentUnderWay(state)!
-  const readout = readFlight(route, journey.flight)
+  const { flight } = journey
+  const ms = incident.ms + elapsed
+  const { distance } = flight
+  const crash = sceneOf(incident.record, ms)
+  // The view sees the ship slide to a stop. The save keeps where it was hit.
+  const slid = crash ? Math.min(route.length - distance, slideAt(crash.speed, ms)) : 0
+  const readout = readFlight(route, { ...flight, distance: distance + slid, elapsedMs: flight.elapsedMs + ms })
+  readout.speed = crash && ms < SLIDE_MS ? crash.speed * (1 - ms / SLIDE_MS) : 0
+  readout.remainingMs = Math.max(0, RECOVERY_MS - ms)
   readout.handling = flightHandling(state)
-  readout.roadside = readRoadside(route, journeyPatrols(route, journey), journey.flight, journey.roadside)
+  readout.roadside = readRoadside(route, journeyPatrols(route, journey), flight, journey.roadside)
+  if (crash) readout.crash = crash
   const fuel = fuelOf(state, journey)
-  if (fuel) readout.fuel = { ...readFuel(fuel, route, state.ship, journey.flight.distance), saving: false }
+  const gauge = fuel && readFuel(fuel, route, state.ship, distance)
+  if (gauge) readout.fuel = { ...gauge, saving: false }
+  const waiting: GameState = {
+    ...state,
+    voyage: { ...state.voyage!, incident: { ...incident, ms } },
+    journey: { ...journey, checkpointAt: now },
+  }
+  if (ms < RECOVERY_MS) return { state: waiting, events: [], readout }
+
+  // Fuel for the rest of the road was never burned, and stops not made were never paid for.
+  const docked = gauge ? { ...waiting, ship: withTank(waiting.ship, gauge.aboard) } : waiting
+  const { state: settled, report } = recover(docked, route)
   return {
-    state: {
-      ...state,
-      voyage: { ...state.voyage!, incident: { ...incident, ms: incident.ms + elapsed } },
-      journey: { ...journey, checkpointAt: now },
-    },
+    state: settled,
     events: [],
     readout,
+    arrival: {
+      state: settled,
+      toId: report.port,
+      fromName: PLANET_MAP[journey.originPlanetId].name,
+      toName: PLANET_MAP[report.port].name,
+      distanceLy: report.towLy,
+      fuelCost: journey.fuelPaid,
+      fuel: fuel && gauge ? meteredSummary(settled, journey.id, fuel, gauge.burned, gauge.aboard) : undefined,
+      repairs: state.receipts.filter((r) => r.kind === 'repair'),
+      days: report.days,
+      arriveDay: report.day,
+      fines: journey.roadside.patrol.receipts,
+      notes: journey.radio.filter((a) => a.accepted).map((a) => a.summary),
+      recovery: report,
+    },
   }
+}
+
+/** What the rest of the trip would come to, for the player to read while they wait. */
+export function recoveryAhead(state: GameState): RecoveryReport | null {
+  const { journey } = state
+  if (!journey || !incidentUnderWay(state)) return null
+  return syncRecovery(skipRecovery(state), journey, journeyRoute(journey), journey.checkpointAt, 0).arrival?.recovery ?? null
 }
 
 /**

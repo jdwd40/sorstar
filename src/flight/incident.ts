@@ -12,8 +12,8 @@ import type { Contact, ContactSample } from './contact'
  * `unresolved` and the player is not blamed.
  */
 
-/** Whether a pilot can collide with anything yet. Not until there is recovery to follow it (#54). */
-export const CRASHES_ON = false
+/** Whether a pilot on the expansion's rules can collide with anything. There is recovery to follow it (#54). */
+export const CRASHES_ON = true
 
 /** In the lane ahead for longer than this is nobody's cut-in. */
 export const CUT_IN_MS = 3_000

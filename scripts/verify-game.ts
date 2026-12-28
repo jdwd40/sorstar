@@ -54,6 +54,7 @@ import { verifyMass } from './verify-mass'
 import { verifyMetered } from './verify-metered'
 import { verifyPumps } from './verify-pumps'
 import { verifyContact } from './verify-contact'
+import { verifyRecovery } from './verify-recovery'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
 import { verifySound } from './verify-sound'
@@ -2164,6 +2165,7 @@ verifyNetwork(check)
 
 // Collisions: contact, whose fault, and the record that holds the flight.
 await verifyContact(check)
+await verifyRecovery(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)

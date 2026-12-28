@@ -1,4 +1,4 @@
-import type { EncounterResult, GameState, Journey, PendingEncounter, Planet, Rules } from '../types/game'
+import type { RecoveryReport, EncounterResult, GameState, Journey, PendingEncounter, Planet, Rules } from '../types/game'
 import type { FineReceipt } from '../flight'
 import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import { advanceDay } from './marketService'
@@ -101,6 +101,8 @@ export interface TravelResult {
   arriveDay?: number
   /** Speeding fines and warnings on a highway flight, already paid. */
   fines?: FineReceipt[]
+  /** Set when the trip ended in a collision and `toId` is the port the ship was towed to. */
+  recovery?: RecoveryReport
   /** What the player agreed to on the way, one sentence each. */
   notes?: string[]
   /**

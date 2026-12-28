@@ -2,7 +2,7 @@ import type { RepairReceipt } from '../services/engineConditionService'
 import type { FuelReceipt } from '../services/propulsionService'
 import type { RoadsideState } from '../flight/manoeuvre'
 import type { FlightState } from '../flight/progress'
-import type { Incident, Insurance } from './incident'
+import type { ClaimSettlement, Incident, IncidentStatement, Insurance } from './incident'
 
 export type CommodityId =
   | 'food'
@@ -350,6 +350,38 @@ export interface VoyageIncident {
   ms: number
 }
 
+/** What a collision came to, as shown to the player and kept for the insurer and the ledger. See `recoveryService`. */
+export interface RecoveryReport {
+  /** The incident's. */
+  id: string
+  /** Without its evidence. */
+  incident: Incident
+  port: string
+  destination: string
+  /** Towed on to the destination rather than back. */
+  onward: boolean
+  towLy: number
+  days: number
+  /** The day the ship was docked. */
+  day: number
+  statement: IncidentStatement
+  claim: ClaimSettlement
+  /** Of `claim.remaining`: taken now, and left as a debt. */
+  paid: number
+  owed: number
+  /** Every delivery promised at the time. `short` is what the collision took from its load. */
+  contracts: {
+    id: string
+    title: string
+    commodityId: CommodityId
+    destination: string
+    deadlineDay: number
+    daysLeft: number
+    failed: boolean
+    short: number
+  }[]
+}
+
 /** A refuelling stop approved with the trip. */
 export interface FuelStop {
   exitId: string
@@ -508,6 +540,8 @@ export interface GameState {
   insurance?: Insurance
   /** Absent until a loan or a company job is taken. */
   hardship?: Hardship
+  /** Collisions recovered from, latest last. */
+  recoveries?: RecoveryReport[]
   /** A port the player means to look at next. A note to self; it does nothing. */
   markedPlanetId: string | null
   stats: Stats

@@ -7,6 +7,8 @@ import MarketPanel from '../components/MarketPanel'
 import TravelPanel from '../components/TravelPanel'
 import ArrivalReport from '../components/ArrivalReport'
 import FlightDeck from '../components/flight/FlightDeck'
+import RecoveryPanel from '../components/flight/RecoveryPanel'
+import { incidentUnderWay } from '../services/incidentService'
 import FlightDesk from '../components/flight/FlightDesk'
 import ServiceCounter from '../components/flight/ServiceCounter'
 import StationPanel from '../components/flight/StationPanel'
@@ -179,6 +181,7 @@ export default function GamePage() {
     tickJourney,
     driveJourney,
     crashJourney,
+    skipRecovery,
     setJourneyPaused,
     setManualControl,
     releaseStop,
@@ -377,6 +380,18 @@ export default function GamePage() {
             tick={tickJourney}
             drive={driveJourney}
             onContact={crashJourney}
+            recovery={
+              incidentUnderWay(game)
+                ? (now) => (
+                    <RecoveryPanel
+                      game={game}
+                      remainingMs={now.remainingMs}
+                      paused={game.journey!.paused}
+                      skip={() => runFlight(skipRecovery())}
+                    />
+                  )
+                : null
+            }
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
             setManual={(manual) => runFlight(setManualControl(manual))}
             releaseStop={(id) => runFlight(releaseStop(id))}

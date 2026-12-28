@@ -131,6 +131,8 @@ export interface RoadEvent {
   delayS: number
   /** For a board or a radio line. */
   label: string
+  /** Whoever attends it is put on the road by somebody else: the player's own collision. */
+  attended?: boolean
 }
 
 /** Fixtures say exactly what they want; a journey leaves both to its seed. */

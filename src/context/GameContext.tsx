@@ -65,6 +65,8 @@ interface GameContextValue {
   driveJourney: (step: (ms: number) => void) => void
   /** The ship and something else have touched. */
   crashJourney: (contact: Contact) => void
+  /** Goes straight to the port a damaged ship is being towed to. */
+  skipRecovery: () => ActionResult
   setJourneyPaused: (paused: boolean) => ActionResult
   setManualControl: (manual: boolean) => ActionResult
   releaseStop: (stopId: string) => ActionResult
@@ -433,6 +435,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   )
   const driveJourney = useCallback((step: (ms: number) => void) => session.drive(step), [session])
   const crashJourney = useCallback((contact: Contact) => session.crash(contact), [session])
+  const skipRecovery = useCallback(() => session.skipRecovery(), [session])
   const setJourneyPaused = useCallback((paused: boolean) => session.setJourneyPaused(paused), [session])
   const setManualControl = useCallback((manual: boolean) => session.setManualControl(manual), [session])
   const releaseStop = useCallback((stopId: string) => session.releaseStop(stopId), [session])
@@ -482,6 +485,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       tickJourney,
       driveJourney,
       crashJourney,
+      skipRecovery,
       setJourneyPaused,
       setManualControl,
       releaseStop,
@@ -529,6 +533,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       tickJourney,
       driveJourney,
       crashJourney,
+      skipRecovery,
       setJourneyPaused,
       setManualControl,
       releaseStop,

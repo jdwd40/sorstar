@@ -12,6 +12,7 @@ import {
 } from './constants'
 import { UNLADEN, type Handling } from './handling'
 import type { RoadsideReadout } from './manoeuvre'
+import type { CrashScene } from './recovery'
 import {
   distanceAtStandardMs,
   defaultLaneAt,
@@ -141,6 +142,8 @@ export interface FlightReadout {
   fuel?: FuelGauge
   /** Patrols and stops. Filled in when the flight is read as part of a journey. */
   roadside?: RoadsideReadout
+  /** Set from a collision on: the ship is standing on the road, waiting for its tow. */
+  crash?: CrashScene
 }
 
 /** Metered fuel, in units, fractions and all. See `readFuel`. */

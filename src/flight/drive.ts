@@ -53,7 +53,7 @@ export class Drive {
     if (!readout) return { readout: null, contact: null }
     const ask = askOfTraffic(readout, yieldLane())
     const mayTouch = this.options.crashes === true && ask.manual === true
-    this.vehicles = this.director.follow(readout, { ...ask, mayTouch })
+    this.vehicles = this.director.follow(readout, { ...ask, mayTouch, crash: readout.crash })
     return { readout, contact: this.watch.look(readout, this.vehicles, mayTouch) }
   }
 }

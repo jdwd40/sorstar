@@ -9,6 +9,7 @@ import { answerCall } from './radioService'
 import { buyCounterOffer } from './counterService'
 import { buyFuel, repairEngine } from './serviceStop'
 import { incidentUnderWay, recordContact } from './incidentService'
+import { skipRecovery } from './recoveryService'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
 import { cancelStation, leaveStation, requestStation } from './stationService'
 import { marketEventLogEntries } from './marketEventService'
@@ -273,7 +274,8 @@ export class GameSession {
 
   /** Records a flight that has just docked, in the one write that ends it. */
   private land(before: GameState, after: GameState, arrival: TravelResult): void {
-    this.commit(withActionLog(before, after, [jumpLogLine(arrival)]))
+    // A recovery has written its own lines, with the claim.
+    this.commit(withActionLog(before, after, arrival.recovery ? [] : [jumpLogLine(arrival)]))
     this.listener.onArrival(arrival)
   }
 
@@ -347,6 +349,15 @@ export class GameSession {
     if (next === this.game || this.outOfDate()) return
     const { reason } = next.voyage!.incident!.record
     this.commit(withLog(next, '💥', reason))
+  }
+
+  /** Goes straight to the port the ship is being towed to. */
+  skipRecovery(): ActionResult {
+    if (!this.game || !incidentUnderWay(this.game)) return { ok: false, message: 'There is nothing to skip.' }
+    if (this.outOfDate()) return { ok: false, message: ELSEWHERE }
+    this.game = skipRecovery(this.game)
+    this.fly(undefined, true)
+    return { ok: true, message: '' }
   }
 
   /** Keeps a flight moving when no view is drawing it. Call about once a second. */

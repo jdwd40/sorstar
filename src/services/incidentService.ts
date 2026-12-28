@@ -1,6 +1,6 @@
 import type { GameState, VoyageIncident } from '../types/game'
 import type { Fault, Incident } from '../types/incident'
-import { incidentOf, type Contact } from '../flight'
+import { VEHICLE_MODELS, incidentOf, type Contact, type CrashScene, type IncidentEvidence } from '../flight'
 import { policyInForce } from './insuranceService'
 import { ledgerId } from './ledgerService'
 
@@ -46,6 +46,25 @@ export function recordContact(state: GameState, contact: Contact, now: number): 
       control: 'autopilot',
       checkpointAt: now,
     },
+  }
+}
+
+/** The collision as the road needs it, or null if the save has lost what was seen. */
+export function sceneOf(record: Incident, ms: number): CrashScene | null {
+  const seen = record.evidence as Partial<IncidentEvidence> | null
+  const other = seen?.vehicle
+  const figures = [seen?.lane, seen?.lateral, other?.id, other?.distance, other?.lateral, other?.lane, other?.length, other?.width]
+  if (!seen || !other || !figures.every((n) => typeof n === 'number' && Number.isFinite(n))) return null
+  if (other.model && !VEHICLE_MODELS[other.model]) return null
+  const speed = seen.samples?.[seen.samples.length - 1]?.ship?.speed
+  return {
+    id: record.id,
+    distance: record.distance,
+    lane: seen.lane!,
+    lateral: seen.lateral!,
+    speed: typeof speed === 'number' && speed > 0 ? speed : 0,
+    other,
+    ms,
   }
 }
 
