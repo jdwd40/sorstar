@@ -268,7 +268,8 @@ function drawTow({ g, x, y, blink }: Frame, { towedBy, coned }: CrashPicture, no
   }
   if (!coned || !blink) return
   g.fillStyle = '#fbbf24'
-  for (const [along, across] of HAZARD_LIGHTS) g.fillRect(x(now.distance + along * 1.6) - 3, y(now.lateral + across * 1.4) - 3, 6, 6)
+  // The ship is drawn larger than life here.
+  for (const [along, across] of HAZARD_LIGHTS) g.fillRect(x(now.distance + along * 3) - 3, y(now.lateral + across * 1.6) - 3, 6, 6)
 }
 
 /** Cones along a shut lane, and the lane itself hatched off. */

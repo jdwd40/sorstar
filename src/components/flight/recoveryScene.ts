@@ -1,4 +1,4 @@
-import { RECOVERY_MS, closureFor, crewAt, heightAt, recoveryAt, type CrashScene, type FlightRoute, type RoadEvent, type TrafficVehicle } from '../../flight'
+import { RECOVERY_MS, WRECK_ID, closureFor, crewAt, heightAt, recoveryAt, type CrashScene, type FlightRoute, type RoadEvent, type TrafficVehicle } from '../../flight'
 import { conesOf, type Cone } from './hazards'
 
 /**
@@ -20,6 +20,8 @@ export interface CrashPicture {
   actors: CrashActor[]
   /** The recovery ship's line to the hull, once it is made fast. */
   towedBy: Lifted | null
+  /** The other ship, if it stands between the two: the line goes over it. */
+  over: TrafficVehicle | null
   /** Lanes shut round it from the moment the hazard lights are on. */
   coned: boolean
 }
@@ -50,7 +52,9 @@ export function crashPicture(route: FlightRoute, crash: CrashScene, vehicles: re
     if (hauls && (still || above < 1)) towedBy = drawn
     return { vehicle: drawn, away: still ? 0 : Math.min(1, (above + leaving) / HIGH) }
   })
-  return { actors, towedBy, coned: stage !== 'impact' }
+  const wreck = vehicles.find((v) => v.id === WRECK_ID)
+  const over = wreck && wreck.distance > crash.distance && wreck.lane === crash.lane ? wreck : null
+  return { actors, towedBy, over, coned: stage !== 'impact' }
 }
 
 /** The shut lanes as the roadworks code wants them. */
@@ -60,6 +64,6 @@ export function crashCones(route: FlightRoute, crash: CrashScene): { event: Road
 }
 
 /** From the middle of the ship to where the line is made fast. */
-export const NOSE = 17
+export const NOSE = 8
 /** The ship's own hazard lights, from its middle: along and across. */
-export const HAZARD_LIGHTS: readonly [along: number, across: number][] = [[13, 5], [13, -5], [-14, 9.5], [-14, -9.5]]
+export const HAZARD_LIGHTS: readonly [along: number, across: number][] = [[5, 3], [5, -3], [-6, 7], [-6, -7]]

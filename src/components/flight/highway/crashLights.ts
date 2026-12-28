@@ -13,8 +13,9 @@ export class CrashLights {
   readonly group = new Group()
   private readonly kit = new Kit()
   private readonly lamps: Mesh[]
-  private readonly line: Mesh
-  private readonly ends = [new Object3D(), new Object3D()]
+  /** From the nose up over whatever stands between, and down to the recovery ship. */
+  private readonly line: Mesh[]
+  private readonly ends = [0, 1, 2, 3].map(() => new Object3D())
   private readonly way = new Vector3()
   private cones: RoadHazards | null = null
 
@@ -23,8 +24,9 @@ export class CrashLights {
     const amber = kit.own(new MeshBasicMaterial({ color: '#fbbf24' }))
     this.lamps = HAZARD_LIGHTS.map(() => new Mesh(kit.box, amber))
     for (const lamp of this.lamps) lamp.scale.set(1.5, 1.2, 1.5)
-    this.line = new Mesh(kit.box, kit.own(new MeshBasicMaterial({ color: '#67e8f9' })))
-    this.group.add(...this.lamps, this.line)
+    const cable = kit.own(new MeshBasicMaterial({ color: '#67e8f9' }))
+    this.line = [0, 1, 2].map(() => new Mesh(kit.box, cable))
+    this.group.add(...this.lamps, ...this.line)
     this.group.visible = false
   }
 
@@ -42,15 +44,25 @@ export class CrashLights {
       }
       this.cones.update(now.distance, now.elapsedMs, place, blink)
     }
-    const { towedBy } = picture
-    this.line.visible = towedBy !== null
+    const { towedBy, over } = picture
+    for (const part of this.line) part.visible = towedBy !== null
     if (!towedBy) return
-    const [nose, stern] = this.ends
-    place(nose, now.distance + NOSE, now.lateral, 0)
-    place(stern, towedBy.distance - towedBy.length / 2, towedBy.lateral, towedBy.lift ?? 0)
-    this.line.position.copy(nose.position).add(stern.position).multiplyScalar(0.5)
-    this.line.quaternion.setFromUnitVectors(AHEAD, this.way.copy(stern.position).sub(nose.position).normalize())
-    this.line.scale.set(0.6, 0.6, nose.position.distanceTo(stern.position))
+    const [nose, near, far, stern] = this.ends
+    const [from, to] = [now.distance + NOSE, towedBy.distance - towedBy.length / 2]
+    place(nose, from, now.lateral, 0)
+    place(stern, to, towedBy.lateral, (towedBy.lift ?? 0) + 2)
+    // Up the back of the other ship, along its roof and down again; or straight there.
+    const third = (to - from) / 3
+    const [up, down] = over ? [over.distance - over.length / 2 - 1, over.distance + over.length / 2 + 1] : [from + third, to - third]
+    const roof = over ? (over.tall ?? 16) - 2 : 1
+    place(near, up, now.lateral, roof)
+    place(far, down, now.lateral, roof)
+    this.line.forEach((part, i) => {
+      const [a, b] = [this.ends[i].position, this.ends[i + 1].position]
+      part.position.copy(a).add(b).multiplyScalar(0.5)
+      part.quaternion.setFromUnitVectors(AHEAD, this.way.copy(b).sub(a).normalize())
+      part.scale.set(0.7, 0.7, a.distanceTo(b))
+    })
   }
 
   dispose(): void {

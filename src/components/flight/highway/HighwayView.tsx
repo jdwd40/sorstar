@@ -80,6 +80,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
     // Traffic is a new list each time it moves, which it does even while we are stopped.
     let seen = traffic.current
     let gone = false
+    let looked = false
     const giveUp = (reason: unknown) => {
       console.error('[sorstar] 3D view stopped; flying on instruments:', reason)
       cancelAnimationFrame(frame)
@@ -126,6 +127,12 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
         const now = readout.current
         if (!now) return
         const { crash } = now
+        if (crash && !looked) {
+          // From behind the ship the other one hides everything. The player can still look round.
+          looked = true
+          road.resetCamera()
+          road.turnView(0.7, 0.4)
+        }
         // The flight's clock stands still after a collision; the time since does not.
         const blink = blinkAt(now.elapsedMs + (crash?.ms ?? 0), still.current)
         const picture = crash ? crashPicture(route, crash, traffic.current ?? [], still.current) : null
