@@ -76,6 +76,8 @@ import { verifyBalance } from './verify-balance'
 import { verifyGates } from './verify-gates'
 import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
+import { verifyEnforcement } from './verify-enforcement'
+import { verifyCameraDrawing } from './verify-camera-drawing'
 import { verifyOutfitting } from './verify-outfitting'
 import { verifyHardship } from './verify-hardship'
 import { verifyShipyard } from './verify-shipyard'
@@ -2209,6 +2211,8 @@ await verifyGarage(check)
 verifyView(check)
 verifyInsurance(check)
 verifyHangar(check)
+verifyEnforcement(check)
+verifyCameraDrawing(check)
 verifyOutfitting(check)
 verifyHardship(check)
 verifyGates(check)

@@ -1,11 +1,11 @@
 import type { CommodityId, Debt, GameState, Journey, RecoveryReport, Ship } from '../types/game'
 import type { IncidentStatement } from '../types/incident'
 import { COMMODITY_MAP, PLANET_MAP, withLog } from '../data/gameData'
-import { RECOVERY_MS, fineFor, type FlightRoute } from '../flight'
+import { RECOVERY_MS, assessedFine, type FlightRoute } from '../flight'
 import { activeContracts, describeContract } from './contractService'
 import { claimFor, fareOut, recordClaim } from './insuranceService'
 import { incidentUnderWay } from './incidentService'
-import { ledgerId, settle } from './ledgerService'
+import { hasSettled, ledgerId, settle } from './ledgerService'
 import { shieldedShare } from './outfittingService'
 import { arrive } from './travelService'
 
@@ -97,14 +97,16 @@ export function recover(docked: GameState, route: FlightRoute): { state: GameSta
     lost[id] = units
     lostValue += units * (docked.costBasis[id] ?? COMMODITY_MAP[id].basePrice)
   }
-  const offence = record.offenceId === null ? null : journey.roadside.patrol.offence
+  // One a patrol had called and not yet dealt with. Fines already taken, a camera's among them, are in the ledger and stay there.
+  const called = record.offenceId === null ? null : journey.roadside.patrol.offence
+  const offence = called && !hasSettled(docked, `fine@${journey.id}/${called.id}`) ? called : null
   const statement: IncidentStatement = {
     recovery: TOW_BASE + TOW_PER_LY * tow.ly,
     ownRepairs: Math.round(REPAIR_BASE + (REPAIR_MOST + REPAIR_SHARE * docked.stats.upgradesInvested) * record.energy),
     thirdParty: record.fault === 'player' ? Math.round(THIRD_PARTY_BASE + THIRD_PARTY_MOST * record.energy) : 0,
     cargoLoss: Math.round(lostValue),
     cargoUnits: lost,
-    fines: offence ? fineFor(offence.speed, offence.speedLimit) : 0,
+    fines: offence ? assessedFine(offence) : 0,
     port: tow.port,
     day: there.day,
   }

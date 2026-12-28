@@ -34,7 +34,7 @@ import {
 import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { engineLoad, paceGain, wearEngine } from './engineConditionService'
-import { journeyPatrols, logFines } from './patrolService'
+import { journeyEnforcement, journeyPatrols, logFines, measured } from './patrolService'
 import { flightHandling } from './massService'
 import { summariseTripFuel, type TripFuelSummary } from './propulsionService'
 import {
@@ -362,6 +362,7 @@ export function syncJourney(
     closures,
     itinerary: fuel ? itineraryOf(fuel, route, journey.flight.distance) : undefined,
     stay: fuel?.stay,
+    ...journeyEnforcement(route, journey),
     wallet:
       fuel && gauge
         ? {
@@ -384,11 +385,16 @@ export function syncJourney(
   readout.roadside = readRoadside(route, patrols, step.flight, step.roadside, closures)
   const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
   const load = manual && byHand ? engineLoad(step.flight.pace, MAX_PACE.cruise) : 0
-  const charged: GameState = {
-    ...state,
-    credits: state.credits - step.charged,
-    ship: wornBy(state.ship, load, step.simulatedMs),
-  }
+  // On the expansion's rules each fine is a receipt in the ledger, charged once whatever replays.
+  const billed =
+    route.rules === 'v7'
+      ? { ...state, credits: state.credits - step.charged }
+      : fines.reduce(
+          (next, fine) =>
+            settle(next, { id: `fine@${journey.id}/${fine.offenceId}`, kind: 'fine', amount: -fine.charged, text: `Fine for ${measured(fine)}.`, tripId: journey.id }, (after) => after).state,
+          state,
+        )
+  const charged: GameState = { ...billed, ship: wornBy(state.ship, load, step.simulatedMs) }
   const served = burnt && servePlan(charged, journey, route, step.flight, burnt)
   const paid = served?.state ?? charged
   const used = served ? glided(served.fuel, route, flight.distance) : null

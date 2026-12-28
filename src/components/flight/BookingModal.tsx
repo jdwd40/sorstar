@@ -54,6 +54,7 @@ export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }:
     [game, dest.id, choice],
   )
   const conditions = useMemo(() => (rulesNow === 'chill' ? roadAhead(game, dest.id) : null), [game, dest.id])
+  const flightMs = route.scheduledMs + (plan?.stops.length ?? 0) * PLANNED_STOP_MS
   const fuel = plan ? plan.total : trip.cashDue
   const short = Math.max(0, fuel - game.credits)
   const gate = rulesNow === 'chill' ? quoteGate(game, dest.id) : null
@@ -93,14 +94,14 @@ export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }:
           game={game}
           dest={dest}
           gate={gate}
-          highway={{ cost: fuel, units: plan?.need ?? trip.required, ms: route.scheduledMs + (plan?.stops.length ?? 0) * PLANNED_STOP_MS, arriveDay: game.day + route.distanceLy }}
+          highway={{ cost: fuel, units: plan?.need ?? trip.required, ms: flightMs, arriveDay: game.day + route.distanceLy }}
           way={way}
           choose={setWay}
         />
       )}
 
       <div className={gate ? 'hidden' : 'mb-4 grid grid-cols-3 gap-2'}>
-        <StatTile label="Flight time" value={fmtClock(route.scheduledMs + (plan?.stops.length ?? 0) * PLANNED_STOP_MS)} hint={<Hint>real minutes</Hint>} />
+        <StatTile label="Flight time" value={fmtClock(flightMs)} hint={<Hint>real minutes</Hint>} />
         <StatTile label="Arrives" value={`Day ${fmt(arriveDay)}`} hint={<Hint>{fmt(route.distanceLy)} days on</Hint>} />
         <StatTile
           label="Fuel"

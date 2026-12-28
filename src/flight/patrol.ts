@@ -2,6 +2,7 @@ import { PLANETS } from '../data/gameData'
 import { quoteTripFuel } from '../services/propulsionService'
 import { hashString } from '../utils/hash'
 import { TICK_MS } from './constants'
+import { FLAT_FINE, type DriveTrack, type Observer, type OffenceKind } from './enforcement'
 import { canStopBetween, heightAt, sectionAt, sightLine } from './road'
 import type { FlightRoute } from './route'
 
@@ -59,6 +60,13 @@ export interface Offence {
   speedLimit: number
   /** Where on the road it was confirmed. */
   distance: number
+  /** Left out, it is speeding seen by a patrol. */
+  kind?: OffenceKind
+  observer?: Observer
+  /** Metres of clearance given, the lane, and the flight time: what was recorded. */
+  gap?: number
+  lane?: number
+  atMs?: number
 }
 
 /** What came of an offence. One each, ever. */
@@ -71,8 +79,12 @@ export interface FineReceipt {
   assessed: number
   /** What was charged. Zero is a warning. */
   charged: number
-  /** Where it was handed over: at the roadside, or on docking if there was no room to stop. */
-  at: 'roadside' | 'port'
+  /** Where it was handed over: at the roadside, on docking if there was no room to stop, or posted by a camera or radar. */
+  at: 'roadside' | 'port' | 'camera' | 'radar'
+  kind?: OffenceKind
+  gap?: number
+  lane?: number
+  atMs?: number
 }
 
 export interface PatrolWatch {
@@ -94,6 +106,8 @@ export interface PatrolState {
   /** Set by an offence, cleared by the first moment at a legal speed. */
   mustComply: boolean
   receipts: FineReceipt[]
+  /** See `DriveTrack`. Keep-left roads only, and never saved. */
+  track?: DriveTrack
 }
 
 export function createPatrolState(): PatrolState {
@@ -223,6 +237,10 @@ export function watchSpeed(state: PatrolState, patrols: readonly Patrol[], now: 
   }
 }
 
+/** What an offence costs, whatever it was for, to somebody who can pay. */
+export const assessedFine = ({ kind, speed, speedLimit }: Pick<Offence, 'kind' | 'speed' | 'speedLimit'>): number =>
+  kind && kind !== 'speed' ? FLAT_FINE[kind] : fineFor(speed, speedLimit)
+
 /** The going rate, in whole credits, before anyone looks in the player's wallet. */
 export function fineFor(speed: number, speedLimit: number): number {
   const excess = speed / speedLimit - 1
@@ -268,7 +286,8 @@ export function settleOffence(
 ): { state: PatrolState; receipt: FineReceipt | null } {
   const { offence } = state
   if (!offence) return { state, receipt: null }
-  const assessed = fineFor(offence.speed, offence.speedLimit)
+  const { kind, gap, lane, atMs } = offence
+  const assessed = assessedFine(offence)
   const receipt: FineReceipt = {
     offenceId: offence.id,
     patrolId: offence.patrolId,
@@ -277,6 +296,7 @@ export function settleOffence(
     assessed,
     charged: affordableFine(assessed, wallet),
     at,
+    ...evidence({ kind, gap, lane, atMs }),
   }
   return {
     state: {
@@ -287,6 +307,17 @@ export function settleOffence(
       receipts: [...state.receipts, receipt],
     },
     receipt,
+  }
+}
+
+/** The optional record of an offence, with what is absent or unreadable left out. */
+function evidence(raw: Partial<Record<'kind' | 'gap' | 'lane' | 'atMs', unknown>>): Pick<Offence, 'kind' | 'gap' | 'lane' | 'atMs'> {
+  const kinds: readonly unknown[] = ['speed', 'clearance', 'weaving', 'passed-left']
+  return {
+    ...(kinds.includes(raw.kind) ? { kind: raw.kind as OffenceKind } : {}),
+    ...(num(raw.gap, 0) ? { gap: raw.gap } : {}),
+    ...(num(raw.lane, 0) ? { lane: raw.lane } : {}),
+    ...(num(raw.atMs, 0) ? { atMs: raw.atMs } : {}),
   }
 }
 
@@ -315,7 +346,8 @@ export function restorePatrolState(raw: unknown): PatrolState {
       speedLimit: r.speedLimit,
       assessed: r.assessed,
       charged: r.charged,
-      at: r.at === 'port' ? 'port' : 'roadside',
+      at: r.at === 'port' || r.at === 'camera' || r.at === 'radar' ? r.at : 'roadside',
+      ...evidence(r),
     })
   }
 
@@ -328,6 +360,7 @@ export function restorePatrolState(raw: unknown): PatrolState {
           speed: o.speed,
           speedLimit: o.speedLimit,
           distance: num(o.distance, 0) ? o.distance : 0,
+          ...evidence(o),
         }
       : null
 

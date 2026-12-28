@@ -6,6 +6,7 @@
 import { pathToFileURL } from 'node:url'
 import { PLANETS } from '../src/data/gameData'
 import {
+  FLAT_FINE,
   RECOVERY_MS,
   RECOVERY_STAGES,
   TRAFFIC_GAP_MS,
@@ -187,6 +188,12 @@ function verifyCosts(check: Check): void {
   const booked = finish(fined)
   check(booked.report.incident.offenceId === 'offence-1' && booked.report.statement.fines > 0 && booked.report.paid === booked.report.claim.remaining,
     `recovery: an offence already confirmed is fined on the same statement (${booked.report.statement.fines} cr), once`)
+  const { patrol } = fined.journey!.roadside
+  const weaving = finish({ ...fined, journey: { ...fined.journey!, roadside: { ...fined.journey!.roadside, patrol: { ...patrol, offence: { ...patrol.offence!, kind: 'weaving' } } } } })
+  const entry = { ...booked.state.ledger.entries[0], id: `fine@${fined.journey!.id}/offence-1` }
+  const taken = finish({ ...fined, ledger: { ...fined.ledger, entries: [...fined.ledger.entries, entry] } })
+  check(weaving.report.statement.fines === FLAT_FINE.weaving && taken.report.statement.fines === 0,
+    'recovery: a lane offence costs what it does without a crash, and a fine already in the ledger is not billed again')
 
   // Nothing to pay with.
   const broke = finish(crashed(0.3, 'player', () => ({ credits: 30, cargo: { ...before.cargo, metals: 0, electronics: 0, food: 0 }, costBasis: {} })))

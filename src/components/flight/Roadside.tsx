@@ -1,11 +1,13 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { BERTH_OFFSET, SHOULDER_OFFSET, laneCentre, type FlightReadout, type FlightRoute, type Patrol } from '../../flight'
+import { BERTH_OFFSET, SHOULDER_OFFSET, laneCentre, type FlightReadout, type FlightRoute, type Camera, type Patrol } from '../../flight'
 import { stationsOn } from '../../services/stationService'
+import CameraMarks from './CameraMarks'
 import { approachSigns } from './yard'
 
 interface RoadsideProps {
   route: FlightRoute
   patrols: readonly Patrol[]
+  cameras: readonly Camera[]
   readout: RefObject<FlightReadout>
   /** Pixels per metre along the road and across it, shared with the road view. */
   roadScale: number
@@ -47,7 +49,7 @@ const Orbital = () => (
  * Patrol ships, speed signs and service stops on the road view, placed from the
  * same route and patrols the rules use. Decoration: the instruments say all of it in words.
  */
-export default function Roadside({ route, patrols, readout, roadScale, laneScale }: RoadsideProps) {
+export default function Roadside({ route, patrols, cameras, readout, roadScale, laneScale }: RoadsideProps) {
   const layer = useRef<HTMLDivElement>(null)
   const escort = useRef<HTMLSpanElement>(null)
   const { road } = route
@@ -127,6 +129,7 @@ export default function Roadside({ route, patrols, readout, roadScale, laneScale
           <Orbital />
         </span>,
       ])}
+      <CameraMarks route={route} cameras={cameras} laneScale={laneScale} />
       {patrols.map((patrol) => (
         <span
           key={patrol.id}
