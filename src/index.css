@@ -170,6 +170,35 @@ input[type='number'] {
   text-shadow: 0 0 12px rgba(129, 140, 248, 0.5);
 }
 
+/* The market's port: a row of dock lights going slowly by. */
+.port-backdrop {
+  background:
+    radial-gradient(circle at 50% 100%, rgb(99 102 241 / 0.22), transparent 70%),
+    repeating-linear-gradient(90deg, rgb(103 232 249 / 0.35) 0 2px, transparent 2px 46px) 0 100% / 100% 3px no-repeat;
+  animation: port-drift 9s linear infinite;
+}
+@keyframes port-drift {
+  to {
+    background-position: 0 0, 46px 100%;
+  }
+}
+.crate-load {
+  animation: crate-load 0.9s ease-out both;
+}
+.crate-unload {
+  animation: crate-unload 0.9s ease-out both;
+}
+@keyframes crate-load {
+  0% { opacity: 0; transform: translateY(-18px); }
+  30%, 70% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(6px); }
+}
+@keyframes crate-unload {
+  0% { opacity: 0; transform: translateY(6px); }
+  30%, 70% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-18px); }
+}
+
 @keyframes twinkle {
   0%, 100% { opacity: 0.25; }
   50% { opacity: 1; }
