@@ -335,7 +335,11 @@ export function planFlight(
           exits,
           pair: pairNumber(from.id, to.id),
         })
-      : v7Road(length)
+      : v7Road(
+          length,
+          segments.find((segment) => segment.phase === 'cruise')!.start,
+          segments.find((segment) => segment.phase === 'approach')!.start,
+        )
   if (rules === 'keep-left') {
     // The same five stretches, on the new road's lanes: out along the port slip,
     // across into the slow lane, and the cruising lane wherever the road has one.

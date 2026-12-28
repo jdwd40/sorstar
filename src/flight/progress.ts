@@ -13,13 +13,14 @@ import {
 import type { RoadsideReadout } from './manoeuvre'
 import {
   distanceAtStandardMs,
+  defaultLaneAt,
   segmentAt,
   standardMsAtDistance,
   standardSpeedAtMs,
   type FlightPhase,
   type FlightRoute,
 } from './route'
-import { heightAt, sectionAt } from './road'
+import { fastLane, heightAt, outerLane, sectionAt } from './road'
 
 /**
  * A place the ship has to come to rest before it may carry on: a patrol stop,
@@ -226,8 +227,14 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   const after = segmentAt(route, s.distance)
   if (after.phase !== before.phase) events.push({ type: 'phase', phase: after.phase })
 
-  const wantedLane = input.lane === undefined || !Number.isFinite(input.lane) ? after.defaultLane : input.lane
-  s.lane = clamp(Math.round(wantedLane), 0, after.laneCentres.length - 1)
+  const asked = input.lane === undefined || !Number.isFinite(input.lane) ? undefined : Math.round(input.lane)
+  if (route.rules === 'keep-left') {
+    // The lanes that are open depend on how wide the road is here. A ship in
+    // one that has ended is in the nearest that has not.
+    s.lane = clamp(asked ?? defaultLaneAt(route, s.distance), fastLane(route.road, s.distance), outerLane(route.road, s.distance))
+  } else {
+    s.lane = clamp(asked ?? after.defaultLane, 0, after.laneCentres.length - 1)
+  }
   const centre = after.laneCentres[s.lane]
   const slide = LATERAL_SPEED * dt
   s.lateral = Math.abs(centre - s.lateral) <= slide ? centre : s.lateral + Math.sign(centre - s.lateral) * slide

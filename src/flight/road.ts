@@ -116,8 +116,21 @@ export const CONTACT_HEIGHT = 20
 export const MIN_THROUGH_LANES = 2
 export const MAX_THROUGH_LANES = 10
 
-/** The road as first shipped, for a route of this length. */
-export function v7Road(length: number): Road {
+/** The road as first shipped: three lanes each way throughout, a slip beside each port. */
+export function v7Road(length: number, cruiseStart = 0, approachStart = length): Road {
+  const section = (start: number, end: number, port: boolean): RoadSection => ({
+    start,
+    end,
+    feature: port ? 'port' : 'open',
+    throughLanes: 6,
+    lanes: 3,
+    slip: port ? 'port' : 'none',
+    shoulder: true,
+    median: 90,
+    level: 0,
+    height: [0, 0],
+    tunnel: false,
+  })
   return {
     rules: 'v7',
     outward: 1,
@@ -127,20 +140,10 @@ export function v7Road(length: number): Road {
     apron: 4,
     slowCentre: LANE_WIDTH,
     sections: [
-      {
-        start: 0,
-        end: length,
-        feature: 'open',
-        throughLanes: 6,
-        lanes: 3,
-        slip: 'none',
-        shoulder: true,
-        median: 90,
-        level: 0,
-        height: [0, 0],
-        tunnel: false,
-      },
-    ],
+      section(0, cruiseStart, true),
+      section(cruiseStart, approachStart, false),
+      section(approachStart, length, true),
+    ].filter((s) => s.end > s.start),
     crossings: [],
   }
 }
@@ -181,6 +184,23 @@ export function laneEnd(road: Road, lane: number, distance: number): number {
     if (lane < road.slow - (section.lanes - 1)) return Math.max(distance, section.start)
   }
   return Infinity
+}
+
+/**
+ * Where the slip lane a vehicle is in runs out ahead of a distance: the end of
+ * the stretch of slip it is on, or Infinity beside the destination port, where
+ * the slip leads to the berths.
+ */
+export function slipEnd(road: Road, distance: number): number {
+  let i = road.sections.findIndex((section) => distance < section.end)
+  if (i < 0 || road.sections[i].slip === 'none') return distance
+  while (i + 1 < road.sections.length && road.sections[i + 1].slip !== 'none') i++
+  return i === road.sections.length - 1 ? Infinity : road.sections[i].end
+}
+
+/** The most through lanes the ship's carriageway has anywhere on this road. */
+export function widestLanes(road: Road): number {
+  return road.sections.reduce((most, section) => Math.max(most, section.lanes), 1)
 }
 
 /** Lateral of the left and right edges of the ship's own carriageway: through lanes and any slip, not the shoulder. */
