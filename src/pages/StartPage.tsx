@@ -6,9 +6,9 @@ import {
   GAME_TARGET_NET_WORTH,
   PLANETS,
   PLANET_MAP,
-  cargoCapacityAtLevel,
 } from '../data/gameData'
-import { netWorth } from '../services/gameService'
+import { holdCapacity } from '../services/shipService'
+import { goalProgress, netWorth } from '../services/gameService'
 import { fmt, fmtMoney } from '../utils/format'
 import PlanetVisual from '../components/ui/PlanetVisual'
 import { StatTile } from '../components/ui/StatusChip'
@@ -43,7 +43,7 @@ export default function StartPage() {
 
   const planet = game ? PLANET_MAP[game.journey?.destinationPlanetId ?? game.planetId] : null
   const nw = game ? netWorth(game) : 0
-  const progress = game ? Math.min(1, nw / GAME_TARGET_NET_WORTH) : 0
+  const progress = game ? goalProgress(game) : 0
 
   return (
     <Layout>
@@ -156,7 +156,7 @@ export default function StartPage() {
               />
               <StatTile
                 label="Cargo space"
-                value={fmt(cargoCapacityAtLevel(game.ship.cargoLevel))}
+                value={fmt(holdCapacity(game.ship))}
                 hint="units"
               />
               <StatTile label="Trips" value={fmt(game.stats.tripsMade)} />

@@ -1,10 +1,18 @@
 import type { GameState, ShipUpgradeType } from '../types/game'
+import { NAV_UPGRADES } from '../data/gameData'
 import {
-  NAV_UPGRADES,
-  cargoCapacityAtLevel,
-  fuelCostAtLevel,
-} from '../data/gameData'
-import { MAX_STEP, cargoStep, costBetweenSteps, engineStep, nextAnchor, withStep } from './shipService'
+  MAX_STEP,
+  capacityAt,
+  cargoStep,
+  costBetweenSteps,
+  engineSpecAt,
+  engineStep,
+  nextAnchor,
+  nextStep,
+  withStep,
+  type EngineSpec,
+  type SteppedPart,
+} from './shipService'
 
 export interface UpgradeResult {
   state: GameState
@@ -52,6 +60,59 @@ export function isMaxUpgrade(state: GameState, type: ShipUpgradeType): boolean {
   }
 }
 
+export interface StepOffer {
+  part: SteppedPart
+  /** Steps now, and after buying. Equal when there is nothing left to buy. */
+  from: number
+  to: number
+  cost: number
+  /** What the engine does, or how many bays the hold has, before and after. */
+  engine?: { now: EngineSpec; next: EngineSpec }
+  bays?: { now: number; next: number }
+  /** Why it cannot be bought, in words for the player. Null when it can. */
+  refusal: string | null
+}
+
+/** The next small improvement to a part, on the expansion's rules. */
+export function stepOffer(state: GameState, part: SteppedPart): StepOffer {
+  const from = part === 'engine' ? engineStep(state.ship) : cargoStep(state.ship)
+  const to = nextStep(part, from)
+  const cost = costBetweenSteps(part, from, to)
+  let refusal: string | null = null
+  if (from >= MAX_STEP) refusal = 'Already fully upgraded.'
+  else if (state.credits < cost) refusal = `Not enough credits (${cost} cr required).`
+  return {
+    part,
+    from,
+    to,
+    cost,
+    ...(part === 'engine'
+      ? { engine: { now: engineSpecAt(from), next: engineSpecAt(to) } }
+      : { bays: { now: capacityAt(from), next: capacityAt(to) } }),
+    refusal,
+  }
+}
+
+/** Buys the step the player was shown. `to` names it, so a second tap on the same button buys nothing more. */
+export function buyStep(state: GameState, part: SteppedPart, to: number): UpgradeResult {
+  const offer = stepOffer(state, part)
+  if (offer.refusal) return { state, error: offer.refusal }
+  if (offer.to !== to) return { state, error: 'That upgrade is no longer on offer.' }
+  return {
+    state: {
+      ...state,
+      credits: state.credits - offer.cost,
+      ship: withStep(state.ship, part, to),
+      stats: { ...state.stats, upgradesInvested: state.stats.upgradesInvested + offer.cost },
+    },
+    applied: true,
+    upgradeName: `${part === 'engine' ? 'Warp Engine' : 'Cargo Hold'} step ${to}`,
+    upgradeDetail: offer.engine
+      ? `${offer.engine.next.fuelPerLy} cr/ly (was ${offer.engine.now.fuelPerLy}), top speed ${offer.engine.next.topSpeed} m/s`
+      : `${offer.bays!.next} units (+${offer.bays!.next - offer.bays!.now})`,
+  }
+}
+
 export function buyUpgrade(state: GameState, type: ShipUpgradeType): UpgradeResult {
   if (isMaxUpgrade(state, type)) {
     return { state, error: 'Already fully upgraded.' }
@@ -67,10 +128,10 @@ export function buyUpgrade(state: GameState, type: ShipUpgradeType): UpgradeResu
   let upgradeDetail = ''
   switch (type) {
     case 'cargo': {
-      const from = ship.cargoLevel
+      const from = cargoStep(ship)
       ship = withStep(ship, 'cargo', nextAnchor(cargoStep(ship)))
-      const before = cargoCapacityAtLevel(from)
-      const after = cargoCapacityAtLevel(ship.cargoLevel)
+      const before = capacityAt(from)
+      const after = capacityAt(cargoStep(ship))
       upgradeName = `Cargo Hold Lv${ship.cargoLevel}`
       // New total first, then what it gained. `(+${after})` read as "you just
       // got 20 units" for a tier that only adds 8.
@@ -78,12 +139,12 @@ export function buyUpgrade(state: GameState, type: ShipUpgradeType): UpgradeResu
       break
     }
     case 'engine': {
-      const from = ship.engineLevel
+      const from = engineStep(ship)
       ship = withStep(ship, 'engine', nextAnchor(engineStep(ship)))
       upgradeName = `Warp Engine Lv${ship.engineLevel}`
       // Fuel only ever falls, so state the tier it came down from rather than
       // leaving the player to work it out from the Ship tab.
-      upgradeDetail = `${fuelCostAtLevel(ship.engineLevel)} cr/ly (was ${fuelCostAtLevel(from)})`
+      upgradeDetail = `${engineSpecAt(engineStep(ship)).fuelPerLy} cr/ly (was ${engineSpecAt(from).fuelPerLy})`
       break
     }
     case 'nav':

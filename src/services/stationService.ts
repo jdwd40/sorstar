@@ -11,6 +11,7 @@ import {
   type StationService,
 } from '../flight'
 import { journeyRoute } from './journeyService'
+import { flightHandling } from './massService'
 
 /**
  * The service stops along the highways.
@@ -97,7 +98,7 @@ export function requestStation(state: GameState, exitId: string): Change {
   return change(state, (journey) => {
     const route = journeyRoute(journey)
     if (!stationAt(route, exitId)) return { ok: false, reason: 'There is no stop at that exit.' }
-    return requestExit(route, journey.flight, journey.roadside, exitId)
+    return requestExit(route, journey.flight, journey.roadside, exitId, flightHandling(state))
   })
 }
 

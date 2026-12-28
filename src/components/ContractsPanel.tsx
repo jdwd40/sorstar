@@ -1,3 +1,4 @@
+import { engineRating } from '../services/shipService'
 import type { ReactNode } from 'react'
 import type { CommodityId, Contract, GameState } from '../types/game'
 import { COMMODITY_MAP, MAX_ACTIVE_CONTRACTS, PLANET_MAP } from '../data/gameData'
@@ -112,7 +113,7 @@ function ContractCard({
 }) {
   const { title, client, description } = describeContract(contract)
   const planet = PLANET_MAP[contract.destinationPlanetId]
-  const route = contractRoute(contract, game.ship.engineLevel)
+  const route = contractRoute(contract, engineRating(game.ship))
   const aboard = game.cargo[contract.commodityId] ?? 0
   const commodity = COMMODITY_MAP[contract.commodityId]
 
@@ -330,7 +331,7 @@ function OfferCard({
   blocked: boolean
   accept: () => ActionResult
 }) {
-  const route = contractRoute(contract, game.ship.engineLevel)
+  const route = contractRoute(contract, engineRating(game.ship))
   const buyCost = localBuyCost(game, contract.commodityId, contract.quantity)
   const origin = PLANET_MAP[contract.originPlanetId]?.name ?? contract.originPlanetId
   const margin = contract.reward - buyCost - route.fuelCost

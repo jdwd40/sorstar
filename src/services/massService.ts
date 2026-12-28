@@ -1,0 +1,52 @@
+import type { CommodityId, GameState, Ship } from '../types/game'
+import { COMMODITIES } from '../data/gameData'
+import { UNLADEN, handlingFor, type Handling } from '../flight'
+import { rulesOf } from './journeyService'
+import { cargoStep, engineStep } from './shipService'
+
+/**
+ * What the ship weighs, in tonnes. Worked out from what is aboard each time it
+ * is asked, so a sale, a lost pallet or a new hold is felt at once. Nothing here
+ * is saved, and how many bays a load fills is a separate matter.
+ */
+
+/** Tonnes in one full bay. */
+export const TONNES_PER_BAY: Record<CommodityId, number> = {
+  food: 1,
+  water: 1.2,
+  fuel: 1,
+  metals: 3,
+  electronics: 0.7,
+  medicine: 0.4,
+  luxury: 0.5,
+  crystals: 1.5,
+}
+
+/** The Starhopper as it leaves the yard, and what each step bolted on adds. */
+const HULL_TONNES = 24
+const TONNES_PER_STEP = { engine: 0.1, cargo: 0.5 }
+
+export function emptyMass(ship: Pick<Ship, 'engineLevel' | 'cargoLevel'> & Partial<Ship>): number {
+  return HULL_TONNES + engineStep(ship) * TONNES_PER_STEP.engine + cargoStep(ship) * TONNES_PER_STEP.cargo
+}
+
+export const cargoMass = (cargo: GameState['cargo']): number =>
+  COMMODITIES.reduce((sum, { id }) => sum + cargo[id] * TONNES_PER_BAY[id], 0)
+
+export interface LoadedShip {
+  empty: number
+  cargo: number
+  total: number
+  handling: Handling
+}
+
+/** The ship and its load now. For every screen that shows mass or what it does. */
+export function loadedShip(state: Pick<GameState, 'ship' | 'cargo'>): LoadedShip {
+  const empty = emptyMass(state.ship)
+  const cargo = cargoMass(state.cargo)
+  return { empty, cargo, total: empty + cargo, handling: handlingFor(cargo / empty) }
+}
+
+/** How the ship handles on the flight under way. A load weighs nothing on a flight booked before it did. */
+export const flightHandling = (state: GameState): Handling =>
+  rulesOf(state.journey) === 'chill' ? loadedShip(state).handling : UNLADEN
