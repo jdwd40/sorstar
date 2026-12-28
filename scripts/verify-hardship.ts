@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url'
 import { createNewGame, earnedWorth, netWorth } from '../src/services/gameService'
 import { advanceDay, buyCommodity, waitDay } from '../src/services/marketService'
 import { migrate } from '../src/services/migrate'
+import { arrive, depart } from '../src/services/travelService'
+import { cheapestWayOut, tankOf } from '../src/services/fuelService'
+import { PLANETS } from '../src/data/gameData'
 import { travel } from '../src/services/travelService'
 import { buyPolicy, quote } from '../src/services/insuranceService'
 import { buyUpgrade } from '../src/services/playerService'
@@ -105,6 +108,22 @@ export function verifyHardship(check: Check): void {
   let years: GameState = skint
   for (let i = 0; i < 2000; i++) years = advanceDay(years)
   check(years.debts[0].owed === 700 + 700 * INTEREST_CAP, `hardship: left unpaid for years a loan stops at ${years.debts[0].owed} cr`)
+
+  // An instalment due on the way in keeps back the fare out of where the ship docks.
+  const nearly = wait(lent, 29)
+  const stuck: string[] = []
+  for (const from of PLANETS) {
+    for (const to of PLANETS) {
+      if (from.id === to.id) continue
+      for (let cash = 100; cash <= 1000; cash += 3) {
+        const leaving = depart({ ...nearly, planetId: from.id, credits: cash }, to.id)
+        if ('error' in leaving) continue
+        const there = arrive(leaving.state, to.id, leaving.days)
+        if (there.credits < leaving.state.credits && there.credits < cheapestWayOut(to.id, there.ship, tankOf(there.ship))) stuck.push(`${from.id}>${to.id} ${there.credits}`)
+      }
+    }
+  }
+  check(stuck.length === 0, `hardship: an instalment billed in flight keeps the fare out of the port of arrival ${stuck.slice(0, 3).join()}`)
 
   // --- Company work ------------------------------------------------------------
   const ruined = (owed: number): GameState => {

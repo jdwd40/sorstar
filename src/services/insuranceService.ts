@@ -14,6 +14,7 @@ import type { GameState, Rules } from '../types/game'
 import type { ClaimLine, ClaimSettlement, Cover, Incident, IncidentStatement, Insurance, LossName, Policy, PolicyTerms } from '../types/incident'
 import { withLog } from '../data/gameData'
 import { cheapestFuelOut } from '../flight/patrol'
+import { cheapestWayOut, tankOf } from './fuelService'
 import { balanceSheet } from './gameService'
 import { ledgerId, settle } from './ledgerService'
 import { cargoStep, engineStep } from './shipService'
@@ -124,9 +125,18 @@ export function policyInForce(state: Pick<GameState, 'insurance' | 'day'>, day =
   return [...of(state).policies].reverse().find((p) => p.ended !== 'replaced' && covers(p, day)) ?? null
 }
 
+/**
+ * The cheapest fare out of `port` with what is in the tank, under whichever
+ * fuel rules asks more: a premium paid today must strand neither pilot.
+ */
+export const fareOut = (state: GameState, port: string): number =>
+  Math.max(
+    cheapestFuelOut(port, state.ship.engineLevel, state.ship.propulsionUnits),
+    cheapestWayOut(port, state.ship, tankOf(state.ship)),
+  )
+
 /** Money a premium may take: not what is set aside for the trip, nor the cheapest fare out of port. */
-const spare = (state: GameState): number =>
-  balanceSheet(state).available - cheapestFuelOut(state.planetId, state.ship.engineLevel, state.ship.propulsionUnits)
+const spare = (state: GameState, port: string): number => balanceSheet(state).available - fareOut(state, port)
 
 const withInsurance = (state: GameState, change: Partial<Insurance>): GameState => ({
   ...state,
@@ -156,7 +166,7 @@ export function buyPolicy(state: GameState, confirmed: Quote, rules: Rules): { s
   ) {
     return { state, error: 'You already hold this cover.' }
   }
-  if (now.premium > spare(state)) {
+  if (now.premium > spare(state, state.planetId)) {
     return { state, error: `Not enough free credits (${now.premium} cr, keeping the fare out of port).` }
   }
   const insurance = of(state)
@@ -201,9 +211,10 @@ export function cancelPolicy(state: GameState): { state: GameState; error?: stri
 
 /**
  * Bills whatever has fallen due by the save's day. Called by `advanceDay`, so
- * waiting, flights, gates and delays all bill the same periods, each once.
+ * waiting, flights, gates and delays all bill the same periods, each once. `port`
+ * is where the ship is, or is bound for while days pass in flight.
  */
-export function billPremiums(state: GameState): GameState {
+export function billPremiums(state: GameState, port = state.planetId): GameState {
   // Nothing falls due while the pilot is away on a company job.
   if (!state.insurance || state.hardship?.working) return state
   let next = state
@@ -222,7 +233,7 @@ export function billPremiums(state: GameState): GameState {
       }
       const noClaims = policy.claimed ? of(next).noClaims : Math.min(MAX_NO_CLAIMS, of(next).noClaims + 1)
       const premium = price(next, insurer, policy.cover, policy.cargo, noClaims)
-      if (premium > spare(next)) {
+      if (premium > spare(next, port)) {
         end('lapsed', `${insurer.name} cover lapsed: ${premium} cr was due and could not be paid.`)
         break
       }
@@ -299,9 +310,16 @@ export function claimFor(
   }
 }
 
-export const claimSummary = (s: ClaimSettlement): string =>
-  `Claim: losses ${LOSSES.reduce((t, n) => t + s.lines[n].gross, 0)} cr, your insurer ${s.payout} cr, ` +
-  `other side ${s.otherPayout} cr, excess ${s.excess} cr, you pay ${s.remaining} cr.`
+export function claimSummary(s: ClaimSettlement): string {
+  // Lost cargo is never a bill, so what nobody pays for it is named on its own.
+  const { gross, covered, byOther } = s.lines.cargoLoss
+  const lost = gross - covered - byOther
+  return (
+    `Claim: losses ${LOSSES.reduce((t, n) => t + s.lines[n].gross, 0)} cr, your insurer ${s.payout} cr, ` +
+    `other side ${s.otherPayout} cr, excess ${s.excess} cr, you pay ${s.remaining} cr` +
+    (lost > 0 ? `, cargo loss not covered ${lost} cr.` : '.')
+  )
+}
 
 /**
  * Keeps a settled claim: the statement, the flight log and what it does to the

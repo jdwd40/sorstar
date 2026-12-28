@@ -563,7 +563,7 @@ export function sellCommodity(
   }
 }
 
-export function advanceDay(state: GameState): GameState {
+export function advanceDay(state: GameState, port = state.pendingEncounter?.destinationPlanetId ?? state.planetId): GameState {
   const day = state.day + 1
   // Events turn over before prices are recomputed, so a market is priced
   // against the events running on the day the player is actually looking at:
@@ -593,7 +593,7 @@ export function advanceDay(state: GameState): GameState {
     nextMarkets[planetId] = nextRecord
   }
   // Premiums fall due by the day, however the day came to move.
-  return billLoans(billPremiums({ ...state, day, markets: nextMarkets, activeEvents: events }))
+  return billLoans(billPremiums({ ...state, day, markets: nextMarkets, activeEvents: events }, port), port)
 }
 
 /**

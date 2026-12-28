@@ -14,9 +14,9 @@
  */
 import type { CommodityId, Debt, GameState, Hardship, Rules } from '../types/game'
 import { COMMODITY_MAP, PLANETS, PLANET_MAP, distanceBetween, withLog } from '../data/gameData'
-import { cheapestFuelOut } from '../flight/patrol'
 import { hashString } from '../utils/hash'
 import { balanceSheet } from './gameService'
+import { fareOut } from './insuranceService'
 import { ledgerId, settle } from './ledgerService'
 import { advanceDay, cargoUsed, saleValue, sellCommodity } from './marketService'
 import { settleContracts } from './contractService'
@@ -51,8 +51,7 @@ const inPort = (state: GameState): boolean => !state.journey && !state.pendingEn
 const record = (state: GameState): Hardship => state.hardship ?? { jobs: 0, loans: 0 }
 
 /** Money a bill may take: not what is set aside, nor the cheapest fare out of port. */
-const spare = (state: GameState): number =>
-  Math.max(0, balanceSheet(state).available - cheapestFuelOut(state.planetId, state.ship.engineLevel, state.ship.propulsionUnits))
+const spare = (state: GameState, port: string): number => Math.max(0, balanceSheet(state).available - fareOut(state, port))
 
 /** Takes `paid` off one debt and counts the payment. A cleared debt leaves the list. */
 const reduce = (debts: Debt[], id: string, paid: number, more: Partial<Debt> = {}): Debt[] =>
@@ -268,7 +267,7 @@ export function takeLoan(state: GameState, confirmed: LoanQuote, rules: Rules): 
  * Called by `advanceDay`. It takes only free money and never the fare out of
  * port; what is short stays owed. Once per due date.
  */
-export function billLoans(state: GameState): GameState {
+export function billLoans(state: GameState, port = state.planetId): GameState {
   if (state.hardship?.working || !state.debts.some((d) => d.kind === 'loan')) return state
   let next = state
   for (const { id } of state.debts) {
@@ -280,7 +279,7 @@ export function billLoans(state: GameState): GameState {
       const interest = Math.max(0, Math.min(Math.round(loan.owed * (loan.rate ?? 0)), Math.round(principal * INTEREST_CAP) - charged))
       const owed = loan.owed + interest
       const due = Math.min(owed, (loan.instalment ?? owed) + interest)
-      const amount = Math.min(due, spare(next))
+      const amount = Math.min(due, spare(next, port))
       const short = amount < due
       const text = short
         ? `Loan instalment missed: ${due} cr was due and ${amount} cr was paid. ${owed - amount} cr still owed.`
