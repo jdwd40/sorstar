@@ -1,3 +1,4 @@
+import { holdCapacity } from '../services/shipService'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { expansionOn } from '../utils/expansion'
 import { useNavigate } from 'react-router-dom'
@@ -385,6 +386,8 @@ export default function GamePage() {
             key={game.journey.id}
             journey={game.journey}
             ship={game.ship}
+            cargo={game.cargo}
+            capacity={holdCapacity(game.ship)}
             tick={tickJourney}
             drive={driveJourney}
             onContact={crashJourney}
