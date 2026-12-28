@@ -20,7 +20,7 @@ export default function CockpitRail({ journey, progress, road }: CockpitRailProp
   const percent = Math.round(progress * 100)
   return (
     <div className="cab-rail relative z-20">
-      <div className="flex min-h-12 items-center justify-between gap-3 px-3">
+      <div className="cab-rail-row flex min-h-12 items-center justify-between gap-3 px-3">
         <div className="flex min-w-0 flex-col gap-x-3 sm:flex-row sm:items-center">
           {road}
           <h1 id="flight-title" className="min-w-0 truncate text-sm font-semibold text-slate-200 sm:text-base">
@@ -29,7 +29,7 @@ export default function CockpitRail({ journey, progress, road }: CockpitRailProp
           </h1>
         </div>
         {game && (
-          <div className="shrink-0">
+          <div className="cab-rail-hold shrink-0">
             <HoldStrip game={game} slim />
           </div>
         )}

@@ -65,7 +65,7 @@ function useView(): [View, (view: View) => void] {
     } catch {
       // Storage is blocked: the choice lasts as long as the page does.
     }
-    return window.matchMedia('(max-width: 639px)').matches ? 'cards' : 'table'
+    return window.matchMedia('(max-width: 39.99em)').matches ? 'cards' : 'table'
   })
   return [
     view,
@@ -333,12 +333,12 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
               </button>
             ))}
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-400">
+          <label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-slate-400">
             Sort
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value as Sort)}
-              className="min-h-11 rounded-lg border border-slate-600 bg-slate-900 px-2 text-sm text-white"
+              className="min-h-11 min-w-0 rounded-lg border border-slate-600 bg-slate-900 px-2 text-sm text-white"
             >
               {Object.entries(SORTS).map(([value, label]) => (
                 <option key={value} value={value}>

@@ -58,7 +58,7 @@ function HoldButton({
 }
 
 const Caption = ({ children }: { children: ReactNode }) => (
-  <span className="mt-0.5 text-[11px] font-semibold text-slate-200">{children}</span>
+  <span className="cab-key mt-0.5 text-[0.6875rem] font-semibold text-slate-200">{children}</span>
 )
 
 /**
@@ -161,8 +161,9 @@ export function AutopilotSwitch({ helm, route, now, paused }: ManualControlsProp
       className={`${manual ? 'btn-primary' : 'btn-ghost'} flex min-h-12 flex-wrap items-center justify-center gap-x-2 !px-1 text-sm leading-tight lg:justify-between lg:!px-3`}
     >
       Autopilot
-      <span className="flex items-center gap-1.5 text-[11px] lg:text-sm">
-        {manual ? 'Off' : 'On'}
+      <span className="flex items-center gap-1.5 text-[0.8em] lg:text-sm">
+        {/* The switch's own state says this to a screen reader. */}
+        <span aria-hidden="true">{manual ? 'Off' : 'On'}</span>
         <span
           aria-hidden="true"
           className={`cab-switch hidden h-5 w-9 items-center rounded-full p-0.5 lg:flex ${

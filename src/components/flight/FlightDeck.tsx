@@ -323,8 +323,9 @@ export default function FlightDeck({
           )}
           {call && <div className="mt-1.5">{call}</div>}
         </div>
+        {/* The patrol's own panel says it has the ship. */}
         <span role="status" className="sr-only">
-          {status}
+          {pulledOver && !paused ? '' : rescue && !paused ? `${status}. Choose how to go on.` : status}
         </span>
 
         <div className="cab-controls">
@@ -354,7 +355,7 @@ export default function FlightDeck({
               title={`Change to ${VIEW_LABEL[NEXT_VIEW[view.view]]}`}
               className="cab-camera btn-ghost hidden min-h-12 !px-2 text-sm sm:block"
             >
-              <span className="block text-[11px] font-normal leading-tight text-slate-300">Camera</span>
+              <span className="block text-[0.6875rem] font-normal leading-tight text-slate-300">Camera</span>
               <span className="block leading-tight">{VIEW_LABEL[view.view]}</span>
             </button>}
             {!recovery && !visiting && nextStop && (

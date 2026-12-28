@@ -125,7 +125,7 @@ export default function HoldStrip({ game, slim = false }: { game: GameState; sli
           <span className={`num font-bold ${full ? 'text-rose-300' : state === 'near-full' ? 'text-amber-300' : 'text-white'}`}>
             {slim ? `${fmt(Math.max(0, capacity - used))} bays free` : room}
           </span>
-          <span className={`meter hidden w-10 ${slim ? '' : 'min-[400px]:block'}`} aria-hidden="true">
+          <span className={`meter hidden w-10 ${slim ? '' : 'min-[25em]:block'}`} aria-hidden="true">
             <span
               className={`meter-fill bg-gradient-to-r ${
                 full ? 'from-amber-400 to-rose-400' : 'from-cyan-400 to-indigo-400'
