@@ -161,6 +161,8 @@ export interface RoadsideInput {
   neighbours?: Neighbours
   /** What the load leaves of the ship's handling, whoever is flying it. */
   handling?: Handling
+  /** See `FlightInput.effortLimit`. */
+  effortLimit?: number
   wallet: Wallet
 }
 
@@ -681,6 +683,7 @@ export function advanceRoadside(
         ? { speedCap: input.autopilot?.speedCap }
         : { ...input.autopilot, paused: false }
     ask.handling = handling
+    ask.effortLimit = input.effortLimit
     if (!w.manual && ask.cruiseSpeed !== undefined) ask.cruiseSpeed = Math.min(CRUISE_LIMIT, ask.cruiseSpeed)
     if (i > 0 || (ask.releaseStopId !== undefined && isManoeuvreStop(ask.releaseStopId))) ask.releaseStopId = undefined
 

@@ -1,7 +1,8 @@
-import type { GameState, Journey, RadioAnswer, Rules, Ship, Voyage } from '../types/game'
-import { PLANET_MAP } from '../data/gameData'
+import type { GameState, Journey, RadioAnswer, Rules, Ship, Voyage, VoyageFuel } from '../types/game'
+import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import {
   CRUISE_LIMIT,
+  CRUISE_SPEED,
   MAX_PACE,
   TRAFFIC_GAP_MS,
   advanceFlight,
@@ -26,9 +27,22 @@ import { hashString } from '../utils/hash'
 import { engineLoad, paceGain, wearEngine } from './engineConditionService'
 import { journeyPatrols, logFines } from './patrolService'
 import { flightHandling } from './massService'
-import { summariseTripFuel } from './propulsionService'
+import { summariseTripFuel, type TripFuelSummary } from './propulsionService'
+import {
+  cheapestWayOut,
+  cleanVoyageFuel,
+  effortLimit,
+  fuelOf,
+  readFuel,
+  stopsReserved,
+  tripPlan,
+  withFuel,
+  withTank,
+  type FuelChoice,
+} from './fuelService'
+import { ledgerId, settle, tripEntries } from './ledgerService'
 import { engineRating, engineSpec } from './shipService'
-import { arrive, depart, flightReserve, type TravelResult } from './travelService'
+import { arrive, cannotLeave, depart, flightReserve, type TravelResult } from './travelService'
 
 /**
  * A highway flight as part of the save: booked once, moved on by the clock on
@@ -46,13 +60,18 @@ import { arrive, depart, flightReserve, type TravelResult } from './travelServic
  */
 export const MANUAL_GAP_MS = 2_000
 
+/** Spare fuel below which a pilot is told the ship is saving it. */
+const SAVING_UNITS = 0.25
+
 /** A sanity bound on booked days read from a save. The longest trip is 9 ly. */
 const MAX_GAME_DAYS = 60
 
 const routes = new Map<string, FlightRoute>()
 
 /** The road a journey is on. Rebuilt from the endpoints, never saved. */
-export function journeyRoute(journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'>): FlightRoute {
+export function journeyRoute(
+  journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId' | 'rules'>,
+): FlightRoute {
   const key = `${journey.originPlanetId}>${journey.destinationPlanetId}`
   let route = routes.get(key)
   if (!route) {
@@ -76,8 +95,9 @@ export function bookJourney(
   destId: string,
   now: number,
   rules: Rules = 'classic',
+  fuel?: FuelChoice,
 ): { state: GameState; error?: string } {
-  const departure = depart(state, destId)
+  const departure = rules === 'chill' ? departMetered(state, destId, fuel) : depart(state, destId)
   if ('error' in departure) return { state, error: departure.error }
   const { from, to, days, cost } = departure
   const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id })
@@ -86,7 +106,7 @@ export function bookJourney(
     state: {
       ...departure.state,
       receipts: [],
-      voyage: rules === 'classic' ? null : { tripId: id, rules },
+      voyage: rules === 'classic' ? null : (departure.state.voyage ?? { tripId: id, rules }),
       journey: {
         id,
         seed: hashString(id),
@@ -105,6 +125,84 @@ export function bookJourney(
         roadside: createRoadside(),
         ...(rules === 'classic' ? {} : { rules }),
       },
+    },
+  }
+}
+
+/**
+ * Leaving on metered fuel: buys what the plan says at this port's price, once,
+ * and puts it in the tank. Nothing is burned until the ship moves.
+ */
+function departMetered(state: GameState, destId: string, choice?: FuelChoice): ReturnType<typeof depart> {
+  const blocked = cannotLeave(state, destId)
+  if (blocked) return { error: blocked }
+  const from = PLANET_MAP[state.planetId]
+  const to = PLANET_MAP[destId]
+  const plan = tripPlan(state, destId, choice)
+  if (plan.refusal) return { error: plan.refusal }
+  if (plan.stops.length > 0) return { error: 'This trip needs a refuelling stop on the way, which cannot be booked yet.' }
+  const tripId = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
+  const fuel: VoyageFuel = { need: plan.need, filled: plan.aboard + plan.buy, effort: 0, spare: 0, stops: plan.stops }
+  const leave = (s: GameState): GameState =>
+    withFuel(
+      { ...s, voyage: { tripId, rules: 'chill' }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
+      fuel,
+      journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id }),
+      0,
+    )
+  const paid =
+    plan.buy > 0
+      ? settle(
+          state,
+          {
+            id: ledgerId.purchase(tripId, 'port', 'fuel', 1),
+            kind: 'travel',
+            amount: -plan.cashDue,
+            text: `Fuel at ${from.name}`,
+            tripId,
+            units: plan.buy,
+            price: plan.price,
+          },
+          leave,
+        )
+      : { state: leave(state), applied: true, error: undefined }
+  if (!paid.applied) return { error: paid.error ?? 'That departure has already been paid for.' }
+  return {
+    state: paid.state,
+    from,
+    to,
+    days: distanceBetween(from, to),
+    cost: plan.cashDue,
+    fuel: meteredSummary(paid.state, tripId, fuel, 0, fuel.filled),
+  }
+}
+
+/** The fuel lines of a report on a metered trip. */
+function meteredSummary(
+  state: GameState,
+  tripId: string,
+  fuel: VoyageFuel,
+  burned: number,
+  left: number,
+): TripFuelSummary {
+  const bought = tripEntries(state, tripId).filter((e) => e.units !== undefined)
+  const atPort = bought.filter((e) => e.id === ledgerId.purchase(tripId, 'port', 'fuel', 1))
+  const onTheWay = bought.filter((e) => !atPort.includes(e))
+  const units = (entries: typeof bought) => entries.reduce((sum, e) => sum + (e.units ?? 0), 0)
+  const cost = (entries: typeof bought) => entries.reduce((sum, e) => sum - e.amount, 0)
+  return {
+    used: burned,
+    usedCost: 0,
+    fromTank: 0,
+    paidAtDeparture: cost(atPort),
+    depotUnits: units(onTheWay),
+    depotCost: cost(onTheWay),
+    cashSpent: cost(bought),
+    carriedForward: left,
+    metered: {
+      start: Math.max(0, fuel.filled - units(bought)),
+      boughtAtPort: units(atPort),
+      extra: Math.max(0, burned - fuel.need),
     },
   }
 }
@@ -133,10 +231,17 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
   // Fields this build does not know are a later one's, and are handed on.
-  const { tripId, rules, reserved, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  const { tripId, rules, reserved, fuel, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
-  return { ...later, tripId, rules, ...(planned === undefined ? {} : { reserved: planned }) }
+  const metered = cleanVoyageFuel(fuel)
+  return {
+    ...later,
+    tripId,
+    rules,
+    ...(planned === undefined ? {} : { reserved: planned }),
+    ...(metered ? { fuel: metered } : {}),
+  }
 }
 
 export interface JourneySync {
@@ -198,7 +303,13 @@ export function syncJourney(
     : {}
   const patrols = journeyPatrols(route, journey)
   const handling = flightHandling(state)
-  const step = advanceRoadside(route, patrols, journey.flight, journey.roadside, elapsed, {
+  // On metered fuel flying fast is paid for by the unit, and only out of what
+  // the rest of the plan can spare.
+  const fuel = rulesOf(journey) === 'chill' ? fuelOf(state, journey) : null
+  const gauge = fuel && readFuel(fuel, route, state.ship, journey.flight.distance)
+  if (fuel && autopilot.cruiseSpeed !== undefined) autopilot.cruiseSpeed = Math.min(autopilot.cruiseSpeed, CRUISE_SPEED)
+  const start = fuel ? { ...journey.flight, effort: fuel.effort } : journey.flight
+  const step = advanceRoadside(route, patrols, start, journey.roadside, elapsed, {
     control: manual ? 'manual' : 'autopilot',
     paused: journey.paused,
     // Stops are released by `releaseStop`, or by the manoeuvre that booked them.
@@ -206,11 +317,20 @@ export function syncJourney(
     autopilot,
     neighbours: watched ? neighbours : undefined,
     handling,
-    wallet: {
-      credits: state.credits,
-      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, engineRating(state.ship), state.ship.propulsionUnits),
-    },
+    effortLimit: fuel ? effortLimit(fuel, route, journey.flight.distance) : undefined,
+    wallet:
+      fuel && gauge
+        ? {
+            credits: state.credits - stopsReserved(fuel),
+            fuelReserve: cheapestWayOut(journey.destinationPlanetId, state.ship, Math.max(0, gauge.arrival)),
+          }
+        : {
+            credits: state.credits,
+            fuelReserve: cheapestFuelOut(journey.destinationPlanetId, engineRating(state.ship), state.ship.propulsionUnits),
+          },
   })
+  const { effort, ...flight } = step.flight
+  const used: VoyageFuel | null = fuel && { ...fuel, effort: Math.max(fuel.effort, effort ?? 0) }
   const byHand = step.control === 'manual'
   const readout = readFlight(route, step.flight, (byHand && pilot) || autopilot)
   if (byHand) readout.remainingMs = timeLeftByHand(route, step.flight)
@@ -223,12 +343,15 @@ export function syncJourney(
     credits: state.credits - step.charged,
     ship: wornBy(state.ship, load, step.simulatedMs),
   }
+  const after = used && readFuel(used, route, state.ship, flight.distance)
+  if (after) readout.fuel = { ...after, saving: byHand && after.slack < SAVING_UNITS }
 
   if (step.flight.docked) {
     const to = PLANET_MAP[journey.destinationPlanetId]
     const daysLeft = journey.departureDay + journey.gameDays - state.day
     // A fine taken on docking belongs to the day the ship docked, like the arrival.
-    const settled = logFines(arrive({ ...paid, journey: null, receipts: [], voyage: null }, to.id, daysLeft), fines)
+    const ship = after ? withTank(paid.ship, after.aboard) : paid.ship
+    const settled = logFines(arrive({ ...paid, ship, journey: null, receipts: [], voyage: null }, to.id, daysLeft), fines)
     return {
       state: settled,
       events: step.events,
@@ -240,11 +363,14 @@ export function syncJourney(
         toName: to.name,
         distanceLy: route.distanceLy,
         fuelCost: journey.fuelPaid,
-        fuel: summariseTripFuel(
-          { reserved: flightReserve(state, journey), paid: journey.fuelPaid },
-          state.receipts.filter((r) => r.kind === 'fuel'),
-          settled.ship.propulsionUnits,
-        ),
+        fuel:
+          used && after
+            ? meteredSummary(settled, journey.id, used, after.burned, after.aboard)
+            : summariseTripFuel(
+                { reserved: flightReserve(state, journey), paid: journey.fuelPaid },
+                state.receipts.filter((r) => r.kind === 'fuel'),
+                settled.ship.propulsionUnits,
+              ),
         repairs: state.receipts.filter((r) => r.kind === 'repair'),
         days: journey.gameDays,
         arriveDay: settled.day,
@@ -254,12 +380,13 @@ export function syncJourney(
     }
   }
 
+  const flown = used ? withFuel(paid, used, route, flight.distance) : paid
   return {
     state: {
-      ...logFines(paid, fines),
+      ...logFines(flown, fines),
       journey: {
         ...journey,
-        flight: step.flight,
+        flight,
         roadside: step.roadside,
         checkpointAt: now,
         control: step.control,

@@ -21,6 +21,7 @@ import { marketEventId } from './marketEventService'
 import { contractId } from './contractService'
 import { encounterId } from './encounterService'
 import { cleanJourney, cleanVoyage } from './journeyService'
+import { cleanFuelPart, tankCapacity } from './fuelService'
 import { cleanLedger } from './ledgerService'
 import { cargoStep, engineStep, withStep } from './shipService'
 import { cleanCondition, cleanRepairs, cleanStrainMs } from './engineConditionService'
@@ -299,7 +300,8 @@ export function migrate(raw: GameState): GameState {
     // this flight.
     ship: {
       ...withStep(withStep(state.ship, 'engine', engineStep(state.ship)), 'cargo', cargoStep(state.ship)),
-      propulsionUnits: cleanStoredUnits(state.ship.propulsionUnits),
+      propulsionUnits: cleanStoredUnits(state.ship.propulsionUnits, tankCapacity(state.ship)),
+      ...(state.ship.fuelPart === undefined ? {} : { fuelPart: cleanFuelPart(state.ship.fuelPart) }),
       engineCondition: cleanCondition(state.ship.engineCondition),
       engineStrainMs: cleanStrainMs(state.ship.engineStrainMs),
     },
