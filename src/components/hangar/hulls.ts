@@ -1,4 +1,4 @@
-import type { Cargo, CommodityId, Ship } from '../../types/game'
+import type { Cargo, CommodityId, HullId, Ship } from '../../types/game'
 import { COMMODITIES } from '../../data/gameData'
 
 /**
@@ -24,7 +24,7 @@ export interface Socket {
   from: number
 }
 
-export type HullId = 'starhopper'
+export type { HullId }
 
 export interface Hull {
   id: HullId
@@ -41,8 +41,7 @@ const pair = (kind: Socket['kind'], [x, y, z]: Spot, size: Spot, from: number): 
 
 const ROWS = [3.2, 0.4, -2.4]
 
-export const HULLS: Record<HullId, Hull> = {
-  starhopper: {
+const STARHOPPER: Hull = {
     id: 'starhopper',
     size: [15.2, 8.2, 17.5],
     profile: [
@@ -62,7 +61,28 @@ export const HULLS: Record<HullId, Hull> = {
       ...pair('shield', [3.75, -0.4, -2], [0.2, 3.4, 5], 0),
       { kind: 'reserve', at: [0, -0.1, 5.4], size: [2, 2, 1.8], from: 0 },
     ],
-  },
+}
+
+/** The same places on a hull built to other proportions. */
+function scaled(id: HullId, [sx, sy, sz]: Spot, profile: Hull['profile']): Hull {
+  const by = ([x, y, z]: Spot): Spot => [x * sx, y * sy, z * sz]
+  return {
+    id,
+    size: by(STARHOPPER.size),
+    profile,
+    sockets: STARHOPPER.sockets.map((socket) => ({ ...socket, at: by(socket.at), size: by(socket.size) })),
+  }
+}
+
+/** How each hull's proportions compare with the Starhopper's. All fit the 40 by 20 m the road allows for. */
+export const HULL_SCALE: Record<HullId, Spot> = { starhopper: [1, 1, 1], kite: [0.75, 0.8, 1.25], atlas: [1.3, 1.4, 1.6] }
+
+export const HULLS: Record<HullId, Hull> = {
+  starhopper: STARHOPPER,
+  // Long, low and needle-nosed.
+  kite: scaled('kite', HULL_SCALE.kite, [[-11, -0.2], [-4.5, 0.9], [1, 1.1], [5.6, 0.9], [5.6, -0.9], [-5, -0.9]]),
+  // Tall and square, with the bridge high at the front.
+  atlas: scaled('atlas', HULL_SCALE.atlas, [[-13.4, -1.6], [-12, 2.24], [-9, 4], [-6.5, 4], [-6, 2.24], [7.2, 2.24], [7.2, -1.7], [-12, -1.7]]),
 }
 
 /** What a ship looks like. Its shape changes every ten upgrade steps, which is one level. */
@@ -73,23 +93,29 @@ export interface ShipLook {
   /** 0 to 5. */
   cargoStage: number
   nav: boolean
+  /** Plates on the flanks, and the reserve tank at the stern. */
+  shield?: boolean
+  reserve?: boolean
 }
 
 export const STARTER_LOOK: ShipLook = { hull: 'starhopper', engineStage: 0, cargoStage: 0, nav: false }
 
 const stage = (level: number) => Math.min(5, Math.max(0, Math.floor(level) || 0))
 
-export function shipLook(ship: Pick<Ship, 'cargoLevel' | 'engineLevel' | 'navLevel'>): ShipLook {
+export function shipLook(ship: Pick<Ship, 'cargoLevel' | 'engineLevel' | 'navLevel' | 'shielding' | 'reserveUnits' | 'hull'>): ShipLook {
   return {
-    hull: 'starhopper',
+    hull: ship.hull && ship.hull in HULLS ? ship.hull : 'starhopper',
     engineStage: stage(ship.engineLevel),
     cargoStage: stage(ship.cargoLevel),
     nav: ship.navLevel >= 1,
+    ...(ship.shielding ? { shield: true } : {}),
+    ...(ship.reserveUnits === undefined ? {} : { reserve: true }),
   }
 }
 
 /** The places of one kind that this ship has something in. */
-export function fitted(look: ShipLook, kind: 'engine' | 'booster' | 'pod' | 'nav'): Socket[] {
+export function fitted(look: ShipLook, kind: Socket['kind']): Socket[] {
+  if ((kind === 'shield' && !look.shield) || (kind === 'reserve' && !look.reserve)) return []
   const reached = kind === 'pod' ? look.cargoStage : kind === 'nav' ? 0 : look.engineStage
   return HULLS[look.hull].sockets.filter((socket) => socket.kind === kind && socket.from <= reached)
 }

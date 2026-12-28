@@ -9,6 +9,8 @@ import { IconScroll, IconShip, IconWarning } from './Icons'
 export interface SectorRoute {
   ly: number
   cost: number
+  /** The hypergate toll, where a gate runs from here. */
+  toll?: number
   /** Why this one cannot be flown right now, or null. */
   blocked: string | null
 }
@@ -100,6 +102,7 @@ export default function SectorMap({
         {PLANETS.map((planet) => {
           if (planet.id === current.id) return null
           const plotted = active === planet.id
+          const gated = routes.get(planet.id)?.toll !== undefined
           const line = {
             x1: cx,
             y1: cy,
@@ -123,9 +126,9 @@ export default function SectorMap({
             <line
               key={planet.id}
               {...line}
-              stroke="rgba(129,140,248,0.2)"
-              strokeWidth={1}
-              strokeDasharray="2 5"
+              stroke={gated ? 'rgba(103,232,249,0.75)' : 'rgba(129,140,248,0.2)'}
+              strokeWidth={gated ? 2 : 1}
+              strokeDasharray={gated ? '10 3' : '2 5'}
             />
           )
         })}
@@ -166,6 +169,9 @@ export default function SectorMap({
               <span className="num">{fmt(activeRoute.ly)} ly</span>
               <span className="text-slate-500"> · </span>
               <span className="num">{fmtMoney(activeRoute.cost)} fuel</span>
+              {activeRoute.toll !== undefined && (
+                <span className="num text-cyan-200"> · gate {fmtMoney(activeRoute.toll)}, 1 day</span>
+              )}
               {activeRoute.blocked && (
                 <span className="ml-2 text-rose-300">{activeRoute.blocked}</span>
               )}
@@ -232,6 +238,7 @@ function Node({ planet, current, route, event, due, active, busy, onSelect, onAc
       aria-label={[
         current ? `${planet.name}, your location` : `Travel to ${planet.name}, ${ly} light years`,
         current ? '' : `${fmtMoney(route?.cost ?? 0)} fuel`,
+        route?.toll !== undefined ? `or by hypergate for ${fmtMoney(route.toll)}` : '',
         route?.blocked ?? '',
         ...marks,
       ]
