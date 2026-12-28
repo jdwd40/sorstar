@@ -2,6 +2,7 @@ import { CRUISE_SPEED, LANE_WIDTH, MAX_PACE, MIN_PACE } from './constants'
 import { UNLADEN } from './handling'
 import type { FlightInput, FlightReadout, FlightState } from './progress'
 import { fastLane, outerLane } from './road'
+import { reachesLane } from './vehicles'
 import { segmentAt, standardMsAtDistance, type FlightRoute } from './route'
 import { COMFORT_BRAKING, HULL_WIDTH, SHIP_LENGTH, STANDSTILL_GAP, safeSpeed, type TrafficVehicle } from './traffic'
 
@@ -172,7 +173,7 @@ export function overLimit(readout: Pick<FlightReadout, 'speed' | 'speedLimit'>):
 // --- Gaps ----------------------------------------------------------------------
 
 const inLane = (v: TrafficVehicle, lane: number, centres: readonly number[]): boolean =>
-  !v.opposing && v.lane !== null && (v.lane === lane || Math.abs(v.lateral - centres[lane]) < HULL_REACH)
+  !v.opposing && v.lane !== null && (v.lane === lane || reachesLane(v, centres[lane], HULL_REACH))
 
 /** Clear road between the ship's hull and another's. Negative when they are alongside. */
 const gapTo = (ship: ShipNow, v: TrafficVehicle): number =>

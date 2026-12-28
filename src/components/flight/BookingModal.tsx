@@ -2,7 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import type { GameState, Planet } from '../../types/game'
 import { COMMODITY_MAP, PLANET_MAP } from '../../data/gameData'
 import { activeContracts, describeContract } from '../../services/contractService'
-import { journeyRoute } from '../../services/journeyService'
+import { routeConditions } from '../../flight'
+import { bookJourney, journeyRoute } from '../../services/journeyService'
 import { tripPlan, type FuelChoice } from '../../services/fuelService'
 import { tripFuel } from '../../services/travelService'
 import { quoteGate } from '../../services/gateService'
@@ -11,6 +12,7 @@ import { rulesNow } from '../../utils/expansion'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 import Modal from '../Modal'
 import FuelPlan from './FuelPlan'
+import { RoadConditionsLine } from './RoadAhead'
 import PlanetVisual from '../ui/PlanetVisual'
 import { StatTile } from '../ui/StatusChip'
 import { IconBlocked, IconTravel } from '../ui/Icons'
@@ -28,6 +30,15 @@ interface BookingModalProps {
 const Hint = ({ children }: { children: ReactNode }) => <span className="text-[11px] text-slate-300">{children}</span>
 
 /**
+ * The road as it will be on this trip. Booking is a pure function, so the seed
+ * is read off the very journey it would make, whatever the ship can afford.
+ */
+function roadAhead(game: GameState, destId: string) {
+  const { journey } = bookJourney({ ...game, credits: Number.MAX_SAFE_INTEGER }, destId, 0, 'chill').state
+  return journey ? routeConditions(journeyRoute(journey), journey.seed) : null
+}
+
+/**
  * Everything a highway flight costs, before it is paid for: real minutes, game
  * days, fuel, and what the arrival day does to each delivery promised. Closing
  * it costs nothing.
@@ -41,6 +52,7 @@ export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }:
     () => (rulesNow === 'chill' ? tripPlan(game, dest.id, choice) : null),
     [game, dest.id, choice],
   )
+  const conditions = useMemo(() => (rulesNow === 'chill' ? roadAhead(game, dest.id) : null), [game, dest.id])
   const fuel = plan ? plan.total : trip.cashDue
   const short = Math.max(0, fuel - game.credits)
   const gate = rulesNow === 'chill' ? quoteGate(game, dest.id) : null
@@ -96,6 +108,8 @@ export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }:
           hint={<Hint>you have {fmtMoney(game.credits)}</Hint>}
         />
       </div>
+
+      {!byGate && conditions && <RoadConditionsLine conditions={conditions} />}
 
       {!byGate && plan && <FuelPlan plan={plan} port={PLANET_MAP[game.planetId].name} to={dest.name} choose={setChoice} />}
 

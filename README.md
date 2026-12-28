@@ -90,6 +90,8 @@ Everything in the scene is placed by route distance through `roadPath.ts`. Other
 
 How wide the road is, which side things stand and how high it runs come from `route.road` through `roadShape.ts`, for both views. On a keep-left road (`?expansion=on`) `roadMarks.ts` paints the arrows, `roadWorks.ts` builds tunnel mouths, crossing roads, slip roads and signs, and `RoadPlan.tsx` draws the simple view. Ports and roadside scenery are still built once, for the first road, and `reshape.ts` mirrors and fits them to the lanes there. `scripts/verify-road-drawing.ts` takes the largest hull past all of it on all 72 directions.
 
+On those roads every vehicle has a design and an owner (`src/flight/vehicles.ts`). `vehicleShapes.ts` builds each part to the size the flight model gives it, `modelFleet.ts` draws them all and drops distant detail first, and `vehiclePlan.ts` draws the same ones from above. Roadworks, breakdowns, incidents and queues come from `src/flight/conditions.ts`; `hazards.ts` decides what the boards, cones and warnings say for both views. `scripts/verify-traffic-drawing.ts` checks the sizes, that nobody in sight is left out at any setting, and that nothing stands in an open lane.
+
 ## Hangar
 
 The **Ship** tab opens on the ship in its bay. Drag it, or use the arrow keys, to turn it; pinch, or press + and −, to zoom. **Cutaway** opens its sides to show the works and every bay of the hold, filled or empty. Pressing a part, on the ship or in the list under it, shows what is fitted, its condition and what it can do. **Preview next level** shows the next shape of that part without buying it.

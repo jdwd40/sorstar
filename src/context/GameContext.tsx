@@ -10,6 +10,7 @@ import { describeEncounter } from '../services/encounterService'
 import { rulesNow } from '../utils/expansion'
 import { buyPolicy, cancelPolicy, type Quote } from '../services/insuranceService'
 import type { FuelChoice } from '../services/fuelService'
+import { confirmOutfit, type OutfitOffer } from '../services/outfittingService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
 import {
@@ -49,9 +50,13 @@ interface GameContextValue {
   /** Pays a hypergate toll and crosses. `quoteId` is the one the button was drawn with. */
   crossGate: (destId: string, quoteId: string) => ActionResult
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
+  /** Fits or removes what the player was shown. See `outfittingService`. */
+  outfit: (offer: OutfitOffer) => ActionResult
   /** Buys the insurance quote the player confirmed, or stops it renewing. */
   buyInsurance: (confirmed: Quote) => ActionResult
   cancelInsurance: () => ActionResult
+  /** Runs one confirmed way of paying what is owed. See `hardshipService`. */
+  applyRemedy: (change: (state: GameState) => { state: GameState; error?: string }, done: string) => ActionResult
   acceptContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
@@ -365,6 +370,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const outfit = useCallback(
+    (offer: OutfitOffer): ActionResult =>
+      session.act((state) => confirmOutfit(state, offer, rulesNow), () => [], () => ({ message: offer.title })),
+      [session],
+  )
+
   // The service writes its own log lines.
   const buyInsurance = useCallback(
     (confirmed: Quote): ActionResult =>
@@ -373,6 +384,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
   )
   const cancelInsurance = useCallback(
     (): ActionResult => session.act(cancelPolicy, () => [], () => ({ message: 'Renewal cancelled.' })),
+    [session],
+  )
+
+  const applyRemedy = useCallback(
+    (change: (state: GameState) => { state: GameState; error?: string }, done: string): ActionResult =>
+      session.act(change, () => [], () => ({ message: done })),
     [session],
   )
 
@@ -475,8 +492,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       resolveEncounter,
       crossGate,
       travelUpgrade,
+      outfit,
       buyInsurance,
       cancelInsurance,
+      applyRemedy,
       acceptContract,
       deliverContract,
       bookJourney,
@@ -519,8 +538,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       resolveEncounter,
       crossGate,
       travelUpgrade,
+      outfit,
       buyInsurance,
       cancelInsurance,
+      applyRemedy,
       acceptContract,
       deliverContract,
       bookJourney,

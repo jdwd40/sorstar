@@ -89,7 +89,7 @@ function spec(part: PartId, ship: Ship, used: number): { fitted: string; conditi
 }
 
 /** The ship in its bay: turn it, open it up, and see what each part is. */
-export default function HangarBay({ game }: { game: GameState }) {
+export default function HangarBay({ game, preview }: { game: GameState; preview?: { ship: Ship; part: PartId } | null }) {
   const { ship, cargo, planetId } = game
   // Under way there is no hangar to stand in, and the flight has the graphics chip.
   const away = game.journey !== null
@@ -98,14 +98,16 @@ export default function HangarBay({ game }: { game: GameState }) {
   const asked = useRef(viewChoice() === '3d')
   const [prefs, setPrefs] = useState(readViewPrefs)
   const calm = prefs.calm ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const [picked, setPicked] = useState<PartId | null>(null)
+  const [chosen, setPicked] = useState<PartId | null>(null)
+  // The yard's preview has the floor while there is one.
+  const picked = preview?.part ?? chosen
   const [cutaway, setCutaway] = useState(false)
   // Only looked at, never owned. It ends when that part is really bought.
   const [trial, setTrial] = useState<{ part: PartId; level: number } | null>(null)
-  const trying = trial && trial.part === picked && ship[LEVEL[trial.part]] === trial.level && !isMaxUpgrade(game, trial.part) ? trial.part : null
+  const trying = !preview && trial && trial.part === picked && ship[LEVEL[trial.part]] === trial.level && !isMaxUpgrade(game, trial.part) ? trial.part : null
   const view = useRef<HangarControls>(null)
 
-  const shown = useMemo(() => (trying ? withNext(ship, trying) : ship), [ship, trying])
+  const shown = useMemo(() => preview?.ship ?? (trying ? withNext(ship, trying) : ship), [ship, trying, preview])
   const look = useMemo(() => shipLook(shown), [shown])
   const bays = useMemo(() => holdBays(look, holdCapacity(shown), cargo), [look, shown, cargo])
 
@@ -153,7 +155,7 @@ export default function HangarBay({ game }: { game: GameState }) {
     </button>
   )
   const now = picked && spec(picked, ship, used)
-  const next = trying && spec(trying, shown, used)
+  const next = picked && (preview || trying) ? spec(picked, shown, used) : null
 
   return (
     <section aria-label="Hangar" className="mt-4 space-y-2">
@@ -255,7 +257,9 @@ export default function HangarBay({ game }: { game: GameState }) {
               ))}
             </ul>
           )}
-          {isMaxUpgrade(game, picked) ? (
+          {preview ? (
+            <p className="text-xs text-indigo-200">Preview only. Nothing has been bought.</p>
+          ) : isMaxUpgrade(game, picked) ? (
             <p className="text-xs text-slate-300">Fully upgraded.</p>
           ) : (
             <div className="flex flex-wrap items-center gap-2">

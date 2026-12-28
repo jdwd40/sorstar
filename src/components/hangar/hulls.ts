@@ -73,23 +73,29 @@ export interface ShipLook {
   /** 0 to 5. */
   cargoStage: number
   nav: boolean
+  /** Plates on the flanks, and the reserve tank at the stern. */
+  shield?: boolean
+  reserve?: boolean
 }
 
 export const STARTER_LOOK: ShipLook = { hull: 'starhopper', engineStage: 0, cargoStage: 0, nav: false }
 
 const stage = (level: number) => Math.min(5, Math.max(0, Math.floor(level) || 0))
 
-export function shipLook(ship: Pick<Ship, 'cargoLevel' | 'engineLevel' | 'navLevel'>): ShipLook {
+export function shipLook(ship: Pick<Ship, 'cargoLevel' | 'engineLevel' | 'navLevel' | 'shielding' | 'reserveUnits'>): ShipLook {
   return {
     hull: 'starhopper',
     engineStage: stage(ship.engineLevel),
     cargoStage: stage(ship.cargoLevel),
     nav: ship.navLevel >= 1,
+    ...(ship.shielding ? { shield: true } : {}),
+    ...(ship.reserveUnits === undefined ? {} : { reserve: true }),
   }
 }
 
 /** The places of one kind that this ship has something in. */
-export function fitted(look: ShipLook, kind: 'engine' | 'booster' | 'pod' | 'nav'): Socket[] {
+export function fitted(look: ShipLook, kind: Socket['kind']): Socket[] {
+  if ((kind === 'shield' && !look.shield) || (kind === 'reserve' && !look.reserve)) return []
   const reached = kind === 'pod' ? look.cargoStage : kind === 'nav' ? 0 : look.engineStage
   return HULLS[look.hull].sockets.filter((socket) => socket.kind === kind && socket.from <= reached)
 }

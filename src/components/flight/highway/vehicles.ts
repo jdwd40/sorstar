@@ -1,11 +1,14 @@
 import { BoxGeometry, Group, InstancedMesh, Matrix4, Object3D, Vector3, type BufferGeometry, type Material } from 'three'
 import { VEHICLE_KINDS, type TrafficVehicle, type VehicleKind } from '../../../flight'
 import { Kit } from './kit'
+import { DETAIL, LOW_DETAIL, ModelFleet } from './modelFleet'
 import type { RoadShape } from './roadShape'
 
 /**
  * Everyone else on the road. One instanced mesh per kind and paint, so a full
- * road costs a couple of dozen draw calls, and nothing is made while flying.
+ * road costs a few dozen draw calls, and nothing is made while flying. The
+ * first road's five plain silhouettes are here; the designs of a keep-left road
+ * are in `modelFleet.ts`.
  */
 
 /** Room for every live vehicle and the oncoming road besides, of any one kind. */
@@ -91,8 +94,10 @@ export class Fleet {
   private readonly scratch = new Object3D()
   private readonly inverse = new Matrix4()
   private readonly eye = new Vector3()
+  /** Made only for a road whose traffic has designs. */
+  private readonly models: ModelFleet | null
 
-  constructor(private readonly shape: Pick<RoadShape, 'oncoming'>) {
+  constructor(private readonly shape: Pick<RoadShape, 'oncoming'>, dressed = false) {
     for (const kind of Object.keys(VEHICLE_KINDS) as VehicleKind[]) {
       const meshes = build(this.kit, kind).children.map((part) => {
         const { geometry, material } = part as InstancedMesh
@@ -100,6 +105,8 @@ export class Fleet {
       })
       this.kinds.set(kind, meshes)
     }
+    this.models = dressed ? new ModelFleet(this.kit, shape) : null
+    if (this.models) this.group.add(this.models.group)
     this.brakes = this.instanced(this.kit.own(new BoxGeometry(1, 1, 1)), this.kit.light('#ef4444'), FLEET_CAPACITY)
   }
 
@@ -115,13 +122,18 @@ export class Fleet {
   /**
    * Draws each vehicle where the simulation has it. One that the camera is
    * inside is left out: a hauler close behind would otherwise fill the screen
-   * with its insides.
+   * with its insides. `blink` is which half of its beat a flashing lamp is in.
    */
-  update(vehicles: readonly TrafficVehicle[], camera: Vector3, place: Place): void {
+  update(vehicles: readonly TrafficVehicle[], camera: Vector3, place: Place, blink = true): void {
+    this.models?.begin()
     const used = new Map<VehicleKind, number>()
     let braking = 0
     const { scratch } = this
     for (const vehicle of vehicles) {
+      if (this.models && vehicle.model) {
+        this.models.draw(vehicle, camera, place, blink)
+        continue
+      }
       const { kind } = vehicle
       const index = used.get(kind) ?? 0
       if (index >= FLEET_CAPACITY) continue
@@ -154,6 +166,17 @@ export class Fleet {
     }
     for (const [kind, meshes] of this.kinds) for (const mesh of meshes) show(mesh, used.get(kind) ?? 0)
     show(this.brakes, braking)
+    this.models?.end()
+  }
+
+  /** Distant shapes go first on a slow device. Nobody leaves the road for it, and nobody's signals do. */
+  setDetail(full: boolean): void {
+    if (this.models) this.models.detail = full ? DETAIL : LOW_DETAIL
+  }
+
+  /** What the designs came to last time, for the checks. */
+  counts(): ReturnType<ModelFleet['counts']> | undefined {
+    return this.models?.counts()
   }
 
   /** How many of a kind were drawn last. */

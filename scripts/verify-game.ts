@@ -41,12 +41,15 @@ import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyRoads } from './verify-roads'
+import { verifyConditions } from './verify-conditions'
+import { verifyVehicles } from './verify-vehicles'
 import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
 import { verifyPriceHistory } from './verify-price-history'
 import { verifyHold } from './verify-hold'
 import { verifyRoadUsers } from './verify-road-users'
 import { verifyRoadDrawing } from './verify-road-drawing'
+import { verifyTrafficDrawing } from './verify-traffic-drawing'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
@@ -65,6 +68,8 @@ import { verifyBalance } from './verify-balance'
 import { verifyGates } from './verify-gates'
 import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
+import { verifyOutfitting } from './verify-outfitting'
+import { verifyHardship } from './verify-hardship'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2135,6 +2140,7 @@ verifyHighway(check)
 // Other vehicles in the 3D view.
 verifyRoadUsers(check)
 verifyRoadDrawing(check)
+verifyTrafficDrawing(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
@@ -2155,6 +2161,8 @@ await verifySound(check)
 // Highway traffic and the autopilot that flies through it (src/flight/traffic.ts).
 verifyTraffic(check)
 verifyRoads(check)
+verifyVehicles(check)
+verifyConditions(check)
 verifyNetwork(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
@@ -2180,6 +2188,8 @@ await verifyGarage(check)
 verifyView(check)
 verifyInsurance(check)
 verifyHangar(check)
+verifyOutfitting(check)
+verifyHardship(check)
 verifyGates(check)
 verifyBalance(check)
 

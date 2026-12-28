@@ -1,4 +1,8 @@
+import { useMemo, useState } from 'react'
 import type { GameState, ShipUpgradeType } from '../types/game'
+import { outfitOffers, type OutfitOffer } from '../services/outfittingService'
+import OutfittingPanel from './outfitting/OutfittingPanel'
+import type { PartId } from './hangar/hulls'
 import {
   CARGO_UPGRADES,
   ENGINE_UPGRADES,
@@ -37,6 +41,7 @@ interface ShipPanelProps {
   /** `toStep` buys the small step shown; without it, a whole tier. */
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
   resetGame: () => void
+  outfit: (offer: OutfitOffer) => ActionResult
 }
 
 // Drawn rather than typed, so the three cards line up on every platform.
@@ -190,7 +195,14 @@ function UpgradeCard({
   )
 }
 
-export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelProps) {
+export default function ShipPanel({ game, travelUpgrade, resetGame, outfit }: ShipPanelProps) {
+  const [preview, setPreview] = useState<OutfitOffer | null>(null)
+  // A preview dies with the ship it was quoted for.
+  const open = preview && outfitOffers(game).some((o) => o.id === preview.id && JSON.stringify(o.ship) === JSON.stringify(preview.ship)) ? preview : null
+  const shownPart = useMemo(
+    () => open && { ship: open.ship, part: (open.part === 'shield' ? 'cargo' : open.part === 'reserve' ? 'engine' : open.part) as PartId },
+    [open],
+  )
   const used = cargoUsed(game)
   const free = cargoFree(game)
   const capacity = holdCapacity(game.ship)
@@ -226,7 +238,7 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
           </div>
         </div>
 
-        <HangarBay game={game} />
+        <HangarBay game={game} preview={shownPart} />
 
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <StatTile
@@ -304,6 +316,17 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
         </div>
       </section>
 
+      {expansionOn ? (
+        <OutfittingPanel
+          game={game}
+          preview={open}
+          setPreview={setPreview}
+          confirm={(offer) => {
+            outfit(offer)
+            setPreview(null)
+          }}
+        />
+      ) : (
       <section>
         <h3 className="panel-heading mb-2 text-indigo-300/90">Upgrades</h3>
         <div className="space-y-3">
@@ -312,6 +335,7 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
           ))}
         </div>
       </section>
+      )}
 
       <section className="card p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
