@@ -23,6 +23,8 @@ import { encounterId } from './encounterService'
 import { cleanJourney, cleanVoyage } from './journeyService'
 import { cleanFuelPart, tankCapacity } from './fuelService'
 import { cleanLedger } from './ledgerService'
+import { cleanInsurance } from './insuranceService'
+import { cleanPriceHistory } from './priceHistoryService'
 import { cargoStep, engineStep, withStep } from './shipService'
 import { cleanCondition, cleanRepairs, cleanStrainMs } from './engineConditionService'
 import { cleanReceipts, cleanStoredUnits } from './propulsionService'
@@ -311,7 +313,9 @@ export function migrate(raw: GameState): GameState {
     ],
     voyage: cleanVoyage(state.voyage, journey?.id ?? null),
     ledger: cleanLedger(state.ledger),
+    priceHistory: cleanPriceHistory(state.priceHistory),
     debts: cleanDebts(state.debts),
+    ...(state.insurance === undefined ? {} : { insurance: cleanInsurance(state.insurance) }),
     // Added after v7 without a version of its own: absent simply means no mark.
     markedPlanetId:
       typeof state.markedPlanetId === 'string' && PLANET_MAP[state.markedPlanetId] ? state.markedPlanetId : null,

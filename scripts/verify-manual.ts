@@ -450,6 +450,8 @@ export class Highway {
   /** What the assistance last said to the pilot: warnings, and whether it wants the ship back. */
   pilot: PilotStep | null = null
   pilotOptions: PilotOptions = {}
+  /** What the arrival report said, once docked. */
+  arrival: NonNullable<ReturnType<typeof syncJourney>['arrival']> | null = null
 
   constructor(
     from: string,
@@ -459,6 +461,7 @@ export class Highway {
     level: number,
     options: TrafficOptions = {},
     rules: Rules = 'classic',
+    fitted: Partial<GameState['ship']> = {},
   ) {
     const game = createNewGame()
     this.state = bookJourney(
@@ -466,7 +469,7 @@ export class Highway {
         ...game,
         day,
         planetId: from,
-        ship: { ...game.ship, engineLevel: level },
+        ship: { ...game.ship, engineLevel: level, ...fitted },
         stats: { ...game.stats, tripsMade: trips },
       },
       to,
@@ -509,6 +512,7 @@ export class Highway {
     const moved = syncJourney(this.state, this.now, away ? undefined : input, laneNeighbours(this.vehicles, this.road.road))
     this.state = moved.state
     this.fined += moved.arrival?.fines?.reduce((sum, fine) => sum + fine.charged, 0) ?? 0
+    if (moved.arrival) this.arrival = moved.arrival
     const after = moved.readout!
     if (before.control === 'manual' && this.state.journey?.control !== 'manual') {
       this.handBacks++

@@ -3,8 +3,11 @@ import RoadView from '../RoadView'
 import { STAGE_BOX, type FlightViewProps } from '../flightView'
 import { journeyEnforcement, journeyPatrols } from '../../../services/patrolService'
 import { stationsOn } from '../../../services/stationService'
+import { routeConditions } from '../../../flight'
+import { blinkAt } from '../blink'
 import { roadShape } from './roadShape'
 import { Roadside } from './roadside'
+import { RoadHazards } from './roadHazards'
 import { HighwayScene, type CameraMode } from './scene'
 import { Fleet } from './vehicles'
 import { SpeedCameras } from './speedCameras'
@@ -34,6 +37,11 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
   const calm = prefs.calm ?? deviceCalm()
 
   const { seed } = journey
+  // Flashing lamps stay lit for whoever asked for less movement.
+  const still = useRef(calm)
+  useEffect(() => {
+    still.current = calm
+  }, [calm])
   // The newest callbacks, without rebuilding the scene when they change.
   const fail = useRef(onFail)
   const drawn = useRef(onFrame)
@@ -43,9 +51,11 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
   }, [onFail, onFrame])
 
   const sharpest = useRef(maxPixelRatio)
+  const others = useRef<Fleet | null>(null)
   const refit = useRef<(() => void) | null>(null)
   useEffect(() => {
     sharpest.current = maxPixelRatio
+    others.current?.setDetail(maxPixelRatio === Infinity)
     refit.current?.()
   }, [maxPixelRatio])
 
@@ -64,6 +74,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
     let fleet: Fleet | null = null
     let roadside: Roadside | null = null
     let watching: SpeedCameras | null = null
+    let hazards: RoadHazards | null = null
     // Traffic is a new list each time it moves, which it does even while we are stopped.
     let seen = traffic.current
     let gone = false
@@ -100,16 +111,24 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       made = new HighwayScene(canvas, route, look)
       scene.current = made
       const road = made
-      const others = (fleet = new Fleet(roadShape(route)))
+      const cars = (fleet = new Fleet(roadShape(route), route.rules === 'keep-left'))
+      cars.setDetail(sharpest.current === Infinity)
+      others.current = cars
       const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route)))
-      road.traffic.add(others.group, sides.group)
+      // The same conditions the traffic was given: both come from the journey's seed.
+      const ahead = (hazards = new RoadHazards(route, road.path, routeConditions(route, seed)))
+      road.traffic.add(cars.group, sides.group, ahead.group)
       const lenses = (watching = new SpeedCameras(route, road.path, journeyEnforcement(route, { seed }).cameras))
       road.traffic.add(lenses.group)
       const place = road.place.bind(road)
       road.beforeRender = (camera) => {
-        others.update(traffic.current ?? [], camera, place)
-        if (readout.current) sides.update(readout.current, camera, place)
-        if (readout.current) lenses.update(readout.current.distance, place)
+        const now = readout.current
+        const blink = blinkAt(now?.elapsedMs ?? 0, still.current)
+        cars.update(traffic.current ?? [], camera, place, blink)
+        if (!now) return
+        sides.update(now, camera, place)
+        ahead.update(now.distance, now.elapsedMs, place, blink)
+        lenses.update(now.distance, place)
       }
       fit()
       watcher.observe(holder)
@@ -138,6 +157,8 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       fleet?.dispose()
       roadside?.dispose()
       watching?.dispose()
+      hazards?.dispose()
+      others.current = null
       made?.dispose()
       scene.current = null
       refit.current = null

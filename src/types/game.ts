@@ -2,6 +2,7 @@ import type { RepairReceipt } from '../services/engineConditionService'
 import type { FuelReceipt } from '../services/propulsionService'
 import type { RoadsideState } from '../flight/manoeuvre'
 import type { FlightState } from '../flight/progress'
+import type { Insurance } from './incident'
 
 export type CommodityId =
   | 'food'
@@ -420,6 +421,13 @@ export interface Debt {
   day: number
 }
 
+/** Recent daily prices by planet and commodity, oldest first. See `priceHistoryService`. */
+export interface PriceHistory {
+  /** The day of the newest price. */
+  day: number
+  prices: Partial<Record<string, Partial<Record<CommodityId, number[]>>>>
+}
+
 export interface GameState {
   version: number
   /**
@@ -437,6 +445,8 @@ export interface GameState {
   cargo: Cargo
   costBasis: Partial<Record<CommodityId, number>>
   markets: Markets
+  /** Absent until a day has passed. */
+  priceHistory?: PriceHistory
   /**
    * Market events currently running anywhere in the sector, newest span
    * included. Only active events are kept: each is dropped the day after it
@@ -471,6 +481,8 @@ export interface GameState {
   /** Everything settled outside the market. */
   ledger: Ledger
   debts: Debt[]
+  /** Policies and claims. Absent until the first policy is bought. See `insuranceService`. */
+  insurance?: Insurance
   /** A port the player means to look at next. A note to self; it does nothing. */
   markedPlanetId: string | null
   stats: Stats

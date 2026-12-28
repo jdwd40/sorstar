@@ -41,13 +41,16 @@ import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyRoads } from './verify-roads'
+import { verifyAutopilot } from './verify-autopilot'
 import { verifyConditions } from './verify-conditions'
 import { verifyVehicles } from './verify-vehicles'
 import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
+import { verifyPriceHistory } from './verify-price-history'
 import { verifyHold } from './verify-hold'
 import { verifyRoadUsers } from './verify-road-users'
 import { verifyRoadDrawing } from './verify-road-drawing'
+import { verifyTrafficDrawing } from './verify-traffic-drawing'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
@@ -63,6 +66,7 @@ import { verifyStations } from './verify-stations'
 import { verifyStops } from './verify-stops'
 import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
+import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
 import { verifyEnforcement } from './verify-enforcement'
 import { verifyCameraDrawing } from './verify-camera-drawing'
@@ -2136,6 +2140,7 @@ verifyHighway(check)
 // Other vehicles in the 3D view.
 verifyRoadUsers(check)
 verifyRoadDrawing(check)
+verifyTrafficDrawing(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
@@ -2159,6 +2164,7 @@ verifyTraffic(check)
 verifyRoads(check)
 verifyVehicles(check)
 verifyConditions(check)
+verifyAutopilot(check)
 verifyNetwork(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
@@ -2166,6 +2172,9 @@ await verifyRadio(check)
 
 // Cash and free bays in the header.
 verifyHold(check)
+
+// Daily prices for the market's trend charts.
+verifyPriceHistory(check)
 
 // Patrols, pull-overs and stops: the rules, then the same in the game. The long
 // version of the rules (`npm run verify -- --long`) tries every route and more traffic.
@@ -2179,6 +2188,7 @@ verifyServices(check)
 await verifyFuelWiring(check)
 await verifyGarage(check)
 verifyView(check)
+verifyInsurance(check)
 verifyHangar(check)
 verifyEnforcement(check)
 verifyCameraDrawing(check)

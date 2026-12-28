@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
-import { segmentAt } from '../../flight'
+import { routeConditions, segmentAt } from '../../flight'
 import PlanetVisual from '../ui/PlanetVisual'
 import type { FlightViewProps } from './flightView'
 import { journeyEnforcement, journeyPatrols } from '../../services/patrolService'
@@ -36,6 +36,7 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
   const from = useRef<HTMLDivElement>(null)
   const to = useRef<HTMLDivElement>(null)
   const keepLeft = route.rules === 'keep-left'
+  const conditions = useMemo(() => routeConditions(route, journey.seed), [route, journey.seed])
 
   useEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -78,7 +79,7 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
       </div>
       <div ref={camera} className="absolute inset-0">
         {keepLeft ? (
-          <RoadPlan route={route} readout={readout} traffic={traffic} layer="under" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
+          <RoadPlan route={route} readout={readout} traffic={traffic} conditions={conditions} layer="under" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
         ) : (
           <div ref={road} className="flight-road absolute inset-x-0 top-1/2 -translate-y-1/2">
             <div ref={lights} className="flight-lights absolute inset-0" style={{ backgroundSize: `${LIGHT_GAP}px 100%` }} />
@@ -92,7 +93,7 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
           roadScale={ROAD_SCALE}
           laneScale={LANE_SCALE}
         />
-        <RoadTraffic readout={readout} traffic={traffic} roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
+        {!keepLeft && <RoadTraffic readout={readout} traffic={traffic} roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />}
         <div ref={ship} className="absolute left-[32%] top-1/2">
           <span ref={flame} className="flight-flame absolute right-full top-1/2 -mt-1 h-2 w-10 origin-right" />
           <svg viewBox="0 0 48 24" className="h-6 w-12 drop-shadow-[0_0_8px_rgba(165,180,252,0.9)]">
@@ -101,7 +102,7 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
           </svg>
         </div>
         {keepLeft && (
-          <RoadPlan route={route} readout={readout} traffic={traffic} layer="over" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
+          <RoadPlan route={route} readout={readout} traffic={traffic} conditions={conditions} layer="over" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
         )}
       </div>
     </div>
