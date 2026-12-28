@@ -67,6 +67,13 @@ export interface RoadSection {
   height: [number, number]
   /** Enclosed by rock. No shoulder, no slip, no stopping, and the other carriageway is out of sight. */
   tunnel: boolean
+  /**
+   * Through lanes shut for now, counted in from the slow side and from the fast
+   * side: roadworks, a breakdown, an incident (#46). Left out on a road as
+   * planned. The lanes are still there, and still drawn; nothing is routed
+   * down them. At least one stays open.
+   */
+  shut?: [number, number]
 }
 
 /** Another road passing over or under this one. Its traffic is on its own level. */
@@ -164,12 +171,110 @@ export function laneCentre(road: Road, lane: number): number {
 
 /** The fastest through lane at a distance: the one nearest the median. */
 export function fastLane(road: Road, distance: number): number {
-  return road.slow - (sectionAt(road, distance).lanes - 1)
+  const section = sectionAt(road, distance)
+  return road.slow - (section.lanes - 1) + (section.shut?.[1] ?? 0)
 }
 
 /** The outermost lane a ship may be flown in at a distance: the slip where there is one, else the slow lane. */
 export function outerLane(road: Road, distance: number): number {
-  return sectionAt(road, distance).slip === 'none' ? road.slow : road.slip
+  const section = sectionAt(road, distance)
+  return section.slip === 'none' ? road.slow - (section.shut?.[0] ?? 0) : road.slip
+}
+
+/** How many through lanes are open at a place: all of them, less any that are shut. */
+export function openLanes(road: Road, distance: number): number {
+  const section = sectionAt(road, distance)
+  return section.lanes - (section.shut?.[0] ?? 0) - (section.shut?.[1] ?? 0)
+}
+
+/** Whether a lane is open all the way between two places. */
+export function laneOpenBetween(road: Road, lane: number, from: number, to: number): boolean {
+  return laneOpen(road, lane, from) && laneEnd(road, lane, from) >= to
+}
+
+/** The fastest through lane that is open all the way between two places. */
+export function fastLaneBetween(road: Road, from: number, to: number): number {
+  let lane = -Infinity
+  for (const section of road.sections) {
+    if (section.end <= from || section.start > to) continue
+    lane = Math.max(lane, road.slow - (section.lanes - 1) + (section.shut?.[1] ?? 0))
+  }
+  return lane
+}
+
+/** The outermost through lane that is open all the way between two places. */
+export function outerThroughBetween(road: Road, from: number, to: number): number {
+  let lane = Infinity
+  for (const section of road.sections) {
+    if (section.end <= from || section.start > to) continue
+    lane = Math.min(lane, road.slow - (section.shut?.[0] ?? 0))
+  }
+  return lane
+}
+
+/**
+ * The through lane to be in from here to there, given the one that would
+ * otherwise be chosen: that lane if it is open all the way, else the nearest
+ * one that is. Where no lane runs the whole way (one is shut and then another
+ * ends) it is the one, of those open here, that runs furthest.
+ */
+export function steadyLane(road: Road, lane: number, from: number, to: number): number {
+  const fastest = fastLaneBetween(road, from, to)
+  const outer = outerThroughBetween(road, from, to)
+  if (fastest <= outer) return Math.min(outer, Math.max(fastest, lane))
+  let best = lane
+  let furthest = -Infinity
+  for (let candidate = fastLane(road, from); candidate <= road.slow; candidate++) {
+    if (!laneOpen(road, candidate, from)) continue
+    const end = laneEnd(road, candidate, from)
+    if (end > furthest || (end === furthest && Math.abs(candidate - lane) < Math.abs(best - lane))) {
+      furthest = end
+      best = candidate
+    }
+  }
+  return best
+}
+
+/** One stretch of lanes shut: how many from the slow side and how many from the fast side. */
+export interface LaneClosure {
+  start: number
+  end: number
+  shut: [number, number]
+}
+
+/**
+ * The road with some lanes shut for now. The plan is not changed: sections are
+ * split where a closure begins and ends, and the part inside loses those lanes
+ * and its shoulder. A closure is cut back to leave one lane open, and is
+ * ignored where there is a slip lane, a tunnel or a ramp.
+ */
+export function withClosures(road: Road, closures: readonly LaneClosure[]): Road {
+  if (closures.length === 0) return road
+  let sections = road.sections
+  for (const closure of closures) {
+    const next: RoadSection[] = []
+    for (const section of sections) {
+      const from = Math.max(section.start, closure.start)
+      const to = Math.min(section.end, closure.end)
+      const plain = section.slip === 'none' && !section.tunnel && section.height[0] === section.height[1]
+      if (to <= from || !plain) {
+        next.push(section)
+        continue
+      }
+      const had = section.shut ?? [0, 0]
+      let left = Math.max(had[0], closure.shut[0])
+      let right = Math.max(had[1], closure.shut[1])
+      while (left + right > section.lanes - 1) {
+        if (right > 0) right--
+        else left--
+      }
+      if (from > section.start) next.push({ ...section, end: from })
+      next.push({ ...section, start: from, end: to, shut: [left, right], shoulder: false })
+      if (to < section.end) next.push({ ...section, start: to })
+    }
+    sections = next
+  }
+  return { ...road, sections }
 }
 
 /** Whether a lane can be flown in at a distance. The apron never can: it is for berthing traffic. */
@@ -184,7 +289,8 @@ export function laneOpen(road: Road, lane: number, distance: number): boolean {
 export function laneEnd(road: Road, lane: number, distance: number): number {
   for (const section of road.sections) {
     if (section.end <= distance) continue
-    if (lane < road.slow - (section.lanes - 1)) return Math.max(distance, section.start)
+    if (lane < road.slow - (section.lanes - 1) + (section.shut?.[1] ?? 0)) return Math.max(distance, section.start)
+    if (lane <= road.slow && lane > road.slow - (section.shut?.[0] ?? 0)) return Math.max(distance, section.start)
   }
   return Infinity
 }
