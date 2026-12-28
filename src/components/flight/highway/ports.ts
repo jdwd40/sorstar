@@ -16,6 +16,7 @@ import {
 import type { Planet } from '../../../types/game'
 import { planetStyle, type PlanetStyle } from '../../ui/planetStyle'
 import { sequence, type Kit } from './kit'
+import { keepLeftAcross, reshape } from './reshape'
 import { worldLook } from './worlds'
 import type { Scatter } from './worlds/look'
 
@@ -27,7 +28,8 @@ import type { Scatter } from './worlds/look'
  * The berth is a slip off the right of a highway that carries on past it, so
  * nothing may stand to the left of the slip where the through lanes and the
  * oncoming road run, nor on the apron to its right where others queue.
- * `verify-highway` flies all of those ways through it.
+ * `verify-highway` flies all of those ways through it. On a keep-left road the
+ * whole port is its mirror image, fitted to the lanes there.
  */
 export interface Port {
   model: Group
@@ -38,7 +40,8 @@ export interface Port {
   scatter: Scatter
 }
 
-export function buildPort(kit: Kit, planet: Planet, arriving: boolean): Port {
+/** `keepLeft` is the number of through lanes each way beside the port, on a keep-left road. */
+export function buildPort(kit: Kit, planet: Planet, arriving: boolean, keepLeft?: number): Port {
   const style = planetStyle(planet)
   const look = worldLook(planet.id)
   const model = new Group()
@@ -49,12 +52,13 @@ export function buildPort(kit: Kit, planet: Planet, arriving: boolean): Port {
   // Turned end for end, not around: the through lanes stay on the left. Every
   // part is the same shape back to front.
   if (!arriving) for (const part of station.children) part.position.z *= -1
-  model.add(kit.bake(station))
+  const baked = kit.bake(station)
+  model.add(keepLeft ? reshape(baked, keepLeftAcross(keepLeft)) : baked)
 
   const [x, y, z, radius] = look.sky[arriving ? 'arriving' : 'leaving']
   const world = buildWorld(kit, style, radius)
   // Leaving, "beyond the berth" is behind the ship; these are given ahead of it.
-  return { model, world, hangs: new Vector3(x, y, arriving ? z : -z), scatter: look.scatter }
+  return { model, world, hangs: new Vector3(keepLeft ? -x : x, y, arriving ? z : -z), scatter: look.scatter }
 }
 
 /** The docking cradle: an open-topped slip with lights that run in to the berth. */

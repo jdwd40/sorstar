@@ -3,6 +3,7 @@ import RoadView from '../RoadView'
 import { STAGE_BOX, type FlightViewProps } from '../flightView'
 import { journeyPatrols } from '../../../services/patrolService'
 import { stationsOn } from '../../../services/stationService'
+import { roadShape } from './roadShape'
 import { Roadside } from './roadside'
 import { HighwayScene, type CameraMode } from './scene'
 import { Fleet } from './vehicles'
@@ -97,7 +98,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       made = new HighwayScene(canvas, route, look)
       scene.current = made
       const road = made
-      const others = (fleet = new Fleet())
+      const others = (fleet = new Fleet(roadShape(route)))
       const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route)))
       road.traffic.add(others.group, sides.group)
       const place = road.place.bind(road)

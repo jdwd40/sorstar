@@ -1,0 +1,360 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  Object3D,
+  PlaneGeometry,
+  Vector3,
+} from 'three'
+import { PLANET_MAP } from '../../../data/gameData'
+import { heightAt, laneCentre, sectionAt, type FlightRoute, type RoadCrossing, type RoadSign } from '../../../flight'
+import { sequence, type Kit } from './kit'
+import type { RoadPath } from './roadPath'
+import { BORE_MARGIN, borePoints } from './roadSections'
+import { SHOULDER_WIDTH } from './roadShape'
+
+/**
+ * The big things built on a keep-left road: rock faces at the ends of a
+ * tunnel, other roads over and under this one with the slip roads between
+ * them, and the boards that say what is coming. Each is a landmark: a model at
+ * one distance, measured right of the route's zero.
+ */
+export interface RoadWork {
+  distance: number
+  model: Object3D
+  range: number
+}
+
+/** How far out to each side a crossing road is built. Its traffic goes to 900 m. */
+const REACH = 1100
+/** A slip road leaves its own lane this far from the crossing, and meets the other road this far to the left. */
+const RAMP_FROM = 900
+const RAMP_OUT = 260
+const RAMP_HALF = 11
+
+export function roadWorks(kit: Kit, route: FlightRoute, path: RoadPath): RoadWork[] {
+  if (route.rules !== 'keep-left') return []
+  const works: RoadWork[] = []
+  for (const { tunnel, start, end } of route.road.sections) {
+    if (!tunnel) continue
+    works.push({ distance: start, model: portal(kit, path, start, 1), range: 4200 })
+    works.push({ distance: end, model: portal(kit, path, end, -1), range: 1600 })
+  }
+  for (const crossing of route.road.crossings) {
+    works.push({ distance: crossing.distance, model: crossingRoad(kit, route, path, crossing), range: 4200 })
+  }
+  return [...works, ...boards(kit, route, path)]
+}
+
+/** The end of a tunnel: a rock face with a lit mouth for each road. `facing` 1 is met first, -1 on the way out. */
+function portal(kit: Kit, path: RoadPath, distance: number, facing: 1 | -1): Group {
+  const model = new Group()
+  // A little way in, where the road is already as wide as the tunnel.
+  const edges = path.edges(distance + facing)
+  const [from, to] = path.shape.other(distance)
+  const mouth = borePoints(edges)
+  // Closed under the road, so that nothing shows through below it.
+  const loop: [number, number][] = [...mouth, [edges[1], -14], [edges[0], -14]]
+  const middle = (edges[0] + to) / 2
+  const random = sequence(Math.round(distance))
+  const reach = (to - edges[0]) / 2 + 90
+  const rings: Vector3[][] = [loop.map(([x, y]) => new Vector3(x, y, 0))]
+  for (const [size, back] of [[1, 0], [1.25, 130], [1.2, 420]]) {
+    rings.push(
+      loop.map(([x, y]) => {
+        const turn = Math.atan2(y - 14, x - (edges[0] + edges[1]) / 2)
+        const bulk = reach * size * (0.85 + random() * 0.3)
+        return new Vector3(middle + Math.cos(turn) * bulk, 14 + Math.sin(turn) * bulk * 0.85, -facing * (back + random() * 24))
+      }),
+    )
+  }
+  const at: number[] = []
+  for (let r = 0; r + 1 < rings.length; r++) {
+    for (let i = 0; i < loop.length; i++) {
+      const j = (i + 1) % loop.length
+      for (const p of [rings[r][i], rings[r][j], rings[r + 1][i], rings[r][j], rings[r + 1][j], rings[r + 1][i]]) at.push(p.x, p.y, p.z)
+    }
+  }
+  const rock = kit.own(new BufferGeometry())
+  rock.setAttribute('position', new BufferAttribute(new Float32Array(at), 3))
+  rock.computeVertexNormals()
+  model.add(new Mesh(rock, kit.own(new MeshLambertMaterial({ color: '#8b7a6e', flatShading: true, side: DoubleSide }))))
+
+  const parts = new Group()
+  const lamp = kit.light('#fde68a')
+  const steel = kit.paint('#57534e')
+  // The frame of the mouth, and lamps along it.
+  for (let i = 0; i + 1 < mouth.length; i++) {
+    const [ax, ay] = mouth[i]
+    const [bx, by] = mouth[i + 1]
+    const [dx, dy] = [bx - ax, by - ay]
+    const long = Math.hypot(dx, dy)
+    const [nx, ny] = [-dy / long, dx / long]
+    for (const [out, thick, depth, paint] of [[3, 5, 10, steel], [1, 0.8, 11, lamp]] as const) {
+      kit.add(parts, kit.box, paint, [(ax + bx) / 2 + nx * out, (ay + by) / 2 + ny * out, 0], [long + 2, thick, depth]).rotation.z =
+        Math.atan2(dy, dx)
+    }
+  }
+  // The other road goes into a bore of its own, which is dark from here.
+  const top = path.shape.otherHeight + 34
+  const wide = to - from + 2 * BORE_MARGIN
+  kit.add(parts, kit.box, kit.light('#05060c'), [(from + to) / 2, top / 2 - 3, 0], [wide, top + 6, 56])
+  for (const x of [from - BORE_MARGIN - 1.5, to + BORE_MARGIN + 1.5]) kit.add(parts, kit.box, steel, [x, top / 2 - 3, 0], [4, top + 6, 60])
+  kit.add(parts, kit.box, steel, [(from + to) / 2, top + 1, 0], [wide + 7, 4, 60])
+  kit.add(parts, kit.box, kit.light('#fb923c'), [(from + to) / 2, top - 1.6, facing * 29], [wide, 0.8, 1])
+  model.add(...kit.bake(parts).children)
+  return model
+}
+
+/** Another road, right across this one, on its own level. */
+function crossingRoad(kit: Kit, route: FlightRoute, path: RoadPath, crossing: RoadCrossing): Group {
+  const { distance, width, lanes, kind } = crossing
+  const { road } = route
+  const model = new Group()
+  const parts = new Group()
+  // From here the ship is at height 0, and a road's surface is 4 m under its traffic.
+  const surface = crossing.height - heightAt(road, distance) - 4
+  const deck = kit.paint('#1e293b')
+  const steel = kit.paint('#475569')
+  kit.add(parts, kit.box, deck, [0, surface - 3, 0], [2 * REACH, 6, width])
+  for (const side of [-1, 1]) {
+    kit.add(parts, kit.box, kit.light('#a5b4fc'), [0, surface + 0.6, side * (width / 2 - 1)], [2 * REACH, 1.2, 1.2])
+    // Its hard shoulder is 20 m; the lanes begin inside it.
+    kit.add(parts, kit.box, kit.light('#475569'), [0, surface + 0.1, side * (width / 2 - 20)], [2 * REACH, 0.2, 0.8])
+  }
+  for (let lane = 1; lane < lanes; lane++) {
+    const z = (lane - lanes / 2) * road.laneWidth
+    const middle = lane === lanes / 2
+    kit.add(parts, kit.box, kit.light(middle ? '#fbbf24' : '#475569'), [0, surface + 0.1, z], [2 * REACH, 0.2, middle ? 1.6 : 0.6])
+  }
+  if (kind === 'over') {
+    // Girders down to the clearance on the signs, a lit edge to see it coming by, and piers between the roads.
+    const under = crossing.clearance - 4
+    const depth = surface - under
+    for (const side of [-1, 1]) {
+      kit.add(parts, kit.box, steel, [0, under + depth / 2, side * (width / 2 - 3)], [2 * REACH, depth, 4])
+      kit.add(parts, kit.box, kit.light('#fde047'), [0, under + 1.5, side * (width / 2 - 0.8)], [300, 1.4, 0.6])
+    }
+    const [left, right] = path.edges(distance)
+    const [from, to] = path.shape.other(distance)
+    const beyond = SHOULDER_WIDTH + 14
+    for (const x of [left - beyond, (right + from) / 2, to + beyond, -460, -700, to + 260, to + 520]) {
+      for (const z of [-width / 2 + 14, width / 2 - 14]) kit.add(parts, kit.box, steel, [x, under / 2 - 2, z], [7, under + 4, 9])
+      if (x < left && x > left - 60) continue
+      kit.add(parts, kit.box, steel, [x, under - 2, 0], [9, 5, width - 10])
+    }
+  }
+  model.add(...kit.bake(parts).children)
+  const slips = road.sections.filter((s) => Math.abs((s.start + s.end) / 2 - distance) < 2000)
+  if (slips.some((s) => s.slip === 'exit')) model.add(ramp(kit, route, path, crossing, -1))
+  if (slips.some((s) => s.slip === 'acceleration')) model.add(ramp(kit, route, path, crossing, 1))
+  return model
+}
+
+/** The slip road from the exit lane to the crossing road (`way` -1), or from it to the joining lane (1). */
+function ramp(kit: Kit, route: FlightRoute, path: RoadPath, crossing: RoadCrossing, way: 1 | -1): Mesh {
+  const { road } = route
+  const steps = 24
+  const frame = new Object3D()
+  const zero = path.at(crossing.distance)
+  frame.position.set(zero.x, zero.y, zero.z)
+  frame.rotation.set(zero.pitch, -zero.heading, 0, 'YXZ')
+  frame.updateMatrixWorld(true)
+  const slip = laneCentre(road, road.slip)
+  const at: number[] = []
+  const color: number[] = []
+  const index: number[] = []
+  const strips: [number, number, number, [number, number, number]][] = [
+    [-RAMP_HALF, RAMP_HALF, -4.3, [0.006, 0.008, 0.03]],
+    [-RAMP_HALF - 1, -RAMP_HALF, -4.1, [0.95, 0.75, 0.1]],
+    [RAMP_HALF, RAMP_HALF + 1, -4.1, [0.95, 0.75, 0.1]],
+  ]
+  for (const [left, right, height, tone] of strips) {
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const s = crossing.distance + way * (RAMP_FROM + (crossing.width / 2 - RAMP_FROM) * t)
+      const ease = t * t * (3 - 2 * t)
+      // From the slip lane at the ship road's own height to the other road at its height.
+      const own = heightAt(road, crossing.distance + way * RAMP_FROM)
+      const up = own + (crossing.height - own) * ease - heightAt(road, s)
+      const centre = slip - (RAMP_OUT + slip) * t * t
+      for (const side of [left, right]) {
+        const p = path.offset(s, centre + side, up + height)
+        const local = frame.worldToLocal(new Vector3(p.x, p.y, p.z))
+        at.push(local.x, local.y, local.z)
+        color.push(...tone)
+      }
+      if (i < steps) {
+        const a = at.length / 3 - 2
+        index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
+      }
+    }
+  }
+  const geometry = kit.own(new BufferGeometry())
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(at), 3))
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(color), 3))
+  geometry.setIndex(index)
+  return new Mesh(geometry, kit.own(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })))
+}
+
+const PLATE = '#0b1026'
+const AMBER = '#fde047'
+const GREEN = '#6ee7b7'
+const WHITE = '#e0e7ff'
+
+type Paint = (g: CanvasRenderingContext2D, width: number, height: number) => void
+
+/** An arrow with its foot at x, bent to the left by `bend` pixels at the tip. `down` points at the lane below. */
+function arrow(g: CanvasRenderingContext2D, x: number, foot: number, tip: number, bend = 0): void {
+  const up = Math.sign(tip - foot)
+  g.lineWidth = 12
+  g.beginPath()
+  g.moveTo(x, foot)
+  g.lineTo(x, foot + (tip - foot) * 0.4)
+  g.lineTo(x - bend, tip)
+  g.stroke()
+  const lean = Math.atan2(-bend, Math.abs(tip - foot) * 0.6)
+  g.beginPath()
+  for (const side of [-1, 1]) {
+    const turn = lean + side * 0.7
+    g.moveTo(x - bend, tip)
+    g.lineTo(x - bend - Math.sin(turn) * 26, tip - up * Math.cos(turn) * 26)
+  }
+  g.stroke()
+}
+
+/** Boards for everything the road itself is about to do. */
+function boards(kit: Kit, route: FlightRoute, path: RoadPath): RoadWork[] {
+  const { road } = route
+  const found: RoadWork[] = []
+  const board = (width: number, height: number, tone: string, paint: Paint): Mesh => {
+    const [w, h] = [Math.round(width * 10), Math.round(height * 10)]
+    const map = kit.draw(w, h, (g) => {
+      g.fillStyle = PLATE
+      g.fillRect(0, 0, w, h)
+      g.strokeStyle = g.fillStyle = tone
+      g.lineWidth = 8
+      g.strokeRect(6, 6, w - 12, h - 12)
+      g.textAlign = 'center'
+      g.lineCap = g.lineJoin = 'round'
+      paint(g, w, h)
+    })
+    return new Mesh(kit.own(new PlaneGeometry(width, height)), kit.own(new MeshBasicMaterial({ map })))
+  }
+  const words = (g: CanvasRenderingContext2D, text: string, size: number, x: number, y: number, wide: number) => {
+    g.font = `800 ${size}px system-ui, sans-serif`
+    g.fillText(text, x, y, wide)
+  }
+  const stand = (distance: number, faces: [Mesh, number][]) => {
+    // Never two on top of each other, nor one under a bridge or in a tunnel's mouth.
+    const at = clearSpot(route, distance, found.map((work) => work.distance))
+    const model = gantry(kit, path, at)
+    const y = boardHeight(route, at)
+    for (const [face, x] of faces) {
+      face.position.set(x, y, 1.7)
+      model.add(face)
+    }
+    found.push({ distance: at, model, range: 2600 })
+  }
+  const middleAt = (distance: number) => {
+    const [left, right] = path.edges(distance)
+    return (left + right) / 2
+  }
+
+  const show = (sign: RoadSign) => {
+    const x = middleAt(sign.distance)
+    if (sign.kind === 'lanes') {
+      const before = sectionAt(road, sign.appliesAt - 1).lanes
+      const most = Math.max(before, sign.lanes)
+      const wide = Math.max(44, most * 11 + 12)
+      const closing = sign.ends !== null
+      const paint: Paint = (g, w) => {
+        words(g, closing ? 'MERGE LEFT' : `${sign.lanes} LANES`, 42, w / 2, 54, w - 40)
+        for (let i = 0; i < most; i++) {
+          // The slow lane is on the left, as it is on the road.
+          const at = w / 2 + (i - (most - 1) / 2) * 100
+          const changes = i >= Math.min(before, sign.lanes)
+          g.strokeStyle = changes && closing ? AMBER : WHITE
+          arrow(g, changes && !closing ? at - 60 : at, 190, 80, changes ? (closing ? 60 : -60) : 0)
+        }
+      }
+      stand(sign.distance, [[board(wide, 20, closing ? AMBER : WHITE, paint), x]])
+      // Once more where the lane begins to run out.
+      if (closing) stand(sign.appliesAt - 640, [[board(wide, 20, AMBER, paint), middleAt(sign.appliesAt - 640)]])
+    } else if (sign.kind === 'direction') {
+      const name = PLANET_MAP[sign.planetId].name.toUpperCase()
+      const lanes = sign.through.map((lane) => laneCentre(road, lane)).sort((a, b) => a - b)
+      const wide = lanes.length * road.laneWidth - 3
+      const centre = (lanes[0] + lanes[lanes.length - 1]) / 2
+      const ahead = () =>
+        board(wide, 18, WHITE, (g, w) => {
+          words(g, name, 62, w / 2, 74, w - 40)
+          for (const lane of lanes) arrow(g, w / 2 + (lane - centre) * 10, 92, 160)
+        })
+      const away = () =>
+        board(25, 18, GREEN, (g, w) => {
+          words(g, 'EXIT', 56, w / 2, 66, w - 30)
+          arrow(g, w / 2 + 34, 165, 88, 62)
+        })
+      const slip = laneCentre(road, road.slip)
+      const both = (): [Mesh, number][] =>
+        sign.exit === null
+          ? [[ahead(), centre]]
+          : [
+              [ahead(), centre],
+              [away(), slip],
+            ]
+      stand(sign.distance, both())
+      // Again over the lanes themselves, just as the exit lane opens.
+      stand(sign.appliesAt + 40, both())
+    } else if (sign.kind === 'tunnel') {
+      stand(sign.distance, [[board(48, 18, AMBER, (g, w) => {
+        words(g, 'TUNNEL', 76, w / 2, 86, w - 40)
+        words(g, `${(sign.length / 1000).toFixed(1)} KM  NO STOPPING`, 40, w / 2, 146, w - 40)
+      }), x]])
+    } else {
+      stand(sign.distance, [[board(48, 18, WHITE, (g, w) => {
+        words(g, sign.over ? 'BRIDGE AHEAD' : 'FLYOVER AHEAD', 58, w / 2, 82, w - 40)
+        words(g, sign.over ? `CLEARANCE ${sign.clearance} M` : 'ROAD CLIMBS', 40, w / 2, 144, w - 40)
+      }), x]])
+    }
+  }
+  route.roadSigns.forEach(show)
+  return found
+}
+
+/** Where a gantry can stand: as asked, or a little sooner if another board, a bridge or a tunnel's mouth is there. */
+export function clearSpot(route: FlightRoute, wanted: number, taken: readonly number[]): number {
+  const { sections, crossings } = route.road
+  const busy = (at: number) =>
+    taken.some((other) => Math.abs(other - at) < 170) ||
+    route.signs.some((sign) => sign.distance > 0 && Math.abs(sign.distance - at) < 170) ||
+    crossings.some((crossing) => Math.abs(crossing.distance - at) < crossing.width / 2 + 60) ||
+    sections.some((s) => s.tunnel && (Math.abs(s.start - at) < 70 || Math.abs(s.end - at) < 70))
+  let at = wanted
+  for (let tries = 0; busy(at) && tries < 12; tries++) at -= 90
+  return Math.max(200, at)
+}
+
+/** The middle of a board: over the road, or tucked under a tunnel's roof. Its foot is never under 26 m. */
+export const boardHeight = (route: FlightRoute, distance: number): number => (sectionAt(route.road, distance).tunnel ? 36 : 44)
+
+/** Legs clear of the shoulder, and a beam. In a tunnel its roof does for both. */
+export function gantry(kit: Kit, path: RoadPath, distance: number): Group {
+  const parts = new Group()
+  const steel = kit.paint('#475569')
+  const { shape } = path
+  const [left, right] = path.edges(distance)
+  if (shape.section(distance).tunnel) {
+    kit.add(parts, kit.box, steel, [(left + right) / 2, 45, 0], [3, 3, 3])
+    return kit.bake(parts)
+  }
+  const legs = [left - 9 - shape.shoulder(distance), right + 9]
+  for (const x of legs) kit.add(parts, kit.box, steel, [x, 14, 0], [2.4, 40, 2.4])
+  kit.add(parts, kit.box, steel, [(legs[0] + legs[1]) / 2, 34, 0], [legs[1] - legs[0], 2.4, 2.4])
+  return kit.bake(parts)
+}
