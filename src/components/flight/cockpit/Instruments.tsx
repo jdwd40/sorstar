@@ -149,12 +149,13 @@ function Eta({ eta, day }: { eta: EtaReading; day: number }) {
   )
 }
 
-function Fuel({ fuel }: { fuel: FuelReading | null }) {
+function Fuel({ fuel, metered }: { fuel: FuelReading | null; metered: boolean }) {
   if (!fuel)
     return (
       <div className={`${PANEL} order-4 sm:order-2`}>
         <div className={LABEL}>Ship fuel</div>
-        <div className="text-xs font-semibold leading-5 text-slate-200">Paid for at the gate</div>
+        {/* A metered journey has its gauge from the first step on; an older one with nothing prepaid has no tank to show. */}
+        <div className="text-xs font-semibold leading-5 text-slate-200">{metered ? '\u00a0' : 'Paid for at the gate'}</div>
       </div>
     )
   const warn = fuel.state === 'short' || fuel.state === 'dry'
@@ -255,7 +256,7 @@ const CargoList = memo(function CargoList({ cargo, capacity }: Pick<InstrumentsP
         <span className={LABEL}>Cargo</span>
         <span className="num whitespace-nowrap text-[11px] font-bold leading-4 text-cyan-200 sm:text-xs">
           {fmt(all.used)} / {fmt(all.capacity)}
-          <span className="sr-only"> bays used, </span>
+          <span className="sr-only"> bays used</span>
           <span className="font-semibold text-slate-300"> · {all.used > all.capacity ? `${fmt(all.used - all.capacity)} over` : `${fmt(all.free)} free`}</span>
         </span>
       </div>
@@ -332,7 +333,7 @@ export default function Instruments({ now, journey, eta, held, cargo, capacity, 
       <Speed speed={speed} />
       <Eta eta={time} day={journey.departureDay + journey.gameDays} />
       <CargoList cargo={cargo} capacity={capacity} />
-      <Fuel fuel={fuel} />
+      <Fuel fuel={fuel} metered={journey.rules === 'chill'} />
       <Drive manual={manual} oneKey={oneKey} status={status} />
     </div>
   )
