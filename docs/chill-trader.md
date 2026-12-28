@@ -19,20 +19,47 @@ The cash and cargo strip, the market's cards, terminal and trends, and the 3D ha
 | Market | **Cards** or **Terminal**; each order shows its total and what it leaves. **Trend** draws 14 days of prices. |
 | Hangar | Ship tab. Turn and zoom the ship; open it to see inside. |
 | Ship fuel | Metered and priced at each port. The booking screen offers enough, some spare or a full tank. Flying faster burns more. |
-| Upgrades | Fifty small steps each for engine and hold, bought on the Ship tab. |
+| Upgrades | Small steps for engine and hold, bought on the Ship tab: fifty each on the Starhopper. The Kite's hold and the Atlas's engine stop at 30. |
 | Roads | Keep left, pass right, with lanes, levels, slips and tunnels. Traffic, rush hours and roadworks vary by trip. |
 | Autopilot and helm | The autopilot keeps left. One arrow key takes the helm; it warns before taking it back when nothing is touched. |
 | Service stops | Pumps, garages and shops on the longer roads, each with its own prices. A fuel stop planned at booking is made by itself. |
-| Cameras and radar | Warning boards come first; one receipt per offence. The autopilot is never fined. |
-| Collisions and recovery | A crash gets both ships helped and you towed to port, with one itemised bill, less what insurance pays. The autopilot does not crash. |
-| Running out of fuel | Warnings first, then a delivery or a tow. A fitted reserve tank can be used. |
+| Cameras and radar | A camera has a warning board 1,500 m before it. Radar has none, by design. One receipt per offence; the autopilot is never fined. More [below](#cameras-radar-and-patrols). |
+| Collisions and recovery | A crash gets both ships helped and you towed to port, with one itemised bill, less what insurance pays. The autopilot does not crash. More [below](#after-a-crash). |
+| Running out of fuel | Warnings first, then a delivery, a tow or your own reserve. More [below](#running-out-of-fuel). |
 | Insurance | Ship tab. Compare, confirm and cancel renewal. Flying uninsured is allowed. |
-| Outfitting and ship sales | Ship tab: parts, shields, reserve tank, and two larger hulls with a shown trade-in. |
+| Outfitting and ship sales | Ship tab: parts, shields, reserve tank, and two other ships with a shown trade-in. The Atlas has double the hold; the Kite is smaller and quicker, with 0.6 of it. |
 | Hypergates | Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), plus 30 cr a loaded bay. One day, a few seconds, no fuel. |
 | Debt | If you owe money, the Ship tab lists ways to pay: resale, a loan or a company job. |
 | Long-haul jobs | Contracts tab at ports with a road of 6 ly or more. One at a time; no gate takes the load. |
 
 How the numbers were chosen: [chill-balance.md](chill-balance.md).
+
+## When things go wrong
+
+These happen only when you fly by hand. The autopilot is never fined and does not crash or run dry on a booked trip.
+
+### Cameras, radar and patrols
+
+- Cameras, radar and patrols measure speed. A patrol can also stop you for passing too close, weaving through traffic or overtaking on the left.
+- A camera or radar sends a receipt and you fly on. A patrol pulls you over.
+- If paying would leave you without the fuel to leave port, you get a warning instead of a fine.
+
+### After a crash
+
+- The trip ends and the ship is towed to the nearer end of the road. If that is where you were going, you arrive on the day you were due.
+- Help takes about 28 seconds to watch. **Skip** gives the same port, day and bill.
+- The bill covers the tow, your repairs and, if you were at fault, the other side's costs and any fine still open. Insurance pays its share if you have it.
+- Some cargo may be lost, fragile goods most of all. Shielding saves part of it. Its cost is shown but is not in what you pay.
+- You keep the fare out of port. What you cannot pay becomes a debt, and the ship is repaired when it docks.
+
+### Running out of fuel
+
+- The flight screen warns you when only cruise speed will get you there, then names the last stop you can reach and its price. Nothing is bought until you approve it.
+- With an empty tank you wait on the shoulder and choose one of three:
+  - **Fuel brought to you:** always offered. 60 cr, plus fuel at one and a half times the port price.
+  - **Tow to a depot:** only if there is one further on. 40 cr, plus 10 cr a light year and fuel at the depot's price.
+  - **Your emergency reserve:** if one is fitted and not used up. It holds 8 units, which may not be enough to get there.
+- The trip goes on and you still dock on the day you were due. What you cannot pay is billed at port.
 
 ## Turning it on for everyone
 
@@ -46,6 +73,7 @@ Not to be done until the checks below are accepted by the operator.
 
 - **Prefer switching the default back off, or fixing forward.** Revert the default change by pull request. Flights, debts and claims in saves still finish.
 - **Do not redeploy a build from before save version 8 if it can be avoided.** Saves stay under `sorstar.save.v2`; the version 8 fields are optional and an older build ignores most of them. Read "Rolling back a bad release" in [space-highways.md](space-highways.md#rolling-back-a-bad-release) first.
+- **Do not go back past #80 (d3bba37) while the switch is in use.** A ship standing out of fuel sticks in an older build until a newer one opens the save.
 - A tab already open keeps the old setting until it is reloaded.
 
 ## Needs a person or real hardware
@@ -54,6 +82,7 @@ None of these is covered by a script, and none is marked passed.
 
 - Touch on a real phone, Safari and Firefox, a screen reader.
 - 30 fps on a mid-range phone and integrated graphics, 60 on desktop; frame times, draw calls and memory over many hangar visits and busy roads.
+- A crash in the 3D view, and flying by hand on a slow phone: the flight now runs 100 steps a second at any frame rate.
 - Engine sound, muted and blocked audio on a real device.
 - A real-time run of a short and a ten-minute route: where the view repeats, whether the next upgrade feels in reach, whether players fly home.
 - PocketBase saves, if accounts are used.
