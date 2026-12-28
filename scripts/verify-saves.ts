@@ -466,6 +466,8 @@ async function verifySwitch(check: Check): Promise<void> {
   for (const [n, search] of ['', '?expansion=off', '', '?highway=off', '?expansion=on', '', '?expansion=maybe'].entries()) {
     seen.push(await visit(search, n))
   }
+  // Checks that run after this one assume the expansion is off.
+  items.set('sorstar.expansion', 'off')
   check(
     same(seen, ['chill', 'classic', 'classic', 'classic', 'chill', 'chill', 'chill']),
     'saves: the expansion is on until turned off, remembered, and on again on request',
