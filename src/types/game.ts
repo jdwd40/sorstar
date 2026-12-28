@@ -2,6 +2,7 @@ import type { RepairReceipt } from '../services/engineConditionService'
 import type { FuelReceipt } from '../services/propulsionService'
 import type { RoadsideState } from '../flight/manoeuvre'
 import type { FlightState } from '../flight/progress'
+import type { Insurance } from './incident'
 
 export type CommodityId =
   | 'food'
@@ -480,6 +481,8 @@ export interface GameState {
   /** Everything settled outside the market. */
   ledger: Ledger
   debts: Debt[]
+  /** Policies and claims. Absent until the first policy is bought. See `insuranceService`. */
+  insurance?: Insurance
   /** A port the player means to look at next. A note to self; it does nothing. */
   markedPlanetId: string | null
   stats: Stats

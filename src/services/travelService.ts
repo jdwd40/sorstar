@@ -186,7 +186,7 @@ export function depart(state: GameState, destId: string): Departure | { error: s
  */
 export function arrive(state: GameState, destId: string, daysLeft: number): GameState {
   let next = state
-  for (let i = 0; i < daysLeft; i++) next = advanceDay(next)
+  for (let i = 0; i < daysLeft; i++) next = advanceDay(next, destId)
   // A marked port has served its purpose once the ship is there.
   const markedPlanetId = next.markedPlanetId === destId ? null : next.markedPlanetId
   return settleContracts({ ...next, planetId: destId, markedPlanetId })
@@ -220,7 +220,7 @@ export function travel(
     let partial = departed
     const flown = encounterDaysFlown(encounter)
     for (let i = 0; i < flown; i++) {
-      partial = advanceDay(partial)
+      partial = advanceDay(partial, to.id)
     }
     return {
       state: { ...partial, pendingEncounter: encounter },
