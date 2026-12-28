@@ -50,6 +50,22 @@ export const debtTotal = (state: Pick<GameState, 'debts'>): number => state.debt
 const inPort = (state: GameState): boolean => !state.journey && !state.pendingEncounter
 const record = (state: GameState): Hardship => state.hardship ?? { jobs: 0, loans: 0 }
 
+/**
+ * Docked without the fare out, even after selling everything aboard. Company
+ * work is open to such a pilot whether or not anything is owed, so no remedy
+ * and no bill can end a career.
+ */
+export const stranded = (state: GameState): boolean =>
+  inPort(state) &&
+  state.credits + Object.entries(state.cargo).reduce((sum, [id, qty]) => sum + (qty > 0 ? saleValue(state, id as CommodityId, qty) : 0), 0) <
+    fareOut(state, state.planetId)
+
+/** With nothing left owing, the next debt is judged on its own. */
+const afterPayment = (state: GameState): GameState => ({
+  ...state,
+  hardship: { ...record(state), ...(debtTotal(state) === 0 ? { signedOn: 0 } : {}) },
+})
+
 /** Money a bill may take: not what is set aside, nor the cheapest fare out of port. */
 const spare = (state: GameState, port: string): number => Math.max(0, balanceSheet(state).available - fareOut(state, port))
 
@@ -85,7 +101,7 @@ export function payDebt(state: GameState, confirmed: Payment): Change {
   const paid = settle(
     state,
     { id: ledgerId.payment(debt.id, now.n), kind: debt.kind === 'loan' ? 'loan' : 'incident', amount: -amount, text },
-    (after) => ({ ...after, debts: reduce(after.debts, debt.id, amount) }),
+    (after) => afterPayment({ ...after, debts: reduce(after.debts, debt.id, amount) }),
   )
   return paid.applied ? { state: withLog(paid.state, '🏦', text) } : { state, error: paid.error ?? 'That payment has already been made.' }
 }
@@ -110,6 +126,8 @@ function payDown(state: GameState, money: number): GameState {
 export interface CargoRemedy {
   commodityId: CommodityId
   qty: number
+  /** Units aboard when quoted, so one quote sells once. */
+  held: number
   proceeds: number
   toDebt: number
   toYou: number
@@ -125,13 +143,13 @@ export function quoteCargoSale(state: GameState, commodityId: CommodityId, qty: 
   const warnings = state.contracts
     .filter((c) => c.status === 'accepted' && c.commodityId === commodityId && c.quantity > left)
     .map((c) => `A delivery to ${PLANET_MAP[c.destinationPlanetId]?.name ?? c.destinationPlanetId} needs ${c.quantity} and you would have ${left}.`)
-  return { commodityId, qty, proceeds, toDebt, toYou: proceeds - toDebt, warnings }
+  return { commodityId, qty, held: state.cargo[commodityId], proceeds, toDebt, toYou: proceeds - toDebt, warnings }
 }
 
 /** Sells on this market and pays the debts from what it fetches. */
 export function sellForDebt(state: GameState, confirmed: CargoRemedy): Change {
   const now = quoteCargoSale(state, confirmed.commodityId, confirmed.qty)
-  if (!now || now.proceeds !== confirmed.proceeds) return { state, error: 'That offer has changed. Please look again.' }
+  if (!now || now.proceeds !== confirmed.proceeds || now.held !== confirmed.held) return { state, error: 'That offer has changed. Please look again.' }
   const sold = sellCommodity(state, now.commodityId, now.qty)
   if (sold.error) return { state, error: sold.error }
   const text = `Sold ${now.qty} ${COMMODITY_MAP[now.commodityId].name} for ${now.proceeds} cr towards what you owe.`
@@ -255,9 +273,13 @@ export function takeLoan(state: GameState, confirmed: LoanQuote, rules: Rules): 
   if (!lent.applied) return { state, error: 'That loan is no longer on offer.' }
   const bills = lent.state.debts.filter((d) => d.kind === 'bill')
   let next = withLog(lent.state, '🏦', text)
+  // From the loan alone, leaving the float: the pilot's own cash is not touched.
+  let left = now.principal - LOAN_FLOAT
   for (const bill of bills) {
-    const amount = Math.min(bill.owed, next.credits)
-    if (amount > 0) next = payDebt(next, { debtId: bill.id, amount, n: (bill.payments ?? 0) + 1 }).state
+    const amount = Math.min(bill.owed, left)
+    if (amount <= 0) continue
+    next = payDebt(next, { debtId: bill.id, amount, n: (bill.payments ?? 0) + 1 }).state
+    left -= amount
   }
   return { state: next }
 }
@@ -284,15 +306,17 @@ export function billLoans(state: GameState, port = state.planetId): GameState {
       const text = short
         ? `Loan instalment missed: ${due} cr was due and ${amount} cr was paid. ${owed - amount} cr still owed.`
         : `Loan instalment paid: ${amount} cr, ${interest} cr of it interest.`
-      const paid = settle(next, { id: `${loan.id}/due@${loan.dueDay}`, kind: 'loan', amount: -amount, text }, (after) => ({
-        ...after,
-        debts: reduce(after.debts, loan.id, amount, {
-          owed,
-          interest: charged + interest,
-          dueDay: loan.dueDay! + LOAN_PERIOD_DAYS,
-          missed: (loan.missed ?? 0) + (short ? 1 : 0),
+      const paid = settle(next, { id: `${loan.id}/due@${loan.dueDay}`, kind: 'loan', amount: -amount, text }, (after) =>
+        afterPayment({
+          ...after,
+          debts: reduce(after.debts, loan.id, amount, {
+            owed,
+            interest: charged + interest,
+            dueDay: loan.dueDay! + LOAN_PERIOD_DAYS,
+            missed: (loan.missed ?? 0) + (short ? 1 : 0),
+          }),
         }),
-      }))
+      )
       if (!paid.applied) {
         next = { ...next, debts: next.debts.map((d) => (d.id === id ? { ...d, dueDay: loan.dueDay! + LOAN_PERIOD_DAYS } : d)) }
         continue
@@ -320,7 +344,7 @@ export interface JobOffer {
 
 export function quoteJob(state: GameState): JobOffer | null {
   const debt = debtTotal(state)
-  if (debt <= 0 || !inPort(state)) return null
+  if (!inPort(state) || (debt <= 0 && !stranded(state))) return null
   const here = PLANET_MAP[state.planetId]
   const n = record(state).jobs + 1
   const others = PLANETS.filter((p) => p.id !== state.planetId)
@@ -347,7 +371,8 @@ export function quoteJob(state: GameState): JobOffer | null {
  * failed delivery pays nothing and charges nothing.
  */
 export function workJob(state: GameState, confirmed: JobOffer, rules: Rules, delivered = true): Change {
-  if (rules !== 'chill') return { state, error: 'No company work is on offer.' }
+  // A pilot the remedies have left stuck is taken on with the switch off too.
+  if (rules !== 'chill' && !(state.hardship && stranded(state))) return { state, error: 'No company work is on offer.' }
   const offer = quoteJob(state)
   if (!offer || offer.id !== confirmed.id || offer.toDebt !== confirmed.toDebt) return { state, error: 'That job is no longer on offer.' }
   const n = record(state).jobs + 1
@@ -367,7 +392,10 @@ export function workJob(state: GameState, confirmed: JobOffer, rules: Rules, del
   const port = PLANET_MAP[offer.destinationPlanetId].name
   if (!delivered) return { state: withLog(next, '🏢', `Company delivery to ${port} failed. No wage, and nothing added to what you owe.`) }
 
-  const text = `Company delivery to ${port}: ${offer.wage} cr wage, ${offer.toDebt} cr off your debt, ${offer.toYou} cr to you.`
+  const text =
+    offer.debt > 0
+      ? `Company delivery to ${port}: ${offer.wage} cr wage, ${offer.toDebt} cr off your debt, ${offer.toYou} cr to you.`
+      : `Company delivery to ${port}: ${offer.wage} cr wage, ${offer.toYou} cr to you.`
   const paid = settle(next, { id: `company/${offer.id}`, kind: 'wages', amount: offer.toYou, text }, (after) => {
     let left = offer.toDebt
     let debts = after.debts
@@ -389,7 +417,7 @@ export function workJob(state: GameState, confirmed: JobOffer, rules: Rules, del
   if (top > 0) {
     next = settle(next, { id: `company/${offer.id}/leaving`, kind: 'incident', amount: top, text: `Company send-off: ${top} cr.` }).state
   }
-  return { state: withLog(next, '🏢', 'Your debt is cleared. Your own ship is yours to fly again.') }
+  return { state: withLog(next, '🏢', offer.debt > 0 ? 'Your debt is cleared. Your own ship is yours to fly again.' : 'Your own ship is yours to fly again.') }
 }
 
 const count = (v: unknown): number => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : 0)
