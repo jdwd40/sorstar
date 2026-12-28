@@ -1,5 +1,5 @@
 import type { Ship } from '../types/game'
-import { CARGO_UPGRADES, ENGINE_UPGRADES, type EngineTier } from '../data/gameData'
+import { CARGO_UPGRADES, ENGINE_UPGRADES, engineAtLevel, type EngineTier } from '../data/gameData'
 
 /**
  * How far the engine and the hold have been built up, in fifty small steps.
@@ -71,25 +71,32 @@ export const costBetweenSteps = (part: SteppedPart, from: number, to: number): n
 export const nextAnchor = (step: number): number =>
   Math.min(MAX_STEP, (Math.floor(step / STEPS_PER_LEVEL) + 1) * STEPS_PER_LEVEL)
 
-/** Between two anchors, in proportion. On an anchor, exactly the tier. */
-function between<T extends { level: number }>(tiers: readonly T[], step: number, read: (tier: T) => number): number {
-  const level = Math.floor(step / STEPS_PER_LEVEL)
-  const low = read(tiers[level])
-  const past = (step % STEPS_PER_LEVEL) / STEPS_PER_LEVEL
-  return past === 0 ? low : low + (read(tiers[level + 1]) - low) * past
-}
-
 export type EngineSpec = Pick<EngineTier, 'fuelPerLy' | 'acceleration' | 'topSpeed'>
 
-export const engineSpecAt = (step: number): EngineSpec => ({
-  fuelPerLy: between(ENGINE_UPGRADES, step, (t) => t.fuelPerLy),
-  acceleration: between(ENGINE_UPGRADES, step, (t) => t.acceleration),
-  topSpeed: between(ENGINE_UPGRADES, step, (t) => t.topSpeed),
-})
+export const engineSpecAt = (step: number): EngineSpec => engineAtLevel(step / STEPS_PER_LEVEL)
 
-/** Whole bays. */
-export const capacityAt = (step: number): number => Math.floor(between(CARGO_UPGRADES, step, (t) => t.capacity))
+/** Whole bays. On an anchor exactly the tier; between two, in proportion. */
+export function capacityAt(step: number): number {
+  const level = Math.floor(step / STEPS_PER_LEVEL)
+  const { capacity } = CARGO_UPGRADES[level]
+  const past = step % STEPS_PER_LEVEL
+  return past === 0 ? capacity : capacity + Math.floor(((CARGO_UPGRADES[level + 1].capacity - capacity) * past) / STEPS_PER_LEVEL)
+}
 
 /** What this ship's engine does, and how much its hold takes. For every screen and every rule that asks. */
 export const engineSpec = (ship: EngineShip): EngineSpec => engineSpecAt(engineStep(ship))
 export const holdCapacity = (ship: CargoShip): number => capacityAt(cargoStep(ship))
+
+/** The engine as a tier, tenths and all, for whatever is priced by `engineLevel`. */
+export const engineRating = (ship: EngineShip): number => engineStep(ship) / STEPS_PER_LEVEL
+
+/**
+ * Where one purchase takes a part. Every engine step does something. The first
+ * hold tier is eight bays over ten steps, so some of its steps would add
+ * nothing: a purchase there goes on to the next whole bay.
+ */
+export function nextStep(part: SteppedPart, from: number): number {
+  let to = Math.min(MAX_STEP, from + 1)
+  if (part === 'cargo') while (to < MAX_STEP && capacityAt(to) === capacityAt(from)) to++
+  return to
+}

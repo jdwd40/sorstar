@@ -1,5 +1,6 @@
 import type { CommodityId, GameState } from '../types/game'
-import { COMMODITY_MAP, PLANETS, PLANET_MAP, cargoCapacityAtLevel, distanceBetween } from '../data/gameData'
+import { COMMODITY_MAP, PLANETS, PLANET_MAP, distanceBetween } from '../data/gameData'
+import { holdCapacity } from './shipService'
 import { DAILY_PRICE_DRIFT, projectStock, quoteBuy, quoteSellForecast } from './marketService'
 import { commodityEventScale } from './marketEventService'
 import { tripFuel } from './travelService'
@@ -113,7 +114,7 @@ function computeTradeLeads(state: GameState): TradeLead[] {
   const prices = state.markets[state.planetId]
   if (!prices) return []
 
-  const capacity = cargoCapacityAtLevel(state.ship.cargoLevel)
+  const capacity = holdCapacity(state.ship)
   const cargoUsed = Object.values(state.cargo).reduce((sum, q) => sum + q, 0)
   const freeSpace = Math.max(0, capacity - cargoUsed)
   const events = state.activeEvents

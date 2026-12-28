@@ -331,6 +331,24 @@ function verifyLedgerRules(check: Check): void {
       planned.netWorth === planned.cash + planned.cargo + planned.equipment - planned.debt,
     'saves: cash, reservations, cargo, equipment and debt are told apart, and add up',
   )
+  // One thing settled inside another: a claim that pays off a loan, say.
+  const nested = pay(rich, entry('outer', 300, 'claim'), (s) => pay(s, entry('inner', -100, 'service')).state).state
+  check(
+    nested.credits === rich.credits + 200 && hasSettled(nested, 'outer') && hasSettled(nested, 'inner') && nested.ledger.entries.length === 2,
+    'saves: settling one thing as part of another keeps both on the books',
+  )
+  // What a later build adds to these has to survive a stale tab on this one.
+  const later = {
+    ...copy(booked),
+    voyage: { ...booked.voyage!, metered: { left: 4 } },
+    debts: [{ ...loan, rate: 0.02, dueDay: 30 }],
+    ledger: { ...once.state.ledger, entries: [{ ...once.state.ledger.entries[0], kind: 'gate', lane: 2 }], extra: 1 },
+  } as unknown as GameState
+  const passed = migrate(copy(later))
+  check(
+    alike(passed.voyage, later.voyage) && alike(passed.debts, later.debts) && alike(passed.ledger, later.ledger),
+    'saves: fields and kinds a later build adds to a trip, a debt or the ledger are handed on untouched',
+  )
   const broken = migrate({
     ...copy(once.state),
     ledger: { entries: [null, 7, { id: '' }, { id, amount: 'x' }, { id }], settled: 'no', windfall: null } as never,

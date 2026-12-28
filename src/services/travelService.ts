@@ -5,6 +5,7 @@ import { advanceDay } from './marketService'
 import { settleContracts } from './contractService'
 import { chooseEncounter, encounterDaysFlown, rollEncounter } from './encounterService'
 import type { RepairReceipt } from './engineConditionService'
+import { engineRating } from './shipService'
 import {
   bookTripFuel,
   quoteTripFuel,
@@ -18,7 +19,7 @@ import {
 const fuelInput = (state: GameState, destId: string): TripFuelInput => ({
   fromId: state.planetId,
   toId: destId,
-  engineLevel: state.ship.engineLevel,
+  engineLevel: engineRating(state.ship),
   stored: state.ship.propulsionUnits,
 })
 
@@ -40,7 +41,7 @@ export function flightReserve(
   state: GameState,
   trip: Pick<Journey, 'originPlanetId' | 'destinationPlanetId' | 'fuelPaid'>,
 ): number {
-  return Math.max(trip.fuelPaid, routeFuelUnits(trip.originPlanetId, trip.destinationPlanetId, state.ship.engineLevel))
+  return Math.max(trip.fuelPaid, routeFuelUnits(trip.originPlanetId, trip.destinationPlanetId, engineRating(state.ship)))
 }
 
 export const IN_FLIGHT = 'The ship is in flight. Wait until it docks.'

@@ -1,4 +1,5 @@
 import { CRUISE_SPEED, LANE_WIDTH, MAX_PACE, MIN_PACE } from './constants'
+import { UNLADEN } from './handling'
 import type { FlightInput, FlightReadout, FlightState } from './progress'
 import { segmentAt, standardMsAtDistance, type FlightRoute } from './route'
 import { COMFORT_BRAKING, HULL_WIDTH, SHIP_LENGTH, STANDSTILL_GAP, safeSpeed, type TrafficVehicle } from './traffic'
@@ -99,7 +100,7 @@ export interface Helm {
   edgeMs: number
 }
 
-type ShipNow = Pick<FlightReadout, 'distance' | 'speed' | 'lane' | 'lateral'>
+type ShipNow = Pick<FlightReadout, 'distance' | 'speed' | 'lane' | 'lateral' | 'handling'>
 
 /** Takes over at exactly the speed and lane the autopilot had. */
 export function takeHelm(ship: ShipNow, speedHold = true): Helm {
@@ -170,12 +171,13 @@ export function gapInLane(
   lane: number,
   centres: readonly number[],
 ): boolean {
+  const { braking } = ship.handling ?? UNLADEN
   return neighbours.every((v) => {
     if (!inLane(v, lane, centres)) return true
     const gap = gapTo(ship, v)
     if (gap < 0) return false
     return v.distance >= ship.distance
-      ? ship.speed <= safeSpeed(gap, v.speed, ASSIST_REACTION_S, ASSIST_BRAKING)
+      ? ship.speed <= safeSpeed(gap, v.speed, ASSIST_REACTION_S, ASSIST_BRAKING * braking)
       : v.speed <= safeSpeed(gap, ship.speed, YIELD_REACTION_S, COMFORT_BRAKING)
   })
 }
@@ -205,12 +207,13 @@ export function flyByHand(
 ): PilotStep {
   const seconds = Math.max(0, elapsedMs) / 1000
   const { laneCentres, speedLimit } = segmentAt(route, ship.distance)
+  const { braking } = ship.handling ?? UNLADEN
 
   // Speed. Letting go always leaves the ship at the speed it has reached.
   let speed = helm.speed
   let asked: number
   if (pressing(held, 'slower')) {
-    speed = clamp(Math.min(speed, ship.speed) - PILOT_BRAKING * seconds, SLOWEST, FASTEST)
+    speed = clamp(Math.min(speed, ship.speed) - PILOT_BRAKING * braking * seconds, SLOWEST, FASTEST)
     asked = speed
   } else if (pressing(held, 'faster')) {
     speed = clamp(ship.speed, SLOWEST, FASTEST)
@@ -245,7 +248,7 @@ export function flyByHand(
     const ahead = laneCentres.some(
       (_, i) => (i === lane || across(i) < HULL_REACH) && inLane(v, i, laneCentres),
     )
-    if (ahead) cap = Math.min(cap, safeSpeed(gapTo(ship, v), v.speed, ASSIST_REACTION_S, ASSIST_BRAKING))
+    if (ahead) cap = Math.min(cap, safeSpeed(gapTo(ship, v), v.speed, ASSIST_REACTION_S, ASSIST_BRAKING * braking))
   }
 
   const input: FlightInput = { cruiseSpeed: asked, lane }

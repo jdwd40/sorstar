@@ -573,7 +573,7 @@ export default function GamePage() {
           {tab === 'ship' && (
             <ShipPanel
               game={game}
-              travelUpgrade={(type) => runAction(() => travelUpgrade(type), 'upgrade')}
+              travelUpgrade={(type, toStep) => runAction(() => travelUpgrade(type, toStep), 'upgrade')}
               resetGame={handleNewGame}
             />
           )}
