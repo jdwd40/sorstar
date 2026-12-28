@@ -1,5 +1,6 @@
-import { LANE_WIDTH, segmentAt, type FlightRoute } from '../../../flight'
+import type { FlightRoute } from '../../../flight'
 import { hashString } from '../../../utils/hash'
+import { roadShape, smooth, type RoadShape } from './roadShape'
 
 /**
  * Where the highway goes. The flight model knows a road only as a length; this
@@ -15,17 +16,6 @@ const STEP = 10
 const STRAIGHT = 1300
 /** ...and eases into its bends over this much more. */
 const EASE = 1600
-/** A road changes width over this far either side of where its lanes change. */
-const TAPER = 60
-/** The apron beside the destination slip, a lane wide: how far before the docking stretch it opens. */
-const APRON_LEAD = 230
-/** The slip and apron end this far past the berth. The through lanes carry on. */
-const SLIP_END = 62
-
-/** Centre of the road going the other way, metres to the left, and how high it runs. */
-export const ONCOMING_LATERAL = -130
-export const ONCOMING_HEIGHT = 8
-
 export interface RoadPoint {
   x: number
   y: number
@@ -40,8 +30,13 @@ export interface RoadPath {
   length: number
   /** The centre line. Past either end it carries straight on. */
   at(distance: number): RoadPoint
-  /** A point beside the centre line, square to the road. */
-  offset(distance: number, lateral: number, height: number): RoadPoint
+  /**
+   * A point beside the centre line, square to the road. Given `from`, square to
+   * the road there instead, and straight on: for what crosses at that place.
+   */
+  offset(distance: number, lateral: number, height: number, from?: number): RoadPoint
+  /** Its width, lanes and levels. The heights are already in the centre line. */
+  shape: RoadShape
   /**
    * Left and right edge of the outbound road, tapering where lanes start and
    * end. The road does not stop at a port: past the slip its through lanes go on.
@@ -49,11 +44,6 @@ export interface RoadPath {
   edges(distance: number): [number, number]
   /** How hard the road bends here, in radians per metre. */
   bend(distance: number): number
-}
-
-export const smooth = (low: number, high: number, v: number): number => {
-  const t = Math.min(1, Math.max(0, (v - low) / (high - low)))
-  return t * t * (3 - 2 * t)
 }
 
 /** The offset of a point from its centre line, square to the road there. */
@@ -76,7 +66,8 @@ export function createRoadPath(route: FlightRoute): RoadPath {
   const reversed = first !== route.fromId
   const seed = hashString(`road:${first}:${second}`)
   const phase = (seed % 628) / 100
-  const shape = (s: number) => {
+  const shape = roadShape(route)
+  const curve = (s: number) => {
     const d = reversed ? length - s : s
     const ease = smooth(STRAIGHT, STRAIGHT + EASE, d) * smooth(STRAIGHT, STRAIGHT + EASE, length - d)
     return {
@@ -91,9 +82,12 @@ export function createRoadPath(route: FlightRoute): RoadPath {
   let y = 0
   let z = 0
   for (let i = 0; i < count; i++) {
-    const { heading, pitch } = shape(i * STEP)
-    points.push({ x, y, z, heading, pitch })
-    const mid = shape((i + 0.5) * STEP)
+    const { heading, pitch } = curve(i * STEP)
+    // A ramp is added to the road's own rise and fall.
+    const lift = shape.height(i * STEP)
+    const slope = Math.atan((shape.height((i + 0.5) * STEP) - shape.height((i - 0.5) * STEP)) / STEP)
+    points.push({ x, y: y + lift, z, heading, pitch: pitch + slope })
+    const mid = curve((i + 0.5) * STEP)
     x += Math.sin(mid.heading) * Math.cos(mid.pitch) * STEP
     y += Math.sin(mid.pitch) * STEP
     z -= Math.cos(mid.heading) * Math.cos(mid.pitch) * STEP
@@ -115,35 +109,18 @@ export function createRoadPath(route: FlightRoute): RoadPath {
     }
   }
 
-  const edgesOf = (distance: number): [number, number] => {
-    const { laneCentres } = segmentAt(route, distance)
-    return [laneCentres[0] - LANE_WIDTH / 2, laneCentres[laneCentres.length - 1] + LANE_WIDTH / 2]
-  }
-
-  const lanesAt = (distance: number): [number, number] => {
-    for (const { end } of route.segments) {
-      if (end >= length || Math.abs(distance - end) > TAPER) continue
-      const before = edgesOf(end - 1)
-      const after = edgesOf(end + 1)
-      const t = smooth(end - TAPER, end + TAPER, distance)
-      return [before[0] + (after[0] - before[0]) * t, before[1] + (after[1] - before[1]) * t]
-    }
-    return edgesOf(distance)
-  }
-  const apronAt = route.segments[route.segments.length - 1].start - APRON_LEAD
-
   return {
     length,
     at,
-    offset: (distance, lateral, height) => aside(at(distance), lateral, height),
-    edges: (distance) => {
-      const [left, right] = lanesAt(distance)
-      const past = Math.max(-distance, distance - length)
-      const through = segmentAt(route, length / 2).laneCentres
-      const inner = through[through.length - 1] + LANE_WIDTH / 2
-      const apron = LANE_WIDTH * smooth(apronAt - TAPER, apronAt, distance)
-      return [left, right + apron + (inner - right - apron) * smooth(SLIP_END, SLIP_END + 26, past)]
+    offset: (distance, lateral, height, from = distance) => {
+      const p = aside(at(from), lateral, height)
+      const on = distance - from
+      if (on === 0) return p
+      const flat = Math.cos(p.pitch) * on
+      return { ...p, x: p.x + Math.sin(p.heading) * flat, y: p.y + Math.sin(p.pitch) * on, z: p.z - Math.cos(p.heading) * flat }
     },
+    shape,
+    edges: shape.own,
     bend: (distance) => (at(distance + STEP).heading - at(distance - STEP).heading) / (2 * STEP),
   }
 }
