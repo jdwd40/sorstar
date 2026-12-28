@@ -192,6 +192,49 @@ export function laneOpenBetween(road: Road, lane: number, from: number, to: numb
   return laneOpen(road, lane, from) && laneEnd(road, lane, from) >= to
 }
 
+/** The fastest through lane that is open all the way between two places. */
+export function fastLaneBetween(road: Road, from: number, to: number): number {
+  let lane = -Infinity
+  for (const section of road.sections) {
+    if (section.end <= from || section.start > to) continue
+    lane = Math.max(lane, road.slow - (section.lanes - 1) + (section.shut?.[1] ?? 0))
+  }
+  return lane
+}
+
+/** The outermost through lane that is open all the way between two places. */
+export function outerThroughBetween(road: Road, from: number, to: number): number {
+  let lane = Infinity
+  for (const section of road.sections) {
+    if (section.end <= from || section.start > to) continue
+    lane = Math.min(lane, road.slow - (section.shut?.[0] ?? 0))
+  }
+  return lane
+}
+
+/**
+ * The through lane to be in from here to there, given the one that would
+ * otherwise be chosen: that lane if it is open all the way, else the nearest
+ * one that is. Where no lane runs the whole way (one is shut and then another
+ * ends) it is the one, of those open here, that runs furthest.
+ */
+export function steadyLane(road: Road, lane: number, from: number, to: number): number {
+  const fastest = fastLaneBetween(road, from, to)
+  const outer = outerThroughBetween(road, from, to)
+  if (fastest <= outer) return Math.min(outer, Math.max(fastest, lane))
+  let best = lane
+  let furthest = -Infinity
+  for (let candidate = fastLane(road, from); candidate <= road.slow; candidate++) {
+    if (!laneOpen(road, candidate, from)) continue
+    const end = laneEnd(road, candidate, from)
+    if (end > furthest || (end === furthest && Math.abs(candidate - lane) < Math.abs(best - lane))) {
+      furthest = end
+      best = candidate
+    }
+  }
+  return best
+}
+
 /** One stretch of lanes shut: how many from the slow side and how many from the fast side. */
 export interface LaneClosure {
   start: number

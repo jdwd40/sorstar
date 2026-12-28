@@ -912,8 +912,9 @@ export function readRoadside(
 export function askOfTraffic(
   { roadside }: { roadside?: RoadsideReadout },
   lane?: number | null,
-): { yieldLane?: number | null; hullClear?: boolean } {
-  if (!roadside?.owned || roadside.stage === 'to-port') return { yieldLane: lane }
+): { yieldLane?: number | null; hullClear?: boolean; manual?: boolean } {
+  // A lane given here is a pilot's: only a pilot has one to give.
+  if (!roadside?.owned || roadside.stage === 'to-port') return { yieldLane: lane, manual: lane !== undefined }
   return { yieldLane: roadside.yieldLane, hullClear: roadside.hullClear }
 }
 

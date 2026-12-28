@@ -34,6 +34,7 @@ import {
   type FlightRoute,
   type TrafficDensity,
   type TrafficVehicle,
+  routeConditions,
   type VehicleClass,
   type VehicleModel,
   type VehicleModelId,
@@ -356,6 +357,8 @@ export function verifyVehicles(check: Check): void {
     const perWorld = new Map<string, Map<VehicleModelId, number>>()
     pairs.forEach(([from, to], i) => {
       const w = watch(road(from, to), (i + 1) * 40503 + 7, 100, i % 3 === 0 ? 'busy' : undefined)
+      // Roadworks and the like cost what the board said before the trip (#46); late is anything beyond that.
+      w.late -= routeConditions(road(from, to), (i + 1) * 40503 + 7).delayS[1]
       if (w.docked) sum.docked++
       for (const key of ['undressed', 'changed', 'contacts', 'popped', 'vanished', 'separated', 'falseClear', 'trainLaneChanges', 'shuttlePasses', 'tugs', 'nudges'] as const) {
         sum[key] += w[key]

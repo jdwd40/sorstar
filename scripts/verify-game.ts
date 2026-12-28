@@ -41,6 +41,7 @@ import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyRoads } from './verify-roads'
+import { verifyConditions } from './verify-conditions'
 import { verifyVehicles } from './verify-vehicles'
 import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
@@ -2147,6 +2148,7 @@ await verifySound(check)
 verifyTraffic(check)
 verifyRoads(check)
 verifyVehicles(check)
+verifyConditions(check)
 verifyNetwork(check)
 
 // Radio calls and the cargo papers, read and answered in flight.

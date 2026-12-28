@@ -125,7 +125,7 @@ export interface RoadEvent {
   shut: [number, number]
   /** Where the first warning board stands: lanes merge between here and `start`. */
   warnAt: number
-  /** Flight time at which it is cleared away by itself, or null if it lasts the trip. Never before a ship on the timetable has passed it. */
+  /** Flight time at which it is cleared away by itself; null for congestion, which shuts nothing. Never before a ship on the timetable has passed it. */
   clearsAtMs: number | null
   /** What it usually costs a ship on the timetable, in seconds. */
   delayS: number
@@ -175,12 +175,23 @@ const EVENT_LABEL: Record<RoadEventKind, string> = {
 
 /** The furthest ahead of a closure its first board stands. */
 export const EVENT_WARNING = 1500
-/** How long after a ship on the timetable has passed does a breakdown or an incident get cleared. */
-const CLEAR_AFTER_MS = 45_000
+/**
+ * How long after a ship on the timetable has passed is each cleared away. Everything that shuts a
+ * lane ends, so a pilot who stops behind one and does nothing is held up, never stranded.
+ */
+const CLEAR_AFTER_MS: Record<Exclude<RoadEventKind, 'congestion'>, number> = {
+  breakdown: 45_000,
+  incident: 45_000,
+  roadworks: 90_000,
+  closure: 90_000,
+}
 /** No more than this many things in the way on one journey. */
 const MOST_EVENTS = 2
-/** Room kept between an event and a service exit's slip, berth and way back out, so no exit is ever shut by one. */
-const EXIT_BEFORE = 400
+/**
+ * Room kept between an event and a service exit, so no exit is ever shut by one: an event ends before
+ * a ship starts lining up for the exit, and its first board stands beyond the berth and the way back out.
+ */
+const EXIT_BEFORE = 4000
 const EXIT_AFTER = 2400
 
 const roll = (seed: number, what: string): number => (hashString(`cond:${seed}:${what}`) % 100_000) / 100_000
@@ -198,8 +209,8 @@ function shutFor(kind: RoadEventKind, lanes: number): [number, number] | null {
 function costOf(kind: RoadEventKind, length: number, lanes: number, shut: [number, number]): number {
   if (kind === 'congestion') return Math.round(length / 500)
   const open = lanes - shut[0] - shut[1]
-  // One lane left: everyone is behind the slowest. Two or more: a merge and on.
-  return Math.round(open <= 1 ? length / 150 - length / 240 + 2 : 2)
+  // One lane left: everyone is behind the slowest, after a queue to get in. Two or more: a merge and on.
+  return Math.round(open <= 1 ? length / 150 - length / 240 + 8 : 2)
 }
 
 /** Fits an event to the road: on plain open road with a shoulder, clear of the ports and of every exit. */
@@ -215,11 +226,12 @@ function place(route: FlightRoute, kind: RoadEventKind, at: number, length: numb
     const end = start + length
     if (start < from || end > to) return null
     const lanes = sectionAt(route.road, start).lanes
-    // One width and one kind of road from the first board to the far end.
-    for (let d = start - EVENT_WARNING; d <= end + 200; d += 100) {
-      if (!plain(d) || (d >= start && sectionAt(route.road, d).lanes !== lanes)) return null
+    // One width and one kind of road from the first board to well past the far end, so nobody
+    // leaving a shut lane is at once asked to leave the next one.
+    for (let d = start - EVENT_WARNING; d <= end + EVENT_WARNING; d += 100) {
+      if (!plain(d) || sectionAt(route.road, d).lanes !== lanes || sectionAt(route.road, d).feature === 'widening' || sectionAt(route.road, d).feature === 'narrowing') return null
     }
-    if (route.exits.some((exit) => end > exit.distance - EXIT_BEFORE - EVENT_WARNING && start < exit.distance + EXIT_AFTER)) return null
+    if (route.exits.some((exit) => end > exit.distance - EXIT_BEFORE && start - EVENT_WARNING < exit.distance + EXIT_AFTER)) return null
     if (taken.some((other) => end + 2000 > other.warnAt && start - EVENT_WARNING < other.end + 2000)) return null
     return shutFor(kind, lanes)
   }
@@ -229,15 +241,14 @@ function place(route: FlightRoute, kind: RoadEventKind, at: number, length: numb
     if (!shut) continue
     const end = start + length
     const lanes = sectionAt(route.road, start).lanes
-    const passes = kind === 'breakdown' || kind === 'incident'
     return {
       id: `${kind}@${Math.round(start)}`,
       kind,
       start,
       end,
       shut,
-      warnAt: kind === 'congestion' ? start : start - EVENT_WARNING,
-      clearsAtMs: passes ? Math.round(standardMsAtDistance(route, end) + CLEAR_AFTER_MS) : null,
+      warnAt: start - EVENT_WARNING,
+      clearsAtMs: kind === 'congestion' ? null : Math.round(standardMsAtDistance(route, end) + CLEAR_AFTER_MS[kind]),
       delayS: costOf(kind, length, lanes, shut),
       label: EVENT_LABEL[kind],
     }
