@@ -5,6 +5,12 @@
  *   npx tsx scripts/fuzz-flight.ts              short, under a minute
  *   npx tsx scripts/fuzz-flight.ts --full       several seeds, every step size
  *   npx tsx scripts/fuzz-flight.ts --only eden:ironreach --seed 12 --mode chaos --trace
+ *   npx tsx scripts/fuzz-flight.ts --rules chill --load full --fuel-stops
+ *
+ * --rules chill books on the expansion's rules. --load full|empty fills the hold
+ * or leaves it empty on every trip (left out: by the seed). --fuel-stops gives
+ * every ship a tank too small for the trip, so a fuel stop is approved with the
+ * booking (chill only).
  *
  * Every failure prints road, mode, seed, step and flight time, and is replayed
  * exactly by the last form (add --step for a step other than 250).
@@ -12,6 +18,7 @@
 import { PLANETS, PLANET_MAP, engineAtLevel } from '../src/data/gameData'
 import { createNewGame } from '../src/services/gameService'
 import { buyCommodity } from '../src/services/marketService'
+import { routeNeed } from '../src/services/fuelService'
 import { fuelOffer, repairOffer } from '../src/services/serviceStop'
 import { berthOf, stationsOn } from '../src/services/stationService'
 import { radioCall } from '../src/services/radioService'
@@ -48,11 +55,16 @@ interface Result {
 }
 
 /** What the interruptions actually did, over the whole run. */
-const did = { reload: 0, pause: 0, hidden: 0, manual: 0 }
+const did = { reload: 0, pause: 0, hidden: 0, manual: 0, pumped: 0, tankKept: 0, crashes: 0 }
 const setBack = { count: 0, most: 0 }
 
-/** How far flight time through traffic may move with the frame rate. */
-const TRAFFIC_TOLERANCE_MS = 5_000
+/** How far flight time through traffic may move with the frame rate. On keep-left roads the autopilot follows, and a merge taken a moment later is a different place in the queue. */
+const TRAFFIC_TOLERANCE_MS = process.argv.includes('chill') ? 10_000 : 5_000
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`)
+  return i < 0 ? undefined : process.argv[i + 1]
+}
 
 function random(seed: number): () => number {
   let x = (seed ^ 0x9e3779b9) >>> 0
@@ -65,16 +77,28 @@ function random(seed: number): () => number {
 }
 
 /** A trader about to leave: engine, tank, wear, money and hold all from the seed. */
-function load(from: string, seed: number, mode: Mode): GameState {
+function load(from: string, to: string, seed: number, mode: Mode): GameState {
   const r = random(seed * 7919)
   let s: GameState = { ...createNewGame(), planetId: from, contracts: [] }
   const engineLevel = Math.floor(r() * 6)
   const tank = r() < 0.5 ? 0 : Math.floor(r() * 61)
   s = { ...s, ship: { ...s.ship, engineLevel, propulsionUnits: tank, engineCondition: r() < 0.7 ? 100 : Math.floor(r() * 100) } }
-  if (r() < 0.5) {
+  const hold = arg('load')
+  const laden = r() < 0.5
+  if (hold === 'full') {
+    // As much as the hold takes: the heaviest the ship can be.
+    for (const units of [40, 30, 20, 12]) {
+      const bought = buyCommodity({ ...s, credits: 100_000 }, 'metals', units)
+      if (bought.error) continue
+      s = { ...bought.state, credits: s.credits }
+      break
+    }
+  } else if (hold !== 'empty' && laden) {
     const bought = buyCommodity(s, 'food', 12)
     if (!bought.error) s = bought.state
   }
+  // A tank that holds seven tenths of the trip: the rest is bought at a stop approved with the booking.
+  if (process.argv.includes('--fuel-stops')) s = { ...s, ship: { ...s.ship, tankUnits: Math.ceil(routeNeed(from, to, s.ship) * 0.7) } }
   // Some pilots have barely the fare, so a fine or a purchase has to be refused or cut down.
   const fare = Math.ceil(54 * engineAtLevel(engineLevel).fuelPerLy / 6)
   if (mode !== 'bare' && r() < 0.35) s = { ...s, credits: fare + Math.floor(r() * 12) }
@@ -86,7 +110,7 @@ async function fly(c: Case): Promise<Result> {
   const browser = new Browser()
   let tab: Tab = await browser.tab()
   const tabs: Tab[] = [tab]
-  tab.session.replace(load(c.from, c.seed, c.mode))
+  tab.session.replace(load(c.from, c.to, c.seed, c.mode))
   const before = tab.game
   const failures: string[] = []
   const seen = new Set<string>()
@@ -104,7 +128,15 @@ async function fly(c: Case): Promise<Result> {
     if (process.argv.includes('--trace')) console.log(`  t=${(flightMs / 1000).toFixed(1)}s ${what}`)
   }
 
-  const booked = tab.session.bookJourney(c.to)
+  // --rules chill books under the expansion's rules: keep-left roads (#44) and everything behind the switch.
+  const chill = process.argv.includes('chill')
+  let booked = tab.session.bookJourney(c.to, chill ? 'chill' : 'classic')
+  if (!booked.ok && process.argv.includes('--fuel-stops')) {
+    // No depot near enough for the small tank: this ship keeps the one it had.
+    did.tankKept++
+    tab.session.replace({ ...before, ship: { ...before.ship, tankUnits: createNewGame().ship.tankUnits } })
+    booked = tab.session.bookJourney(c.to, chill ? 'chill' : 'classic')
+  }
   if (!booked.ok) {
     fail(`booking refused: ${booked.message}`)
     return done()
@@ -165,6 +197,7 @@ async function fly(c: Case): Promise<Result> {
   while (tab.session.game!.journey && browser.now < deadline) {
     const ms = c.step || Math.round(8 + r() * r() * 400)
     cockpit.frame(ms)
+    if (cockpit.contactsOnAutopilot > 0) fail('two hulls touched with the autopilot flying')
     money()
     const journey = tab.session.game!.journey
     if (!journey) break
@@ -181,13 +214,15 @@ async function fly(c: Case): Promise<Result> {
     if (berth) {
       stops++
       const fuel = fuelOffer(tab.game, berth.stopId)
-      if (fuel && r() < 0.6) {
+      // Trips that are compared across frame rates buy nothing they were not booked to: a top-up is the pilot's choice.
+      const shops = c.mode === 'stop' || rough
+      if (shops && fuel && r() < 0.6) {
         tab.session.buyFuel(berth.stopId, fuel.id)
         const credits = tab.game.credits
         if (tab.session.buyFuel(berth.stopId, fuel.id).ok || tab.game.credits !== credits) fail('one fuel offer paid twice')
       }
       const repair = repairOffer(tab.game, berth.stopId)
-      if (repair && r() < 0.6) tab.session.repairEngine(berth.stopId, repair.id)
+      if (shops && repair && r() < 0.6) tab.session.repairEngine(berth.stopId, repair.id)
       money()
       tab.session.leaveStation()
     }
@@ -246,13 +281,32 @@ async function fly(c: Case): Promise<Result> {
   money()
   const arrivals = tabs.flatMap((t) => t.arrivals)
   if (arrivals.length !== 1) fail(`docked ${arrivals.length} times`)
+  // A pilot who crashed is recovered and towed to a port, and billed for it (#54). What that costs is
+  // checked where it is worked out; here it has only to end at one of the two ports, once, and solvent.
+  const crashed = (end.recoveries?.length ?? 0) > (before.recoveries?.length ?? 0)
+  if (crashed) {
+    did.crashes++
+    if (!manualRun) fail('recovered from a crash on a trip nobody flew by hand')
+    if (end.planetId !== c.to && end.planetId !== c.from) fail(`towed to ${end.planetId}`)
+    return done(JSON.stringify(['crashed', end.planetId]), 0, stops)
+  }
   if (end.planetId !== c.to) fail(`docked at ${end.planetId}`)
   if (end.day !== before.day + afterBooking.journey!.gameDays) fail(`day ${end.day}, booked to arrive on ${before.day + afterBooking.journey!.gameDays}`)
   const fines = (arrivals[0]?.fines ?? []).reduce((sum, f) => sum + f.charged, 0)
   if (!manualRun && fines > 0) fail(`fined ${fines} cr on autopilot`)
-  if (end.credits !== afterBooking.credits - spent - fines) {
+  if (chill) {
+    // On the chill rules everything paid on the way is a ledger entry: the approved fuel stop, a top-up, a repair.
+    const had = new Set(afterBooking.ledger.entries.map((e) => e.id))
+    const added = end.ledger.entries.filter((e) => !had.has(e.id))
+    const onTheWay = -added.reduce((sum, e) => sum + e.amount, 0)
+    const finesListed = added.some((e) => e.id.startsWith('fine@'))
+    if (end.credits !== afterBooking.credits - onTheWay - (finesListed ? 0 : fines)) {
+      fail(`credits ${end.credits}, expected ${afterBooking.credits} - ${onTheWay} in the ledger since booking - ${finesListed ? 0 : fines} fines`)
+    }
+  } else if (end.credits !== afterBooking.credits - spent - fines) {
     fail(`credits ${end.credits}, expected ${afterBooking.credits} - ${spent} at stops - ${fines} fines (departure charged once)`)
   }
+  did.pumped += end.ledger.entries.filter((e) => e.id.includes('/planned-fuel#')).length
   const stored = JSON.stringify(browser.stored)
   tab.session.beat()
   await settle()
@@ -262,11 +316,6 @@ async function fly(c: Case): Promise<Result> {
 }
 
 const ROADS = PLANETS.flatMap((a) => PLANETS.filter((b) => b.id !== a.id).map((b) => [a.id, b.id] as const))
-
-function arg(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`)
-  return i < 0 ? undefined : process.argv[i + 1]
-}
 
 async function main(): Promise<void> {
   const full = process.argv.includes('--full')
@@ -330,7 +379,7 @@ async function main(): Promise<void> {
 
   for (const line of failures.slice(0, Number(arg('show') ?? 60))) console.log(`FAIL ${line}`)
   console.log(`${flights} flights, ${failures.length} failures. Stops served ${stops}, fines ${fines} cr, widest flight-time spread between frame rates ${(spread / 1000).toFixed(2)} s.`)
-  console.log(`Interruptions: ${did.reload} reloads, ${did.pause} pauses, ${did.hidden} hidden tabs, ${did.manual} or more takeovers by hand.`)
+  console.log(`Interruptions: ${did.reload} reloads, ${did.pause} pauses, ${did.hidden} hidden tabs, ${did.manual} or more takeovers by hand. Crashes by hand, recovered: ${did.crashes}. Approved fuel stops made: ${did.pumped}${did.tankKept ? ` (${did.tankKept} trips had no depot near enough and kept the usual tank)` : ''}.`)
   console.log(`Note: ${setBack.count} reloads without a save brought the ship back short, by at most ${setBack.most.toFixed(0)} m.`)
   process.exit(failures.length === 0 ? 0 : 1)
 }
