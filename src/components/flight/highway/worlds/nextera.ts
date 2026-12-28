@@ -1,4 +1,4 @@
-import { TorusGeometry } from 'three'
+import { Group, TorusGeometry } from 'three'
 import type { WorldLook } from './look'
 
 /** Nextera: clean white gantries square over the road, and fields of blue research arrays all turned the same way. */
@@ -22,20 +22,22 @@ export const nextera: WorldLook = {
     // Arrays: a mast, a yoke, and a tilted face ruled into cells.
     const array = (x: number, y: number, z: number, size: number) => {
       kit.add(station, kit.box, white, [x, y - 60 * size, z], [5 * size, 110 * size, 5 * size])
-      const tilt = 0.45
-      const face = (across: number, along: number, w: number, h: number, light: boolean) => {
-        const part = kit.add(
-          station,
+      // The tilted parts are held together, to survive the port being turned.
+      const tilted = new Group()
+      tilted.position.set(x, y, z)
+      tilted.rotation.x = -0.45
+      station.add(tilted)
+      const face = (across: number, up: number, w: number, h: number, light: boolean) =>
+        kit.add(
+          tilted,
           kit.box,
           light ? line : panel,
-          [x + across * size, y + along * Math.cos(tilt) * size, z - along * Math.sin(tilt) * size],
+          [across * size, up * size, 0],
           [w * size, h * size, (light ? 3.4 : 2) * size],
         )
-        part.rotation.x = -tilt
-      }
       face(0, 0, 120, 74, false)
       for (const across of [-60, -20, 20, 60]) face(across, 0, 1.4, 74, true)
-      for (const along of [-37, 0, 37]) face(0, along, 121, 1.4, true)
+      for (const up of [-37, 0, 37]) face(0, up, 121, 1.4, true)
     }
     for (let i = 0; i < 6; i++) {
       array(260 + (i % 2) * 130, 70, 100 + i * 200, 1)
