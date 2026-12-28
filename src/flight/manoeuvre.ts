@@ -964,7 +964,8 @@ export function advanceRoadside(
       let speedCap = m.stage === 'leaving' || movingIn ? ask.speedCap : undefined
       // A hull slow to pull away is passed on its way up to speed, and where the hull crosses is fixed
       // by the slip road. So all the way up it drops back behind whoever has just gone by.
-      if (!w.manual && m.stage === 'merging') {
+      // The old roads are flown as they always were.
+      if (!w.manual && route.rules !== 'v7' && m.stage === 'merging') {
         const pace = pacing(w.flight, outer, nearby(input, w.flight, i))
         if (pace !== null) speedCap = Math.min(speedCap ?? pace, pace)
       }
