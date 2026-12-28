@@ -113,6 +113,12 @@ function laneFor(road: Road, role: Role, distance: number): number {
   return road.slow
 }
 const ROLE: Record<RoadKind, Role> = { bulk: 'heavy', freighter: 'heavy', liner: 'liner', courier: 'courier' }
+/** A vehicle waiting to move over drops back this much slower than whoever is in its way, down to a crawl. */
+const EASE_OFF = 12
+const MERGE_CRAWL = 60
+/** How far ahead of it counts as in the way of moving over. */
+const GAP_LOOK = 200
+
 /** How far ahead a vehicle looks for the lane it should be in. */
 const LANE_LOOK = 900
 
@@ -400,6 +406,9 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
   // and not so close to the end of one that a ship running late meets it after.
   const passable = (at: number): boolean =>
     at < m.openEnd && sectionAt(road, at).lanes >= 2 && sectionAt(road, Math.min(m.openEnd, at + PASSING_ROOM)).lanes >= 2
+  // Three lanes each way here and for as far on as a ship running late might still be passing.
+  const threeWide = (at: number): boolean =>
+    sectionAt(road, at).lanes >= 3 && sectionAt(road, Math.min(m.openEnd, at + MERGE_PASS_ROOM)).lanes >= 3
   for (let b = 0; b < blocks; b++) {
     let at = m.openStart + (b + 0.3 + 0.4 * roll(seed, 2, b)) * BLOCK
     // Each half of the road carries the traffic of the port it is nearer.
@@ -427,7 +436,9 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
     }
     if (kind === 'single') {
       const one = pickKind(port.mix, HAULAGE, roll(seed, 3, b))
-      if (passable(at)) meet(one, ROLE[one], at, home)
+      // A liner keeps the lane inside the slow one only where the ship will have a third lane to pass it in.
+      // Met anywhere narrower it has been in the slow lane all along, and never has to find its way back there.
+      if (passable(at)) meet(one, ROLE[one] === 'liner' && !threeWide(at) ? 'heavy' : ROLE[one], at, home)
     } else if (kind === 'convoy') {
       const [fewest, most] = port.convoy
       const count = fewest + Math.floor(roll(seed, 4, b) * (most - fewest + 1))
@@ -438,7 +449,7 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
       if (passable(at)) {
         meet(port.convoyKind, 'heavy', at, home)
         // Two abreast shut the road only where a third lane is left to pass them in.
-        if (sectionAt(road, at).lanes >= 3) meet(port.overtaker, 'overtaker', at, home, -70)
+        if (threeWide(at)) meet(port.overtaker, 'overtaker', at, home, -70)
       }
     } else if (kind === 'courier') {
       // A courier needs a lane of its own to come past in.
@@ -571,9 +582,18 @@ export function canEnter(traffic: Traffic, ship: ShipBody, mover: TrafficVehicle
     return gap >= 0 && other.speed <= safeSpeed(gap, me.speed, reaction, behind)
   }
   const reaction = mover ? VEHICLE_KINDS[mover.kind].headway : SHIP_REACTION + traffic.lagMs / 1000
+  // Between two vehicles on a keep-left road the one behind needs room to react and to match the
+  // other's speed, no more: `fits` allows for the one ahead stopping dead, which on a road where
+  // lanes end would keep a liner out of a gap half a kilometre long.
+  const room = (other: LiveVehicle, me: LiveVehicle): boolean => {
+    const [lead, follower] = other.distance >= me.distance ? [other, me] : [me, other]
+    const gap = rear(lead) - front(follower) - STANDSTILL_GAP
+    const closing = Math.max(0, follower.speed - lead.speed)
+    return gap >= follower.speed * VEHICLE_KINDS[follower.kind].headway + (closing * closing) / (2 * COMFORT_BRAKING)
+  }
   for (const other of traffic.live) {
     if (other === mover || (other.lane !== lane && other.from !== lane)) continue
-    if (!fits(other, reaction)) return false
+    if (mover && traffic.road && traffic.road.rules !== 'v7' ? !room(other, mover as LiveVehicle) : !fits(other, reaction)) return false
   }
   if (mover && (shipLanes(ship, traffic.road).includes(lane) || ship.signal === lane)) {
     if (!fits(shipHull(ship), reaction, COMFORT_BRAKING * (ship.braking ?? 1))) return false
@@ -611,6 +631,8 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
   const occupied = shipLanes(ship, road)
 
   for (const v of live) {
+    // Set while it wants a slower lane and has found no gap in it: the lane it is waiting for.
+    let waitingFor: number | null = null
     if (v.from === null) {
       let want = v.lane
       if (v.bound === 'ramp' && v.lane === slip && v.distance >= m.mergeStart) want = slow
@@ -637,6 +659,8 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
           v.bound = 'through'
           v.role = ROLE[v.kind as RoadKind] ?? 'heavy'
         }
+      } else if (want > v.lane && v.bound === 'through' && road.rules !== 'v7') {
+        waitingFor = want
       }
     }
     const centre = laneCentre(road, v.lane)
@@ -694,6 +718,16 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
     }
 
     let speed = Math.min(v.speed + kind.accel * dt, wantedSpeed(route, m, v))
+    if (waitingFor !== null) {
+      // Out of its lane with slower traffic alongside where it belongs: it eases off and drops in
+      // behind, the way a driver does, sooner than run on beside them holding up the passing lane.
+      let pace = Infinity
+      for (const other of live) {
+        if (other === v || (other.lane !== waitingFor && other.from !== waitingFor)) continue
+        if (front(other) > rear(v) - STANDSTILL_GAP && rear(other) < front(v) + GAP_LOOK) pace = Math.min(pace, other.speed)
+      }
+      if (pace < Infinity) speed = Math.min(speed, Math.max(MERGE_CRAWL, pace - EASE_OFF, v.speed - COMFORT_BRAKING * dt))
+    }
     if (leadRear < Infinity) {
       // Making room means leaving more than the gap the ship needs to move
       // into, or a hauler that stopped exactly on it would leave the ship waiting.
