@@ -1,4 +1,4 @@
-import type { Contract, GameState } from '../types/game'
+import type { Contract, GameState, Rules } from '../types/game'
 import {
   COMMODITIES,
   COMMODITY_MAP,
@@ -17,9 +17,11 @@ import {
   PLANET_MAP,
   PLANETS,
   distanceBetween,
+  engineAtLevel,
   fuelCostBetween,
   withLog,
 } from '../data/gameData'
+import { fuelBill, portPrice } from './fuelService'
 import { engineRating, holdCapacity } from './shipService'
 import { hashString } from '../utils/hash'
 
@@ -88,13 +90,17 @@ export function describeContract(contract: Contract): ContractFlavour {
 export function contractRoute(
   contract: Contract,
   engineLevel: number,
+  rules: Rules = 'classic',
 ): { days: number; fuelCost: number } {
   const from = PLANET_MAP[contract.originPlanetId]
   const to = PLANET_MAP[contract.destinationPlanetId]
   if (!from || !to) return { days: 0, fuelCost: 0 }
   return {
     days: distanceBetween(from, to),
-    fuelCost: fuelCostBetween(contract.originPlanetId, contract.destinationPlanetId, engineLevel),
+    fuelCost:
+      rules === 'chill'
+        ? fuelBill(Math.ceil(distanceBetween(from, to) * engineAtLevel(engineLevel).fuelPerLy), portPrice(from.id))
+        : fuelCostBetween(contract.originPlanetId, contract.destinationPlanetId, engineLevel),
   }
 }
 

@@ -10,12 +10,12 @@ import { isMaxUpgrade, nextUpgradeCost, stepOffer } from '../services/playerServ
 import { carriedGoods, netWorth } from '../services/gameService'
 import { cargoFree, cargoUsed } from '../services/marketService'
 import { conditionPercent, overtakingMultiplier } from '../services/engineConditionService'
-import { TANK_CAPACITY } from '../services/propulsionService'
 import { hasPrepaidFuel, shipTank } from '../services/serviceStop'
-import { fmt, fmtMoney } from '../utils/format'
+import { fmt, fmtMoney, fmtUnits } from '../utils/format'
 import type { ActionResult } from '../context/GameContext'
 import { StatTile } from './ui/StatusChip'
 import { highwayOn } from './flight/pilot'
+import HangarBay from './hangar/HangarBay'
 import { expansionOn } from '../utils/expansion'
 import { loadedShip } from '../services/massService'
 import {
@@ -226,6 +226,8 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
           </div>
         </div>
 
+        <HangarBay game={game} />
+
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <StatTile
             label="Cargo"
@@ -275,10 +277,10 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
           {hasPrepaidFuel(game) && (
             <StatTile
               label="Fuel tank"
-              value={`${fmt(tank.aboard)}/${fmt(TANK_CAPACITY)}`}
+              value={`${fmtUnits(tank.aboard)}/${fmt(tank.capacity)}`}
               hint={
                 tank.committed > 0
-                  ? `${fmt(tank.committed)} for this flight, ${fmt(tank.stored)} spare`
+                  ? `${fmtUnits(tank.committed)} for this flight, ${fmtUnits(tank.stored)} spare`
                   : 'prepaid, used before credits'
               }
               title="Fuel the ship burns. It is separate from Fuel you carry as cargo, and cannot be sold."

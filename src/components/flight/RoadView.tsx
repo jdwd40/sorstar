@@ -4,6 +4,7 @@ import { segmentAt } from '../../flight'
 import PlanetVisual from '../ui/PlanetVisual'
 import type { FlightViewProps } from './flightView'
 import { journeyPatrols } from '../../services/patrolService'
+import RoadPlan from './RoadPlan'
 import RoadTraffic from './RoadTraffic'
 import Roadside from './Roadside'
 
@@ -17,6 +18,8 @@ const HALF_LANE = 15
 /** How far across the road the ship goes before the picture follows it, in metres, and how closely. Lanes and the port slip stay put. */
 const STEADY = 66
 const FOLLOW = 1.4
+/** On a keep-left road it always follows, most of the way: the lanes there are too many to show at once. */
+const KEEP_LEFT_FOLLOW = 0.75
 
 /**
  * The highway from above, drawn in CSS: light enough for any phone, and enough
@@ -24,7 +27,7 @@ const FOLLOW = 1.4
  * so the port arrives when the ship does. Decoration: the instruments say it all
  * in words.
  */
-export default function RoadView({ journey, route, readout, traffic }: Omit<FlightViewProps, 'onFail'>) {
+export default function RoadView({ journey, route, readout, traffic }: Omit<FlightViewProps, 'onFail' | 'look'>) {
   const lights = useRef<HTMLDivElement>(null)
   const camera = useRef<HTMLDivElement>(null)
   const road = useRef<HTMLDivElement>(null)
@@ -32,6 +35,7 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
   const flame = useRef<HTMLSpanElement>(null)
   const from = useRef<HTMLDivElement>(null)
   const to = useRef<HTMLDivElement>(null)
+  const keepLeft = route.rules === 'keep-left'
 
   useEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -43,7 +47,8 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
       const centres = segmentAt(route, now.distance).laneCentres
       const half = (centres.length * HALF_LANE + 4) * LANE_SCALE
       if (camera.current) {
-        camera.current.style.transform = `translateY(${-Math.max(0, now.lateral - STEADY) * LANE_SCALE * FOLLOW}px)`
+        const across = keepLeft ? now.lateral * KEEP_LEFT_FOLLOW : Math.max(0, now.lateral - STEADY) * FOLLOW
+        camera.current.style.transform = `translateY(${-across * LANE_SCALE}px)`
       }
       if (road.current) {
         road.current.style.height = `${half * 2}px`
@@ -60,7 +65,7 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
     }
     draw()
     return () => cancelAnimationFrame(frame)
-  }, [route, readout])
+  }, [route, readout, keepLeft])
 
   return (
     <div className="absolute inset-0" aria-hidden="true">
@@ -72,9 +77,13 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
         <PlanetVisual planet={PLANET_MAP[journey.destinationPlanetId]} size="xl" />
       </div>
       <div ref={camera} className="absolute inset-0">
-        <div ref={road} className="flight-road absolute inset-x-0 top-1/2 -translate-y-1/2">
-          <div ref={lights} className="flight-lights absolute inset-0" style={{ backgroundSize: `${LIGHT_GAP}px 100%` }} />
-        </div>
+        {keepLeft ? (
+          <RoadPlan route={route} readout={readout} traffic={traffic} layer="under" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
+        ) : (
+          <div ref={road} className="flight-road absolute inset-x-0 top-1/2 -translate-y-1/2">
+            <div ref={lights} className="flight-lights absolute inset-0" style={{ backgroundSize: `${LIGHT_GAP}px 100%` }} />
+          </div>
+        )}
         <Roadside
           route={route}
           patrols={journeyPatrols(route, journey)}
@@ -90,6 +99,9 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
             <path d="M31 10.2 38 12l-7 1.8z" fill="#1e1b4b" />
           </svg>
         </div>
+        {keepLeft && (
+          <RoadPlan route={route} readout={readout} traffic={traffic} layer="over" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
+        )}
       </div>
     </div>
   )

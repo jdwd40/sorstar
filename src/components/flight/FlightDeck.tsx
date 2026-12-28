@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
 import {
   HighwayDirector,
@@ -12,8 +12,9 @@ import {
   type TrafficVehicle,
 } from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
-import type { Journey } from '../../types/game'
+import type { Journey, Ship } from '../../types/game'
 import { fmt, fmtClock } from '../../utils/format'
+import { shipLook } from '../hangar/hulls'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
 import EngineVolume from './EngineVolume'
@@ -25,6 +26,7 @@ import { useEngineSound } from './useEngineSound'
 
 interface FlightDeckProps {
   journey: Journey
+  ship: Ship
   tick: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
   setPaused: (paused: boolean) => void
   setManual: (manual: boolean) => { ok: boolean }
@@ -140,6 +142,7 @@ function Instrument({ label, value, hint }: { label: string; value: ReactNode; h
  */
 export default function FlightDeck({
   journey,
+  ship: { cargoLevel, engineLevel, navLevel },
   tick,
   setPaused,
   setManual,
@@ -148,6 +151,7 @@ export default function FlightDeck({
   children,
 }: FlightDeckProps) {
   const route = journeyRoute(journey)
+  const look = useMemo(() => shipLook({ cargoLevel, engineLevel, navLevel }), [cargoLevel, engineLevel, navLevel])
   const helm = useHelm(journey, tick, setManual)
   const [now, live, traffic] = useFlight(journey, helm)
   const [soundOn, setSoundOn] = useSoundEnabled()
@@ -219,7 +223,7 @@ export default function FlightDeck({
         </span>
       </div>
 
-      <FlightStage journey={journey} route={route} readout={live} traffic={traffic} />
+      <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} />
 
       <div>
         <div

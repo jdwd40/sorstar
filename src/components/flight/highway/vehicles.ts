@@ -1,6 +1,7 @@
 import { BoxGeometry, Group, InstancedMesh, Matrix4, Object3D, Vector3, type BufferGeometry, type Material } from 'three'
-import { LANE_WIDTH, OPPOSING_LATERAL, VEHICLE_KINDS, type TrafficVehicle, type VehicleKind } from '../../../flight'
+import { VEHICLE_KINDS, type TrafficVehicle, type VehicleKind } from '../../../flight'
 import { Kit } from './kit'
+import type { RoadShape } from './roadShape'
 
 /**
  * Everyone else on the road. One instanced mesh per kind and paint, so a full
@@ -19,8 +20,11 @@ export const VEHICLE_SIZE: Record<VehicleKind, { width: number; height: number }
   tug: { width: 11, height: 7 },
 }
 
+/** Which way something faces: along the ship's road, back along the other one, or across both on a crossing road. */
+export type Way = 'on' | 'back' | 'left' | 'right'
+
 /** Puts something on the road. `HighwayScene.place`. */
-export type Place = (object: Object3D, distance: number, lateral: number, height: number, oncoming?: boolean) => void
+export type Place = (object: Object3D, distance: number, lateral: number, height: number, way?: Way) => void
 
 type Add = (material: Material, at: [number, number, number], size: [number, number, number]) => void
 
@@ -88,7 +92,7 @@ export class Fleet {
   private readonly inverse = new Matrix4()
   private readonly eye = new Vector3()
 
-  constructor() {
+  constructor(private readonly shape: Pick<RoadShape, 'oncoming'>) {
     for (const kind of Object.keys(VEHICLE_KINDS) as VehicleKind[]) {
       const meshes = build(this.kit, kind).children.map((part) => {
         const { geometry, material } = part as InstancedMesh
@@ -122,10 +126,9 @@ export class Fleet {
       const index = used.get(kind) ?? 0
       if (index >= FLEET_CAPACITY) continue
       if (vehicle.opposing) {
-        // The simulation counts oncoming lanes out from the median; the road
-        // drawn for them is nearer in, so they take its lanes in the same order.
-        const lane = Math.round((OPPOSING_LATERAL - vehicle.lateral) / LANE_WIDTH)
-        place(scratch, vehicle.distance, (lane - 1) * LANE_WIDTH, 0, true)
+        place(scratch, vehicle.distance, this.shape.oncoming(vehicle), 0, 'back')
+      } else if (vehicle.across) {
+        place(scratch, vehicle.distance, vehicle.lateral, 0, vehicle.across > 0 ? 'right' : 'left')
       } else {
         place(scratch, vehicle.distance, vehicle.lateral, 0)
       }
