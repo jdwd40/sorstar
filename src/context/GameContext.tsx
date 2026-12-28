@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { CommodityId, GameState, ShipUpgradeType } from '../types/game'
-import type { FlightInput, FlightReadout, Neighbours } from '../flight'
+import type { Contact, FlightInput, FlightReadout, Neighbours } from '../flight'
 import { GameSession, HEARTBEAT_MS, fuelWords, jumpLogLine, type ActionResult } from '../services/gameSession'
 import { createGameStore, type AuthUser, type SessionLostReason } from '../services/gameStore'
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
@@ -61,6 +61,10 @@ interface GameContextValue {
    */
   bookJourney: (destId: string, fuel?: FuelChoice) => ActionResult
   tickJourney: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
+  /** The same for the expansion's rules, in whole steps: calls `step`, which calls `tickJourney`. */
+  driveJourney: (step: (ms: number) => void) => void
+  /** The ship and something else have touched. */
+  crashJourney: (contact: Contact) => void
   setJourneyPaused: (paused: boolean) => ActionResult
   setManualControl: (manual: boolean) => ActionResult
   releaseStop: (stopId: string) => ActionResult
@@ -427,6 +431,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     (input?: FlightInput, neighbours?: Neighbours) => session.tick(input, neighbours),
     [session],
   )
+  const driveJourney = useCallback((step: (ms: number) => void) => session.drive(step), [session])
+  const crashJourney = useCallback((contact: Contact) => session.crash(contact), [session])
   const setJourneyPaused = useCallback((paused: boolean) => session.setJourneyPaused(paused), [session])
   const setManualControl = useCallback((manual: boolean) => session.setManualControl(manual), [session])
   const releaseStop = useCallback((stopId: string) => session.releaseStop(stopId), [session])
@@ -474,6 +480,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       deliverContract,
       bookJourney,
       tickJourney,
+      driveJourney,
+      crashJourney,
       setJourneyPaused,
       setManualControl,
       releaseStop,
@@ -519,6 +527,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       deliverContract,
       bookJourney,
       tickJourney,
+      driveJourney,
+      crashJourney,
       setJourneyPaused,
       setManualControl,
       releaseStop,

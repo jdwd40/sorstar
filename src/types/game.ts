@@ -2,7 +2,7 @@ import type { RepairReceipt } from '../services/engineConditionService'
 import type { FuelReceipt } from '../services/propulsionService'
 import type { RoadsideState } from '../flight/manoeuvre'
 import type { FlightState } from '../flight/progress'
-import type { Insurance } from './incident'
+import type { Incident, Insurance } from './incident'
 
 export type CommodityId =
   | 'food'
@@ -339,6 +339,15 @@ export interface Voyage {
   reserved?: number
   /** Metered fuel. See `fuelService`. */
   fuel?: VoyageFuel
+  /** Set by a collision, and from then on the flight goes no further. See `incidentService`. */
+  incident?: VoyageIncident
+}
+
+/** A collision on the flight under way. */
+export interface VoyageIncident {
+  record: Incident
+  /** Real time since, pauses left out, in ms: how far the recovery has got. */
+  ms: number
 }
 
 /** A refuelling stop approved with the trip. */

@@ -177,6 +177,8 @@ export default function GamePage() {
     travel,
     bookJourney,
     tickJourney,
+    driveJourney,
+    crashJourney,
     setJourneyPaused,
     setManualControl,
     releaseStop,
@@ -373,6 +375,8 @@ export default function GamePage() {
             journey={game.journey}
             ship={game.ship}
             tick={tickJourney}
+            drive={driveJourney}
+            onContact={crashJourney}
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
             setManual={(manual) => runFlight(setManualControl(manual))}
             releaseStop={(id) => runFlight(releaseStop(id))}

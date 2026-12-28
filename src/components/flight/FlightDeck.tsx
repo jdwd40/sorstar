@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
 import {
+  CRASHES_ON,
+  Drive,
   HighwayDirector,
   askOfTraffic,
   isManoeuvreStop,
   readFlight,
+  type Contact,
   type FlightInput,
   type FlightReadout,
   type ManoeuvreStage,
@@ -28,6 +31,9 @@ interface FlightDeckProps {
   journey: Journey
   ship: Ship
   tick: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
+  /** One frame on the expansion's rules, a fixed step at a time. See `GameSession.drive`. */
+  drive: (step: (ms: number) => void) => void
+  onContact: (contact: Contact) => void
   setPaused: (paused: boolean) => void
   setManual: (manual: boolean) => { ok: boolean }
   releaseStop: (stopId: string) => void
@@ -68,6 +74,7 @@ const SETTLE_MS = 600
 function useFlight(
   journey: Journey,
   { tick, yieldLane }: Pick<HelmControls, 'tick' | 'yieldLane'>,
+  { drive, onContact }: Pick<FlightDeckProps, 'drive' | 'onContact'>,
 ): [FlightReadout, RefObject<FlightReadout>, RefObject<TrafficVehicle[]>] {
   const [shown, setShown] = useState(() => readFlight(journeyRoute(journey), journey.flight))
   const live = useRef(shown)
@@ -76,16 +83,37 @@ function useFlight(
   useEffect(() => {
     // Traffic and the autopilot that flies through it. Rebuilt from the
     // journey seed on every mount; nothing about it is saved.
-    const director = new HighwayDirector(journeyRoute({ originPlanetId, destinationPlanetId, rules }), seed)
-    traffic.current = director.follow(live.current)
+    const route = journeyRoute({ originPlanetId, destinationPlanetId, rules })
+    let move: () => FlightReadout | null
+    if (rules === 'chill') {
+      const road = new Drive(route, seed, live.current, { crashes: CRASHES_ON })
+      traffic.current = road.vehicles
+      move = () => {
+        let last: FlightReadout | null = null
+        drive((ms) => {
+          const { readout, contact } = road.step((input, vehicles) => tick(input, vehicles, ms), yieldLane)
+          last = readout ?? last
+          traffic.current = road.vehicles
+          if (contact) onContact(contact)
+        })
+        return last
+      }
+    } else {
+      const director = new HighwayDirector(route, seed)
+      traffic.current = director.follow(live.current)
+      move = () => {
+        const now = tick(director.input(), traffic.current)
+        if (now) traffic.current = director.follow(now, askOfTraffic(now, yieldLane()))
+        return now
+      }
+    }
     let frame = 0
     let drawnAt = 0
     const next = (at: number) => {
       frame = requestAnimationFrame(next)
-      const now = tick(director.input(), traffic.current)
+      const now = move()
       if (!now) return
       live.current = now
-      traffic.current = director.follow(now, askOfTraffic(now, yieldLane()))
       if (at - drawnAt >= FIGURES_MS) {
         drawnAt = at
         setShown(now)
@@ -93,7 +121,7 @@ function useFlight(
     }
     frame = requestAnimationFrame(next)
     return () => cancelAnimationFrame(frame)
-  }, [tick, yieldLane, id, seed, originPlanetId, destinationPlanetId, rules])
+  }, [tick, yieldLane, drive, onContact, id, seed, originPlanetId, destinationPlanetId, rules])
   return [shown, live, traffic]
 }
 
@@ -144,6 +172,8 @@ export default function FlightDeck({
   journey,
   ship: { cargoLevel, engineLevel, navLevel },
   tick,
+  drive,
+  onContact,
   setPaused,
   setManual,
   releaseStop,
@@ -153,7 +183,7 @@ export default function FlightDeck({
   const route = journeyRoute(journey)
   const look = useMemo(() => shipLook({ cargoLevel, engineLevel, navLevel }), [cargoLevel, engineLevel, navLevel])
   const helm = useHelm(journey, tick, setManual)
-  const [now, live, traffic] = useFlight(journey, helm)
+  const [now, live, traffic] = useFlight(journey, helm, { drive, onContact })
   const [soundOn, setSoundOn] = useSoundEnabled()
   useEngineSound(journey.paused, live, traffic)
   const [bare, setBare] = useBareDeck()

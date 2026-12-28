@@ -41,6 +41,7 @@ import {
   withTank,
   type FuelChoice,
 } from './fuelService'
+import { cleanIncident, incidentUnderWay } from './incidentService'
 import { ledgerId, settle, tripEntries } from './ledgerService'
 import { PLANNED_STOP_MS, itineraryOf, servePlan, stopsLeft } from './pumpService'
 import { engineRating, engineSpec } from './shipService'
@@ -240,16 +241,18 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
   // Fields this build does not know are a later one's, and are handed on.
-  const { tripId, rules, reserved, fuel, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  const { tripId, rules, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
   const metered = cleanVoyageFuel(fuel)
+  const crash = cleanIncident(incident, journeyId)
   return {
     ...later,
     tripId,
     rules,
     ...(planned === undefined ? {} : { reserved: planned }),
     ...(metered ? { fuel: metered } : {}),
+    ...(crash ? { incident: crash } : {}),
   }
 }
 
@@ -289,6 +292,7 @@ export function syncJourney(
   const route = journeyRoute(journey)
   const known = journey.checkpointAt > 0
   const elapsed = known && !journey.paused ? Math.max(0, now - journey.checkpointAt) : 0
+  if (incidentUnderWay(state)) return holdAtIncident(state, journey, route, now, elapsed)
   // Leaving port, the approach and docking are the autopilot's, whoever had the ship before.
   const manual =
     journey.control === 'manual' &&
@@ -410,6 +414,25 @@ export function syncJourney(
       },
     },
     events: step.events,
+    readout,
+  }
+}
+
+/** After a collision only the clock moves. */
+function holdAtIncident(state: GameState, journey: Journey, route: FlightRoute, now: number, elapsed: number): JourneySync {
+  const incident = incidentUnderWay(state)!
+  const readout = readFlight(route, journey.flight)
+  readout.handling = flightHandling(state)
+  readout.roadside = readRoadside(route, journeyPatrols(route, journey), journey.flight, journey.roadside)
+  const fuel = fuelOf(state, journey)
+  if (fuel) readout.fuel = { ...readFuel(fuel, route, state.ship, journey.flight.distance), saving: false }
+  return {
+    state: {
+      ...state,
+      voyage: { ...state.voyage!, incident: { ...incident, ms: incident.ms + elapsed } },
+      journey: { ...journey, checkpointAt: now },
+    },
+    events: [],
     readout,
   }
 }
