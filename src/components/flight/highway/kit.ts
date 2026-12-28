@@ -63,6 +63,14 @@ export class Kit {
     return this.cached(`l${color}${far}`, () => new MeshBasicMaterial({ color, fog: !far }))
   }
 
+  /** Something to see through. */
+  glass(color: string, opacity: number): MeshLambertMaterial {
+    return this.cached(
+      `g${color}${opacity}`,
+      () => new MeshLambertMaterial({ color, opacity, transparent: true, depthWrite: false, side: DoubleSide, fog: false }),
+    )
+  }
+
   /** A soft light hanging in the air, square to the road. */
   haze(
     parent: Object3D,

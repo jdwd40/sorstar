@@ -28,7 +28,7 @@ export type HullId = 'starhopper'
 
 export interface Hull {
   id: HullId
-  /** Outside measurements with everything fitted. */
+  /** Outside measurements with everything fitted, half to each side of the middle. */
   size: Spot
   /** The body seen from its right side, as [z, y] points. */
   profile: readonly (readonly [z: number, y: number])[]
@@ -44,7 +44,7 @@ const ROWS = [3.2, 0.4, -2.4]
 export const HULLS: Record<HullId, Hull> = {
   starhopper: {
     id: 'starhopper',
-    size: [15, 7, 17.5],
+    size: [15.2, 8.2, 17.5],
     profile: [
       [-8.4, -0.3], [-4.5, 1.2], [-4.1, 1.6], [-2.3, 1.6], [-2, 1.2], [4.5, 1.2], [4.5, -1.2], [-4.5, -1.2],
     ],
