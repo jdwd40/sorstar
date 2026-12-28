@@ -307,6 +307,7 @@ function verifyVisits(check: Check): void {
   const stay = visit(low, 'telos')
   const later = syncJourney(stay.state, stay.now + PUMP_MS * 10).state
   const reserved = tripPlan(low, 'telos')
+  check(later.voyage?.fuel?.stay === true && leaveStation(later).state.voyage?.fuel?.stay === false, 'pumps: asking to stay is for one stop, and is over on leaving it')
   const gone = fly({ ...leaveStation(later).state, journey: { ...leaveStation(later).state.journey!, checkpointAt: START } })
   const unasked = cancelStation(requestStation(book(low, 'telos'), stationsOn(journeyRoute(stay.state.journey!))[0].exitId).state).state
   check(
