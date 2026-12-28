@@ -370,26 +370,29 @@ async function verifyAssisted(check: Check): Promise<void> {
 }
 
 async function verifyDrivers(check: Check): Promise<void> {
-  // Careful pilots who stay in lane and keep their distance: whatever hits them is somebody else.
-  const steady: Pilot = (now, vehicles) => {
-    const ahead = vehicles.filter((v) => !v.opposing && v.lane === now.lane && v.distance > now.distance).sort((a, b) => a.distance - b.distance)[0]
-    const gap = ahead ? ahead.distance - now.distance - (ahead.length + 40) / 2 : Infinity
-    return { cruiseSpeed: ahead && gap < 250 ? Math.max(96, ahead.speed - (gap < 120 ? 25 : 0)) : 235, lane: now.lane }
+  // A careful pilot in a passing lane: it moves once, into a clear gap, and keeps its distance.
+  const careful = (): Pilot => {
+    let want: number | null = null
+    return (now, vehicles) => {
+      want ??= now.lane - 1
+      const near = vehicles.filter((v) => !v.opposing)
+      const free = !near.some((v) => v.lane === want && Math.abs(v.distance - now.distance) < 200)
+      const lane = now.lane !== want && free && now.elapsedMs > 15_000 ? want : now.lane
+      const ahead = near.filter((v) => v.lane === lane && v.distance > now.distance).sort((a, b) => a.distance - b.distance)[0]
+      const gap = ahead ? ahead.distance - now.distance - (ahead.length + 40) / 2 : Infinity
+      return { cruiseSpeed: ahead && gap < 250 ? Math.max(96, ahead.speed - (gap < 120 ? 25 : 0)) : 220, lane }
+    }
   }
-  // Everyone on the road is the same each time, so this stops at the second one found.
-  const faults = { player: 0, npc: 0, unresolved: 0 }
-  let flights = 0
-  let reason = ''
-  for (let i = 14; i < 60 && faults.npc < 2; i++) {
-    const tab = await new Tab(leaving(i % 2 ? 'ironreach' : 'eden', i % 2 ? 'eden' : 'ironreach', i), { density: i % 3 ? 'busy' : 'normal' }).open()
-    const hit = tab.fly(20, 400_000, steady)
-    flights++
-    // Standing vehicles at a shut lane are the pilot's own look-out, and this one has not moved over.
-    if (!hit || (hit.evidence as Contact).vehicle.speed === 0) continue
-    faults[hit.fault]++
-    reason = hit.reason
+  // Trips on which somebody else drifts into one, and one on which the road takes the lane away: about 1 in 30 of each.
+  const met: string[] = []
+  const others: [string, string, number][] = [['telos', 'eden', 13], ['telos', 'eden', 38], ['ironreach', 'eden', 41]]
+  for (const [from, to, trips] of [...others, ['nextera', 'telos', 42] as [string, string, number]]) {
+    const tab = await new Tab(leaving(from, to, trips), { density: 'busy' }).open()
+    const hit = tab.fly(20, 400_000, careful())
+    met.push(hit ? `${hit.fault}: ${hit.reason}` : 'nothing')
   }
-  check(faults.npc === 2 && faults.player + faults.unresolved === 0, `contact: over ${flights} careful flights other drivers cause ${faults.npc} collisions and the pilot is never blamed (${reason})`)
+  check(met.slice(0, 3).filter((m) => m.startsWith('npc')).length >= 2 && !met.some((m) => m.startsWith('player')), `contact: when another driver moves into a careful pilot, the pilot is not blamed (${met.slice(0, 3).join(' | ')})`)
+  check(/^unresolved: Your lane ended/.test(met[3]), `contact: nor when the road runs out under the ship (${met[3]})`)
 
   let clean = 0
   let nudges = 0

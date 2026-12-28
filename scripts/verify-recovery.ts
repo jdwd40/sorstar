@@ -247,7 +247,7 @@ function verifySame(check: Check): void {
     for (const share of [0.2, 0.7]) {
       trips++
       const distance = route.length * share
-      const hit = recordContact({ ...start, journey: { ...start.journey!, flight: { ...start.journey!.flight, distance, standardMs: standardMsAtDistance(route, distance) } } }, touch('player', distance), NOW)
+      const hit = recordContact({ ...start, journey: { ...start.journey!, control: 'manual', flight: { ...start.journey!.flight, distance, standardMs: standardMsAtDistance(route, distance) } } }, touch('player', distance), NOW)
       const { state, report } = finish(hit)
       if (sound(state) && report.port === (share < 0.5 ? from.id : to.id) && [report.paid, report.owed, report.days].every(Number.isInteger)) sane++
     }
