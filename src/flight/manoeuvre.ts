@@ -22,6 +22,7 @@ import {
   type PatrolState,
   type Wallet,
 } from './patrol'
+import { breach, cameraTolerance, follow, type Camera, type Observer, type OffenceKind, type Seen } from './enforcement'
 import {
   addStop,
   advanceFlight,
@@ -30,7 +31,7 @@ import {
   type FlightState,
   type FlightStop,
 } from './progress'
-import { FIRST_ROAD, canStopBetween, laneCentre, outerLane, type Road } from './road'
+import { FIRST_ROAD, canStopBetween, laneCentre, outerLane, type Road, sectionAt } from './road'
 import { reachesLane, type VehicleUnit } from './vehicles'
 import { defaultLaneAt, segmentAt, standardMsAtDistance, type FlightRoute, type RouteExit } from './route'
 
@@ -183,6 +184,9 @@ export interface RoadsideInput {
   itinerary?: readonly string[]
   /** At a planned stop, wait for the player after all. */
   stay?: boolean
+  /** Fixed cameras and radar, and the stretches where lane rules are not judged. Keep-left roads. See `enforcement`. */
+  cameras?: readonly Camera[]
+  excused?: Seen['excused']
   wallet: Wallet
 }
 
@@ -526,6 +530,9 @@ export function leaveBerth(roadside: RoadsideState): Result {
 /** The furthest a ship can get in one tick, for looking ahead. */
 const TICK_REACH = (CRUISE_SPEED * MAX_PACE.cruise * TICK_MS) / 1000
 
+/** More than any ship covers in a tick, hand-flown and flat out: 500 m/s. */
+const LINE_REACH = (500 * TICK_MS) / 1000
+
 /** How many of the next `ticks` can be flown without looking at the roadside. `watching` is who could see a pilot speed. */
 function calmTicks(
   route: FlightRoute,
@@ -597,6 +604,58 @@ function nearby(input: RoadsideInput, flight: FlightState, afterTicks: number): 
 }
 
 /**
+ * The rules of a keep-left road, after the speed patrols have had their look:
+ * how the ship is being driven, and the cameras it has just passed. One
+ * offence at a time, and a cooldown after each, so two observers never bill
+ * the same thing twice.
+ */
+function judge(
+  route: FlightRoute,
+  w: Working,
+  input: RoadsideInput,
+  patrols: readonly Patrol[],
+  cameras: readonly Camera[],
+  cameFrom: number,
+  speedLimit: number,
+  tick: number,
+): void {
+  const { distance, speed, lane, lateral, elapsedMs } = w.flight
+  const watcher = w.manual ? patrols.find((p) => distance >= p.from && distance <= p.to) : undefined
+  const seen: Seen = {
+    manual: w.manual,
+    elapsedMs,
+    distance,
+    before: cameFrom,
+    speed,
+    speedLimit,
+    lane,
+    lateral,
+    neighbours: watcher ? nearby(input, w.flight, tick) : [],
+    excused: input.excused ?? [],
+  }
+  const track = follow(w.patrol.track, seen)
+  if (track !== w.patrol.track) w.patrol = { ...w.patrol, track }
+  if (!w.manual || w.patrol.offence || w.patrol.cooldownMs > 0) return
+  const record = (kind: OffenceKind, observer: Observer, by: string, gap?: number): void => {
+    const offences = w.patrol.offences + 1
+    const offence: Offence = { id: `offence-${offences}`, patrolId: by, kind, observer, speed, speedLimit, distance, lane, atMs: elapsedMs, ...(gap === undefined ? {} : { gap }) }
+    w.patrol = { ...w.patrol, offences, offence, watches: [] }
+  }
+  const camera = cameras.find((c) => cameFrom < c.distance && distance >= c.distance)
+  if (camera && speed > speedLimit * (1 + cameraTolerance(camera.kind))) {
+    // Posted, not pulled over: the receipt is written at once.
+    record('speed', camera.kind, camera.id)
+    settle(w, input.wallet, camera.kind as 'camera' | 'radar')
+    return
+  }
+  const wrong = watcher && breach(route, track, seen)
+  if (wrong) {
+    record(wrong.kind, 'patrol', watcher.id, wrong.gap)
+    w.patrol = { ...w.patrol, mustComply: false }
+  }
+}
+
+/**
  * advanceFlight with the roadside in it: patrols watching, exits being taken,
  * and the ship leaving and rejoining the lanes. Pure, and spent in the same
  * whole ticks, so slicing the time differently gives the same answer.
@@ -643,6 +702,7 @@ export function advanceRoadside(
   const leaves = (m: Manoeuvre): boolean =>
     m.owner === 'service' && !input.stay && (input.itinerary ?? []).includes(m.refId)
   const itinerary = (input.itinerary ?? []).flatMap((id) => exitOf(route, id) ?? [])
+  const cameras = input.cameras ?? []
 
   for (let i = 0; i < ticks; i++) {
     // --- Who has the ship ---
@@ -759,7 +819,10 @@ export function advanceRoadside(
     if (i > 0 || (ask.releaseStopId !== undefined && isManoeuvreStop(ask.releaseStopId))) ask.releaseStopId = undefined
 
     // Stretches where nothing here can happen go to the flight model whole.
-    const calm = calmTicks(route, w.manual ? patrols : [], w.flight, { patrol: w.patrol, manoeuvre: m, request: w.request }, ticks - i, planned, m !== null && leaves(m))
+    let calm = calmTicks(route, w.manual ? patrols : [], w.flight, { patrol: w.patrol, manoeuvre: m, request: w.request }, ticks - i, planned, m !== null && leaves(m))
+    // A camera is one line across the road: it is not to be flown over inside one long step.
+    const line = w.manual ? cameras.find((c) => c.distance > w.flight.distance) : undefined
+    if (line) calm = Math.min(calm, Math.max(1, Math.floor((line.distance - w.flight.distance) / LINE_REACH)))
     if (calm > 1) {
       const step = advanceFlight(route, w.flight, calm * TICK_MS, ask)
       w.flight = m ? onSlip(route, step.state, m) : step.state
@@ -810,6 +873,7 @@ export function advanceRoadside(
       ask = { ...ask, lane: outer, speedCap: m.stage === 'leaving' ? ask.speedCap : undefined }
     }
 
+    const cameFrom = w.flight.distance
     const step = advanceFlight(route, w.flight, TICK_MS, ask)
     w.flight = m ? onSlip(route, step.state, m) : step.state
     w.events.push(...step.events)
@@ -827,12 +891,18 @@ export function advanceRoadside(
     }
     if (!m || m.stage === 'settling') {
       const before = w.patrol
-      w.patrol = watchSpeed(w.patrol, patrols, {
+      const limit = segmentAt(route, w.flight.distance).speedLimit
+      const keepLeft = route.rules !== 'v7'
+      // Only a patrol on the ship's own level can see it.
+      const level = keepLeft ? sectionAt(route.road, w.flight.distance).level : 0
+      const inSight = keepLeft ? patrols.filter((p) => (p.level ?? level) === level) : patrols
+      w.patrol = watchSpeed(w.patrol, inSight, {
         manual: w.manual,
         distance: w.flight.distance,
         speed: w.flight.speed,
-        speedLimit: segmentAt(route, w.flight.distance).speedLimit,
+        speedLimit: limit,
       })
+      if (keepLeft) judge(route, w, input, inSight, cameras, cameFrom, limit, i)
       if (w.patrol.watches.length > 0 && before.watches.length === 0) {
         w.events.push({ type: 'speed-warning', patrolId: w.patrol.watches[0].patrolId })
       }

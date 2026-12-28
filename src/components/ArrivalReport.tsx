@@ -4,7 +4,7 @@ import { COMMODITY_MAP, PLANET_MAP } from '../data/gameData'
 import { carriedGoods } from '../services/gameService'
 import { getTradeLeads } from '../services/intelService'
 import { activeContracts } from '../services/contractService'
-import { measured } from '../services/patrolService'
+import { issuer, measured } from '../services/patrolService'
 import { fmt, fmtMoney, fmtUnits } from '../utils/format'
 import { rulesNow } from '../utils/expansion'
 import Modal from './Modal'
@@ -160,7 +160,7 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
             {info.fines.map((fine) => (
               <li key={fine.offenceId} className="flex items-baseline justify-between gap-3">
                 <span>
-                  {fine.charged > 0 ? 'Speeding fine' : 'Speeding warning'}, {measured(fine)}
+                  {issuer(fine)} {fine.charged > 0 ? 'fine' : 'warning'}, {measured(fine)}
                 </span>
                 <span className="num shrink-0 font-semibold text-white">
                   {fine.charged > 0 ? `-${fmtMoney(fine.charged)}` : fmtMoney(0)}
