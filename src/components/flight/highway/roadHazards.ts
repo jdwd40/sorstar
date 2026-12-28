@@ -3,7 +3,7 @@ import { eventsNow, laneCentre, shutLanes, type FlightRoute, type RoadEvent, typ
 import { boardsOf, conesOf, mergeSide, type Cone, type HazardBoard } from '../hazards'
 import { Kit } from './kit'
 import type { RoadPath } from './roadPath'
-import { boardHeight, clearSpot, gantry } from './roadWorks'
+import { boardHeight, clearSpot, gantry, signSpots } from './roadWorks'
 import type { Place } from './vehicles'
 
 /**
@@ -34,7 +34,7 @@ export class RoadHazards {
   constructor(route: FlightRoute, path: RoadPath, private readonly conditions: Pick<RouteConditions, 'events'>) {
     const { kit } = this
     const { road } = route
-    const taken = route.roadSigns.flatMap((sign) => [sign.distance, sign.appliesAt + 40, sign.appliesAt - 640])
+    const taken = signSpots(route)
     for (const event of conditions.events) {
       for (const board of boardsOf(route, event)) {
         const at = clearSpot(route, board.distance, taken)

@@ -1,4 +1,11 @@
+import { useMemo, useState } from 'react'
 import type { GameState, ShipUpgradeType } from '../types/game'
+import { outfitOffers, type OutfitOffer } from '../services/outfittingService'
+import OutfittingPanel from './outfitting/OutfittingPanel'
+import ShipyardPanel from './outfitting/ShipyardPanel'
+import { shipOffer, type ShipOffer } from '../services/shipyardService'
+import type { HullId } from '../types/game'
+import type { PartId } from './hangar/hulls'
 import {
   CARGO_UPGRADES,
   ENGINE_UPGRADES,
@@ -20,7 +27,7 @@ import { expansionOn } from '../utils/expansion'
 import { loadedShip } from '../services/massService'
 import {
   MAX_STEP,
-  capacityAt,
+  withStep,
   cargoStep,
   engineSpec,
   engineSpecAt,
@@ -37,6 +44,8 @@ interface ShipPanelProps {
   /** `toStep` buys the small step shown; without it, a whole tier. */
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
   resetGame: () => void
+  outfit: (offer: OutfitOffer) => ActionResult
+  tradeShip: (offer: ShipOffer) => ActionResult
 }
 
 // Drawn rather than typed, so the three cards line up on every platform.
@@ -114,7 +123,7 @@ function UpgradeCard({
   switch (type) {
     case 'cargo':
       current = `${holdCapacity(game.ship)} units`
-      next = maxed ? 'MAX' : `${capacityAt(offer?.to ?? nextAnchor(cargoStep(game.ship)))} units`
+      next = maxed ? 'MAX' : `${holdCapacity(withStep(game.ship, 'cargo', offer?.to ?? nextAnchor(cargoStep(game.ship))))} units`
       break
     case 'engine':
       current = `${engineNow.fuelPerLy} cr/ly`
@@ -190,7 +199,19 @@ function UpgradeCard({
   )
 }
 
-export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelProps) {
+export default function ShipPanel({ game, travelUpgrade, resetGame, outfit, tradeShip }: ShipPanelProps) {
+  const [hull, setHull] = useState<HullId | null>(null)
+  const trade = useMemo(() => hull && hull !== (game.ship.hull ?? 'starhopper') ? shipOffer(game, hull) : null, [game, hull])
+  const [preview, setPreview] = useState<OutfitOffer | null>(null)
+  // A preview dies with the ship it was quoted for.
+  const open = preview && outfitOffers(game).some((o) => o.id === preview.id && JSON.stringify(o.ship) === JSON.stringify(preview.ship)) ? preview : null
+  const shownPart = useMemo(
+    () =>
+      trade
+        ? { ship: trade.ship, part: 'cargo' as PartId }
+        : open && { ship: open.ship, part: (open.part === 'shield' ? 'cargo' : open.part === 'reserve' ? 'engine' : open.part) as PartId },
+    [open, trade],
+  )
   const used = cargoUsed(game)
   const free = cargoFree(game)
   const capacity = holdCapacity(game.ship)
@@ -226,7 +247,7 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
           </div>
         </div>
 
-        <HangarBay game={game} />
+        <HangarBay game={game} preview={shownPart} />
 
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <StatTile
@@ -304,6 +325,20 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
         </div>
       </section>
 
+      {expansionOn ? (
+        <OutfittingPanel
+          game={game}
+          preview={open}
+          setPreview={(offer) => {
+            setHull(null)
+            setPreview(offer)
+          }}
+          confirm={(offer) => {
+            outfit(offer)
+            setPreview(null)
+          }}
+        />
+      ) : (
       <section>
         <h3 className="panel-heading mb-2 text-indigo-300/90">Upgrades</h3>
         <div className="space-y-3">
@@ -312,6 +347,22 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
           ))}
         </div>
       </section>
+      )}
+
+      {expansionOn && (
+        <ShipyardPanel
+          game={game}
+          preview={hull}
+          setPreview={(next) => {
+            setPreview(null)
+            setHull(next)
+          }}
+          confirm={(offer) => {
+            tradeShip(offer)
+            setHull(null)
+          }}
+        />
+      )}
 
       <section className="card p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

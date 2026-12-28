@@ -51,6 +51,7 @@ import { verifyHold } from './verify-hold'
 import { verifyRoadUsers } from './verify-road-users'
 import { verifyRoadDrawing } from './verify-road-drawing'
 import { verifyTrafficDrawing } from './verify-traffic-drawing'
+import { verifyYards } from './verify-yards'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
@@ -66,8 +67,13 @@ import { verifyStations } from './verify-stations'
 import { verifyStops } from './verify-stops'
 import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
+import { verifyBalance } from './verify-balance'
+import { verifyGates } from './verify-gates'
 import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
+import { verifyOutfitting } from './verify-outfitting'
+import { verifyHardship } from './verify-hardship'
+import { verifyShipyard } from './verify-shipyard'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2139,6 +2145,7 @@ verifyHighway(check)
 verifyRoadUsers(check)
 verifyRoadDrawing(check)
 verifyTrafficDrawing(check)
+verifyYards(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
@@ -2188,6 +2195,11 @@ await verifyGarage(check)
 verifyView(check)
 verifyInsurance(check)
 verifyHangar(check)
+verifyOutfitting(check)
+verifyHardship(check)
+verifyGates(check)
+verifyBalance(check)
+verifyShipyard(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

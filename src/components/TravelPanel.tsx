@@ -21,6 +21,8 @@ import type { TravelResult } from '../services/travelService'
 import SectorMap, { type SectorRoute } from './ui/SectorMap'
 import { fliesHighway } from './flight/pilot'
 import BookingModal from './flight/BookingModal'
+import GateTransit from './gate/GateTransit'
+import { gateBetween, gateToll } from '../services/gateService'
 import PlanetVisual from './ui/PlanetVisual'
 import GameBadge from './ui/GameBadge'
 import { StatTile } from './ui/StatusChip'
@@ -29,6 +31,8 @@ import { IconBlocked, IconPlanetType, IconTravel, IconWarning } from './ui/Icons
 interface TravelPanelProps {
   game: GameState
   travel: (destId: string) => ActionResult
+  /** Pays a hypergate toll and crosses at once. */
+  crossGate: (destId: string, quoteId: string) => ActionResult
   /** Departs on the highway instead, on the routes that have one. */
   bookJourney: (destId: string, fuel?: FuelChoice) => ActionResult
   /**
@@ -43,13 +47,15 @@ interface TravelPanelProps {
 
 type Phase = 'idle' | 'charging' | 'jumping'
 
-export default function TravelPanel({ game, travel, bookJourney, onArrival }: TravelPanelProps) {
+export default function TravelPanel({ game, travel, crossGate, bookJourney, onArrival }: TravelPanelProps) {
   const current = PLANET_MAP[game.planetId]
   const fuelPerLy = engineSpec(game.ship).fuelPerLy
   const [confirmDest, setConfirmDest] = useState<Planet | null>(null)
   const [phase, setPhase] = useState<Phase>('idle')
   const [jumpTo, setJumpTo] = useState<Planet | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
+  // A crossing already paid for, on screen until its picture has played.
+  const [crossing, setCrossing] = useState<{ from: Planet; to: Planet; info: TravelResult } | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const warpTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
 
@@ -82,10 +88,12 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
     const map = new Map<string, SectorRoute>()
     map.set(current.id, { ly: 0, cost: 0, blocked: null })
     for (const { planet, cost, ly, check } of destinations) {
-      map.set(planet.id, { ly, cost, blocked: check.ok ? null : (check.reason ?? null) })
+      const gate = rulesNow === 'chill' ? gateBetween(current.id, planet.id) : null
+      const toll = gate ? gateToll(game, gate) : undefined
+      map.set(planet.id, { ly, cost, toll, blocked: check.ok ? null : (check.reason ?? null) })
     }
     return map
-  }, [destinations, current])
+  }, [destinations, current, game])
 
   const intel = useMemo(() => {
     if (game.ship.navLevel < 1) return []
@@ -137,6 +145,18 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
     setConfirmDest(null)
     const res = bookJourney(confirmDest.id, fuel)
     if (!res.ok) setMapError(res.message)
+  }
+
+  const takeGate = (quoteId: string) => {
+    if (!confirmDest) return
+    const dest = confirmDest
+    setConfirmDest(null)
+    const res = crossGate(dest.id, quoteId)
+    if (!res.ok) setMapError(res.message)
+    else if (res.info) {
+      sound.travel()
+      setCrossing({ from: current, to: dest, info: res.info })
+    }
   }
 
   const executeTravel = () => {
@@ -242,6 +262,11 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
                             {highway && (
                               <GameBadge tone="info" title="Flown on the space highway">
                                 highway
+                              </GameBadge>
+                            )}
+                            {routes.get(planet.id)?.toll !== undefined && (
+                              <GameBadge tone="info" title="A hypergate runs here too, for a toll">
+                                gate {fmtMoney(routes.get(planet.id)!.toll!)}
                               </GameBadge>
                             )}
                             {game.markedPlanetId === planet.id && (
@@ -428,6 +453,7 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
           dest={confirmDest}
           onCancel={cancelTravel}
           onLaunch={launchFlight}
+          onGate={takeGate}
         />
       )}
 
@@ -473,6 +499,17 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
             </button>
           </div>
         </Modal>
+      )}
+
+      {crossing && (
+        <GateTransit
+          from={crossing.from}
+          to={crossing.to}
+          onDone={() => {
+            setCrossing(null)
+            onArrival(crossing.info)
+          }}
+        />
       )}
 
       {phase !== 'idle' && jumpTo && (
