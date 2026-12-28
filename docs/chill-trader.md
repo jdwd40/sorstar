@@ -24,6 +24,8 @@ The cash and cargo strip, the market's cards, terminal and trends, and the 3D ha
 | Autopilot and helm | The autopilot keeps left. One arrow key takes the helm; it warns before taking it back when nothing is touched. |
 | Service stops | Pumps, garages and shops on the longer roads, each with its own prices. A fuel stop planned at booking is made by itself. |
 | Cameras and radar | Warning boards come first; one receipt per offence. The autopilot is never fined. |
+| Collisions and recovery | A crash gets both ships helped and you towed to port, with one itemised bill, less what insurance pays. The autopilot does not crash. |
+| Running out of fuel | Warnings first, then a delivery or a tow. A fitted reserve tank can be used. |
 | Insurance | Ship tab. Compare, confirm and cancel renewal. Flying uninsured is allowed. |
 | Outfitting and ship sales | Ship tab: parts, shields, reserve tank, and two larger hulls with a shown trade-in. |
 | Hypergates | Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), plus 30 cr a loaded bay. One day, a few seconds, no fuel. |
@@ -31,8 +33,6 @@ The cash and cargo strip, the market's cards, terminal and trends, and the 3D ha
 | Long-haul jobs | Contracts tab at ports with a road of 6 ly or more. One at a time; no gate takes the load. |
 
 How the numbers were chosen: [chill-balance.md](chill-balance.md).
-
-Not yet released: fuel rescue (#51), contact and damage (#53), recovery (#54). Each adds its own line here when it lands.
 
 ## Turning it on for everyone
 
