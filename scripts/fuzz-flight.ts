@@ -32,7 +32,7 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { PLANETS, PLANET_MAP, engineAtLevel } from '../src/data/gameData'
 import { departureHour, periodAt } from '../src/flight/conditions'
-import { HULL_SPECS, holdCapacity, maxStep } from '../src/services/shipService'
+import { HULL_SPECS, holdCapacity, maxStep, withStep } from '../src/services/shipService'
 import { loadedShip } from '../src/services/massService'
 import { createNewGame } from '../src/services/gameService'
 import { buyCommodity } from '../src/services/marketService'
@@ -121,7 +121,7 @@ function load(from: string, to: string, seed: number, mode: Mode, rig: Rig): Gam
   const laden = r() < 0.5
   if (rig.hull) {
     // The hull with the biggest hold the yard fits to it, and its own tank.
-    const ship = { ...s.ship, hull: rig.hull, cargoStep: maxStep({ hull: rig.hull }, 'cargo'), tankUnits: HULL_SPECS[rig.hull].tank }
+    const ship = withStep({ ...s.ship, hull: rig.hull, tankUnits: HULL_SPECS[rig.hull].tank }, 'cargo', maxStep({ hull: rig.hull }, 'cargo'))
     s = { ...s, ship, credits: Math.max(s.credits, 5_000) }
     // Every bay full of the heaviest good there is: nothing the game sells weighs more.
     if (hold === 'full') s = { ...s, cargo: { ...s.cargo, metals: holdCapacity(ship) } }
@@ -496,7 +496,7 @@ function report(file: string): void {
   const failures = lines.flatMap((l) => l.failures)
   const widest = [...lines].sort((a, b) => b.spreadS - a.spreadS)[0]
   const flightS = flights.reduce((sum, f) => sum + f.flightS, 0)
-  console.log(`Units: ${lines.length} of ${UNITS.length}. Roads with all four units: ${whole} of ${ROADS.length} (${roads.size} touched). Hull: ${HULL_SPECS[MATRIX_HULL].name}, hold ${holdCapacity({ hull: MATRIX_HULL, cargoLevel: 0, cargoStep: maxStep({ hull: MATRIX_HULL }, 'cargo') })} bays.`)
+  console.log(`Units: ${lines.length} of ${UNITS.length}. Roads with all four units: ${whole} of ${ROADS.length} (${roads.size} touched). Hull: ${HULL_SPECS[MATRIX_HULL].name}, hold ${holdCapacity(withStep({ ...createNewGame().ship, hull: MATRIX_HULL }, 'cargo', maxStep({ hull: MATRIX_HULL }, 'cargo')))} bays.`)
   console.log(`By load: ${count(lines, (l) => l.load)}. By hour: ${count(lines, (l) => l.hour)}. Departure hours: quiet ${count(lines.filter((l) => l.hour === 'quiet'), (l) => periodAt(l.departs))}; peak ${count(lines.filter((l) => l.hour === 'peak'), (l) => periodAt(l.departs))}.`)
   const tonnes = (load: string) => lines.filter((l) => l.load === load).map((l) => Number(l.ship.split(' ')[0])).filter((t) => t > 0)
   for (const load of ['empty', 'full']) if (tonnes(load).length) console.log(`  ${load}: ${Math.min(...tonnes(load))} to ${Math.max(...tonnes(load))} t all up`)
