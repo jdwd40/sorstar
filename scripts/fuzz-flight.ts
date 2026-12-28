@@ -138,7 +138,11 @@ function load(from: string, to: string, seed: number, mode: Mode, rig: Rig): Gam
     if (!bought.error) s = bought.state
   }
   // A tank that holds seven tenths of the trip: the rest is bought at a stop approved with the booking.
-  if (rig.fuelStops) s = { ...s, ship: { ...s.ship, tankUnits: Math.ceil(routeNeed(from, to, s.ship) * 0.7) } }
+  if (rig.fuelStops) {
+    // No more aboard than the small tank holds, or the trip would need no stop after all.
+    const tankUnits = Math.ceil(routeNeed(from, to, s.ship) * 0.7)
+    s = { ...s, ship: { ...s.ship, tankUnits, propulsionUnits: Math.min(s.ship.propulsionUnits, tankUnits) } }
+  }
   // Some pilots have barely the fare, so a fine or a purchase has to be refused or cut down.
   const fare = Math.ceil(54 * engineAtLevel(engineLevel).fuelPerLy / 6)
   if (!rig.hull && mode !== 'bare' && r() < 0.35) s = { ...s, credits: fare + Math.floor(r() * 12) }
