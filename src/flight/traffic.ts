@@ -157,6 +157,8 @@ const LANE_LOOK = 900
 
 /** A trailer this near its tractor's line is wholly inside the tractor's lane. */
 const TRAILER_CLEAR = 5
+/** The least a trailer is drawn forward for each metre its tractor moves across: it keeps a slow train's hitches from over-stretching. */
+const TRAILER_DRAW = 4
 
 /** A simulated vehicle: the public part, plus what the simulation needs. */
 interface LiveVehicle extends TrafficVehicle {
@@ -725,6 +727,7 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
     }
     const centre = laneCentre(road, v.lane)
     const slide = LATERAL_SPEED * dt
+    const was = v.lateral
     if (Math.abs(centre - v.lateral) <= slide) {
       v.lateral = centre
       // A train is still in the lane it left until its last trailer has followed it across.
@@ -732,7 +735,8 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
     } else {
       v.lateral += Math.sign(centre - v.lateral) * slide
     }
-    if (v.units) trackTrailers(v.units, v.lateral, v.speed * dt)
+    // A train creeping out of a lane that ends still draws its trailers round after it.
+    if (v.units) trackTrailers(v.units, v.lateral, Math.max(v.speed * dt, TRAILER_DRAW * Math.abs(v.lateral - was)))
 
     // The nearest thing ahead in any lane this hull is in. The ship counts
     // where it is, and gently where it has only asked to be.
@@ -946,7 +950,8 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
         // Its lane has to be there, and a tunnel's dividing wall hides it altogether.
         if (lane >= section.lanes || section.tunnel) continue
         out.push(wear({
-          id: 100_000 * (lane * 2 + pick + 1) + k,
+          // The first roads keep the ids they had; a wider road needs more room than they left.
+          id: road.rules === 'v7' ? 100_000 * (lane * 2 + pick + 1) + k : 3_000_000 + 100_000 * (lane * 2 + pick) + k,
           kind,
           distance,
           lateral: opposingCentre(road, distance, lane),
@@ -962,7 +967,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
     }
   }
   // Traffic on a road that crosses this one, on its own level: over the ship's head or under its keel.
-  for (const crossing of road.crossings) {
+  for (const [nth, crossing] of road.crossings.entries()) {
     if (crossing.distance < from - crossing.width || crossing.distance > to + crossing.width) continue
     for (let lane = 0; lane < crossing.lanes; lane++) {
       const way = lane < crossing.lanes / 2 ? 1 : -1
@@ -974,7 +979,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
       for (let k = first; k <= last; k++) {
         if (roll(traffic.seed, 40 + lane, k) >= chance) continue
         out.push(wear({
-          id: 800_000 + lane * 10_000 + (((k % 10_000) + 10_000) % 10_000),
+          id: 800_000 + 10_000_000 * nth + lane * 10_000 + (((k % 10_000) + 10_000) % 10_000),
           kind,
           distance: along,
           lateral: way * (k * CROSSING_SPACING - v * seconds),
