@@ -162,7 +162,8 @@ export function AutopilotSwitch({ helm, route, now, paused }: ManualControlsProp
     >
       Autopilot
       <span className="flex items-center gap-1.5 text-[0.8em] lg:text-sm">
-        {manual ? 'Off' : 'On'}
+        {/* The switch's own state says this to a screen reader. */}
+        <span aria-hidden="true">{manual ? 'Off' : 'On'}</span>
         <span
           aria-hidden="true"
           className={`cab-switch hidden h-5 w-9 items-center rounded-full p-0.5 lg:flex ${
