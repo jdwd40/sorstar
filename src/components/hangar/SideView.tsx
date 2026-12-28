@@ -39,7 +39,7 @@ export default function SideView({ look, bays, picked, onPick, cutaway, style, l
   const wall = cutaway ? 0.18 : 1
 
   return (
-    <svg viewBox="-11 -6.2 22 11.4" className="absolute inset-0 h-full w-full" role="img" aria-label={label}>
+    <svg viewBox={look.hull === 'starhopper' ? '-11 -6.2 22 11.4' : '-15 -8 30 15.5'} className="absolute inset-0 h-full w-full" role="img" aria-label={label}>
       <rect x="-40" y="4.1" width="80" height="4" fill="#1e293b" />
       <rect x="-40" y="4.1" width="80" height="0.12" fill={style.rim} opacity="0.7" />
       <circle cx="7" cy="-3.4" r="5" fill={style.core} opacity="0.22" />
@@ -47,16 +47,20 @@ export default function SideView({ look, bays, picked, onPick, cutaway, style, l
         <rect key={x} x={x - 0.9} y="-6" width="1.8" height="0.16" fill="#fef3c7" />
       ))}
       {[-3, 3].map((z) => (
-        <rect key={z} x={z - 0.2} y="2.8" width="0.4" height="1.4" fill="#475569" />
+        <rect key={z} x={z - 0.2} y={look.hull === 'starhopper' ? 2.8 : 1.4} width="0.4" height={look.hull === 'starhopper' ? 1.4 : 2.8} fill="#475569" />
       ))}
 
       {/* Up is up: the hull's own figures have y the other way about. */}
       <g transform="scale(1 -1)">
-        <polygon points="3,1.2 5.1,1.2 5.1,3.9 4.2,3.9" fill="#6366f1" />
+        {look.hull === 'starhopper' && <polygon points="3,1.2 5.1,1.2 5.1,3.9 4.2,3.9" fill="#6366f1" />}
         <polygon points={hull.profile.map((point) => point.join()).join(' ')} fill="#c7d2fe" fillOpacity={wall} stroke="#c7d2fe" strokeWidth="0.08" />
-        <rect x="-1.8" y="1.1" width="6" height="0.5" fill="#6366f1" />
-        <rect x="-4.1" y="0.95" width="1.8" height="0.6" fill="#a5f3fc" />
-        {cutaway && (
+        {look.hull === 'starhopper' && (
+          <>
+            <rect x="-1.8" y="1.1" width="6" height="0.5" fill="#6366f1" />
+            <rect x="-4.1" y="0.95" width="1.8" height="0.6" fill="#a5f3fc" />
+          </>
+        )}
+        {cutaway && look.hull === 'starhopper' && (
           <>
             <rect x="-4.2" y="-0.9" width="0.5" height="1.1" fill="#64748b" />
             <rect x="-3.3" y="-0.8" width="0.9" height="0.4" fill="#6366f1" />

@@ -15,7 +15,7 @@ import { ledgerId, settle } from './ledgerService'
 import { cargoUsed } from './marketService'
 import {
   ENGINE_MAKES,
-  MAX_STEP,
+  maxStep,
   STEPS_PER_LEVEL,
   cargoStep,
   costBetweenSteps,
@@ -88,7 +88,7 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
   for (const part of ['engine', 'cargo'] as const) {
     const at = part === 'engine' ? engineStep(ship) : cargoStep(ship)
     const name = part === 'engine' ? 'engine' : 'cargo hold'
-    if (at < MAX_STEP) {
+    if (at < maxStep(ship, part)) {
       const to = nextStep(part, at)
       buy(`${part}-up-${to}`, part, `Improve the ${name} to step ${to}`, `Every ${STEPS_PER_LEVEL} steps changes its shape.`, costBetweenSteps(part, at, to), withStep(ship, part, to))
     }

@@ -1,7 +1,7 @@
 import type { GameState, ShipUpgradeType } from '../types/game'
 import { NAV_UPGRADES } from '../data/gameData'
 import {
-  MAX_STEP,
+  maxStep,
   capacityAt,
   cargoStep,
   costBetweenSteps,
@@ -52,9 +52,9 @@ export function nextUpgradeCost(state: GameState, type: ShipUpgradeType): number
 export function isMaxUpgrade(state: GameState, type: ShipUpgradeType): boolean {
   switch (type) {
     case 'cargo':
-      return cargoStep(state.ship) >= MAX_STEP
+      return cargoStep(state.ship) >= maxStep(state.ship, 'cargo')
     case 'engine':
-      return engineStep(state.ship) >= MAX_STEP
+      return engineStep(state.ship) >= maxStep(state.ship, 'engine')
     case 'nav':
       return state.ship.navLevel >= NAV_UPGRADES[NAV_UPGRADES.length - 1].level
   }
@@ -76,10 +76,10 @@ export interface StepOffer {
 /** The next small improvement to a part, on the expansion's rules. */
 export function stepOffer(state: GameState, part: SteppedPart): StepOffer {
   const from = part === 'engine' ? engineStep(state.ship) : cargoStep(state.ship)
-  const to = nextStep(part, from)
+  const to = Math.min(maxStep(state.ship, part), nextStep(part, from))
   const cost = costBetweenSteps(part, from, to)
   let refusal: string | null = null
-  if (from >= MAX_STEP) refusal = 'Already fully upgraded.'
+  if (from >= maxStep(state.ship, part)) refusal = 'Already fully upgraded.'
   else if (state.credits < cost) refusal = `Not enough credits (${cost} cr required).`
   return {
     part,
