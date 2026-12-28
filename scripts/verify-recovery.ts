@@ -195,6 +195,25 @@ function verifyCosts(check: Check): void {
   check(weaving.report.statement.fines === FLAT_FINE.weaving && taken.report.statement.fines === 0,
     'recovery: a lane offence costs what it does without a crash, and a fine already in the ledger is not billed again')
 
+  // One offence and then a crash, whichever comes to be paid first, with a reload in between.
+  const id = `fine@${fined.journey!.id}/offence-1`
+  const fines = (s: GameState) => s.ledger.entries.filter((e) => e.id === id)
+  const crashFirst = [fined, reload(fined)].map((s) => finish(s))
+  let pulled = { ...fined, voyage: { ...fined.voyage!, incident: undefined } } as GameState
+  let now = NOW
+  while (pulled.journey!.roadside.patrol.offence && now < NOW + 600_000) pulled = syncJourney(pulled, (now += 100)).state
+  const hitAfter = (s: GameState) => {
+    const flying = { ...s, journey: { ...s.journey!, control: 'manual' as const, checkpointAt: NOW } }
+    return finish(recordContact(flying, touch('player', flying.journey.flight.distance), NOW))
+  }
+  const fineFirst = [pulled, reload(pulled)].map(hitAfter)
+  check(
+    crashFirst.every(({ state, report }) => report.statement.fines > 0 && fines(state).length === 0) &&
+      fines(pulled).length === 1 && -fines(pulled)[0].amount === crashFirst[0].report.statement.fines &&
+      fineFirst.every(({ state, report }) => report.statement.fines === 0 && report.incident.offenceId === null && fines(state).length === 1),
+    `recovery: one offence is charged once (${crashFirst[0].report.statement.fines} cr): on the crash statement if the crash comes first, by the patrol if that does, reloaded between or not`,
+  )
+
   // Nothing to pay with.
   const broke = finish(crashed(0.3, 'player', () => ({ credits: 30, cargo: { ...before.cargo, metals: 0, electronics: 0, food: 0 }, costBasis: {} })))
   check(

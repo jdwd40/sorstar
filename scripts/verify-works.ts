@@ -77,8 +77,12 @@ export function verifyWorks(check: Check): void {
   check(blind !== null && blind.shut > 0, 'works: a ship not told of the works is put back into the shut lane, so this check can see it')
   let flown = 0
   const bad: string[] = []
-  for (const [from, to] of [['telos', 'korbant'], ['telos', 'straton']] as const) {
-    for (const kind of ['roadworks', 'breakdown'] as const) {
+  // The reviewer's two, and two more: each was put back into the shut lane before.
+  for (const [from, to, kinds] of [
+    ['telos', 'korbant', ['roadworks', 'breakdown']], ['telos', 'straton', ['roadworks']],
+    ['aurelia', 'telos', ['closure']], ['vorgon', 'korbant', ['closure']],
+  ] as const) {
+    for (const kind of kinds) {
       for (const before of [4_900, 4_300, 4_000, 2_184, 600, -300]) {
         const seen = stopped(from, to, kind, before)
         if (!seen) continue

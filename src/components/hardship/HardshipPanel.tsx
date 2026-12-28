@@ -40,11 +40,12 @@ interface Ask {
 export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps) {
   const [ask, setAsk] = useState<Ask | null>(null)
   const owed = debtTotal(game)
-  const stuck = stranded(game) && (expansionOn || owed > 0 || game.hardship !== undefined)
+  const stuck = stranded(game) && (expansionOn || game.hardship !== undefined)
   if ((owed <= 0 && !stuck) || game.journey || game.pendingEncounter) return null
 
-  const loan = expansionOn ? quoteLoan(game) : null
-  const job = expansionOn || stuck ? quoteJob(game) : null
+  // What is owed can be dealt with whatever the switch says.
+  const loan = expansionOn || owed > 0 ? quoteLoan(game) : null
+  const job = expansionOn || owed > 0 || stuck ? quoteJob(game) : null
   const sales = COMMODITIES.flatMap(({ id, name }) => {
     const quoted = quoteCargoSale(game, id as CommodityId, game.cargo[id])
     return quoted ? [{ name, quoted }] : []
