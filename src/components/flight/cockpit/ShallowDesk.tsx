@@ -22,7 +22,7 @@ export default function ShallowDesk({ now, journey, eta, held, cargo, capacity, 
   )
   const load = hold.shown.map((line) => `${line.name} ${fmt(line.qty)}`).join(', ')
   return (
-    <dl className="grid grid-cols-[minmax(4.1rem,1fr)_minmax(3.8rem,1fr)_minmax(4.4rem,1fr)_minmax(8.2rem,1.6fr)] gap-1" aria-label="Instruments">
+    <dl className="cab-shallow grid gap-1" aria-label="Instruments">
       {cell('Speed', fmt(speed.speed), speed.over > 0 ? `▲ over ${fmt(speed.limit)}` : `Limit ${fmt(speed.limit)}`, speed.over > 0)}
       {cell('To dock', clock, `Day ${fmt(journey.departureDay + journey.gameDays)}`)}
       {cell('Ship fuel', fuel ? fmtUnits(fuel.aboard) : 'Paid', fuel ? `of ${fmt(fuel.capacity)}` : 'at the gate', fuel?.state === 'short' || fuel?.state === 'dry')}

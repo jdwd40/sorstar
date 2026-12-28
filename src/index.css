@@ -384,20 +384,24 @@ input[type='number'] {
 }
 
 /* The cab. It fills the screen under the header, and the windscreen takes a
-   fixed share of that: nothing said on the desk below can move or shrink it.
+   fixed share of that, or what the desk and controls leave of a lower window
+   (`--rest` is their height): nothing said on the desk can move or shrink it.
    Small viewport units, so a phone's address bar cannot either. */
 .flight-deck {
-  --cab-h: max(30rem, calc(100vh - var(--page-head, 3.5rem) - 1rem));
-  --cab-h: max(30rem, calc(100svh - var(--page-head, 3.5rem) - 1rem - env(safe-area-inset-bottom, 0px)));
+  --cab-h: max(18rem, calc(100vh - var(--page-head, 3.5rem) - 1rem));
+  --cab-h: max(18rem, calc(100svh - var(--page-head, 3.5rem) - 1rem - env(safe-area-inset-bottom, 0px)));
   --share: 0.455;
-  --stage-h: calc(var(--cab-h) * var(--share));
+  --rest: 23.25rem;
+  --stage-h: max(128px, min(calc(var(--cab-h) * var(--share)), calc(var(--cab-h) - var(--rest))));
   scroll-margin-top: calc(var(--page-head, 3.5rem) + 0.5rem);
 }
 .flight-deck-bare {
   --share: 0.605;
+  --rest: 16.85rem;
 }
 .flight-deck-call {
   --share: 0.34;
+  --rest: 0rem;
 }
 .cab {
   display: flex;
@@ -505,9 +509,11 @@ input[type='number'] {
 @media (min-width: 40em) {
   .flight-deck:not(.flight-deck-bare, .flight-deck-call) {
     --share: 0.575;
+    --rest: 17.9rem;
   }
   .flight-deck-bare {
     --share: 0.695;
+    --rest: 13rem;
   }
   .flight-deck-call {
     --share: 0.42;
@@ -528,22 +534,12 @@ input[type='number'] {
 /* Large text, or a zoomed page: not everything fits, so the glass gives way and
    the controls stay at the foot of the screen while the readings scroll. */
 @media (max-height: 40em) {
-  .flight-deck {
-    --cab-h: max(18rem, calc(100vh - var(--page-head, 3.5rem) - 1rem));
-    --cab-h: max(18rem, calc(100svh - var(--page-head, 3.5rem) - 1rem - env(safe-area-inset-bottom, 0px)));
-  }
-  .flight-deck:not(.flight-deck-bare, .flight-deck-call) {
-    --share: 0.3;
-  }
-  .flight-deck-bare {
-    --share: 0.42;
-  }
   .flight-deck-call {
-    --share: 0.24;
+    --share: 0.3;
   }
   .cab-note {
     height: auto;
-    min-height: 1.5rem;
+    min-height: 2rem;
   }
   .cab-3d {
     padding-inline: 10px;
@@ -552,6 +548,11 @@ input[type='number'] {
   .cab-buttons > button,
   .cab-buttons > * > button {
     min-height: 48px;
+  }
+}
+@media (max-height: 40em) and (min-width: 40em) {
+  .cab-note {
+    min-height: 1.5rem;
   }
 }
 @media (max-height: 40em) and (min-height: 20em) {
@@ -565,7 +566,11 @@ input[type='number'] {
 }
 /* A narrow screen in large text: two buttons to a row, and only what flies the
    ship stays at the foot of the screen. */
-@media (max-width: 21em), (max-height: 20em) and (max-width: 37.99em) {
+@media (max-width: 21em), (max-height: 20em) and (max-width: 34.99em) {
+  .flight-deck:not(.flight-deck-call) {
+    --share: 0.3;
+    --rest: 0rem;
+  }
   /* The question comes before the picture, and its way out stays in sight. */
   .flight-deck-call {
     --share: 0.3;
@@ -702,7 +707,7 @@ input[type='number'] {
     flex-wrap: wrap;
   }
 }
-@media (max-height: 31.25em) and (min-width: 38em) {
+@media (max-height: 31.25em) and (min-width: 35em) {
   .flight-head {
     display: none;
   }
@@ -710,19 +715,22 @@ input[type='number'] {
     padding-block: 0.25rem;
   }
   .flight-deck {
+    --thumb: 3.5rem;
     --cab-h: max(16rem, calc(100vh - var(--page-head, 0px) - 0.5rem));
     --cab-h: max(16rem, calc(100svh - var(--page-head, 0px) - 0.5rem - env(safe-area-inset-bottom, 0px)));
   }
   .flight-deck:not(.flight-deck-bare, .flight-deck-call) {
     --share: 0.55;
+    --rest: 9.8rem;
   }
   .flight-deck-bare {
     --share: 0.64;
+    --rest: 0rem;
   }
   .cab {
     position: relative;
     display: grid;
-    grid-template-columns: 3.5rem 3.5rem minmax(0, 1fr) 3.5rem 3.5rem;
+    grid-template-columns: var(--thumb) var(--thumb) minmax(0, 1fr) var(--thumb) var(--thumb);
     grid-template-rows: auto 3rem 3rem minmax(0, 1fr) auto auto;
     column-gap: 0.25rem;
   }
@@ -886,6 +894,21 @@ input[type='number'] {
   animation: warp-flash 0.6s ease-out forwards;
 }
 
+.cab-shallow {
+  grid-template-columns: minmax(4.1rem, 1fr) minmax(3.8rem, 1fr) minmax(4.4rem, 1fr) minmax(8.2rem, 1.6fr);
+}
+/* The smallest phones on their side. */
+@media (max-height: 31.25em) and (min-width: 35em) and (max-width: 37.99em) {
+  .flight-deck {
+    --thumb: 3rem;
+  }
+  .cab-shallow {
+    grid-template-columns: 3.75rem 3.6rem 4.1rem minmax(0, 1fr);
+  }
+  .cab-shallow > * {
+    padding-inline: 0.125rem;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
