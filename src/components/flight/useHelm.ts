@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  CRASHES_ON,
   laneNeighbours,
   type FlightInput,
   type FlightReadout,
@@ -140,6 +141,8 @@ export function useHelm(
   const [idle, chooseIdle] = useState(savedIdle)
   const idleLimit = useRef<number | null>(idle === 'never' ? null : idle * 1000)
   const frameAt = useRef(0)
+  /** Whether the save has yet said that a pilot has the ship, since the controls were last taken. */
+  const inHand = useRef(false)
   const latest = useRef({ journey, advance, setManual })
   useEffect(() => {
     latest.current = { journey, advance, setManual }
@@ -165,10 +168,15 @@ export function useHelm(
     const ship = last.current
     let input = autopilot
     signal.current = undefined
+    // The save has handed the ship over and React has yet to say so: these controls are already dead.
+    if (helm.current && ship?.byHand === false && inHand.current) letGo()
+    if (!helm.current) inHand.current = false
+    else if (ship?.byHand) inHand.current = true
     if (helm.current && ship && canFlyManually(route, ship.distance)) {
       const step = flyByHand(route, helm.current, held.current, ship, neighbours, journey.paused ? 0 : elapsed, {
         road: road.current,
         idleLimitMs: idleLimit.current,
+        mayTouch: CRASHES_ON && journey.rules === 'chill',
       })
       helm.current = step.helm
       input = step.input
@@ -195,7 +203,7 @@ export function useHelm(
     const readout = advance(input, laneNeighbours(neighbours, journeyRoute(latest.current.journey).road))
     if (readout) last.current = readout
     return readout
-  }, [])
+  }, [letGo])
 
   const yieldLane = useCallback(() => signal.current, [])
 
@@ -213,6 +221,7 @@ export function useHelm(
     // Set before the save says so: a frame drawn in between would otherwise
     // arrive with nothing to say and hand the ship straight back.
     held.current = NOTHING_HELD
+    inHand.current = false
     helm.current = takeHelm(last.current)
     if (setManual(true).ok) return true
     letGo()

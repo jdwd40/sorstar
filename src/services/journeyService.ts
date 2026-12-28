@@ -27,6 +27,9 @@ import {
   type FlightRoute,
   type Neighbours,
   type RoadsideEvent,
+  closuresNow,
+  routeConditions,
+  type LaneClosure,
 } from '../flight'
 import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
@@ -220,6 +223,17 @@ function meteredSummary(
   }
 }
 
+/** The last trip asked about: a screen asks a hundred times a second, and the answer never changes. */
+let lastClosures: { route: FlightRoute; seed: number; closures: LaneClosure[] } | null = null
+
+/** The lanes shut on this trip, for as long as it takes. */
+function journeyClosures(route: FlightRoute, { seed }: Journey): LaneClosure[] {
+  if (lastClosures?.route !== route || lastClosures.seed !== seed) {
+    lastClosures = { route, seed, closures: closuresNow(routeConditions(route, seed).events, 0) }
+  }
+  return lastClosures.closures
+}
+
 /** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
 function throughWorn(input: FlightInput, ship: Ship, pace: number): FlightInput {
   const asked = throughEngine(input, engineSpec(ship))
@@ -318,6 +332,7 @@ export function syncJourney(
       }
     : {}
   const patrols = journeyPatrols(route, journey)
+  const closures = journeyClosures(route, journey)
   const handling = flightHandling(state)
   // On metered fuel flying fast is paid for by the unit, and only out of what
   // the rest of the plan can spare.
@@ -344,6 +359,7 @@ export function syncJourney(
     mayRunDry: fuel !== null,
     tankMetres: fuel ? tankMetres(fuel, route) : undefined,
     fills: fuel ? plannedFills(fuel, route) : undefined,
+    closures,
     itinerary: fuel ? itineraryOf(fuel, route, journey.flight.distance) : undefined,
     stay: fuel?.stay,
     wallet:
@@ -362,9 +378,10 @@ export function syncJourney(
   const burnt: VoyageFuel | null = fuel && { ...fuel, effort: Math.max(fuel.effort, effort ?? 0) }
   const byHand = step.control === 'manual'
   const readout = readFlight(route, step.flight, (byHand && pilot) || autopilot)
+  readout.byHand = byHand
   if (byHand) readout.remainingMs = timeLeftByHand(route, step.flight)
   readout.handling = handling
-  readout.roadside = readRoadside(route, patrols, step.flight, step.roadside)
+  readout.roadside = readRoadside(route, patrols, step.flight, step.roadside, closures)
   const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
   const load = manual && byHand ? engineLoad(step.flight.pace, MAX_PACE.cruise) : 0
   const charged: GameState = {

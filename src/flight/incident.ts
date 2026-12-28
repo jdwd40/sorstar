@@ -48,6 +48,7 @@ export type Finding =
   | 'moved-across'
   | 'both-moved'
   | 'not-seen'
+  | 'lane-ended'
 
 interface Judgement {
   fault: Fault
@@ -119,6 +120,8 @@ function words(contact: Contact, { fault, finding }: Judgement): string {
       return you ? `You moved across into ${it}${contact.part > 0 ? "'s trailer" : ''}.` : `${cap(it)} moved across into you.`
     case 'both-moved':
       return `You and ${it} moved into the same space at the same time. Neither side can be shown to be at fault.`
+    case 'lane-ended':
+      return `Your lane ended and the ship was moved over into ${it}. That is not held against you.`
     case 'not-seen':
       return `You and ${it} touched. There is not enough to show who was at fault.`
   }
@@ -130,7 +133,9 @@ export function incidentOf(
   contact: Contact,
   trip: Pick<Incident, 'id' | 'tripId' | 'day' | 'routeId' | 'policyId'> & { offenceId?: string | null },
 ): Incident & { evidence: IncidentEvidence } {
-  const judged = judge(contact)
+  let judged = judge(contact)
+  // Nobody is blamed for a move they did not make.
+  if (contact.forced && judged.fault === 'player') judged = { fault: 'unresolved', finding: 'lane-ended' }
   const { ms, lane, lateral, height, otherAhead, part, closing, sideways, vehicle, samples } = contact
   return {
     id: trip.id,

@@ -57,6 +57,7 @@ import { verifyMass } from './verify-mass'
 import { verifyMetered } from './verify-metered'
 import { verifyPumps } from './verify-pumps'
 import { verifyContact } from './verify-contact'
+import { verifyWorks } from './verify-works'
 import { verifyRescue } from './verify-rescue'
 import { verifyRecovery } from './verify-recovery'
 import { verifyManual } from './verify-manual'
@@ -2176,6 +2177,7 @@ await verifyRecovery(check)
 
 // Running low on fuel, and running dry.
 verifyRescue(check)
+verifyWorks(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)

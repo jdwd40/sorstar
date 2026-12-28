@@ -65,7 +65,7 @@ function crashed(share: number, blame: Blame, change: (s: GameState) => Partial<
   const distance = route.length * share
   const standardMs = standardMsAtDistance(route, distance)
   const flight = { ...journey.flight, distance, standardMs, elapsedMs: 60_000, speed: 240, lane: 3 }
-  return recordContact({ ...state, journey: { ...journey, flight, checkpointAt: NOW } }, touch(blame, distance, closing), NOW)
+  return recordContact({ ...state, journey: { ...journey, flight, control: 'manual', checkpointAt: NOW } }, touch(blame, distance, closing), NOW)
 }
 
 /** Lets the sequence run by the clock, or cuts it short. */

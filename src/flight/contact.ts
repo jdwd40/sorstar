@@ -101,6 +101,8 @@ export interface Contact {
   /** How fast they were coming together, along the road and across it, in m/s. */
   closing: number
   sideways: number
+  /** The lane the ship was in had just ended, and it was moved over whatever the pilot asked. */
+  forced?: boolean
   vehicle: ContactVehicle
   /** The last few seconds, oldest first, ending at the touch. */
   samples: ContactSample[]

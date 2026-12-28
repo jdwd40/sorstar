@@ -112,6 +112,8 @@ export interface FlightStep {
 
 /** What the instruments and the view read. All derived; nothing here is stored. */
 export interface FlightReadout {
+  /** Whether a pilot had the ship at the end of the step, by the save's account. Left out, nobody has said. */
+  byHand?: boolean
   /** 0 at the berth, 1 docked. */
   progress: number
   distance: number

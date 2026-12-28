@@ -40,7 +40,7 @@ interface Ask {
 export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps) {
   const [ask, setAsk] = useState<Ask | null>(null)
   const owed = debtTotal(game)
-  const stuck = stranded(game) && (expansionOn || game.hardship !== undefined)
+  const stuck = stranded(game) && (expansionOn || owed > 0 || game.hardship !== undefined)
   if ((owed <= 0 && !stuck) || game.journey || game.pendingEncounter) return null
 
   const loan = expansionOn ? quoteLoan(game) : null

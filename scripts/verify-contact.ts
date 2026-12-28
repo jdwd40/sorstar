@@ -11,12 +11,13 @@ import {
   readFlight,
   sweep,
   type Contact,
+  type FlightInput,
   type FlightReadout,
   type HullBox,
   type TrafficOptions,
   type TrafficVehicle,
 } from '../src/flight'
-import { canFlyManually } from '../src/flight/manual'
+import { NOTHING_HELD, canFlyManually, flyByHand, press, takeHelm, type Helm } from '../src/flight/manual'
 import { createNewGame } from '../src/services/gameService'
 import { GameSession } from '../src/services/gameSession'
 import type { GameStore } from '../src/services/gameStore'
@@ -164,7 +165,7 @@ function verifyMeetings(check: Check): void {
 
 // --- Real flights ---------------------------------------------------------------
 
-type Wish = { cruiseSpeed: number; lane: number }
+type Wish = FlightInput
 type Pilot = (now: FlightReadout, vehicles: readonly TrafficVehicle[], ms: number) => Wish | null
 
 /** A game in a browser with no browser: the store, the clock, the drive and a pilot with no assistance. */
@@ -176,6 +177,8 @@ export class Tab {
   readout: FlightReadout | null = null
   arrivals = 0
   contacts = 0
+  /** The save has the ship on autopilot, and the screen has not noticed: the old controls still speak. */
+  stale = false
 
   constructor(start: GameState | { json: string }, private readonly options: TrafficOptions = {}, now?: number) {
     if (now !== undefined) this.now = now
@@ -220,7 +223,7 @@ export class Tab {
       if (pilot && this.readout && canFlyManually(journeyRoute(journey), this.readout.distance) && !this.incident) {
         wish = pilot(this.readout, this.road!.vehicles, journey.flight.elapsedMs)
       }
-      const control = wish ? 'manual' : 'autopilot'
+      const control = wish && !this.stale ? 'manual' : 'autopilot'
       if (journey.control !== control) this.session.game = { ...this.game, journey: { ...journey, control } }
       const { readout, contact } = this.road!.step(
         (auto) => this.session.tick(wish ?? auto),
@@ -266,7 +269,7 @@ const FAST: Pilot = (now, vehicles) => {
 /** Waits for something alongside, then moves into it. */
 const BARGE: Pilot = (now, vehicles) => {
   const beside = vehicles.find((v) => !v.opposing && v.lane !== null && v.lane !== now.lane && Math.abs(v.lane - now.lane) === 1 && Math.abs(v.distance - now.distance) < v.length / 2)
-  return { cruiseSpeed: 205, lane: beside && now.elapsedMs > 20_000 ? beside.lane! : now.lane }
+  return { cruiseSpeed: 260, lane: beside && now.elapsedMs > 20_000 ? beside.lane! : now.lane }
 }
 
 async function verifyFlights(check: Check): Promise<void> {
@@ -307,6 +310,65 @@ async function verifyFlights(check: Check): Promise<void> {
   }
 }
 
+/** The real controls, taken once and then left alone, or with one key held. */
+const assisted = (tab: Tab, holding: 'faster' | null): Pilot => {
+  let helm: Helm | null = null
+  let done = false
+  let last = 0
+  const held = holding ? press(NOTHING_HELD, 'KeyW', holding) : NOTHING_HELD
+  return (now, vehicles) => {
+    if (done || now.roadside?.owned) return null
+    helm ??= takeHelm(now)
+    const step = flyByHand(journeyRoute(tab.game.journey!), helm, held, now, vehicles, last ? now.elapsedMs - last : 0, {
+      road: tab.road!.director.traffic?.road, idleLimitMs: 30_000, mayTouch: true,
+    })
+    last = now.elapsedMs
+    helm = step.helm
+    // It has waited at the end of its lane, or been left alone, long enough.
+    if (step.handBack) done = true
+    return done ? null : step.input
+  }
+}
+
+async function verifyAssisted(check: Check): Promise<void> {
+  // The road narrows on the way to Telos, and a pilot who does nothing is in the lane that ends (#50).
+  const blamed: string[] = []
+  let flown = 0
+  let touched = 0
+  for (const [from, to, trips, density] of [
+    ['nextera', 'telos', 6, 'busy'], ['nextera', 'telos', 11, 'busy'], ['nextera', 'telos', 100, 'usual'],
+    ['telos', 'nextera', 6, 'busy'], ['drax', 'korbant', 2, 'busy'],
+  ] as const) {
+    const tab = await new Tab(leaving(from, to, trips), density === 'busy' ? { density } : {}).open()
+    const hit = tab.fly(40, 900_000, assisted(tab, null))
+    flown++
+    if (hit) touched++
+    if (hit?.fault === 'player' || (!hit && tab.arrivals !== 1)) blamed.push(`${from}>${to} ${trips}: ${hit?.reason ?? 'never docked'}`)
+  }
+  check(blamed.length === 0, `contact: hands off on the real controls, past every lane that ends, ${flown} flights: ${touched} touched, the pilot blamed for none${blamed.length ? `: ${blamed.join('; ')}` : ''}`)
+
+  // The same touch, after the road took the lane away and after the pilot chose to go.
+  const tab = await new Tab(leaving('nextera', 'telos', 3), { density: 'busy' }).open()
+  tab.fly(50, 280_000, BARGE)
+  const own = tab.incident!.evidence as Contact
+  const forced = incidentOf({ ...own, forced: true }, TRIP)
+  check(incidentOf(own, TRIP).fault === 'player' && forced.fault === 'unresolved' && /lane ended/.test(forced.reason), 'contact: a move the road forced is not held against the pilot')
+
+  // The ship is handed back a moment before it would have hit, and the screen is slow to notice.
+  const first = await new Tab(leaving('nextera', 'telos', 3), { density: 'busy' }).open()
+  first.fly(10, 280_000, FAST)
+  const at = first.incident!.evidence as Contact
+  let recorded = 0
+  for (const early of [50, 100, 200, 400]) {
+    const late = await new Tab(leaving('nextera', 'telos', 3), { density: 'busy' }).open()
+    while (late.game.journey!.flight.elapsedMs < at.ms - early) late.frame(10, FAST)
+    late.stale = true
+    for (let i = 0; i < 90; i++) late.frame(10, FAST)
+    if (late.incident || late.contacts) recorded++
+  }
+  check(recorded === 0, `contact: handed back 50 to 400 ms before a touch, with the old controls still speaking, no collision is recorded (${recorded} of 4)`)
+}
+
 async function verifyDrivers(check: Check): Promise<void> {
   // Careful pilots who stay in lane and keep their distance: whatever hits them is somebody else.
   const steady: Pilot = (now, vehicles) => {
@@ -343,7 +405,7 @@ async function verifyDrivers(check: Check): Promise<void> {
 function verifySaves(check: Check): void {
   const start = leaving('eden', 'nextera', 1)
   const contact = meet({ distance: 0, lateral: 0, speed: 260 }, { distance: 400, lateral: 0, speed: 150 })!
-  const hit = recordContact(start, contact, 1_700_000_050_000)
+  const hit = recordContact({ ...start, journey: { ...start.journey!, control: 'manual' } }, contact, 1_700_000_050_000)
   const back = migrate(JSON.parse(JSON.stringify(hit)))
   check(JSON.stringify(incidentUnderWay(back)) === JSON.stringify(incidentUnderWay(hit)), 'contact: the record comes back from a save as it went in')
   check(JSON.stringify(hit.voyage!.incident).length < 8_000, `contact: it takes ${JSON.stringify(hit.voyage!.incident).length} bytes of the save`)
@@ -359,6 +421,7 @@ export async function verifyContact(check: Check): Promise<void> {
   verifyMeetings(check)
   verifySaves(check)
   await verifyFlights(check)
+  await verifyAssisted(check)
   await verifyDrivers(check)
 }
 

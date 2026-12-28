@@ -372,8 +372,8 @@ export function quoteJob(state: GameState): JobOffer | null {
  * failed delivery pays nothing and charges nothing.
  */
 export function workJob(state: GameState, confirmed: JobOffer, rules: Rules, delivered = true): Change {
-  // A pilot the remedies have left stuck is taken on with the switch off too.
-  if (rules !== 'chill' && !(state.hardship && stranded(state))) return { state, error: 'No company work is on offer.' }
+  // A pilot left stuck by the remedies, or by a bill from the road, is taken on with the switch off too.
+  if (rules !== 'chill' && !(stranded(state) && (state.hardship || debtTotal(state) > 0))) return { state, error: 'No company work is on offer.' }
   const offer = quoteJob(state)
   if (!offer || offer.id !== confirmed.id || offer.toDebt !== confirmed.toDebt) return { state, error: 'That job is no longer on offer.' }
   const n = record(state).jobs + 1

@@ -3,6 +3,7 @@ import { TICK_MS } from './constants'
 import { askOfTraffic } from './manoeuvre'
 import type { FlightInput, FlightReadout } from './progress'
 import type { FlightRoute } from './route'
+import { laneOpen } from './road'
 import { HighwayDirector, type TrafficOptions, type TrafficVehicle } from './traffic'
 
 /**
@@ -12,6 +13,9 @@ import { HighwayDirector, type TrafficOptions, type TrafficVehicle } from './tra
  * road is the same at any frame rate and in any view.
  */
 export const DRIVE_STEP_MS = TICK_MS
+
+/** For this long after its lane ended under it, what the ship runs into is the road's doing and not the pilot's. */
+export const FORCED_MS = 4_000
 
 export interface DriveStep {
   /** Null when there was nothing to move. */
@@ -24,9 +28,11 @@ export class Drive {
   /** Everything to draw. */
   vehicles: TrafficVehicle[]
   private readonly watch: ContactWatch
+  private lane: number
+  private forcedAt = -Infinity
 
   constructor(
-    route: FlightRoute,
+    private readonly route: FlightRoute,
     seed: number,
     now: FlightReadout,
     private readonly options: TrafficOptions & {
@@ -36,6 +42,7 @@ export class Drive {
   ) {
     this.director = new HighwayDirector(route, seed, options)
     this.vehicles = this.director.follow(now)
+    this.lane = now.lane
     this.watch = new ContactWatch(options.hull)
     this.watch.look(now, this.vehicles, false)
   }
@@ -51,9 +58,14 @@ export class Drive {
   ): DriveStep {
     const readout = fly(this.director.input(), this.vehicles)
     if (!readout) return { readout: null, contact: null }
-    const ask = askOfTraffic(readout, yieldLane())
+    // The save says who has the ship. The controls can be a frame or two behind it.
+    const ask = askOfTraffic(readout, readout.byHand === false ? undefined : yieldLane())
     const mayTouch = this.options.crashes === true && ask.manual === true
     this.vehicles = this.director.follow(readout, { ...ask, mayTouch, crash: readout.crash })
-    return { readout, contact: this.watch.look(readout, this.vehicles, mayTouch) }
+    if (readout.lane !== this.lane && this.lane <= this.route.road.slow && !laneOpen(this.route.road, this.lane, readout.distance)) this.forcedAt = readout.elapsedMs
+    this.lane = readout.lane
+    const contact = this.watch.look(readout, this.vehicles, mayTouch)
+    if (contact && readout.elapsedMs - this.forcedAt < FORCED_MS) contact.forced = true
+    return { readout, contact }
   }
 }

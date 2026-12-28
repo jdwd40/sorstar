@@ -31,7 +31,7 @@ import {
   type FlightState,
   type FlightStop,
 } from './progress'
-import { FIRST_ROAD, canStopBetween, laneCentre, outerLane, type Road } from './road'
+import { FIRST_ROAD, canStopBetween, laneCentre, outerLane, steadyLane, withClosures, type LaneClosure, type Road } from './road'
 import { reachesLane, type VehicleUnit } from './vehicles'
 import { defaultLaneAt, segmentAt, standardMsAtDistance, type FlightRoute, type RouteExit } from './route'
 
@@ -85,6 +85,11 @@ const HOLD_BACK = 20
 
 /** Slack on top of braking distance before a stop may be booked. */
 export const STOP_MARGIN = 50
+
+/** Open road wanted between the end of a merge and lanes that are shut, to get out of them in good time. */
+export const CLOSURE_ROOM = 1_500
+/** How far ahead a ship changing lanes by itself looks for lanes that are shut. */
+export const CLOSURE_LOOK = 2_500
 
 /** The shortest time between the patrol's signal and leaving the road. */
 export const PATROL_SIGNAL_MS = 2_500
@@ -178,6 +183,8 @@ export interface RoadsideInput {
   handling?: Handling
   /** See `FlightInput.effortLimit`. */
   effortLimit?: number
+  /** The lanes shut on this trip. No ship is pulled over just before them, or put into them. */
+  closures?: readonly LaneClosure[]
   /** Lets a pilot fly past `effortLimit`. The autopilot never does. */
   mayRunDry?: boolean
   /** Metres of road, `effort` included, that the fuel is good for. Past it the ship glides to the shoulder. */
@@ -267,6 +274,17 @@ export function roomToStop(route: FlightRoute, slipStart: number): boolean {
  */
 export function shoulderToStop(route: FlightRoute, slipStart: number): boolean {
   return canStopBetween(route.road, slipStart, slipStart + SLIP_LENGTH + MERGE_LENGTH)
+}
+
+/** Whether today's works leave room to pull off at `slipStart`, merge back, and then get past them. */
+const clearOfWorks = (closures: readonly LaneClosure[], slipStart: number): boolean =>
+  closures.every((c) => c.end <= slipStart || c.start >= slipStart + SLIP_LENGTH + MERGE_LENGTH + CLOSURE_ROOM)
+
+/** The lane to make for: `lane`, or the nearest to it that today's works leave open for long enough. */
+function openLaneBy(road: Road, closures: readonly LaneClosure[], lane: number, distance: number): number {
+  const to = distance + CLOSURE_LOOK
+  if (lane > road.slow || !closures.some((c) => c.start < to && c.end > distance)) return lane
+  return steadyLane(withClosures(road, closures), lane, distance, to)
 }
 
 const smooth = (x: number): number => {
@@ -685,6 +703,7 @@ export function advanceRoadside(
 
   const { handling } = input
   let tank = input.tankMetres
+  const closures = input.closures ?? []
   /** Whether the autopilot is flying through traffic, and so picks its own lane once it has the ship. */
   const steered = input.autopilot?.lane !== undefined
 
@@ -758,7 +777,7 @@ export function advanceRoadside(
         if (m.owner !== 'service') {
           if (!roomToStop(route, w.flight.distance)) enter(w, m.owner, m.refId, 'to-port')
           // Where there is no shoulder here, the patrol follows until there is.
-          else if (across && m.stageMs >= PATROL_SIGNAL_MS && shoulderToStop(route, w.flight.distance)) {
+          else if (across && m.stageMs >= PATROL_SIGNAL_MS && shoulderToStop(route, w.flight.distance) && clearOfWorks(closures, w.flight.distance)) {
             slipOff(route, w, m, w.flight.distance + SLIP_LENGTH, handling)
           }
         } else if (!exit || exit.id !== m.refId) {
@@ -845,7 +864,7 @@ export function advanceRoadside(
     }
 
     if (m && (m.stage === 'lining-up' || m.stage === 'settling' || m.stage === 'to-port')) {
-      const goal = m.stage === 'lining-up' ? outer : defaultLane
+      const goal = openLaneBy(route.road, closures, m.stage === 'lining-up' ? outer : defaultLane, w.flight.distance)
       if (!w.manual && phase === 'cruise' && ask.lane === undefined) {
         const next = w.flight.lane + Math.sign(goal - w.flight.lane)
         let lane = w.flight.lane
@@ -963,6 +982,7 @@ export function readRoadside(
   patrols: readonly Patrol[],
   flight: FlightState,
   roadside: RoadsideState,
+  closures: readonly LaneClosure[] = [],
 ): RoadsideReadout {
   const { patrol, manoeuvre: m, request } = roadside
   const defaultLane = defaultLaneAt(route, flight.distance)
@@ -971,7 +991,8 @@ export function readRoadside(
   let yieldLane: number | null = null
   if (m?.stage === 'merging') yieldLane = outer
   else if (m && (m.stage === 'lining-up' || m.stage === 'settling')) {
-    const next = flight.lane + Math.sign((m.stage === 'lining-up' ? outer : defaultLane) - flight.lane)
+    const goal = openLaneBy(route.road, closures, m.stage === 'lining-up' ? outer : defaultLane, flight.distance)
+    const next = flight.lane + Math.sign(goal - flight.lane)
     if (next !== flight.lane) yieldLane = next
   }
 

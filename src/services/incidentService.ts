@@ -20,7 +20,7 @@ export const incidentUnderWay = (state: Pick<GameState, 'journey' | 'voyage'>): 
  * Writes down a contact and stops the ship. Nothing else about the trip is
  * touched: the destination, the hold, the fuel left and the road covered are
  * all still there. The same state back if there is no flight for it, or it has
- * had its collision already.
+ * had its collision already, or no pilot has the ship.
  *
  * A stop the ship was making for is not made and so not paid for. An offence a
  * patrol had confirmed and not yet dealt with goes with the record.
@@ -28,6 +28,8 @@ export const incidentUnderWay = (state: Pick<GameState, 'journey' | 'voyage'>): 
 export function recordContact(state: GameState, contact: Contact, now: number): GameState {
   const { journey, voyage } = state
   if (!journey || voyage?.tripId !== journey.id || voyage.rules !== 'chill' || voyage.incident) return state
+  // The autopilot never collides, whatever a screen that is a frame behind may think it saw.
+  if (journey.control !== 'manual') return state
   const { patrol } = journey.roadside
   const record = incidentOf(contact, {
     id: ledgerId.incident(journey.id, 1),
