@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import RoadView from '../RoadView'
 import { STAGE_BOX, type FlightViewProps } from '../flightView'
-import { journeyPatrols } from '../../../services/patrolService'
+import { journeyEnforcement, journeyPatrols } from '../../../services/patrolService'
 import { stationsOn } from '../../../services/stationService'
 import { roadShape } from './roadShape'
 import { Roadside } from './roadside'
 import { HighwayScene, type CameraMode } from './scene'
 import { Fleet } from './vehicles'
+import { SpeedCameras } from './speedCameras'
 import { readViewPrefs, writeViewPrefs, type ViewPrefs } from './viewPrefs'
 
 const TURN: Record<string, [number, number]> = {
@@ -62,6 +63,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
     let made: HighwayScene | null = null
     let fleet: Fleet | null = null
     let roadside: Roadside | null = null
+    let watching: SpeedCameras | null = null
     // Traffic is a new list each time it moves, which it does even while we are stopped.
     let seen = traffic.current
     let gone = false
@@ -101,10 +103,13 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       const others = (fleet = new Fleet(roadShape(route)))
       const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route)))
       road.traffic.add(others.group, sides.group)
+      const lenses = (watching = new SpeedCameras(route, road.path, journeyEnforcement(route, { seed }).cameras))
+      road.traffic.add(lenses.group)
       const place = road.place.bind(road)
       road.beforeRender = (camera) => {
         others.update(traffic.current ?? [], camera, place)
         if (readout.current) sides.update(readout.current, camera, place)
+        if (readout.current) lenses.update(readout.current.distance, place)
       }
       fit()
       watcher.observe(holder)
@@ -132,6 +137,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       canvas.removeEventListener('webglcontextlost', lost)
       fleet?.dispose()
       roadside?.dispose()
+      watching?.dispose()
       made?.dispose()
       scene.current = null
       refit.current = null
