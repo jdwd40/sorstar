@@ -5,6 +5,7 @@ A trip can be flown in real time along a highway instead of made in one jump. Th
 ## In a flight
 
 - **Travel.** With the highway on, routes are marked **highway** in the Travel tab. The booking screen shows flight time, arrival day, fuel, any shortfall and the effect on deliveries. Fuel is charged once, at launch. A trip takes one to ten minutes (Eden Prime to Ironreach Colony is 90 seconds).
+- **Road names.** Each of the 36 roads has a permanent name and route number, the same in both directions: Eden Prime to Ironreach Colony is **H-07 · Amber Run**. It shows on the booking screen, above the destination in flight and on the junction boards. Gate transit is not a road and has none.
 - **Sit back.** The autopilot flies and docks by itself. Pause and resume whenever you like. A flight carries on through tab switches and reloads.
 - **Fly.** On the open road, take control with the arrow keys, WASD or the buttons: left and right change lane, faster and brake work while held. The approach, docking, losing focus and reloading hand control back to the autopilot.
 - **Space Patrol.** Flying by hand more than 5% over the limit within sight of a patrol starts a three-second warning. Slow down in time and it costs nothing. Otherwise you are pulled over and fined 5 to 25 credits. The autopilot never speeds.

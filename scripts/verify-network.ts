@@ -10,7 +10,9 @@ import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 import { stationsOn } from '../src/services/stationService'
 import {
+  HIGHWAYS,
   HighwayDirector,
+  highwayFor,
   PORTS,
   STATION_PLANS,
   createFlight,
@@ -92,6 +94,29 @@ export function verifyNetwork(check: Check): void {
     pairs.length === 72 && PLANETS.every((planet) => PORTS[planet.id] !== undefined) && Object.keys(PORTS).length === PLANETS.length,
     `network: all ${pairs.length} directed journeys plan a road, from ${Object.keys(PORTS).length} world entries`,
   )
+
+  // --- Names --------------------------------------------------------------
+  {
+    const keys = new Set(routes.map((route) => [route.fromId, route.toId].sort().join('|')))
+    const listed = Object.keys(HIGHWAYS)
+    const all = Object.values(HIGHWAYS)
+    const codes = new Set(all.map((highway) => highway.code))
+    const names = new Set(all.map((highway) => highway.name))
+    check(
+      keys.size === 36 && listed.length === 36 && listed.every((key) => keys.has(key)) && codes.size === 36 && names.size === 36,
+      `network: all ${keys.size} roads have an entry, with ${codes.size} different route numbers and ${names.size} different names`,
+    )
+    const both = routes.filter((route) => {
+      const there = highwayFor(route.fromId, route.toId)
+      return there === highwayFor(route.toId, route.fromId) && there === HIGHWAYS[[route.fromId, route.toId].sort().join('|')]
+    }).length
+    check(both === 72, `network: each road has one number and name in both directions (${both}/72)`)
+    const pilot = highwayFor('ironreach', 'eden')
+    check(
+      pilot.code === 'H-07' && pilot.name === 'Amber Run' && highwayFor('eden', 'nowhere').name === 'Uncharted Road',
+      `network: Eden Prime to Ironreach is ${pilot.code} ${pilot.name}, and an unlisted road still reads`,
+    )
+  }
 
   // --- Connected lanes ----------------------------------------------------
   {

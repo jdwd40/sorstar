@@ -16,6 +16,7 @@ import {
   type TrafficVehicle,
 } from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
+import type { TankReading } from '../../services/propulsionService'
 import type { GameState, Journey, Ship } from '../../types/game'
 import { shipLook } from '../hangar/hulls'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
@@ -39,6 +40,8 @@ interface FlightDeckProps {
   /** What is in the hold, and how many bays it has. */
   cargo: GameState['cargo']
   capacity: number
+  /** The tank of a journey that does not meter its fuel, at a given progress. Left out on a metered one. */
+  tank?: (progress: number) => TankReading | null
   tick: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
   /** One frame on the expansion's rules, a fixed step at a time. See `GameSession.drive`. */
   drive: (step: (ms: number) => void) => void
@@ -172,6 +175,7 @@ export default function FlightDeck({
   ship: { cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull },
   cargo,
   capacity,
+  tank,
   tick,
   drive,
   onContact,
@@ -273,6 +277,7 @@ export default function FlightDeck({
             held={held}
             cargo={cargo}
             capacity={capacity}
+            tank={tank?.(now.progress)}
             paused={paused}
             status={status}
             oneKey={helm.oneKey}
