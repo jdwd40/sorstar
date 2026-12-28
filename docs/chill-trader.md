@@ -1,6 +1,6 @@
 # Chill Trader: player guide and release notes
 
-The expansion (issue #36) is **on by default**. This page says what it adds, how to turn it on and off, and what still needs checking before the default ships.
+The expansion (issue #36) is **on by default**. This page says what it adds, how to turn it on and off, and what still needs checking.
 
 ## The switch
 
@@ -34,6 +34,38 @@ The cash and cargo strip, the market's cards, terminal and trends, and the 3D ha
 
 How the numbers were chosen: [chill-balance.md](chill-balance.md).
 
+## The cab
+
+A highway flight is seen from a truck cab: road name and destination along the top, the windscreen, a warning strip, the dashboard and the controls. It changes what you see, not how the ship drives, what a trip costs or what is saved.
+
+### Choosing the view
+
+- **Cockpit** (from the driver's seat) is the usual view. **Chase** follows the ship from behind. **Simple** draws the road flat, and takes over if 3D is not available or is too slow.
+- Change view with the **Camera** button, or under **More** (on a phone, only there).
+- Also under **More**: **Reset view**, **Less motion**, **Big view** (the dashboard folds to one line), sound and volume.
+- The choice is remembered in this browser.
+
+### Driving
+
+- The **Autopilot** switch, or any arrow button or arrow key, hands the ship to you. **Left** and **Right** change lane; **Brake** and **Faster** work while held. **Space** gives the ship back.
+- **Pause** stops the flight. **More** has **Hold speed** and how long the autopilot waits before taking back an untouched ship.
+
+### Road names
+
+Each road has a permanent name and route number, the same in both directions: Eden Prime to Ironreach Colony is **H-07 · Amber Run**. It shows on the booking screen, at the top of the cab and on the junction boards. Gate transit is not a road and has none.
+
+### The dashboard
+
+| Reading | What it shows |
+| --- | --- |
+| Cargo | What is in the hold and the bays used and free. Fuel carried as cargo is listed here: it is trade goods, not ship fuel. **+N more** opens the whole list. |
+| Ship fuel | Units in the ship's tank and what they are good for. It warns when you are short or empty, and notes a planned fuel stop. |
+| Speed | Your speed and the limit. It says when you are over, or when a lower limit is coming. |
+| ETA to dock | Time left, with any delay ahead, and the day you are due. |
+| Drive | Autopilot or manual, and what the ship is doing. |
+
+A dry tank, a service visit or a collision puts its choices on the desk, with the readings on one line above them.
+
 ## When things go wrong
 
 These happen only when you fly by hand. The autopilot is never fined and does not crash or run dry on a booked trip.
@@ -63,7 +95,7 @@ These happen only when you fly by hand. The autopilot is never fined and does no
 
 ## On for everyone
 
-The default is in `readSwitch`, in `src/utils/expansion.ts`: on unless the query or the stored value is `off`. A merge to `main` deploys, through the existing workflow, so the change that made it the default is not to be merged until the operator has accepted the checks below.
+The expansion has been on by default since #82. The default is in `readSwitch`, in `src/utils/expansion.ts`: on unless the query or the stored value is `off`. A merge to `main` deploys, through the existing workflow.
 
 ## Rolling back
 
@@ -75,6 +107,8 @@ The default is in `readSwitch`, in `src/utils/expansion.ts`: on unless the query
 ## Needs a person or real hardware
 
 None of these is covered by a script, and none is marked passed.
+
+- The cab on real phones (upright and on their side), laptops and desktops: whether the road is big enough to drive by, signs can be read in time, and the dashboard reads at a glance.
 
 - Touch on a real phone, Safari and Firefox, a screen reader.
 - 30 fps on a mid-range phone and integrated graphics, 60 on desktop; frame times, draw calls and memory over many hangar visits and busy roads.
