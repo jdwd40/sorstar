@@ -64,14 +64,17 @@ type EtaNow = Pick<FlightReadout, 'docked' | 'holdingStopId' | 'crash' | 'roadsi
 /**
  * The time left to dock, or why there is none to give. A stop with no end to it
  * never shows as a countdown, and a clock that is not running never shows 0:00.
+ * `pumpMs` is the time left at a planned fuel stop, null anywhere else.
  */
-export function etaReading(now: EtaNow, etaMs: number, heldS: number, paused: boolean): EtaReading {
+export function etaReading(now: EtaNow, etaMs: number, heldS: number, paused: boolean, pumpMs: number | null = null): EtaReading {
   if (now.docked) return { kind: 'docked' }
   const road = now.roadside
   // A wreck waits for its tow, which takes it to a port that may not be the one booked.
   if (now.crash) return { kind: 'open', why: 'Waiting for recovery', thenMs: null }
   if (paused) return { kind: 'paused', ms: etaMs }
   if (road?.outOfFuel) return { kind: 'open', why: 'Out of fuel', thenMs: etaMs }
+  // A planned fuel stop ends by itself when the pump is done: `pumpMs` is how long that is. Any other berth waits for the player.
+  if (road?.atBerth && pumpMs !== null) return { kind: 'held', why: 'Refuelling', releaseMs: Math.max(0, pumpMs), thenMs: etaMs }
   if (road?.atBerth) return { kind: 'open', why: 'At the berth', thenMs: etaMs }
   if (road?.owned && road.owner === 'patrol' && road.patrolReleaseMs !== null)
     return { kind: 'held', why: 'Pulled over', releaseMs: Math.max(0, road.patrolReleaseMs), thenMs: etaMs }

@@ -47,6 +47,8 @@ interface FlightDeckProps {
   capacity: number
   /** The tank of a journey that does not meter its fuel, at a given progress. Left out on a metered one. */
   tank?: (progress: number) => TankReading | null
+  /** Ms until the ship leaves a planned fuel stop by itself, null anywhere else. */
+  pumpMs?: (now: FlightReadout) => number | null
   tick: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
   /** One frame on the expansion's rules, a fixed step at a time. See `GameSession.drive`. */
   drive: (step: (ms: number) => void) => void
@@ -183,6 +185,7 @@ export default function FlightDeck({
   cargo,
   capacity,
   tank,
+  pumpMs,
   tick,
   drive,
   onContact,
@@ -298,6 +301,7 @@ export default function FlightDeck({
               cargo={cargo}
               capacity={capacity}
               tank={tank?.(now.progress)}
+              pumpMs={pumpMs?.(now)}
               paused={paused}
               status={status}
             />
@@ -310,6 +314,7 @@ export default function FlightDeck({
               cargo={cargo}
               capacity={capacity}
               tank={tank?.(now.progress)}
+              pumpMs={pumpMs?.(now)}
               paused={paused}
               status={status}
               oneKey={helm.oneKey}

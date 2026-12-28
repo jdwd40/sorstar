@@ -17,6 +17,8 @@ import {
   speedReading,
   type EtaReading,
 } from '../src/components/flight/cockpit/readings'
+import { plannedStopLeftMs } from '../src/components/flight/cockpit/plannedStop'
+import { PUMP_MS } from '../src/flight'
 import { fuelOf, readFuel, routeNeed } from '../src/services/fuelService'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
@@ -106,7 +108,7 @@ function fly(booked: GameState, frameMs: number, each: (frame: Frame, at: number
     vehicles = director.follow(now, askOfTraffic(now, undefined))
     const etaMs = liveEtaMs(now, conditions)
     const paused = state.journey?.paused === true
-    const eta = etaReading(now, etaMs, Math.round((etaMs - now.remainingMs) / 1000), paused)
+    const eta = etaReading(now, etaMs, Math.round((etaMs - now.remainingMs) / 1000), paused, plannedStopLeftMs(state, now))
     state = each({ state, now, eta, etaMs }, at) ?? state
   }
   return state
@@ -126,6 +128,9 @@ function verifyFlight(check: Check): void {
   let lower = 0
   let delayed = 0
   let least = Infinity
+  let pumpLeft = Infinity
+  let pumping = 0
+  let pumpFrom = 0
   let parts = 0
   let part = 0
   let filled = 0
@@ -157,7 +162,15 @@ function verifyFlight(check: Check): void {
       if (eta.kind === 'docked') wrong++
       if (eta.kind === 'countdown' && (eta.ms <= 0 || eta.ms !== etaMs || fmtClock(eta.ms) === '0:00')) zero++
       if (eta.kind === 'countdown' && eta.heldS > 0) delayed++
-      if (now.roadside?.atBerth && eta.kind !== 'open') wrong++
+      // The planned stop ends by itself: a time left that only runs down, never Waiting.
+      if (now.roadside?.atBerth) {
+        if (eta.kind !== 'held' || eta.why !== 'Refuelling' || eta.releaseMs > PUMP_MS || eta.releaseMs > pumpLeft || eta.thenMs !== etaMs) wrong++
+        else {
+          pumpLeft = eta.releaseMs
+          pumping++
+          pumpFrom = Math.max(pumpFrom, eta.releaseMs)
+        }
+      } else if (eta.kind === 'held') wrong++
     }
     if (now.speed < now.speedLimit * 0.75 && now.phase === 'cruise') slowed++
     // A reload half way: the save read back says the same on every dial.
@@ -185,6 +198,10 @@ function verifyFlight(check: Check): void {
   check(
     filled === 1 && fuelSaid.has('refuel') && fuelSaid.has('ok') && !fuelSaid.has('short') && !fuelSaid.has('dry') && least > 0 && parts > frames / 2 && fmtUnits(part) !== String(Math.round(part)),
     `instruments: the tank falls in fractions of a unit (${(Math.floor(part * 1000) / 1000).toFixed(3)} is shown as ${fmtUnits(part)}; lowest ${fmtUnits(least)}), says a fuel stop is planned until the pumps fill it, once, and is fine after`,
+  )
+  check(
+    pumping > 40 && pumpFrom > PUMP_MS - 500 && pumpLeft < 500,
+    `instruments: at the planned fuel stop the clock counts the pump down, from ${(pumpFrom / 1000).toFixed(1)} s to ${(pumpLeft / 1000).toFixed(1)} s over ${pumping} frames, and never says Waiting`,
   )
   check(restored && suspended, 'instruments: read back from the save half way, and after 20 s with the tab asleep, every dial says what the state says')
 
