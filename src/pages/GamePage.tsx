@@ -173,6 +173,7 @@ export default function GamePage() {
     sell,
     waitDay,
     travel,
+    crossGate,
     bookJourney,
     tickJourney,
     setJourneyPaused,
@@ -561,6 +562,7 @@ export default function GamePage() {
             <TravelPanel
               game={game}
               travel={(id) => runAction(() => travel(id))}
+              crossGate={(id, quoteId) => runAction(() => crossGate(id, quoteId))}
               bookJourney={launch}
               onArrival={showArrival}
             />

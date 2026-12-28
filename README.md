@@ -36,6 +36,10 @@ The market shows as cards or as a sortable table (**Cards** / **Terminal**, reme
 
 The header shows cash and free bays on every screen, in flight too (`1,200 cr · 12 bays free`, or `Full · 0 free`). Press it for bays used, prepaid fuel, engine condition, what the cargo sells for and net worth.
 
+## Hypergates
+
+Part of the expansion (`?expansion=on`). Two routes also have a commercial gate, both ways: Nextera and Telos (350 cr), Straton Core and Aurelia Prime (180 cr). A crossing takes one game day and a few seconds on screen, burns no ship fuel, and is charged once, when you confirm. The booking screen sets it beside the highway: price, fuel, time, arrival day, cash left, deliveries and, with a Navigation Array, events and what your cargo should fetch. The highway still joins every pair of worlds, and with the expansion on it is the ordinary way to travel; the old instant jump is only for the switch off and for encounters already waiting in a save. The list and the tolls are in `src/services/gateService.ts`.
+
 ## Space highway pilot
 
 Player guide, settings, switching it on or off and rolling back: [docs/space-highways.md](docs/space-highways.md).

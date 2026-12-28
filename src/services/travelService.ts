@@ -93,6 +93,8 @@ export interface TravelResult {
   distanceLy?: number
   /** Credits paid for fuel at departure. */
   fuelCost?: number
+  /** Credits paid to a hypergate, instead of fuel. */
+  toll?: number
   /** Everything about the trip's fuel: used, from the tank, topped up, left. */
   fuel?: TripFuelSummary
   /** Garage work paid for on the way. */

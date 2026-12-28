@@ -5,6 +5,7 @@ import { GameSession, HEARTBEAT_MS, fuelWords, jumpLogLine, type ActionResult } 
 import { createGameStore, type AuthUser, type SessionLostReason } from '../services/gameStore'
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
 import { travel as travelService, resolveEncounter as resolveEncounterService, type TravelResult } from '../services/travelService'
+import { crossGate as crossGateService } from '../services/gateService'
 import { describeEncounter } from '../services/encounterService'
 import { rulesNow } from '../utils/expansion'
 import type { FuelChoice } from '../services/fuelService'
@@ -44,6 +45,8 @@ interface GameContextValue {
   waitDay: () => ActionResult
   travel: (destId: string) => ActionResult
   resolveEncounter: (choiceId: string) => ActionResult
+  /** Pays a hypergate toll and crosses. `quoteId` is the one the button was drawn with. */
+  crossGate: (destId: string, quoteId: string) => ActionResult
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
   acceptContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
@@ -299,6 +302,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const crossGate = useCallback(
+    (destId: string, quoteId: string): ActionResult =>
+      session.act(
+        (state) => crossGateService(state, destId, quoteId),
+        (_before, _after, r) => ({
+          icon: '🌀',
+          text: `Took the hypergate from ${r.fromName} to ${r.toName} (${r.toll} cr toll, 1 day).`,
+        }),
+        (_after, r) => ({ message: `Arrived at ${r.toName}.`, info: r }),
+      ),
+    [session],
+  )
+
   const resolveEncounter = useCallback(
     (choiceId: string): ActionResult =>
       session.act(
@@ -441,6 +457,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       waitDay,
       travel,
       resolveEncounter,
+      crossGate,
       travelUpgrade,
       acceptContract,
       deliverContract,
@@ -482,6 +499,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       waitDay,
       travel,
       resolveEncounter,
+      crossGate,
       travelUpgrade,
       acceptContract,
       deliverContract,
