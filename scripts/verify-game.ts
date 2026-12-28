@@ -51,6 +51,7 @@ import { verifyRoadUsers } from './verify-road-users'
 import { verifyRoadDrawing } from './verify-road-drawing'
 import { verifyTrafficDrawing } from './verify-traffic-drawing'
 import { verifyYards } from './verify-yards'
+import { verifyRecoveryScene } from './verify-recovery-scene'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
@@ -2146,6 +2147,7 @@ verifyRoadUsers(check)
 verifyRoadDrawing(check)
 verifyTrafficDrawing(check)
 verifyYards(check)
+verifyRecoveryScene(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
