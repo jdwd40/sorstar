@@ -6,6 +6,7 @@ import { createGameStore, type AuthUser, type SessionLostReason } from '../servi
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
 import { travel as travelService, resolveEncounter as resolveEncounterService, type TravelResult } from '../services/travelService'
 import { describeEncounter } from '../services/encounterService'
+import { rulesNow } from '../utils/expansion'
 import { buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
 import {
@@ -392,7 +393,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
-  const bookJourney = useCallback((destId: string) => session.bookJourney(destId), [session])
+  const bookJourney = useCallback((destId: string) => session.bookJourney(destId, rulesNow), [session])
   const tickJourney = useCallback(
     (input?: FlightInput, neighbours?: Neighbours) => session.tick(input, neighbours),
     [session],

@@ -791,7 +791,7 @@ async function verifyTabs(check: Check): Promise<void> {
 // --- PocketBase ----------------------------------------------------------------
 
 /** Just enough of a PocketBase server for one user and one `saves` record. */
-function fakePocketBase(options: { stampUpdated: boolean }) {
+export function fakePocketBase(options: { stampUpdated: boolean }) {
   const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
   const token = `${b64({ alg: 'none' })}.${b64({ exp: 4_000_000_000 })}.x`
   const user = { id: 'pilot1', collectionId: 'users', collectionName: 'users', email: 'pilot@example.test' }
@@ -825,7 +825,7 @@ function fakePocketBase(options: { stampUpdated: boolean }) {
   return server
 }
 
-const network = () => new Promise<void>((resolve) => setTimeout(resolve, 30))
+export const network = () => new Promise<void>((resolve) => setTimeout(resolve, 30))
 
 async function verifyPocketBase(check: Check): Promise<void> {
   const realFetch = globalThis.fetch

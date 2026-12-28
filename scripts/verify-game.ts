@@ -44,6 +44,7 @@ import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
 import { verifyRoadUsers } from './verify-road-users'
 import { verifyJourney } from './verify-journey'
+import { verifySaves } from './verify-saves'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
 import { verifySound } from './verify-sound'
@@ -2127,6 +2128,9 @@ verifyRoadUsers(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
+
+// Careers from the build before, the ledger and the steps (save version 8).
+await verifySaves(check)
 
 // The same flight with a pilot at the controls.
 verifyManual(check)
