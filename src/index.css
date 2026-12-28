@@ -678,6 +678,17 @@ input[type='number'] {
   }
 }
 @media (max-width: 21em) {
+  /* In a sheet, whatever stood side by side goes one under the other. */
+  .cab-sheet [role='group'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cab-sheet :is(label, .justify-between) {
+    flex-wrap: wrap;
+  }
+  .cab-sheet :is(select, input[type='range'], .justify-between > .min-w-0) {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
   .cockpit-instruments {
     grid-template-columns: minmax(0, 1fr);
   }
