@@ -802,9 +802,8 @@ function roadNow(route: FlightRoute, traffic: Traffic): Road {
   return traffic.road
 }
 
-/** How near behind something faster has to be for the autopilot to move over for it, and how far past before it comes back. */
-const LET_BY_REACH = 300
-const LET_BY_PAST = 120
+/** Metres further back than it need be that the autopilot aims to be behind whoever it will follow in the next lane. */
+const ENTRY_SPARE = 15
 
 /** How often, in six-second spells, a driver just ahead of a pilot stops looking properly. The calm ones never do. */
 const CARELESS_CHANCE = 0.35
@@ -1398,8 +1397,12 @@ export function autopilot(
   const braking = COMFORT_BRAKING * (ship.braking ?? 1)
   const toApproach = m.approachStart - readout.distance
 
+  // On a keep-left road the autopilot keeps left behind whatever is there and lets the timetable go (#49).
+  // It moves out only where its lane is shut or ends, and comes back as soon as it can. On the first
+  // roads it still passes and makes up time.
+  const steady = road.rules !== 'v7'
   const cruiseSpeed =
-    readout.delayMs > 200 ? Math.min(CRUISE_LIMIT, CRUISE_SPEED * (1 + readout.delayMs / CATCH_UP_MS)) : undefined
+    !steady && readout.delayMs > 200 ? Math.min(CRUISE_LIMIT, CRUISE_SPEED * (1 + readout.delayMs / CATCH_UP_MS)) : undefined
   const free = cruiseSpeed ?? CRUISE_SPEED
 
   // The nearest vehicle ahead in a lane, and how much clear road there is to it.
@@ -1422,7 +1425,7 @@ export function autopilot(
   // Counted from the outermost through lane that is open: where roadworks have the slow lane, the one inside it.
   const cruiseLane = (distance: number): number => {
     const outer = slow - (sectionAt(road, distance).shut?.[0] ?? 0)
-    return openLanes(road, distance) >= 2 ? outer - 1 : outer
+    return !steady && openLanes(road, distance) >= 2 ? outer - 1 : outer
   }
   const lookTo = Math.min(m.approachStart - 1, readout.distance + NARROWING_LOOK)
   const cruising =
@@ -1431,46 +1434,13 @@ export function autopilot(
       : steadyLane(road, Math.max(cruiseLane(readout.distance), cruiseLane(lookTo)), readout.distance, lookTo)
   // The fastest lane that stays open for the length of a pass.
   const fastest = fastLaneBetween(road, readout.distance, Math.min(route.length, readout.distance + NARROWING_LOOK))
-  const passing = phase === 'cruise' && toApproach > EXIT_PREP
-  // Keep left, pass right. Where the cruising lane is the only passing lane there is, the ship does not
-  // sit in it with something faster behind: it moves over, lets them by, and comes back out.
-  let letBy = false
-  if (
-    road.rules !== 'v7' &&
-    passing &&
-    lane >= cruising &&
-    cruising === fastest &&
-    cruising === fastLane(road, readout.distance) &&
-    cruising + 1 <= slow &&
-    laneOpenBetween(road, cruising + 1, readout.distance, lookTo) &&
-    !slowAhead(cruising + 1)
-  ) {
-    const hull = shipHull(ship)
-    // Once over, it stays over until they are well past.
-    const past = lane === cruising ? 0 : LET_BY_PAST
-    letBy = traffic.live.some(
-      (v) =>
-        (v.lane === cruising || v.from === cruising) &&
-        v.cruise > free + PASS_MARGIN &&
-        rear(v) < front(hull) + past &&
-        rear(hull) - front(v) < LET_BY_REACH,
-    )
-  }
+  const passing = !steady && phase === 'cruise' && toApproach > EXIT_PREP
   const base =
-    phase === 'departure' || phase === 'approach' || phase === 'docking'
-      ? slip
-      : toApproach < 400
-        ? slow
-        : letBy
-          ? cruising + 1
-          : cruising
+    phase === 'departure' || phase === 'approach' || phase === 'docking' ? slip : toApproach < 400 ? slow : cruising
   let want = lane
   let required = false
   if (settled) {
-    if (letBy && lane === cruising) {
-      // A courtesy: nobody is asked to make room for it.
-      want = lane + 1
-    } else if (lane > base) {
+    if (lane > base) {
       want = lane - 1
       // Off the slip, and out of a lane that is shut ahead: neither can wait.
       required = lane === slip || laneEnd(road, lane, readout.distance) < readout.distance + NARROWING_LOOK
@@ -1513,10 +1483,14 @@ export function autopilot(
   // and, when a change of lane cannot wait, of what is ahead in that lane too.
   let cap = Infinity
   const lanes = shipLanes({ ...ship, lane: go }, road)
+  const occupiedNow = [...lanes]
   if (signal !== null && required && !lanes.includes(signal)) lanes.push(signal)
   for (const inLane of lanes) {
     const lead = ahead(inLane)
-    if (lead) cap = Math.min(cap, safeSpeed(lead.gap - STANDSTILL_GAP, lead.speed, reaction, braking))
+    // For a lane it is still waiting to enter it aims a little further back than the least that would do,
+    // or it would settle exactly on the limit and never be let in.
+    const spare = inLane === signal && !occupiedNow.includes(inLane) ? ENTRY_SPARE : 0
+    if (lead) cap = Math.min(cap, safeSpeed(lead.gap - STANDSTILL_GAP - spare, lead.speed, reaction, braking))
   }
   // The slip runs out where the open road begins.
   if (lane === slip && go === slip && readout.distance < m.cruiseStart) {

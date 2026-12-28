@@ -117,7 +117,7 @@ function fly(
     lanes: new Set(),
   }
   let still = 0
-  while (!flight.docked && flight.elapsedMs < route.scheduledMs + 240_000) {
+  while (!flight.docked && flight.elapsedMs < route.scheduledMs * 2) {
     const input = director.input()
     flight = advanceFlight(route, flight, frameMs, input).state
     const now = readFlight(route, flight, input)
@@ -201,7 +201,7 @@ function flyRoadside(
     if (asked.ok) side = asked.roadside
   }
   let restedMs = 0
-  while (!flight.docked && flight.elapsedMs < route.scheduledMs + 400_000) {
+  while (!flight.docked && flight.elapsedMs < route.scheduledMs * 2 + 400_000) {
     const speeding = plan.speedFor && flight.distance >= plan.speedFor[0] && flight.distance <= plan.speedFor[1]
     if (speeding && control === 'autopilot' && !side.manoeuvre) {
       control = 'manual'
@@ -430,8 +430,9 @@ export function verifyRoads(check: Check): void {
       `roads: all 72 keep-left directions dock hands-free at 5 fps with no contact, nothing shoved, no speeding, no two vehicles sharing an id and nobody in a lane that is not there (${ok}/72${bad.length ? `; not ${bad.slice(0, 4).join(', ')}` : ''})`,
     )
     check(
-      worst <= 6 && worstShare <= 0.05 && still <= 2000,
-      `roads: on them traffic adds ${(total / 72).toFixed(2)} s on average and ${worst.toFixed(2)} s at worst (${worstId}), ${(worstShare * 100).toFixed(1)}% of a trip at most; never at rest for more than ${(still / 1000).toFixed(1)} s`,
+      // The autopilot keeps left and follows (#49): behind the slowest hauler all the way it takes 60% longer.
+      worstShare <= 0.9 && still <= 2000,
+      `roads: on them keeping left behind slower traffic adds ${(total / 72).toFixed(2)} s on average and ${worst.toFixed(2)} s at worst (${worstId}), ${(worstShare * 100).toFixed(1)}% of a trip at most; never at rest for more than ${(still / 1000).toFixed(1)} s`,
     )
     check(
       oncoming >= 30 && inTunnel === 0,

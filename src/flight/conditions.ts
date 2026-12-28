@@ -185,6 +185,12 @@ const CLEAR_AFTER_MS: Record<Exclude<RoadEventKind, 'congestion'>, number> = {
   roadworks: 90_000,
   closure: 90_000,
 }
+/**
+ * What following slower traffic in the left lane adds to the open road's share of the timetable,
+ * usually and at worst. Measured over 216 autopilot journeys: median 0.31, 0.86 at most.
+ */
+const FOLLOWING_USUALLY = 0.3
+const FOLLOWING_AT_WORST = 0.9
 /** No more than this many things in the way on one journey. */
 const MOST_EVENTS = 2
 /**
@@ -264,8 +270,10 @@ export interface RouteConditions {
   demand: { origin: number; destination: number }
   level: 'quiet' | 'usual' | 'busy'
   events: RoadEvent[]
-  /** Seconds a ship on the timetable can expect to lose to all of it: the least and the most. */
+  /** Seconds a ship left to the autopilot can expect to arrive behind the timetable: the least and the most. */
   delayS: [number, number]
+  /** And what it usually comes to. */
+  usualDelayS: number
   /** One line for a booking screen. */
   headline: string
 }
@@ -313,6 +321,10 @@ export function routeConditions(route: FlightRoute, seed: number, options: Condi
     events.sort((a, b) => a.start - b.start)
   }
   const cost = events.reduce((sum, event) => sum + event.delayS, 0)
+  const road = route.profile[2]
+  // On the first roads the autopilot still passes: following costs it nothing.
+  const openS =
+    route.rules === 'v7' ? 0 : (standardMsAtDistance(route, road.endDistance) - standardMsAtDistance(route, road.startDistance)) / 1000
   const level = demandStep(peak) > 0 ? 'busy' : demandStep(Math.min(origin, destination)) < 0 && demandStep(peak) <= 0 && peak < 0.8 ? 'quiet' : 'usual'
   const traffic = level === 'busy' ? 4 : level === 'usual' ? 2 : 1
   const period = periodAt(hour)
@@ -323,7 +335,10 @@ export function routeConditions(route: FlightRoute, seed: number, options: Condi
     demand: { origin, destination },
     level,
     events,
-    delayS: [Math.round(cost * 0.5), Math.round(cost * 1.5 + traffic)],
+    // The autopilot keeps left behind whatever is there (#49): with nothing ahead it is on time, behind
+    // the slowest hauler all the way it takes most of the open road again.
+    delayS: [Math.round(cost * 0.5), Math.round(cost * 1.5 + traffic + openS * FOLLOWING_AT_WORST)],
+    usualDelayS: Math.round(cost + openS * FOLLOWING_USUALLY),
     headline: `${PERIOD_NAME[period]}, ${level === 'busy' ? 'busy roads' : level === 'quiet' ? 'quiet roads' : 'the usual traffic'}${things.length ? `; ${things.join(' and ')} on the way` : ''}`,
   }
 }
@@ -349,6 +364,10 @@ export function shutLanes(road: Road, event: RoadEvent): number[] {
   return out
 }
 
+/** The live estimate takes no pace from the first seconds of a trip, and never more than this much over the timetable. */
+const ETA_SETTLE_MS = 20_000
+const ETA_PACE_MOST = 1.7
+
 /** The next event ahead whose first board the ship has reached, for a warning. */
 export function eventAhead(events: readonly RoadEvent[], distance: number, elapsedMs: number): RoadEvent | null {
   return eventsNow(events, elapsedMs).find((event) => distance >= event.warnAt && distance < event.end) ?? null
@@ -359,13 +378,16 @@ export function eventAhead(events: readonly RoadEvent[], distance: number, elaps
  * own pace, and what is still in the way ahead. Milliseconds.
  */
 export function liveEtaMs(
-  readout: Pick<FlightReadout, 'remainingMs' | 'distance' | 'elapsedMs'>,
+  readout: Pick<FlightReadout, 'remainingMs' | 'distance' | 'elapsedMs'> & { delayMs?: number },
   conditions: Pick<RouteConditions, 'events'>,
 ): number {
+  // What is left takes as much longer than the timetable as the trip has so far.
+  const late = Math.max(0, readout.delayMs ?? 0)
+  const pace = readout.elapsedMs > ETA_SETTLE_MS && late < readout.elapsedMs ? Math.min(ETA_PACE_MOST, readout.elapsedMs / (readout.elapsedMs - late)) : 1
   const ahead = eventsNow(conditions.events, readout.elapsedMs).filter((event) => event.end > readout.distance)
   const cost = ahead.reduce((sum, event) => {
     const left = Math.min(1, (event.end - Math.max(readout.distance, event.start)) / (event.end - event.start))
     return sum + event.delayS * left
   }, 0)
-  return readout.remainingMs + cost * 1000
+  return readout.remainingMs * pace + cost * 1000
 }
