@@ -115,11 +115,18 @@ export function verifyRoadDrawing(check: Check): void {
     const through: [number, number] = [slip - HALF, slip * lanes + HALF]
     const far = slip * lanes + 15 + 60
     for (const arriving of [true, false]) {
-      const model = buildPort(kit, PLANET_MAP[id], arriving, lanes).model
+      const { model, life } = buildPort(kit, PLANET_MAP[id], arriving, lanes)
       let hits = blocked(model, through, [LOW, 24], 1300, -1300)
       hits += blocked(model, [far + 1, far + 30 * lanes - 1], [5, 30], 1300, -1300)
       hits += blocked(model, [-HALF, HALF], [LOW, HIGH], arriving ? 1300 : 45, arriving ? -45 : -1300)
       if (arriving) hits += blocked(model, [-30 - HALF, -30 + HALF], [LOW, HIGH], 400, -61)
+      // And whatever its cranes and carts are doing.
+      for (let ms = 0; ms < 40_000; ms += 1700) {
+        life.update(ms, false)
+        hits += blocked(life.group, through, [LOW, 24], 1300, -1300)
+        hits += blocked(life.group, [-HALF, HALF], [LOW, HIGH], 1300, -1300)
+        if (arriving) hits += blocked(life.group, [-30 - HALF, -30 + HALF], [LOW, HIGH], 400, -61)
+      }
       port += hits
     }
   }

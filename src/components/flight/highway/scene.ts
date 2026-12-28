@@ -28,6 +28,7 @@ import type { ShipLook } from '../../hangar/hulls'
 import { buildShip, type ShipModel } from '../../hangar/shipModel'
 import { planetStyle } from '../../ui/planetStyle'
 import { Kit, sequence } from './kit'
+import { LIFE_RANGE, type PortLife } from './portLife'
 import { buildPort } from './ports'
 import { createRoadPath, type RoadPath, type RoadPoint } from './roadPath'
 import { LAMP_GAP, RoadSections } from './roadSections'
@@ -35,6 +36,7 @@ import { smooth } from './roadShape'
 import { boardHeight, gantry as keepLeftGantry, roadWorks } from './roadWorks'
 import { stageScenery } from './stages'
 import type { Way } from './vehicles'
+import { newStrain, strained, type Strain } from '../viewChoice'
 
 export type CameraMode = 'chase' | 'forward'
 
@@ -53,6 +55,14 @@ const LAMP = 2200
 
 /** A world further off than this is drawn this far off, and as much smaller: the same to look at, and in range. */
 const WORLD_RANGE = 30_000
+
+/**
+ * Scenery is first drawn this much later on a device that struggles, and the
+ * great clouds of a quiet stretch, which are the dearest thing in the sky, not
+ * at all. Signs, bridges, tunnels and ports are not scenery.
+ */
+const LATER = 0.45
+const CLOUDS = 10_000
 
 const DUST = 140
 const DUST_RUN = 700
@@ -77,8 +87,13 @@ export class HighwayScene {
   readonly path: RoadPath
   private readonly sections: RoadSections
   private readonly ship: ShipModel
-  private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number }[] = []
+  private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number; scenery: boolean }[] = []
+  private thin = false
+  private strain: Strain = newStrain()
+  /** Called once, if the frames are too slow for all of the detail. */
+  onStrain?: () => void
   private readonly worlds: { distance: number; lateral: number; world: Object3D; hangs: Vector3 }[] = []
+  private readonly lives: { distance: number; life: PortLife }[] = []
   private readonly stars: Points
   private readonly dust: Points
   private readonly dustSeeds: { at: number; lateral: number; height: number }[] = []
@@ -131,6 +146,7 @@ export class HighwayScene {
       [dock, route.length],
     ] as const) {
       this.worlds.push({ distance, lateral: slip, world: port.world, hangs: port.hangs })
+      this.lives.push({ distance, life: port.life })
       scene.add(port.world)
     }
 
@@ -146,7 +162,7 @@ export class HighwayScene {
     for (const sign of route.signs) this.buildSign(sign)
     this.buildRings(planetStyle(to).rim)
     for (const { distance, model, range } of roadWorks(kit, route, this.path)) this.landmark(distance, model, range)
-    for (const { distance, model, range } of stageScenery(kit, route)) this.landmark(distance, model, range)
+    for (const { distance, model, range } of stageScenery(kit, route)) this.landmark(distance, model, range, 0, true)
 
     this.ship = buildShip(kit, look)
     scene.add(this.ship.model)
@@ -156,8 +172,8 @@ export class HighwayScene {
     scene.add(this.stars, this.dust)
   }
 
-  private landmark(distance: number, model: Object3D, range: number, lateral = 0): void {
-    this.landmarks.push({ distance, model, range, lateral })
+  private landmark(distance: number, model: Object3D, range: number, lateral = 0, scenery = false): void {
+    this.landmarks.push({ distance, model, range, lateral, scenery })
     this.scene.add(model)
   }
 
@@ -305,6 +321,18 @@ export class HighwayScene {
     this.stale = true
   }
 
+  /**
+   * All of the detail, or only what a pilot needs. Distant scenery, the dust and
+   * the bustle of the ports go; the road, its signs, lamps, hazards and traffic
+   * stay. It is never put back during a flight, so nothing comes and goes.
+   */
+  setDetail(full: boolean): void {
+    if (full || this.thin) return
+    this.thin = true
+    this.dust.visible = false
+    this.stale = true
+  }
+
   resize(width: number, height: number, pixelRatio: number): void {
     if (width < 1 || height < 1) return
     this.renderer.setPixelRatio(Math.min(pixelRatio, MAX_PIXEL_RATIO))
@@ -322,7 +350,7 @@ export class HighwayScene {
   /** Less movement: no leaning into bends and nothing rushing past close by. */
   setCalm(calm: boolean): void {
     this.calm = calm
-    this.dust.visible = !calm
+    this.dust.visible = !calm && !this.thin
     this.stale = true
   }
 
@@ -351,6 +379,10 @@ export class HighwayScene {
 
   /** Draws the flight as it is now. Cheap when nothing has changed. */
   draw(now: FlightReadout, at: number): void {
+    if (!this.thin && strained(this.strain, at)) {
+      this.setDetail(false)
+      this.onStrain?.()
+    }
     const { drawn, path } = this
     const still = now.distance === drawn.distance && now.lateral === drawn.lateral
     if (still && !this.stale && Math.abs(drawn.sway - now.lateral) < 0.01 && Math.abs(drawn.roll) < 0.001) return
@@ -369,8 +401,8 @@ export class HighwayScene {
 
     this.centre = path.at(now.distance)
     this.sections.update(now.distance, this.centre, Math.abs(this.look.yaw) > 0.2)
-    for (const { distance, model, range, lateral } of this.landmarks) {
-      model.visible = Math.abs(distance - now.distance) < range
+    for (const { distance, model, range, lateral, scenery } of this.landmarks) {
+      model.visible = Math.abs(distance - now.distance) < (scenery && this.thin ? (range > CLOUDS ? 0 : range * LATER) : range)
       if (model.visible) this.place(model, distance, lateral, 0)
     }
     for (const { distance, lateral, world, hangs } of this.worlds) {
@@ -379,6 +411,10 @@ export class HighwayScene {
       const nearer = Math.min(1, WORLD_RANGE / world.position.length())
       world.position.multiplyScalar(nearer)
       world.scale.setScalar(nearer)
+    }
+    for (const { distance, life } of this.lives) {
+      life.group.visible = Math.abs(distance - now.distance) < LIFE_RANGE
+      if (life.group.visible) life.update(now.elapsedMs, this.calm || this.thin)
     }
     this.place(this.ship.model, now.distance, now.lateral, 0)
     this.ship.model.rotateZ(drawn.roll)

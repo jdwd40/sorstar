@@ -173,3 +173,38 @@ export function paceAction(
 
 /** The pixel ratio to step down to, from the 1.5 the 3D view stops at. */
 export const softerPixelRatio = (deviceRatio: number): number => Math.min(deviceRatio, 1.5) * SOFTER
+
+/** Slower than about 27 frames a second is a strain. A screen or a battery saver that stops at 30 is not. */
+const STRAIN_MS = 37
+/** It takes this many frames in a row, mostly slow, and the first pictures after a start are not counted. */
+const STRAIN_FRAMES = 90
+
+/** Frames seen by the 3D view itself, which sheds its costly extras well before it is too slow to fly on. */
+export interface Strain {
+  startedAt: number | null
+  lastAt: number
+  frames: number
+  slow: number
+}
+
+export const newStrain = (): Strain => ({ startedAt: null, lastAt: 0, frames: 0, slow: 0 })
+
+/**
+ * Takes in the time of one more frame, and is true once the view is under
+ * strain. The visible picture is never made smaller for it: see `paceAction`
+ * for what comes next if this was not enough. A gap of a second or more is a
+ * hidden tab or a stall, not a frame.
+ */
+export function strained(seen: Strain, at: number): boolean {
+  const gap = at - seen.lastAt
+  seen.lastAt = at
+  if (seen.startedAt === null) seen.startedAt = at
+  if (at - seen.startedAt < WARM_UP_MS || gap <= 0 || gap >= 1000) return false
+  seen.frames++
+  if (gap > STRAIN_MS) seen.slow++
+  // A slow device draws fewer frames, and is not kept waiting for all of them.
+  if (seen.frames < STRAIN_FRAMES && !(seen.frames >= 24 && seen.slow === seen.frames)) return false
+  const hard = seen.slow > seen.frames * 0.6
+  seen.frames = seen.slow = 0
+  return hard
+}

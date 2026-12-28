@@ -3,8 +3,10 @@ import {
   drawsInSoftware,
   judgeFrame,
   newFrameWatch,
+  newStrain,
   paceAction,
   softerPixelRatio,
+  strained,
   type Pace,
 } from '../src/components/flight/viewChoice'
 
@@ -97,5 +99,24 @@ export function verifyView(check: (cond: boolean, label: string) => void): void 
       'WebKit WebGL',
     ].some(drawsInSoftware),
     'view: graphics chips are not taken for software',
+  )
+
+  // Before any of that, the 3D view sheds its own extras.
+  const shedsAt = (gaps: number[]): number | null => {
+    const seen = newStrain()
+    let at = 1000
+    strained(seen, at)
+    for (const gap of gaps) if (strained(seen, (at += gap))) return at - 1000
+    return null
+  }
+  check(
+    [1000 / 120, 1000 / 60, 1000 / 30, 35].every((gap) => shedsAt(steady(gap, 60_000)) === null),
+    'view: a steady 30 frames a second or better keeps all of its detail',
+  )
+  const mixed = Array.from({ length: 2000 }, (_, i) => (i % 2 ? 16 : 50))
+  check(shedsAt(mixed) === null && shedsAt([...steady(16, 8000), 900, 4000, ...steady(16, 20_000)]) === null, 'view: nor do uneven frames, a stall or a hidden tab cost it any')
+  check(
+    [42, 60, 100, 417].every((gap) => (shedsAt(steady(gap, 60_000)) ?? Infinity) <= (play(steady(gap, 60_000)).find((v) => v.pace !== 'fine')?.at ?? 60_000) + 5000),
+    'view: a slow device loses distant detail about when, or long before, its picture is made softer',
   )
 }
