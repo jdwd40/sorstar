@@ -28,6 +28,8 @@ export type { StationService }
 export const SERVICE_NAME: Record<StationService, string> = {
   fuel: 'Fuel depot',
   garage: 'Garage',
+  shop: 'Shop',
+  freight: 'Freight board',
 }
 
 export interface Station {
@@ -39,14 +41,18 @@ export interface Station {
   berthDistance: number
 }
 
+/** What every stop has besides, on the expansion's roads. */
+const ALSO_THERE: readonly StationService[] = ['shop', 'freight']
+
 /** The stops on this road, in the order the ship comes to them. */
 export function stationsOn(route: FlightRoute): Station[] {
   const there = STATION_PLANS[`${route.fromId}|${route.toId}`]
+  const keepLeft = route.rules === 'keep-left'
   const plans = there ?? STATION_PLANS[`${route.toId}|${route.fromId}`] ?? []
   return plans
     .flatMap(({ name, services, exit: number }) => {
       const exit = route.exits[there ? number - 1 : route.exits.length - number]
-      return exit ? [{ exitId: exit.id, name, services, exit, berthDistance: exit.distance + SLIP_LENGTH }] : []
+      return exit ? [{ exitId: exit.id, name, services: keepLeft ? [...services, ...ALSO_THERE] : services, exit, berthDistance: exit.distance + SLIP_LENGTH }] : []
     })
     .sort((a, b) => a.exit.distance - b.exit.distance)
 }
@@ -93,17 +99,39 @@ function change(state: GameState, ask: (journey: Journey) => ReturnType<typeof c
   return { state: { ...state, journey: { ...journey, roadside: answer.roadside } } }
 }
 
-/** Asks to call at a stop still ahead. The ship takes the exit by itself, whoever is flying. */
-export function requestStation(state: GameState, exitId: string): Change {
-  return change(state, (journey) => {
-    const route = journeyRoute(journey)
-    if (!stationAt(route, exitId)) return { ok: false, reason: 'There is no stop at that exit.' }
-    return requestExit(route, journey.flight, journey.roadside, exitId, flightHandling(state))
-  })
+/** Whether the player stays at a stop the plan makes anyway. Null if the plan makes no such stop. */
+function planToStay(state: GameState, exitId: string | null, stay: boolean): Change | null {
+  const { journey, voyage } = state
+  const fuel = voyage?.fuel
+  if (!journey || !voyage || !fuel?.stops.some((s) => s.exitId === exitId && !s.done)) return null
+  return { state: { ...state, voyage: { ...voyage, fuel: { ...fuel, stay } } } }
 }
 
-/** Flies on after all. Possible until the ship is on the slip road. */
-export const cancelStation = (state: GameState): Change => change(state, ({ roadside }) => cancelExit(roadside))
+/**
+ * Asks to call at a stop still ahead. The ship takes the exit by itself, whoever
+ * is flying. At a stop the fuel plan makes anyway, it asks to stay there.
+ */
+export function requestStation(state: GameState, exitId: string): Change {
+  return (
+    planToStay(state, exitId, true) ??
+    change(state, (journey) => {
+      const route = journeyRoute(journey)
+      if (!stationAt(route, exitId)) return { ok: false, reason: 'There is no stop at that exit.' }
+      return requestExit(route, journey.flight, journey.roadside, exitId, flightHandling(state))
+    })
+  )
+}
 
-/** Leaves the berth, for nothing. The ship goes as soon as there is a gap. */
-export const leaveStation = (state: GameState): Change => change(state, ({ roadside }) => leaveBerth(roadside))
+const nextPlanned = (state: GameState): string | null => state.voyage?.fuel?.stops.find((s) => !s.done)?.exitId ?? null
+
+/** Flies on after all. Possible until the ship is on the slip road. A stop needed for fuel is still made, and left at once. */
+export const cancelStation = (state: GameState): Change =>
+  planToStay(state, state.journey?.roadside.request ?? nextPlanned(state), false) ?? change(state, ({ roadside }) => cancelExit(roadside))
+
+/** Leaves the berth, for nothing. The ship goes as soon as there is a gap. Asking to stay was for this stop, not the next. */
+export function leaveStation(state: GameState): Change {
+  const left = change(state, ({ roadside }) => leaveBerth(roadside))
+  const { voyage } = left.state
+  if (left.error || !voyage?.fuel?.stay) return left
+  return { state: { ...left.state, voyage: { ...voyage, fuel: { ...voyage.fuel, stay: false } } } }
+}

@@ -71,6 +71,13 @@ export const SHIP_HALF_LENGTH = 20
 
 /** Where the autopilot takes over for a requested exit, before the slip road. */
 export const EXIT_APPROACH = 1_900
+/** The same for a stop the trip cannot do without: room to come across from the furthest lane. */
+export const PLANNED_APPROACH = 4_000
+/** How long the autopilot rests at a planned stop: hose on, tank filled, hose off. */
+export const PUMP_MS = 6_000
+/** How firmly a ship not yet in the slow lane holds back from a planned exit, in m/s². */
+const HOLD_BACK = 20
+
 /** Slack on top of braking distance before a stop may be booked. */
 export const STOP_MARGIN = 50
 
@@ -168,6 +175,14 @@ export interface RoadsideInput {
   effortLimit?: number
   /** Lets a pilot fly past `effortLimit`. The autopilot never does. */
   mayRunDry?: boolean
+  /**
+   * Exits the approved trip cannot do without. The ship asks for each by itself,
+   * slows down rather than miss one, and leaves the berth when the pump is done.
+   * A patrol waits its turn: the ship is stopped once it is back on the road.
+   */
+  itinerary?: readonly string[]
+  /** At a planned stop, wait for the player after all. */
+  stay?: boolean
   wallet: Wallet
 }
 
@@ -518,14 +533,17 @@ function calmTicks(
   flight: FlightState,
   roadside: RoadsideState,
   ticks: number,
+  /** The next planned exit, and whether the ship leaves a berth by itself. */
+  planned: RouteExit | undefined,
+  leaves: boolean,
 ): number {
   const { patrol, manoeuvre: m, request } = roadside
   if (patrol.offence || patrol.mustComply || patrol.watches.length > 0) return 1
   // A voluntary berth waits as long as the player likes.
-  if (m) return m.owner === 'service' && m.stage === 'holding' && !m.leave ? ticks : 1
+  if (m) return m.owner === 'service' && m.stage === 'holding' && !m.leave && !leaves ? ticks : 1
   let clear = Infinity
   const exit = exitOf(route, request)
-  if (exit) clear = exit.distance - EXIT_APPROACH - flight.distance
+  if (exit) clear = exit.distance - (exit === planned ? PLANNED_APPROACH : EXIT_APPROACH) - flight.distance
   for (const p of watching) if (flight.distance <= p.to) clear = Math.min(clear, p.from - flight.distance)
   return Math.min(ticks, Math.max(1, Math.floor(clear / TICK_REACH)))
 }
@@ -622,10 +640,33 @@ export function advanceRoadside(
   /** Whether the autopilot is flying through traffic, and so picks its own lane once it has the ship. */
   const steered = input.autopilot?.lane !== undefined
 
+  const leaves = (m: Manoeuvre): boolean =>
+    m.owner === 'service' && !input.stay && (input.itinerary ?? []).includes(m.refId)
+  const itinerary = (input.itinerary ?? []).flatMap((id) => exitOf(route, id) ?? [])
+
   for (let i = 0; i < ticks; i++) {
     // --- Who has the ship ---
+    // In order: a planned stop near enough to be missed, the patrol, any other exit.
     let m: Manoeuvre | null = w.manoeuvre
-    if (w.patrol.offence && (!m || m.stage === 'settling' || (m.owner === 'service' && m.stage === 'lining-up'))) {
+    const planned =
+      itinerary.length === 0 || (m?.owner === 'service' && m.stage !== 'lining-up' && m.stage !== 'settling')
+        ? undefined
+        : itinerary.find((e) => e.distance > w.flight.distance || (m?.stage === 'lining-up' && e.id === m.refId))
+    if (planned && w.request === null) w.request = planned.id
+    const near = planned !== undefined && w.request === planned.id && planned.distance - w.flight.distance <= PLANNED_APPROACH
+    // A pull-over begun now would still be going on when the exit came up.
+    const pressing =
+      planned !== undefined &&
+      w.request === planned.id &&
+      planned.distance - w.flight.distance <= PLANNED_APPROACH + SLIP_LENGTH + MERGE_LENGTH
+    if (pressing && m?.owner === 'patrol' && m.stage === 'lining-up') {
+      finish(w, m)
+      m = null
+    }
+    if (near && (!m || m.stage === 'settling')) {
+      if (m) finish(w, m)
+      enter(w, 'service', planned.id, 'lining-up')
+    } else if (w.patrol.offence && !pressing && (!m || m.stage === 'settling' || (m.owner === 'service' && m.stage === 'lining-up'))) {
       if (m) finish(w, m)
       enter(w, 'patrol', w.patrol.offence.id, 'lining-up')
     } else if (!m || m.stage === 'settling') {
@@ -641,7 +682,7 @@ export function advanceRoadside(
     const gone =
       !exit ||
       w.flight.distance >= exit.distance ||
-      ((!m || m.stage === 'settling') && w.flight.distance > lastCall(route, { ...w.flight, handling }, exit))
+      (exit !== planned && (!m || m.stage === 'settling') && w.flight.distance > lastCall(route, { ...w.flight, handling }, exit))
     if (w.request !== null && !taking && gone) {
       w.events.push({ type: 'exit-missed', exitId: w.request })
       w.request = null
@@ -685,7 +726,7 @@ export function advanceRoadside(
           enter(w, m.owner, m.refId, 'holding')
           if (m.owner === 'patrol') settle(w, input.wallet, 'roadside')
         } else if (m.stage === 'holding') {
-          if (m.owner === 'service' ? m.leave : m.stageMs >= PATROL_HOLD_MS) enter(w, m.owner, m.refId, 'waiting')
+          if (m.owner === 'service' ? m.leave || (leaves(m) && m.stageMs >= PUMP_MS) : m.stageMs >= PATROL_HOLD_MS) enter(w, m.owner, m.refId, 'waiting')
         } else if (held && m.stage === 'waiting' && m.stageMs % GAP_POLL_MS === 0) {
           const around = nearby(input, w.flight, i)
           if (
@@ -718,7 +759,7 @@ export function advanceRoadside(
     if (i > 0 || (ask.releaseStopId !== undefined && isManoeuvreStop(ask.releaseStopId))) ask.releaseStopId = undefined
 
     // Stretches where nothing here can happen go to the flight model whole.
-    const calm = calmTicks(route, w.manual ? patrols : [], w.flight, { patrol: w.patrol, manoeuvre: m, request: w.request }, ticks - i)
+    const calm = calmTicks(route, w.manual ? patrols : [], w.flight, { patrol: w.patrol, manoeuvre: m, request: w.request }, ticks - i, planned, m !== null && leaves(m))
     if (calm > 1) {
       const step = advanceFlight(route, w.flight, calm * TICK_MS, ask)
       w.flight = m ? onSlip(route, step.state, m) : step.state
@@ -746,6 +787,10 @@ export function advanceRoadside(
         const around = next === lane ? [] : nearby(input, w.flight, i)
         const cap = m.stageMs < PACING_MAX_MS ? pacing(w.flight, next, around) : null
         if (cap !== null) ask.speedCap = Math.min(ask.speedCap ?? cap, cap)
+        if (planned && m.stage === 'lining-up' && planned.id === m.refId && !(next === lane && centred)) {
+          const room = Math.max(0, planned.distance - 4 * SHIP_HALF_LENGTH - w.flight.distance)
+          ask.speedCap = Math.min(ask.speedCap ?? Infinity, Math.sqrt(2 * HOLD_BACK * room))
+        }
         if (next !== lane && centred && m.stageMs % GAP_POLL_MS === 0) {
           const crossing = LANE_WIDTH / (LATERAL_SPEED * (handling ?? UNLADEN).slide) + 1
           const clear =
