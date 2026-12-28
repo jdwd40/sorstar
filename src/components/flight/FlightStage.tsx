@@ -96,7 +96,7 @@ export default function FlightStage(props: StageProps) {
             fallback={
               <>
                 {road}
-                <div className="mt-2 h-10" />
+                <div className="mt-2 h-11" />
               </>
             }
           >
@@ -110,14 +110,14 @@ export default function FlightStage(props: StageProps) {
         <>
           <p
             role="status"
-            className={simple ? 'mt-2 flex min-h-10 items-center pr-16 text-xs text-slate-200' : 'sr-only'}
+            className={simple ? 'mt-2 flex min-h-11 items-center pr-16 text-xs text-slate-200' : 'sr-only'}
           >
             {fallback && NOTICE[fallback]}
           </p>
           {/* One button in one place for both views, so it keeps the keyboard when they change. */}
           <button
             onClick={change}
-            className="absolute bottom-0 right-0 min-h-10 w-[3.625rem] rounded-lg bg-slate-800/70 px-1 text-xs font-semibold text-slate-200 hover:bg-slate-700/70"
+            className="absolute bottom-0 right-0 min-h-11 w-[3.625rem] rounded-lg bg-slate-800/70 px-1 text-xs font-semibold text-slate-200 hover:bg-slate-700/70"
           >
             {simple ? '3D view' : 'Simple view'}
           </button>
