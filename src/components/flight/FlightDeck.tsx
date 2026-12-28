@@ -26,7 +26,7 @@ import Instruments from './cockpit/Instruments'
 import MoreMenu from './cockpit/MoreMenu'
 import RoadLabel from './cockpit/RoadLabel'
 import SafetyStrip from './cockpit/SafetyStrip'
-import { useFlightView } from './cockpit/useFlightView'
+import { NEXT_VIEW, VIEW_LABEL, useFlightView } from './cockpit/useFlightView'
 import FlightStage from './FlightStage'
 import { AutopilotSwitch, HelmButtons, HelmNote, HelmSettings } from './ManualControls'
 import { cameraSigns } from '../../flight'
@@ -247,7 +247,7 @@ export default function FlightDeck({
   const held = Math.round((eta - now.remainingMs) / 1000)
 
   const helmProps = { helm, route, now, paused }
-  // A stop, a dry tank or a collision asks for an answer: it takes the instruments' place.
+  // A stop, a dry tank or a collision asks for an answer: it goes on the desk, under the readings on one line.
   const call = recovery ? recovery(now) : (rescue ?? (visiting ? stops?.(now) : null))
 
   return (
@@ -273,21 +273,20 @@ export default function FlightDeck({
         {!recovery && <SafetyStrip route={route} now={now} conditions={conditions} paused={paused} cameras={cameras} />}
 
         <div className="cab-desk">
-          {call || (
-            <Instruments
-              now={now}
-              journey={journey}
-              eta={eta}
-              held={held}
-              cargo={cargo}
-              capacity={capacity}
-              tank={tank?.(now.progress)}
-              paused={paused}
-              status={status}
-              oneKey={helm.oneKey}
-              bare={bare}
-            />
-          )}
+          <Instruments
+            now={now}
+            journey={journey}
+            eta={eta}
+            held={held}
+            cargo={cargo}
+            capacity={capacity}
+            tank={tank?.(now.progress)}
+            paused={paused}
+            status={status}
+            oneKey={helm.oneKey}
+            bare={bare || Boolean(call)}
+          />
+          {call && <div className="mt-1.5">{call}</div>}
         </div>
         <span role="status" className="sr-only">
           {status}
@@ -312,6 +311,15 @@ export default function FlightDeck({
             >
               {paused ? <IconPlay className="h-4 w-4" /> : <IconPause className="h-4 w-4" />}
               {paused ? 'Resume' : 'Pause'}
+            </button>
+            <button
+              type="button"
+              onClick={() => view.pick(NEXT_VIEW[view.view])}
+              title={`Change to ${VIEW_LABEL[NEXT_VIEW[view.view]]}`}
+              className="btn-ghost hidden min-h-12 !px-2 text-sm sm:block"
+            >
+              <span className="block text-[11px] font-normal leading-tight text-slate-300">Camera</span>
+              <span className="block leading-tight">{VIEW_LABEL[view.view]}</span>
             </button>
             <MoreMenu view={view} bare={bare} setBare={setBare} soundOn={soundOn} setSoundOn={setSoundOn}>
               <HelmSettings helm={helm} />
