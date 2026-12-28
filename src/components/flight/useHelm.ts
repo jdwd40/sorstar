@@ -22,7 +22,7 @@ import {
   type Helm,
   type PilotAction,
 } from '../../flight/manual'
-import { journeyRoute } from '../../services/journeyService'
+import { journeyRoute, rulesOf } from '../../services/journeyService'
 import type { Journey } from '../../types/game'
 
 /** The longest one frame can move the controls by. A stall is not a long press. */
@@ -82,6 +82,12 @@ function savedIdle(): IdleChoice {
 export interface HelmControls {
   /** The pilot has the ship. */
   manual: boolean
+  /**
+   * The one-key helm (#50): any flight key takes the ship, Space and idle time give it back, and
+   * the pilot is warned of what is beside and ahead. Only on a journey booked on the chill rules;
+   * the first roads keep the helm they had.
+   */
+  oneKey: boolean
   status: HelmStatus
   /**
    * Moves the flight on one frame, flown by whoever has the ship. `autopilot` is
@@ -176,23 +182,24 @@ export function useHelm(
     if (helm.current && ship && canFlyManually(route, ship.distance)) {
       const step = flyByHand(route, helm.current, held.current, ship, neighbours, journey.paused ? 0 : elapsed, {
         road: road.current,
-        idleLimitMs: idleLimit.current,
-        mayTouch: CRASHES_ON && journey.rules === 'chill',
+        idleLimitMs: rulesOf(journey) === 'chill' ? idleLimit.current : null,
+        mayTouch: CRASHES_ON && rulesOf(journey) === 'chill',
       })
       helm.current = step.helm
       input = step.input
       signal.current = step.signal
-      const leftMs = idleLimit.current === null ? Infinity : idleLimit.current - (step.helm.idleMs ?? 0)
+      const warned = rulesOf(journey) === 'chill'
+      const leftMs = !warned || idleLimit.current === null ? Infinity : idleLimit.current - (step.helm.idleMs ?? 0)
       const next: HelmStatus = {
         waiting: step.signal === null ? null : (step.signal - ship.lane) * route.road.outward < 0 ? 'left' : 'right',
         edge: step.helm.edge,
         easing: step.easing,
         speedHold: step.helm.speedHold,
         speed: Math.round(step.helm.speed),
-        blindLeft: step.blindSpot.left,
-        blindRight: step.blindSpot.right,
-        closing: step.closing === null ? null : Math.round(step.closing / 10) * 10,
-        laneEnds: step.laneEnds === null ? null : Math.ceil(step.laneEnds / 100) * 100,
+        blindLeft: warned && step.blindSpot.left,
+        blindRight: warned && step.blindSpot.right,
+        closing: !warned || step.closing === null ? null : Math.round(step.closing / 10) * 10,
+        laneEnds: !warned || step.laneEnds === null ? null : Math.ceil(step.laneEnds / 100) * 100,
         handBackIn: leftMs <= IDLE_NOTICE_S * 1000 ? Math.max(0, Math.ceil(leftMs / 1000)) : null,
       }
       // Left alone for as long as the pilot chose: the autopilot has it again, from the next frame.
@@ -238,7 +245,7 @@ export function useHelm(
 
   const down = useCallback((source: string, action: PilotAction) => {
     // One gesture: the press that takes the ship is also the first thing it is asked to do.
-    if (!helm.current && !take()) return
+    if (!helm.current && !(rulesOf(latest.current.journey) === 'chill' && take())) return
     if (!helm.current || !last.current) return
     if (action === 'faster' || action === 'slower') {
       held.current = press(held.current, source, action)
@@ -282,6 +289,7 @@ export function useHelm(
         },
         helm.current !== null,
         canTake(),
+        rulesOf(latest.current.journey) === 'chill',
       )
       if (meaning.kind === 'none') return
       // The key flies the ship now, rather than scrolling the page or turning the view.
@@ -308,5 +316,5 @@ export function useHelm(
     }
   }, [down, up, canTake])
 
-  return { manual, status, tick, yieldLane, take, giveBack, down, up, setSpeedHold, idle, setIdle, canTake, seeRoad }
+  return { manual, oneKey: rulesOf(journey) === 'chill', status, tick, yieldLane, take, giveBack, down, up, setSpeedHold, idle, setIdle, canTake, seeRoad }
 }

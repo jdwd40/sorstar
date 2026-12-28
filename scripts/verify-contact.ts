@@ -369,20 +369,23 @@ async function verifyAssisted(check: Check): Promise<void> {
   check(recorded === 0, `contact: handed back 50 to 400 ms before a touch, with the old controls still speaking, no collision is recorded (${recorded} of 4)`)
 }
 
-async function verifyDrivers(check: Check): Promise<void> {
-  // A careful pilot in a passing lane: it moves once, into a clear gap, and keeps its distance.
-  const careful = (): Pilot => {
-    let want: number | null = null
-    return (now, vehicles) => {
-      want ??= now.lane - 1
-      const near = vehicles.filter((v) => !v.opposing)
-      const free = !near.some((v) => v.lane === want && Math.abs(v.distance - now.distance) < 200)
-      const lane = now.lane !== want && free && now.elapsedMs > 15_000 ? want : now.lane
-      const ahead = near.filter((v) => v.lane === lane && v.distance > now.distance).sort((a, b) => a.distance - b.distance)[0]
-      const gap = ahead ? ahead.distance - now.distance - (ahead.length + 40) / 2 : Infinity
-      return { cruiseSpeed: ahead && gap < 250 ? Math.max(96, ahead.speed - (gap < 120 ? 25 : 0)) : 220, lane }
-    }
+/** A careful pilot in a passing lane: it moves once, into a clear gap, and keeps its distance. */
+export const careful = (): Pilot => {
+  let want: number | null = null
+  return (now, vehicles) => {
+    want ??= now.lane - 1
+    const near = vehicles.filter((v) => !v.opposing)
+    const free = !near.some((v) => v.lane === want && Math.abs(v.distance - now.distance) < 200)
+    const lane = now.lane !== want && free && now.elapsedMs > 15_000 ? want : now.lane
+    const ahead = near.filter((v) => v.lane === lane && v.distance > now.distance).sort((a, b) => a.distance - b.distance)[0]
+    const gap = ahead ? ahead.distance - now.distance - (ahead.length + 40) / 2 : Infinity
+    const behind = ahead && gap < 250 ? Math.max(0, ahead.speed - (gap < 120 ? 25 : 0)) : undefined
+    // The cap brakes to a stop, as the helm does for a pilot who is not holding faster.
+    return { cruiseSpeed: Math.max(96, behind ?? 220), speedCap: behind, lane }
   }
+}
+
+async function verifyDrivers(check: Check): Promise<void> {
   // Trips on which somebody else drifts into one, and one on which the road takes the lane away: about 1 in 30 of each.
   const met: string[] = []
   const others: [string, string, number][] = [['telos', 'eden', 13], ['telos', 'eden', 38], ['ironreach', 'eden', 41]]
