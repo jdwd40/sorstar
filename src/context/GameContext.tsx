@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { CommodityId, GameState, ShipUpgradeType } from '../types/game'
-import type { FlightInput, FlightReadout, Neighbours } from '../flight'
+import type { CommodityId, FuelStop, GameState, ShipUpgradeType } from '../types/game'
+import type { Contact, FlightInput, FlightReadout, Neighbours } from '../flight'
 import { GameSession, HEARTBEAT_MS, fuelWords, jumpLogLine, type ActionResult } from '../services/gameSession'
 import { createGameStore, type AuthUser, type SessionLostReason } from '../services/gameStore'
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
@@ -9,6 +9,7 @@ import { describeEncounter } from '../services/encounterService'
 import { rulesNow } from '../utils/expansion'
 import { buyPolicy, cancelPolicy, type Quote } from '../services/insuranceService'
 import type { FuelChoice } from '../services/fuelService'
+import type { RescueOffer } from '../services/fuelRescueService'
 import { confirmOutfit, type OutfitOffer } from '../services/outfittingService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
@@ -64,6 +65,15 @@ interface GameContextValue {
    */
   bookJourney: (destId: string, fuel?: FuelChoice) => ActionResult
   tickJourney: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
+  /** The same for the expansion's rules, in whole steps: calls `step`, which calls `tickJourney`. */
+  driveJourney: (step: (ms: number) => void) => void
+  /** The ship and something else have touched. */
+  crashJourney: (contact: Contact) => void
+  /** Goes straight to the port a damaged ship is being towed to. */
+  skipRecovery: () => ActionResult
+  /** Takes one of the ways on for a ship out of fuel, or adds a fuel stop to the plan, as shown. */
+  takeRescue: (offer: RescueOffer) => ActionResult
+  approveFuelStop: (stop: FuelStop) => ActionResult
   setJourneyPaused: (paused: boolean) => ActionResult
   setManualControl: (manual: boolean) => ActionResult
   releaseStop: (stopId: string) => ActionResult
@@ -436,6 +446,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     (input?: FlightInput, neighbours?: Neighbours) => session.tick(input, neighbours),
     [session],
   )
+  const driveJourney = useCallback((step: (ms: number) => void) => session.drive(step), [session])
+  const crashJourney = useCallback((contact: Contact) => session.crash(contact), [session])
+  const skipRecovery = useCallback(() => session.skipRecovery(), [session])
+  const takeRescue = useCallback((offer: RescueOffer) => session.takeRescue(offer), [session])
+  const approveFuelStop = useCallback((stop: FuelStop) => session.approveFuelStop(stop), [session])
   const setJourneyPaused = useCallback((paused: boolean) => session.setJourneyPaused(paused), [session])
   const setManualControl = useCallback((manual: boolean) => session.setManualControl(manual), [session])
   const releaseStop = useCallback((stopId: string) => session.releaseStop(stopId), [session])
@@ -484,6 +499,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       deliverContract,
       bookJourney,
       tickJourney,
+      driveJourney,
+      crashJourney,
+      skipRecovery,
+      takeRescue,
+      approveFuelStop,
       setJourneyPaused,
       setManualControl,
       releaseStop,
@@ -530,6 +550,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       deliverContract,
       bookJourney,
       tickJourney,
+      driveJourney,
+      crashJourney,
+      skipRecovery,
+      takeRescue,
+      approveFuelStop,
       setJourneyPaused,
       setManualControl,
       releaseStop,

@@ -25,6 +25,7 @@ import { cleanFuelPart, tankCapacity } from './fuelService'
 import { cleanLedger } from './ledgerService'
 import { cleanInsurance } from './insuranceService'
 import { cleanHardship } from './hardshipService'
+import { cleanRecoveries } from './recoveryService'
 import { cleanPriceHistory } from './priceHistoryService'
 import { RESERVE_CAPACITY } from './outfittingService'
 import { ENGINE_MAKES } from './shipService'
@@ -320,6 +321,7 @@ export function migrate(raw: GameState): GameState {
     priceHistory: cleanPriceHistory(state.priceHistory),
     debts: cleanDebts(state.debts),
     ...(state.insurance === undefined ? {} : { insurance: cleanInsurance(state.insurance) }),
+    ...(state.recoveries === undefined ? {} : { recoveries: cleanRecoveries(state.recoveries) }),
     ...(state.hardship === undefined ? {} : { hardship: cleanHardship(state.hardship) }),
     // Added after v7 without a version of its own: absent simply means no mark.
     markedPlanetId:

@@ -12,6 +12,7 @@ import {
 } from './constants'
 import { UNLADEN, type Handling } from './handling'
 import type { RoadsideReadout } from './manoeuvre'
+import type { CrashScene } from './recovery'
 import {
   distanceAtStandardMs,
   defaultLaneAt,
@@ -141,10 +142,15 @@ export interface FlightReadout {
   fuel?: FuelGauge
   /** Patrols and stops. Filled in when the flight is read as part of a journey. */
   roadside?: RoadsideReadout
+  /** Set from a collision on: the ship is standing on the road, waiting for its tow. */
+  crash?: CrashScene
 }
 
 /** Metered fuel, in units, fractions and all. See `readFuel`. */
 export interface FuelGauge {
+  /** Metres' worth burned by flying fast, and metres covered on nothing. See `VoyageFuel`. */
+  effort: number
+  coasted: number
   aboard: number
   /** To the dock from here, at cruise. */
   needed: number
@@ -156,8 +162,6 @@ export interface FuelGauge {
   range: number
   capacity: number
   room: number
-  /** The pilot is held to cruise so that the ship can still reach port. */
-  saving: boolean
 }
 
 /** A ship at the departure berth, about to leave. */

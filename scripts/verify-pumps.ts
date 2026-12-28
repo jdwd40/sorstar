@@ -6,6 +6,7 @@ import { PLANETS } from '../src/data/gameData'
 import { PUMP_MS, isManoeuvreStop, manoeuvreStopId } from '../src/flight'
 import { canFlyManually, NOTHING_HELD, press, steerOn } from '../src/flight/manual'
 import { SPECIAL_MS, buyCounterOffer, counterOffers, type CounterKind } from '../src/services/counterService'
+import { fuelOutlook } from '../src/services/fuelRescueService'
 import { routeNeed, tankOf, tripPlan } from '../src/services/fuelService'
 import { balanceSheet, createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
@@ -162,7 +163,9 @@ function verifyBusy(check: Check): void {
         const { journey } = h.state
         if (byHand && !h.helm && !journey.roadside.manoeuvre && canFlyManually(h.road, h.flight.distance)) h.control('manual')
         if (h.helm) {
-          h.held = press(NOTHING_HELD, 'KeyW', 'faster')
+          // As fast as the plan's fuel allows: what comes of more is in verify-rescue.
+          const low = fuelOutlook(h.state, h.flight.pace)!.warning !== null
+          h.held = press(NOTHING_HELD, low ? 'KeyS' : 'KeyW', low ? 'slower' : 'faster')
           // Where the fast lane is about to end even this pilot moves back in (#50): the lane end is a wall now, not a shove.
           if (h.pilot?.laneEnds != null) h.helm = steerOn(h.helm, 'left', h.road, h.flight.distance)
           else if (n % 40 === 0) h.helm = steerOn(h.helm, 'right', h.road, h.flight.distance)
@@ -180,7 +183,7 @@ function verifyBusy(check: Check): void {
   }
   check(
     clean === flights,
-    `pumps: in busy traffic, reloaded as it goes, on autopilot and flat out in the fast lane by hand, the stop is never missed and nothing is touched (${clean}/${flights}, nearest ${Math.round(closest)} m, ${(waited / 10 / flights).toFixed(1)} s waiting to merge)`,
+    `pumps: in busy traffic, reloaded as it goes, on autopilot and as fast as its fuel allows in the fast lane by hand, the stop is never missed and nothing is touched (${clean}/${flights}, nearest ${Math.round(closest)} m, ${(waited / 10 / flights).toFixed(1)} s waiting to merge)`,
   )
 }
 

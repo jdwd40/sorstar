@@ -11,6 +11,7 @@
  */
 import type { EngineMake, GameState, Rules, Ship } from '../types/game'
 import { NAV_UPGRADES, withLog } from '../data/gameData'
+import { fuelBill, portPrice } from './fuelService'
 import { ledgerId, settle } from './ledgerService'
 import { cargoUsed } from './marketService'
 import {
@@ -137,7 +138,16 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
   if (ship.reserveUnits === undefined) {
     buy('reserve', 'reserve', 'Emergency fuel reserve', `${RESERVE_CAPACITY} units held back for running dry, sold full. Adds 0.5 t.`, RESERVE_COST, { ...ship, reserveUnits: RESERVE_CAPACITY })
   } else {
-    sell('reserve-off', 'reserve', 'Remove the fuel reserve', 'Its fuel goes with it.', RESERVE_COST, { ...ship, reserveUnits: undefined })
+    const room = RESERVE_CAPACITY - ship.reserveUnits
+    if (room > 0) {
+      add(
+        { id: 'reserve-fill', part: 'reserve', title: 'Refill the fuel reserve', detail: `${room} units at this port's price.`, price: fuelBill(room, portPrice(state.planetId)), invested: 0, ship: { ...ship, reserveUnits: RESERVE_CAPACITY } },
+        null,
+      )
+    }
+    // Worth what a full one is, less what it would take to fill it: used fuel is not sold back.
+    const worth = Math.max(0, resale(RESERVE_COST) - fuelBill(room, portPrice(state.planetId)))
+    add({ id: 'reserve-off', part: 'reserve', title: 'Remove the fuel reserve', detail: 'Its fuel goes with it.', price: -worth, invested: -RESERVE_COST, ship: { ...ship, reserveUnits: undefined } })
   }
   return offers
 }

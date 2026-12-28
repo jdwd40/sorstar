@@ -83,9 +83,10 @@ export interface HelmControls {
   status: HelmStatus
   /**
    * Moves the flight on one frame, flown by whoever has the ship. `autopilot` is
-   * what the autopilot asks for, and `neighbours` everything nearby.
+   * what the autopilot asks for, and `neighbours` everything nearby. `stepMs` is
+   * the time it covers, when that is not simply the time since the last frame.
    */
-  tick: (autopilot?: FlightInput, neighbours?: readonly TrafficVehicle[]) => FlightReadout | null
+  tick: (autopilot?: FlightInput, neighbours?: readonly TrafficVehicle[], stepMs?: number) => FlightReadout | null
   /**
    * For traffic: the lane the pilot is waiting to enter, or null for none. Left
    * undefined while the autopilot has the ship, and its own request stands.
@@ -155,9 +156,9 @@ export function useHelm(
     if (!manual) letGo()
   }, [manual, letGo])
 
-  const tick = useCallback((autopilot?: FlightInput, neighbours: readonly TrafficVehicle[] = []): FlightReadout | null => {
+  const tick = useCallback((autopilot?: FlightInput, neighbours: readonly TrafficVehicle[] = [], stepMs?: number): FlightReadout | null => {
     const now = performance.now()
-    const elapsed = Math.min(MAX_FRAME_MS, now - frameAt.current)
+    const elapsed = Math.min(MAX_FRAME_MS, stepMs ?? now - frameAt.current)
     frameAt.current = now
     const { journey, advance } = latest.current
     const route = journeyRoute(journey)

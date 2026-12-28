@@ -8,6 +8,10 @@ import MarketPanel from '../components/MarketPanel'
 import TravelPanel from '../components/TravelPanel'
 import ArrivalReport from '../components/ArrivalReport'
 import FlightDeck from '../components/flight/FlightDeck'
+import RescuePanel from '../components/flight/RescuePanel'
+import { isDry } from '../services/fuelRescueService'
+import RecoveryPanel from '../components/flight/RecoveryPanel'
+import { incidentUnderWay } from '../services/incidentService'
 import FlightDesk from '../components/flight/FlightDesk'
 import ServiceCounter from '../components/flight/ServiceCounter'
 import StationPanel from '../components/flight/StationPanel'
@@ -178,6 +182,11 @@ export default function GamePage() {
     travel,
     bookJourney,
     tickJourney,
+    driveJourney,
+    crashJourney,
+    skipRecovery,
+    takeRescue,
+    approveFuelStop,
     setJourneyPaused,
     setManualControl,
     releaseStop,
@@ -375,6 +384,21 @@ export default function GamePage() {
             journey={game.journey}
             ship={game.ship}
             tick={tickJourney}
+            drive={driveJourney}
+            onContact={crashJourney}
+            rescue={isDry(game) ? <RescuePanel game={game} take={(offer) => runFlight(takeRescue(offer))} /> : null}
+            recovery={
+              incidentUnderWay(game)
+                ? (now) => (
+                    <RecoveryPanel
+                      game={game}
+                      remainingMs={now.remainingMs}
+                      paused={game.journey!.paused}
+                      skip={() => runFlight(skipRecovery())}
+                    />
+                  )
+                : null
+            }
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
             setManual={(manual) => runFlight(setManualControl(manual))}
             releaseStop={(id) => runFlight(releaseStop(id))}
@@ -397,6 +421,7 @@ export default function GamePage() {
                 now={now}
                 answerCall={(id, accept) => runFlight(answerCall(id, accept))}
                 markPlanet={(id) => runFlight(markPlanet(id))}
+                approveStop={(stop) => runFlight(approveFuelStop(stop))}
                 engageAutopilot={() => runFlight(setManualControl(false))}
               />
             )}

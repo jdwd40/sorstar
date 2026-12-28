@@ -235,6 +235,9 @@ export function refuelStops(
 // --- In flight --------------------------------------------------------------------
 
 export interface FuelReading {
+  /** As in the record. */
+  effort: number
+  coasted: number
   /** Units aboard. */
   aboard: number
   /** Units from here to the destination at cruise. */
@@ -272,12 +275,14 @@ export const perMetre = (fuel: Pick<VoyageFuel, 'need'>, route: Pick<FlightRoute
 export function readFuel(fuel: VoyageFuel, route: FlightRoute, ship: Ship, distance: number): FuelReading {
   const rate = perMetre(fuel, route)
   const extra = fuel.effort * rate
-  const burned = Math.min(fuel.filled, distance * rate + extra)
+  const burned = Math.min(fuel.filled, Math.max(0, (distance - (fuel.coasted ?? 0)) * rate + extra))
   const aboard = fuel.filled - burned
   const needed = Math.max(0, (route.length - distance) * rate)
   const planned = stopsToCome(fuel, route, distance).reduce((sum, s) => sum + s.units, 0)
   const capacity = tankCapacity(ship)
   return {
+    effort: fuel.effort,
+    coasted: fuel.coasted ?? 0,
     aboard,
     needed,
     arrival: aboard + planned - needed,
@@ -298,7 +303,7 @@ export function readFuel(fuel: VoyageFuel, route: FlightRoute, ship: Ship, dista
  */
 export function effortLimit(fuel: VoyageFuel, route: FlightRoute, distance: number): number {
   const rate = perMetre(fuel, route)
-  let filled = fuel.filled
+  let filled = fuel.filled + (fuel.coasted ?? 0) * rate
   let least = Infinity
   for (const { berth, units } of stopsToCome(fuel, route, distance)) {
     least = Math.min(least, filled / rate - berth)
@@ -307,11 +312,25 @@ export function effortLimit(fuel: VoyageFuel, route: FlightRoute, distance: numb
   return Math.max(0, Math.min(least, filled / rate - route.length))
 }
 
+/** How far along the road, `effort` included, the fuel put in so far is good for. */
+export const tankMetres = (fuel: VoyageFuel, route: Pick<FlightRoute, 'length'>): number =>
+  fuel.filled / perMetre(fuel, route) + (fuel.coasted ?? 0)
+
+/** The same for each stop still to make, by exit. */
+export const plannedFills = (fuel: VoyageFuel, route: Pick<FlightRoute, 'length'>): Record<string, number> =>
+  Object.fromEntries(fuel.stops.filter((s) => !s.done).map((s) => [s.exitId, s.units / perMetre(fuel, route)]))
+
+/** The record brought up to where the ship is: road covered since the tank ran dry was covered for nothing. */
+export function glided(fuel: VoyageFuel, route: Pick<FlightRoute, 'length'>, distance: number): VoyageFuel {
+  const over = distance + fuel.effort - tankMetres(fuel, route)
+  return over > ROUNDING ? { ...fuel, coasted: (fuel.coasted ?? 0) + over } : fuel
+}
+
 /** The stops the plan still counts on. */
-function stopsToCome(fuel: VoyageFuel, route: FlightRoute, distance: number): { berth: number; units: number }[] {
+export function stopsToCome(fuel: VoyageFuel, route: FlightRoute, distance: number): { exitId: string; berth: number; units: number }[] {
   return fuel.stops.flatMap((plan) => {
     const berth = plan.done ? undefined : stationsOn(route).find((s) => s.exitId === plan.exitId)?.berthDistance
-    return berth === undefined || berth < distance - 1 ? [] : [{ berth, units: plan.units }]
+    return berth === undefined || berth < distance - 1 ? [] : [{ exitId: plan.exitId, berth, units: plan.units }]
   })
 }
 
@@ -338,7 +357,7 @@ export function withFuel(state: GameState, fuel: VoyageFuel, route: FlightRoute,
 /** A fuel record read from a save, or nothing if it cannot be trusted. */
 export function cleanVoyageFuel(raw: unknown): VoyageFuel | undefined {
   if (!raw || typeof raw !== 'object') return undefined
-  const { need, filled, effort, spare, stops, stay, ...later } = raw as Partial<Record<keyof VoyageFuel, unknown>>
+  const { need, filled, effort, coasted, spare, stops, stay, ...later } = raw as Partial<Record<keyof VoyageFuel, unknown>>
   const amount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
   if (!amount(need) || need === 0 || !amount(filled)) return undefined
   return {
@@ -346,6 +365,7 @@ export function cleanVoyageFuel(raw: unknown): VoyageFuel | undefined {
     need,
     filled,
     effort: amount(effort) ? effort : 0,
+    ...(amount(coasted) && coasted > 0 ? { coasted } : {}),
     spare: amount(spare) ? spare : 0,
     ...(stay === true ? { stay } : {}),
     stops: (Array.isArray(stops) ? (stops as (Partial<FuelStop> | null)[]) : []).flatMap((s) =>
