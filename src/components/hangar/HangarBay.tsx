@@ -1,9 +1,10 @@
 import { Component, Suspense, lazy, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { UPGRADE_META, cargoCapacityAtLevel, engineAtLevel, PLANET_MAP } from '../../data/gameData'
+import { PLANET_MAP, UPGRADE_META } from '../../data/gameData'
 import { isMaxUpgrade } from '../../services/playerService'
 import { conditionPercent } from '../../services/engineConditionService'
 import { cargoUsed } from '../../services/marketService'
 import { carriedGoods } from '../../services/gameService'
+import { STEPS_PER_LEVEL, cargoStep, engineSpec, engineStep, holdCapacity, nextAnchor, withStep } from '../../services/shipService'
 import type { GameState, Ship } from '../../types/game'
 import { fmt } from '../../utils/format'
 import { readViewPrefs, writeViewPrefs } from '../flight/highway/viewPrefs'
@@ -51,21 +52,31 @@ const KEYS: Record<string, (view: HangarControls) => void> = {
 
 const LEVEL = { engine: 'engineLevel', cargo: 'cargoLevel', nav: 'navLevel' } as const
 
+/** The ship with the next level of one part, to look at. */
+function withNext(ship: Ship, part: PartId): Ship {
+  if (part === 'nav') return { ...ship, navLevel: ship.navLevel + 1 }
+  return withStep(ship, part, nextAnchor(part === 'engine' ? engineStep(ship) : cargoStep(ship)))
+}
+
+const levelName = (step: number) =>
+  `Level ${Math.floor(step / STEPS_PER_LEVEL)}${step % STEPS_PER_LEVEL ? `, step ${step}` : ''}`
+const figure = (value: number) => String(Math.round(value * 100) / 100)
+
 /** What is fitted in a place, in what state, and what it can do. */
 function spec(part: PartId, ship: Ship, used: number): { fitted: string; condition: string; ability: string } {
   switch (part) {
     case 'engine': {
-      const { fuelPerLy, acceleration, topSpeed } = engineAtLevel(ship.engineLevel)
+      const { fuelPerLy, acceleration, topSpeed } = engineSpec(ship)
       return {
-        fitted: `Level ${ship.engineLevel}`,
+        fitted: levelName(engineStep(ship)),
         condition: `${conditionPercent(ship.engineCondition)}%`,
-        ability: `${fuelPerLy} cr of fuel per light year, ${acceleration} m/s² and ${topSpeed} m/s when overtaking`,
+        ability: `${figure(fuelPerLy)} cr of fuel per light year, ${figure(acceleration)} m/s² and ${figure(topSpeed)} m/s when overtaking`,
       }
     }
     case 'cargo': {
-      const capacity = cargoCapacityAtLevel(ship.cargoLevel)
+      const capacity = holdCapacity(ship)
       return {
-        fitted: `Level ${ship.cargoLevel}, ${fitted(shipLook(ship), 'pod').length} pods`,
+        fitted: `${levelName(cargoStep(ship))}, ${fitted(shipLook(ship), 'pod').length} pods`,
         condition: 'Does not wear',
         ability: `${fmt(capacity)} bays, ${fmt(used)} full and ${fmt(Math.max(0, capacity - used))} free`,
       }
@@ -80,7 +91,6 @@ function spec(part: PartId, ship: Ship, used: number): { fitted: string; conditi
 /** The ship in its bay: turn it, open it up, and see what each part is. */
 export default function HangarBay({ game }: { game: GameState }) {
   const { ship, cargo, planetId } = game
-  const { cargoLevel, engineLevel, navLevel } = ship
   // Under way there is no hangar to stand in, and the flight has the graphics chip.
   const away = game.journey !== null
   const [side, setSide] = useState(() => viewChoice() === 'simple' || startingFallback() !== null)
@@ -95,13 +105,9 @@ export default function HangarBay({ game }: { game: GameState }) {
   const trying = trial && trial.part === picked && ship[LEVEL[trial.part]] === trial.level && !isMaxUpgrade(game, trial.part) ? trial.part : null
   const view = useRef<HangarControls>(null)
 
-  const shown = useMemo(() => {
-    const levels = { cargoLevel, engineLevel, navLevel }
-    if (trying) levels[LEVEL[trying]]++
-    return levels
-  }, [cargoLevel, engineLevel, navLevel, trying])
+  const shown = useMemo(() => (trying ? withNext(ship, trying) : ship), [ship, trying])
   const look = useMemo(() => shipLook(shown), [shown])
-  const bays = useMemo(() => holdBays(look, cargoCapacityAtLevel(shown.cargoLevel), cargo), [look, shown, cargo])
+  const bays = useMemo(() => holdBays(look, holdCapacity(shown), cargo), [look, shown, cargo])
 
   const used = cargoUsed(game)
   const planet = PLANET_MAP[planetId]
@@ -147,7 +153,7 @@ export default function HangarBay({ game }: { game: GameState }) {
     </button>
   )
   const now = picked && spec(picked, ship, used)
-  const next = trying && spec(trying, { ...ship, [LEVEL[trying]]: ship[LEVEL[trying]] + 1 }, used)
+  const next = trying && spec(trying, shown, used)
 
   return (
     <section aria-label="Hangar" className="mt-4 space-y-2">
