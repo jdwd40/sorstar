@@ -46,6 +46,9 @@ export function verifyGates(check: (ok: boolean, label: string) => void): void {
   const carrying = acceptContract(hauling, haul.id).state
   check(/by road/.test(quoteGate(carrying, 'telos')!.refusal ?? '') && cross(carrying, 'telos').state === carrying, 'gates: a long-haul load is not taken')
 
+  const later = { ...loaded, cargo: { ...loaded.cargo, water: 3 } }
+  check(!!crossGate(later, 'telos', fare.id).error && crossGate(later, 'telos', fare.id).state === later, 'gates: a toll quoted before the hold changed is refused')
+
   // A shortcut must not be the quicker way to get rich.
   // Run from a big hold, where a flat toll paid off most: it failed this by half.
   const developed = { step: 40, cash: 10_000 }
