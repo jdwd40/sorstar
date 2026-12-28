@@ -30,6 +30,7 @@ import { sectionAt } from '../../src/flight/road'
 import { tripPlan } from '../../src/services/fuelService'
 import { createNewGame } from '../../src/services/gameService'
 import { journeyRoute } from '../../src/services/journeyService'
+import type { GameState } from '../../src/types/game'
 import { Browser, settle, type Tab } from '../verify-journey'
 
 const FRAME_MS = 50
@@ -87,7 +88,10 @@ export interface CockpitFlight {
 
 const round = (v: number, places = 0): number => Number(v.toFixed(places))
 
-export async function flyCockpitReference(): Promise<CockpitFlight> {
+/** Told the full readout and save at each recorded point, for checks of what a panel shows. */
+export type CockpitObserver = (point: keyof CockpitFlight['points'], readout: FlightReadout, game: GameState, etaMs: number) => void
+
+export async function flyCockpitReference(see?: CockpitObserver): Promise<CockpitFlight> {
   const browser = new Browser()
   let tab: Tab = await browser.tab()
   // `createNewGame` stamps the real time; the flight is on the fixture's clock.
@@ -127,8 +131,9 @@ export async function flyCockpitReference(): Promise<CockpitFlight> {
   const fly = (ms: number) => {
     for (let t = 0; t < ms; t += FRAME_MS) frame()
   }
-  const read = (): Reading => {
+  const read = (point: keyof CockpitFlight['points']): Reading => {
     const game = tab.game
+    see?.(point, last, game, game.journey ? last.remainingMs : 0)
     const flying = game.journey
     return {
       speed: flying ? round(last.speed) : 0,
@@ -147,36 +152,36 @@ export async function flyCockpitReference(): Promise<CockpitFlight> {
 
   // Ordinary cruise.
   fly(30_000)
-  points.cruise = read()
+  points.cruise = read('cruise')
 
   // The pilot takes the ship and holds "faster" for four seconds.
   if (!tab.session.setManualControl(true).ok) throw new Error('could not take the ship')
   helm = takeHelm(last)
   held = press(held, 'KeyW', 'faster')
   fly(4_000)
-  points.manual = read()
+  points.manual = read('manual')
 
   // Back to the autopilot.
   held = release(held, 'KeyW')
   helm = null
   tab.session.setManualControl(false)
   fly(6_000)
-  points.handBack = read()
+  points.handBack = read('handBack')
 
   // Pause, leave it a minute, reload, then resume.
   tab.session.setJourneyPaused(true)
   fly(60_000)
   await settle()
-  points.paused = read()
+  points.paused = read('paused')
   tab = await browser.tab()
   road = new Drive(route, tab.game.journey!.seed, last, { crashes: CRASHES_ON })
   tab.session.setJourneyPaused(false)
   fly(2_000)
-  points.resumed = read()
+  points.resumed = read('resumed')
 
   for (let n = 0; tab.game.journey && n < 10 * 60_000 / FRAME_MS; n++) frame()
   await settle()
-  points.docked = read()
+  points.docked = read('docked')
   // More ticks and another reload after docking settle nothing twice.
   fly(5_000)
   const arrivals = tab.arrivals.length
