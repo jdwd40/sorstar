@@ -139,12 +139,12 @@ export default function HoldStrip({ game, slim = false }: { game: GameState; sli
       {open && (
         <dl
           id="hold-details"
-          className={`absolute top-full z-10 mt-1 max-h-[60vh] min-w-[14rem] overflow-y-auto rounded-xl border border-slate-600 bg-slate-950 p-3 text-xs shadow-xl sm:w-72 ${slim ? 'right-0' : 'left-0 right-0 sm:right-auto'}`}
+          className={`absolute top-full z-10 mt-1 max-h-[60vh] min-w-[min(14rem,100vw-24px)] overflow-y-auto rounded-xl border border-slate-600 bg-slate-950 p-3 text-xs shadow-xl sm:w-72 ${slim ? 'right-0' : 'left-0 right-0 sm:right-auto max-[19.9em]:left-auto max-[19.9em]:right-0 max-[19.9em]:w-[calc(100vw-24px)]'}`}
         >
           {details.map(([label, value]) => (
-            <div key={label} className="flex justify-between gap-3 py-0.5">
+            <div key={label} className="flex flex-wrap justify-between gap-x-3 py-0.5">
               <dt className="text-slate-400">{label}</dt>
-              <dd className="num text-right font-semibold text-white">{value}</dd>
+              <dd className="num ml-auto text-right font-semibold text-white">{value}</dd>
             </div>
           ))}
         </dl>

@@ -29,11 +29,13 @@ export default function StartPage() {
       if (!window.confirm(warning)) return
     }
     startNewGame()
-    navigate('/game')
+    openGame()
   }
 
-  const handleContinue = () => {
+  // The page changes in place, so it would otherwise keep how far down this one was.
+  const openGame = () => {
     navigate('/game')
+    window.scrollTo(0, 0)
   }
 
   const handleReset = () => {
@@ -100,7 +102,7 @@ export default function StartPage() {
             {hasSave ? 'New Game' : 'Start Trading'}
           </button>
           <button
-            onClick={handleContinue}
+            onClick={openGame}
             className="btn-ghost py-4 text-lg"
             disabled={!ready || !game}
           >
