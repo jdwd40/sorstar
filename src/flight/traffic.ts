@@ -85,6 +85,18 @@ export const VEHICLE_KINDS: Record<VehicleKind, { length: number; speed: number;
   tug: { length: 25, speed: 30, accel: 20, headway: 0.5 },
 }
 
+/**
+ * What each kind keeps to on a keep-left road. An autopilot there stays behind
+ * whatever it catches up with (#49), so the slow lane sets how long an ordinary
+ * trip takes: at these it docks within about 1.15 times the timetable. Couriers
+ * are as fast as anywhere. Still slow enough that passing by hand saves time.
+ */
+export const KEEP_LEFT_SPEED: Readonly<Partial<Record<VehicleKind, number>>> = { bulk: 205, freighter: 218, liner: 230 }
+
+/** The speed a kind of vehicle keeps on this road, in m/s. */
+export const roadSpeed = (kind: VehicleKind, road: Pick<Road, 'rules'>): number =>
+  (road.rules === 'v7' ? undefined : KEEP_LEFT_SPEED[kind]) ?? VEHICLE_KINDS[kind].speed
+
 /** What a view, a speaker or a patrol reads. Positions share the ship's axis. */
 export interface TrafficVehicle {
   /** Stable for as long as the vehicle is around. */
@@ -505,7 +517,7 @@ function layRails(
   // A vehicle is placed by where a ship on the timetable would draw level with it.
   const road = route.road
   const meet = (kind: VehicleKind, role: Role, at: number, home: string, offset = 0, group: Pick<Rail, 'model' | 'convoy'> = {}) => {
-    const v = VEHICLE_KINDS[kind].speed
+    const v = roadSpeed(kind, road)
     rails.push({
       kind,
       lane: laneFor(road, role, at),
@@ -524,7 +536,7 @@ function layRails(
   const half = (m.openStart + m.openEnd) / 2
   // A ship laid `behind` metres back of another is met this much sooner by a ship on the timetable.
   const sooner = (kind: VehicleKind, behind: number): number =>
-    (behind * CRUISE_SPEED) / (CRUISE_SPEED - VEHICLE_KINDS[kind].speed)
+    (behind * CRUISE_SPEED) / (CRUISE_SPEED - roadSpeed(kind, road))
   // Nothing may trail back into a quiet stage: a group whose tail would be met there starts further on.
   const clearOfQuiet = (at: number, kind: VehicleKind, behind: number): number => {
     const back = at - sooner(kind, behind)
@@ -613,7 +625,7 @@ function layRails(
     // Nothing joins where the road beyond gives no room to pass what joined.
     if (section.slip === 'acceleration' && !(passable(section.end) && passable(section.end + MERGE_PASS_ROOM))) return
     const kind = pickKind(origin.mix, PORT_BOUND, roll(seed, 9, i))
-    const v = VEHICLE_KINDS[kind].speed
+    const v = roadSpeed(kind, road)
     const joining = section.slip === 'acceleration'
     // Joining: at the top of the lane when a ship on the timetable is 700 m short of it.
     // Leaving: far enough ahead to be on the exit lane before the ship draws level.
@@ -663,7 +675,7 @@ function layRails(
   const arriveAt = standardMsAtDistance(route, m.approachStart) / 1000
   for (let i = 0; i < queue; i++) {
     const kind = pickKind(options.queue === undefined ? destination.mix : EVEN_HAULAGE, PORT_BOUND, roll(seed, 6, i))
-    const v = VEHICLE_KINDS[kind].speed
+    const v = roadSpeed(kind, road)
     rails.push({
       kind,
       lane: road.slow,
@@ -761,8 +773,16 @@ export function canEnter(traffic: Traffic, ship: ShipBody, mover: TrafficVehicle
     if (other === mover || (other.lane !== lane && other.from !== lane)) continue
     if (mover && traffic.road && traffic.road.rules !== 'v7' ? !room(other, mover as LiveVehicle) : !fits(other, reaction)) return false
   }
-  if (mover && (shipLanes(ship, traffic.road).includes(lane) || ship.signal === lane)) {
-    if (!fits(shipHull(ship), reaction, COMFORT_BRAKING * (ship.braking ?? 1))) return false
+  if (mover) {
+    const lanes = shipLanes(ship, traffic.road)
+    // On a keep-left road whoever is ahead of the ship in the ship's own lane goes first: a hauler
+    // at the end of a slip with the ship queued behind it, both waiting for the same lane, would
+    // otherwise wait for the ship, and the ship for it.
+    const queuedAhead =
+      traffic.road !== undefined && traffic.road.rules !== 'v7' && mover.distance > ship.distance && mover.lane !== null && lanes.includes(mover.lane)
+    if (lanes.includes(lane) || (ship.signal === lane && !queuedAhead)) {
+      if (!fits(shipHull(ship), reaction, COMFORT_BRAKING * (ship.braking ?? 1))) return false
+    }
   }
   return true
 }
@@ -802,9 +822,8 @@ function roadNow(route: FlightRoute, traffic: Traffic): Road {
   return traffic.road
 }
 
-/** How near behind something faster has to be for the autopilot to move over for it, and how far past before it comes back. */
-const LET_BY_REACH = 300
-const LET_BY_PAST = 120
+/** Metres further back than it need be that the autopilot aims to be behind whoever it will follow in the next lane. */
+const ENTRY_SPARE = 15
 
 /** How often, in six-second spells, a driver just ahead of a pilot stops looking properly. The calm ones never do. */
 const CARELESS_CHANCE = 0.35
@@ -955,7 +974,13 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
       // Only a vehicle wholly behind the ship makes room for it. One that is
       // already alongside carries on and clears the gap by leaving it; if it
       // waited too, the two would sit side by side for ever.
-      if (hard || (ship.signal === v.lane && front(v) < rear(hull))) {
+      // Nor, for a ship held up at the end of its lane, one that could not stop short with room for it
+      // to pull in: that one goes on by, so it never ends up standing at the ship's tail with both waiting.
+      const short =
+        drivers &&
+        hull.speed < LET_IN_SPEED &&
+        rear(hull) - front(v) - (v.speed * v.speed) / (4 * COMFORT_BRAKING) < STANDSTILL_GAP + LET_IN_MARGIN
+      if (hard || (ship.signal === v.lane && front(v) < rear(hull) && !short)) {
         leadRear = rear(hull)
         leadSpeed = hull.speed
         soft = !hard
@@ -1086,7 +1111,7 @@ function recycle(route: FlightRoute, traffic: Traffic, ship: ShipBody, resume: b
       }
     } else if (resume ? Math.abs(rel) < RESUME_CLEAR : !edge) continue
     if (traffic.live.length >= MAX_LIVE_VEHICLES) break
-    const kind = VEHICLE_KINDS[rail.kind]
+    const kind = { ...VEHICLE_KINDS[rail.kind], speed: roadSpeed(rail.kind, road) }
     const room = kind.length + STANDSTILL_GAP + kind.speed * kind.headway
     // On the first roads a vehicle's lane is the one it was laid in. Where width varies it is the lane it keeps to here.
     const lane = !rail.role || rail.role === 'fixed' ? rail.lane : laneFor(road, rail.role, at)
@@ -1398,8 +1423,12 @@ export function autopilot(
   const braking = COMFORT_BRAKING * (ship.braking ?? 1)
   const toApproach = m.approachStart - readout.distance
 
+  // On a keep-left road the autopilot keeps left behind whatever is there and lets the timetable go (#49).
+  // It moves out only where its lane is shut or ends, and comes back as soon as it can. On the first
+  // roads it still passes and makes up time.
+  const steady = road.rules !== 'v7'
   const cruiseSpeed =
-    readout.delayMs > 200 ? Math.min(CRUISE_LIMIT, CRUISE_SPEED * (1 + readout.delayMs / CATCH_UP_MS)) : undefined
+    !steady && readout.delayMs > 200 ? Math.min(CRUISE_LIMIT, CRUISE_SPEED * (1 + readout.delayMs / CATCH_UP_MS)) : undefined
   const free = cruiseSpeed ?? CRUISE_SPEED
 
   // The nearest vehicle ahead in a lane, and how much clear road there is to it.
@@ -1422,7 +1451,7 @@ export function autopilot(
   // Counted from the outermost through lane that is open: where roadworks have the slow lane, the one inside it.
   const cruiseLane = (distance: number): number => {
     const outer = slow - (sectionAt(road, distance).shut?.[0] ?? 0)
-    return openLanes(road, distance) >= 2 ? outer - 1 : outer
+    return !steady && openLanes(road, distance) >= 2 ? outer - 1 : outer
   }
   const lookTo = Math.min(m.approachStart - 1, readout.distance + NARROWING_LOOK)
   const cruising =
@@ -1431,46 +1460,13 @@ export function autopilot(
       : steadyLane(road, Math.max(cruiseLane(readout.distance), cruiseLane(lookTo)), readout.distance, lookTo)
   // The fastest lane that stays open for the length of a pass.
   const fastest = fastLaneBetween(road, readout.distance, Math.min(route.length, readout.distance + NARROWING_LOOK))
-  const passing = phase === 'cruise' && toApproach > EXIT_PREP
-  // Keep left, pass right. Where the cruising lane is the only passing lane there is, the ship does not
-  // sit in it with something faster behind: it moves over, lets them by, and comes back out.
-  let letBy = false
-  if (
-    road.rules !== 'v7' &&
-    passing &&
-    lane >= cruising &&
-    cruising === fastest &&
-    cruising === fastLane(road, readout.distance) &&
-    cruising + 1 <= slow &&
-    laneOpenBetween(road, cruising + 1, readout.distance, lookTo) &&
-    !slowAhead(cruising + 1)
-  ) {
-    const hull = shipHull(ship)
-    // Once over, it stays over until they are well past.
-    const past = lane === cruising ? 0 : LET_BY_PAST
-    letBy = traffic.live.some(
-      (v) =>
-        (v.lane === cruising || v.from === cruising) &&
-        v.cruise > free + PASS_MARGIN &&
-        rear(v) < front(hull) + past &&
-        rear(hull) - front(v) < LET_BY_REACH,
-    )
-  }
+  const passing = !steady && phase === 'cruise' && toApproach > EXIT_PREP
   const base =
-    phase === 'departure' || phase === 'approach' || phase === 'docking'
-      ? slip
-      : toApproach < 400
-        ? slow
-        : letBy
-          ? cruising + 1
-          : cruising
+    phase === 'departure' || phase === 'approach' || phase === 'docking' ? slip : toApproach < 400 ? slow : cruising
   let want = lane
   let required = false
   if (settled) {
-    if (letBy && lane === cruising) {
-      // A courtesy: nobody is asked to make room for it.
-      want = lane + 1
-    } else if (lane > base) {
+    if (lane > base) {
       want = lane - 1
       // Off the slip, and out of a lane that is shut ahead: neither can wait.
       required = lane === slip || laneEnd(road, lane, readout.distance) < readout.distance + NARROWING_LOOK
@@ -1513,10 +1509,14 @@ export function autopilot(
   // and, when a change of lane cannot wait, of what is ahead in that lane too.
   let cap = Infinity
   const lanes = shipLanes({ ...ship, lane: go }, road)
+  const occupiedNow = [...lanes]
   if (signal !== null && required && !lanes.includes(signal)) lanes.push(signal)
   for (const inLane of lanes) {
     const lead = ahead(inLane)
-    if (lead) cap = Math.min(cap, safeSpeed(lead.gap - STANDSTILL_GAP, lead.speed, reaction, braking))
+    // For a lane it is still waiting to enter it aims a little further back than the least that would do,
+    // or it would settle exactly on the limit and never be let in.
+    const spare = inLane === signal && !occupiedNow.includes(inLane) ? ENTRY_SPARE : 0
+    if (lead) cap = Math.min(cap, safeSpeed(lead.gap - STANDSTILL_GAP - spare, lead.speed, reaction, braking))
   }
   // The slip runs out where the open road begins.
   if (lane === slip && go === slip && readout.distance < m.cruiseStart) {

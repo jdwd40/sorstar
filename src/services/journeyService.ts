@@ -7,6 +7,8 @@ import {
   TRAFFIC_GAP_MS,
   advanceFlight,
   advanceRoadside,
+  advanceUnattended,
+  type RoadsideInput,
   cheapestFuelOut,
   createFlight,
   createRoadside,
@@ -318,7 +320,13 @@ export function syncJourney(
   const gauge = fuel && readFuel(fuel, route, state.ship, journey.flight.distance)
   if (fuel && autopilot.cruiseSpeed !== undefined) autopilot.cruiseSpeed = Math.min(autopilot.cruiseSpeed, CRUISE_SPEED)
   const start = fuel ? { ...journey.flight, effort: fuel.effort } : journey.flight
-  const step = advanceRoadside(route, patrols, start, journey.roadside, elapsed, {
+  // Time nobody watched is flown through the same traffic as time on screen (#49): on a keep-left road
+  // a ship left behind an ore train is still behind it when the tab comes back.
+  const fly = (span: number, asked: RoadsideInput) =>
+    !watched && route.rules !== 'v7'
+      ? advanceUnattended(route, journey.seed, patrols, start, journey.roadside, span, asked)
+      : advanceRoadside(route, patrols, start, journey.roadside, span, asked)
+  const step = fly(elapsed, {
     control: manual ? 'manual' : 'autopilot',
     paused: journey.paused,
     // Stops are released by `releaseStop`, or by the manoeuvre that booked them.

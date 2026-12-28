@@ -1,8 +1,8 @@
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import type { FlightReadout, FlightRoute } from '../../flight'
-import { canFlyManually, overLimit, type PilotAction } from '../../flight/manual'
+import { mayTakeHelm, overLimit, type PilotAction } from '../../flight/manual'
 import { fmt } from '../../utils/format'
-import type { HelmControls } from './useHelm'
+import { IDLE_CHOICES, type HelmControls, type IdleChoice } from './useHelm'
 
 interface ManualControlsProps {
   helm: HelmControls
@@ -67,8 +67,21 @@ const Caption = ({ children }: { children: ReactNode }) => (
 export default function ManualControls({ helm, route, now, paused }: ManualControlsProps) {
   const { manual, status } = helm
   const owned = now.roadside?.owned === true
-  const open = !owned && !now.docked && now.holdingStopId === null && canFlyManually(route, now.distance)
+  const open = mayTakeHelm(route, now, false)
   const over = owned ? 0 : Math.round(overLimit(now))
+
+  // What the pilot should know before the next press. Nothing here stops the press.
+  const blind =
+    status.blindLeft && status.blindRight ? 'both sides' : status.blindLeft ? 'your left' : status.blindRight ? 'your right' : null
+  const warning = !manual
+    ? ''
+    : status.laneEnds !== null
+      ? `This lane ends in ${fmt(status.laneEnds)} m. Move over.`
+      : status.closing !== null
+        ? `Closing on the ship ahead at ${fmt(status.closing)} m/s.`
+        : blind
+          ? `Ship on ${blind}.`
+          : ''
 
   // Read out only when something happened. The speed changes all the time, and
   // saying so would talk over the calls that matter.
@@ -78,12 +91,18 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
       ? `Waiting for a gap on the ${status.waiting}.`
       : status.edge
         ? `No lane further ${status.edge}.`
-        : ''
+        : warning
+          ? warning
+          : status.handBackIn !== null
+            ? 'Autopilot is about to take the ship back.'
+            : ''
 
   let note: string
   if (!manual) {
     note = open
-      ? 'Switch it off to steer and overtake.'
+      ? paused
+        ? 'Resume to take the ship.'
+        : 'Press any arrow to take the ship: Right pulls out to pass.'
       : owned
         ? now.roadside?.stage === 'to-port'
           ? 'The patrol has the ship until it docks.'
@@ -93,7 +112,9 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
           : now.holdingStopId
             ? 'You can take over once the ship is moving again.'
             : 'It flies the approach and docks.'
-  } else if (said) note = said
+  } else if (status.waiting || status.edge) note = said
+  else if (warning) note = warning
+  else if (status.handBackIn !== null) note = `Autopilot takes over in ${status.handBackIn} s. Touch anything to keep the ship.`
   else if (status.easing) note = 'Easing off behind the ship ahead.'
   else note = status.speedHold ? `Holding ${fmt(status.speed)} m/s.` : 'Coasts to cruising speed when you let go.'
 
@@ -108,7 +129,10 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
         onClick={() => (manual ? helm.giveBack() : helm.take())}
         className={`${manual ? 'btn-primary' : 'btn-ghost'} flex min-h-12 w-full items-center justify-between gap-3`}
       >
-        <span>Autopilot</span>
+        <span>
+          Autopilot
+          {manual && <span className="ml-2 hidden text-xs font-normal sm:inline">Space gives it back</span>}
+        </span>
         <span className="flex items-center gap-2 text-sm">
           <span>
             {manual ? 'Off' : 'On'}
@@ -141,16 +165,23 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
         </span>
       </p>
 
-      <p id="helm-note" className="text-center text-sm text-slate-200">
+      <p
+        id="helm-note"
+        className={`text-center text-sm ${manual && warning && !status.waiting && !status.edge ? 'font-bold text-amber-300' : 'text-slate-200'}`}
+      >
         {note}
       </p>
       <span role="status" className="sr-only">
         {said}
       </span>
 
-      {manual && (
+      {(manual || (open && !paused)) && (
         <>
-          <div role="group" aria-label="Flight controls" className="grid grid-cols-[1fr_1fr_0.4fr_1fr_1fr] gap-2">
+          <div
+            role="group"
+            aria-label={manual ? 'Flight controls' : 'Flight controls: any of them takes the ship'}
+            className="grid grid-cols-[1fr_1fr_0.4fr_1fr_1fr] gap-2"
+          >
             <HoldButton helm={helm} action="left" label="Move one lane left">
               <span aria-hidden="true">◀</span>
               <Caption>Left</Caption>
@@ -169,15 +200,34 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
               <Caption>Faster</Caption>
             </HoldButton>
           </div>
-          <div className="flex items-center justify-between gap-3 text-xs text-slate-300">
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-slate-100">
-              <input
-                type="checkbox"
-                className="h-5 w-5 accent-indigo-500"
-                checked={status.speedHold}
-                onChange={(e) => helm.setSpeedHold(e.target.checked)}
-              />
-              Hold speed
+          <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-slate-300">
+            {manual && (
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-slate-100">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-indigo-500"
+                  checked={status.speedHold}
+                  onChange={(e) => helm.setSpeedHold(e.target.checked)}
+                />
+                Hold speed
+              </label>
+            )}
+            <label className="flex min-h-11 items-center gap-2 font-semibold text-slate-100">
+              Autopilot after
+              <select
+                className="min-h-9 rounded-lg border border-slate-600 bg-slate-900 px-2 text-slate-100"
+                value={String(helm.idle)}
+                onChange={(e) => {
+                  const choice = IDLE_CHOICES.find((each) => String(each) === e.target.value)
+                  if (choice !== undefined) helm.setIdle(choice)
+                }}
+              >
+                {IDLE_CHOICES.map((choice: IdleChoice) => (
+                  <option key={choice} value={String(choice)}>
+                    {choice === 'never' ? 'Never: manual only' : `${choice} s hands off`}
+                  </option>
+                ))}
+              </select>
             </label>
             <span className="hidden sm:inline">Arrow keys or WASD</span>
           </div>

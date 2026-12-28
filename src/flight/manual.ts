@@ -1,7 +1,7 @@
 import { CRUISE_SPEED, LANE_WIDTH, MAX_PACE, MIN_PACE } from './constants'
 import { UNLADEN } from './handling'
 import type { FlightInput, FlightReadout, FlightState } from './progress'
-import { fastLane, outerLane } from './road'
+import { fastLane, laneEnd, laneOpen, outerLane, type Road } from './road'
 import { reachesLane } from './vehicles'
 import { segmentAt, standardMsAtDistance, type FlightRoute } from './route'
 import { COMFORT_BRAKING, HULL_WIDTH, SHIP_LENGTH, STANDSTILL_GAP, safeSpeed, type TrafficVehicle } from './traffic'
@@ -67,6 +67,46 @@ export const PILOT_KEYS: Readonly<Record<string, PilotAction>> = {
   ArrowRight: 'right',
 }
 
+/** A key press as the helm needs to know it. */
+export interface KeyPress {
+  /** `KeyboardEvent.code`. */
+  code: string
+  /** The key is auto-repeating: it has been down a while. */
+  repeat: boolean
+  /** Ctrl, Alt or the command key is down with it. */
+  modified: boolean
+  /** The focus is in a form field, a slider, a menu or a dialog that uses these keys itself. */
+  typing: boolean
+  /** The focus is on a button or link, which Space presses. */
+  onButton: boolean
+}
+
+/** What a key does at the helm. `swallow` keeps the page from scrolling with it. */
+export type KeyMeaning =
+  | { kind: 'none' }
+  /** A held key repeating: nothing more happens, and the page still does not scroll. */
+  | { kind: 'held' }
+  | { kind: 'give-back' }
+  /** `take`: the autopilot has the ship, and this press takes it first. */
+  | { kind: 'press'; action: PilotAction; take: boolean }
+
+/**
+ * One key, one meaning (#50). Any arrow or WASD key flies the ship, taking it
+ * from the autopilot first where a pilot may have it. Space gives it back. A
+ * key held down is one press however long it is held. Keys a form field, menu
+ * or focused button wants are left alone.
+ */
+export function helmKey(key: KeyPress, manual: boolean, canTake: boolean): KeyMeaning {
+  if (key.modified || key.typing) return { kind: 'none' }
+  if (key.code === 'Space') {
+    if (!manual || key.onButton) return { kind: 'none' }
+    return key.repeat ? { kind: 'held' } : { kind: 'give-back' }
+  }
+  const action = PILOT_KEYS[key.code]
+  if (!action || (!manual && !canTake)) return { kind: 'none' }
+  return key.repeat ? { kind: 'held' } : { kind: 'press', action, take: !manual }
+}
+
 /**
  * What is being held down, by what: a key, a finger, a focused button. Letting
  * go of one never lets go of another. An empty map is hands off.
@@ -100,6 +140,8 @@ export interface Helm {
   /** A lane change that had nowhere to go, and how much longer to say so. */
   edge: 'left' | 'right' | null
   edgeMs: number
+  /** How long since the pilot last touched anything, in ms. Absent is none. */
+  idleMs?: number
 }
 
 type ShipNow = Pick<FlightReadout, 'distance' | 'speed' | 'lane' | 'lateral' | 'handling'>
@@ -128,8 +170,10 @@ export function steerOn(helm: Helm, to: 'left' | 'right', route: FlightRoute, di
   const { road } = route
   // Lane numbers run outward, and outward is to the right only on the first roads.
   const lane = helm.lane + (to === 'right' ? 1 : -1) * road.outward
-  if (lane < fastLane(road, distance) || lane > outerLane(road, distance)) return { ...helm, edge: to, edgeMs: EDGE_NOTICE_MS }
-  return { ...helm, lane, edge: null, edgeMs: 0 }
+  if (lane < fastLane(road, distance) || lane > outerLane(road, distance)) {
+    return { ...helm, edge: to, edgeMs: EDGE_NOTICE_MS, idleMs: 0 }
+  }
+  return { ...helm, lane, edge: null, edgeMs: 0, idleMs: 0 }
 }
 
 // --- Where hand flying is allowed ---------------------------------------------
@@ -143,6 +187,21 @@ const openRoad = (route: FlightRoute): { start: number; end: number } => {
 export function canFlyManually(route: FlightRoute, distance: number): boolean {
   const open = openRoad(route)
   return distance >= open.start && distance < open.end
+}
+
+/**
+ * Whether a press may take the ship from the autopilot now (#50). Not while
+ * paused, docked or waiting at a stop, and never from a manoeuvre that owns the
+ * ship: a visit to a berth, a tow, a pull-over for the patrol. So no stray key
+ * cancels any of those.
+ */
+export function mayTakeHelm(
+  route: FlightRoute,
+  now: Pick<FlightReadout, 'distance' | 'docked' | 'holdingStopId' | 'roadside'>,
+  paused: boolean,
+): boolean {
+  if (paused || now.docked || now.holdingStopId !== null || now.roadside?.owned === true) return false
+  return canFlyManually(route, now.distance)
 }
 
 /**
@@ -206,7 +265,36 @@ export interface PilotStep {
   signal: number | null
   /** The assistance is holding the ship back from the one ahead. */
   easing: boolean
+  /** Somebody is beside the ship or coming up fast in the next lane on that side: the pilot's own left and right. */
+  blindSpot: { left: boolean; right: boolean }
+  /** How fast the gap to the one ahead is closing, in m/s, once that is soon enough to matter; else null. */
+  closing: number | null
+  /** How far to where the lane the ship is in ends or is shut, in metres, once it is near enough to say; else null. */
+  laneEnds: number | null
+  /** Nothing has been touched for as long as the pilot allows: the autopilot should have the ship back. */
+  handBack: boolean
 }
+
+/** What the flight deck knows that the route does not. */
+export interface PilotOptions {
+  /** The road as it is now, with any lanes that are shut. Left out, the road as planned. */
+  road?: Road
+  /**
+   * Crashes are on (#53). A press is then the pilot's own business: a lane
+   * change goes without a gap and holding "faster" closes on the one ahead.
+   * With hands off both kinds of help stay. Road edges and lanes that end or
+   * are shut stay shut either way.
+   */
+  mayTouch?: boolean
+  /** Hand the ship back after this long with nothing touched. Null or left out: never. */
+  idleLimitMs?: number | null
+}
+
+/** A warning is given for a lane that ends this near, and for a gap that will close within this many seconds. */
+export const LANE_END_WARNING = 1_500
+export const CLOSING_WARNING_S = 6
+/** Beside the ship, or this many seconds from being so, counts as in the blind spot. */
+export const BLIND_SPOT_S = 3
 
 /**
  * One moment at the controls. `neighbours` is everything nearby; an empty list
@@ -219,12 +307,15 @@ export function flyByHand(
   ship: ShipNow,
   neighbours: readonly TrafficVehicle[],
   elapsedMs: number,
+  options: PilotOptions = {},
 ): PilotStep {
   const seconds = Math.max(0, elapsedMs) / 1000
   const { laneCentres, speedLimit } = segmentAt(route, ship.distance)
-  const first = fastLane(route.road, ship.distance)
-  const outer = outerLane(route.road, ship.distance)
+  const road = options.road ?? route.road
+  const first = fastLane(road, ship.distance)
+  const outer = outerLane(road, ship.distance)
   const { braking } = ship.handling ?? UNLADEN
+  const touching = held.size > 0
 
   // Speed. Letting go always leaves the ship at the speed it has reached.
   let speed = helm.speed
@@ -246,35 +337,76 @@ export function flyByHand(
 
   // Lane. One at a time, and only into a gap. A change can be called off while
   // the hull is still partly in the lane it is leaving.
-  const wanted = clamp(helm.lane, first, outer)
+  // The lanes on offer are the ones open where the ship is. A ship already in a lane that has shut
+  // around it - handed over there - is left in it to drive out.
+  const here = ship.lane >= first && ship.lane <= outer
+  const wanted = here ? clamp(helm.lane, first, outer) : helm.lane
   const across = (lane: number) => Math.abs(ship.lateral - laneCentres[lane])
-  let lane = clamp(ship.lane, first, outer)
+  let lane = ship.lane
   let signal: number | null = null
   if (wanted !== lane) {
     const next = lane + Math.sign(wanted - lane)
     if (across(lane) < 1 || across(next) < HULL_REACH) {
-      if (gapInLane(ship, neighbours, next, laneCentres)) lane = next
+      // With crashes on the pilot asked for it and gets it: the warning has been given.
+      if (options.mayTouch || gapInLane(ship, neighbours, next, laneCentres)) lane = next
       else signal = next
     }
   }
 
   // Stay behind whatever is ahead, in every lane the hull is in or entering.
   let cap = Infinity
+  let closing: number | null = null
+  const occupies = (i: number) => i === lane || across(i) < HULL_REACH
   for (const v of neighbours) {
     if (v.distance <= ship.distance) continue
-    const ahead = laneCentres.some(
-      (_, i) => (i === lane || across(i) < HULL_REACH) && inLane(v, i, laneCentres),
-    )
-    if (ahead) cap = Math.min(cap, safeSpeed(gapTo(ship, v), v.speed, ASSIST_REACTION_S, ASSIST_BRAKING * braking))
+    const ahead = laneCentres.some((_, i) => occupies(i) && inLane(v, i, laneCentres))
+    if (!ahead) continue
+    cap = Math.min(cap, safeSpeed(gapTo(ship, v), v.speed, ASSIST_REACTION_S, ASSIST_BRAKING * braking))
+    const rate = ship.speed - v.speed
+    if (rate > 1 && gapTo(ship, v) + STANDSTILL_GAP < rate * CLOSING_WARNING_S) closing = Math.max(closing ?? 0, rate)
   }
+  // Holding "faster" with crashes on, the one ahead is the pilot's to judge.
+  if (options.mayTouch && pressing(held, 'faster')) cap = Infinity
+
+  // A lane that ends or is shut ahead is road that is not there: the ship stops short of it, as any
+  // vehicle does, and waits to be steered into a gap. Nothing overrules this.
+  let laneEnds: number | null = null
+  for (let i = 0; i < laneCentres.length; i++) {
+    if (!occupies(i) || i > road.slow || !laneOpen(road, i, ship.distance)) continue
+    const run = laneEnd(road, i, ship.distance) - ship.distance
+    if (!Number.isFinite(run)) continue
+    if (run < LANE_END_WARNING) laneEnds = Math.min(laneEnds ?? Infinity, Math.max(0, run))
+    cap = Math.min(cap, safeSpeed(run - SHIP_LENGTH / 2 - STANDSTILL_GAP, 0, ASSIST_REACTION_S, ASSIST_BRAKING * braking))
+  }
+
+  // Either side: somebody alongside, or about to be.
+  const beside = (to: 1 | -1): boolean => {
+    // From the lane the hull is in, not the one just asked for.
+    const next = ship.lane + to
+    if (next < first || next > outer) return false
+    return neighbours.some((v) => {
+      if (!inLane(v, next, laneCentres)) return false
+      const gap = gapTo(ship, v) + STANDSTILL_GAP
+      if (gap < 0) return true
+      return v.distance < ship.distance && v.speed > ship.speed && gap < (v.speed - ship.speed) * BLIND_SPOT_S
+    })
+  }
+  const outward = beside(1)
+  const inward = beside(-1)
 
   const input: FlightInput = { cruiseSpeed: asked, lane }
   if (cap < FASTEST) input.speedCap = cap
   const edgeMs = Math.max(0, helm.edgeMs - elapsedMs)
+  const idleMs = touching ? 0 : (helm.idleMs ?? 0) + Math.max(0, elapsedMs)
   return {
-    helm: { ...helm, speed, lane: wanted, edge: edgeMs > 0 ? helm.edge : null, edgeMs },
+    helm: { ...helm, speed, lane: wanted, edge: edgeMs > 0 ? helm.edge : null, edgeMs, idleMs },
     input,
     signal,
     easing: cap < asked && cap < ship.speed + 1,
+    // Lane numbers run outward, and outward is to the pilot's right only on the first roads.
+    blindSpot: road.outward > 0 ? { left: inward, right: outward } : { left: outward, right: inward },
+    closing,
+    laneEnds,
+    handBack: options.idleLimitMs != null && idleMs >= options.idleLimitMs,
   }
 }

@@ -124,7 +124,7 @@ function watch(route: FlightRoute, seed: number, frameMs: number, density?: Traf
     return section.slip === 'none' && d > route.profile[2].startDistance + 500 && d < route.profile[2].endDistance - 500
   }
   let frame = 0
-  while (!flight.docked && flight.elapsedMs < route.scheduledMs + 240_000) {
+  while (!flight.docked && flight.elapsedMs < route.scheduledMs * 2) {
     const input = director.input()
     flight = advanceFlight(route, flight, frameMs, input).state
     const now = readFlight(route, flight, input)
@@ -390,8 +390,8 @@ export function verifyVehicles(check: Check): void {
       `vehicles: on all 72 keep-left directions every vehicle in sight has a design, a carrier and a size, and keeps them (${sum.seen} vehicles, ${models.size} of ${MODELS.length} designs, ${classes.size} classes seen)`,
     )
     check(
-      sum.contacts === 0 && sum.nudges === 0 && worstLate < 6 && trailerGap > 0,
-      `vehicles: the autopilot touches no part of anything, trailers included, and is never closer than ${trailerGap.toFixed(0)} m behind or ahead of a trailer in its lane (${sum.contacts} contacts, ${worstLate.toFixed(2)} s late at worst)`,
+      sum.contacts === 0 && sum.nudges === 0 && worstLate <= 0 && trailerGap > 0,
+      `vehicles: the autopilot touches no part of anything, trailers included, and is never closer than ${trailerGap.toFixed(0)} m behind or ahead of a trailer in its lane (${sum.contacts} contacts, ${worstLate.toFixed(2)} s over what the board said at worst)`,
     )
     check(
       sum.separated === 0 && sum.falseClear === 0 && sum.trainLaneChanges > 0,
