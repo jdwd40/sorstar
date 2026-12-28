@@ -15,6 +15,7 @@ import { stageScenery } from '../src/components/flight/highway/stages'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
 import {
   LARGEST_HULL,
+  SHOULDER_OFFSET,
   fastLane,
   laneCentre,
   laneOpen,
@@ -212,6 +213,19 @@ export function verifyRoadDrawing(check: Check): void {
     -60,
   )
   check(inside === 0, `road drawing: the largest hull clears the inside of a tunnel (${inside} blocked)`)
+
+  // A ship stopped on the hard shoulder has nothing in front of its screen.
+  const rest = laneCentre(over.road, over.road.slow) - SHOULDER_OFFSET
+  let shoulder = 0
+  let stops = 0
+  for (const route of routes) {
+    const { shape } = createRoadPath(route)
+    // Somewhere straight, with a shoulder, on each.
+    if (route.fromId > route.toId || shape.shoulder(1100) < 12) continue
+    stops++
+    shoulder += blocked(laid(route, 1100), [rest - HALF, rest + HALF], [LOW, HIGH], 100, -100)
+  }
+  check(stops > 5 && shoulder === 0, `road drawing: nothing stands on the hard shoulder where ships are told to stop (${stops} roads, ${shoulder} blocked)`)
 
   const first = planFlight('eden', 'ironreach')
   check(

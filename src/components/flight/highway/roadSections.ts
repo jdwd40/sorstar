@@ -375,10 +375,12 @@ export class RoadSections {
         [from - 4, otherHeight, '#fb923c'],
         [to + 4 + out, otherHeight, '#fb923c'],
       ]
-      for (const [lateral, height, paint] of pairs) {
-        addBox(s, lateral, height - 1, [0.8, 7, 0.8], '#334155')
-        shine(s, lateral, height + 3, paint)
-      }
+      pairs.forEach(([lateral, height, paint], i) => {
+        // On the shoulder a ship may be told to stop: its lamps are low enough to rest over.
+        const low = i === 0 && out > 1
+        addBox(s, lateral, height - (low ? 3.7 : 1), [0.8, low ? 1 : 7, 0.8], '#334155')
+        shine(s, lateral, height + (low ? -3 : 3), paint)
+      })
     }
     spots.needsUpdate = true
     glows.needsUpdate = true
