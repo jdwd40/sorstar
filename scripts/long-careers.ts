@@ -129,6 +129,8 @@ export interface CareerLog {
   stranded: number
   /** Cover that ended, in the insurer's words. */
   lapses: string[]
+  /** Net worth at the first dock after each of them. */
+  lapseWorth: number[]
 }
 
 interface Plan {
@@ -154,12 +156,15 @@ export function career(plan: Plan, target = 100_000, marks: readonly number[] = 
   const pace = plan.pace ?? 1
   let state: GameState = TODAY.start(startDay, createNewGame().planetId)
   if (plan.atStart) state = plan.atStart(state)
-  const log: CareerLog = { name: plan.name, marks: [], minutes: Infinity, legs: 0, notes: [], crashes: [], jobs: 0, jobDays: 0, stranded: 0, lapses: [] }
+  const log: CareerLog = { name: plan.name, marks: [], minutes: Infinity, legs: 0, notes: [], crashes: [], jobs: 0, jobDays: 0, stranded: 0, lapses: [], lapseWorth: [] }
   let seconds = 0
   const read = () => {
     for (const entry of state.log.slice(0, 12).concat(state.log.slice(-12))) {
       const line = `day ${entry.day}: ${entry.text}`
-      if (/lapsed|cover ended/.test(entry.text) && !log.lapses.includes(line)) log.lapses.push(line)
+      if (/lapsed|cover ended/.test(entry.text) && !log.lapses.includes(line)) {
+        log.lapses.push(line)
+        log.lapseWorth.push(netWorth(state))
+      }
     }
     while (log.marks.length < marks.length && seconds / 60 >= marks[log.marks.length]) {
       log.marks.push({ minute: marks[log.marks.length], worth: netWorth(state), hold: cargoStep(state.ship), engine: engineStep(state.ship), legs: log.legs })
@@ -440,7 +445,10 @@ function printCareers(): void {
   console.log('\n### Cover that ended\n')
   for (const logs of all) {
     const ended = logs.filter((l) => l.lapses.length)
-    if (ended.length) console.log(`- ${logs[0].name}: in ${ended.length} of ${logs.length} starts. First: ${ended[0].lapses[0]}`)
+    if (ended.length) {
+      console.log(`- ${logs[0].name}: in ${ended.length} of ${logs.length} starts. First: ${ended[0].lapses[0]}`)
+      console.log(`  - by start: ${ended.map((l) => `${l.lapses[0].split(':')[0]}, worth ${l.lapseWorth[0]} cr at the next dock`).join('; ')}`)
+    }
   }
   for (const logs of all) if (logs[0].notes.length) console.log(`\n${logs[0].name}, from day 1:\n${logs[0].notes.map((n) => `- ${n}`).join('\n')}`)
 }
