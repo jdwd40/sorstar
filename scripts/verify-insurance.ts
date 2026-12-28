@@ -23,6 +23,7 @@ import {
   recordClaim,
 } from '../src/services/insuranceService'
 import { PLANETS } from '../src/data/gameData'
+import { cheapestWayOut, tankOf } from '../src/services/fuelService'
 import type { GameState } from '../src/types/game'
 import type { Cover, Fault, Incident, IncidentStatement } from '../src/types/incident'
 
@@ -252,7 +253,7 @@ export function verifyInsurance(check: Check): void {
     for (let cash = price; cash <= price + 90; cash += 2) {
       const at = { ...due29, planetId: port.id, credits: cash, ship: { ...due29.ship, propulsionUnits: 0, fuelPart: 0 } }
       const next = wait(at, 1)
-      if (premiums(next).length === 2 && next.credits < fareOut(next, port.id)) short.push(`${port.id} ${cash}>${next.credits}`)
+      if (premiums(next).length === 2 && next.credits < cheapestWayOut(port.id, next.ship, tankOf(next.ship))) short.push(`${port.id} ${cash}>${next.credits}`)
     }
   }
   check(short.length === 0, `insurance: a premium billed while waiting keeps the metered fare out ${short.slice(0, 3).join()}`)
