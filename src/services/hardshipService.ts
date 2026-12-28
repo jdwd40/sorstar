@@ -18,9 +18,10 @@ import { hashString } from '../utils/hash'
 import { balanceSheet } from './gameService'
 import { fareOut } from './insuranceService'
 import { ledgerId, settle } from './ledgerService'
+import { cannotCarry } from './outfittingService'
 import { advanceDay, cargoUsed, saleValue, sellCommodity } from './marketService'
 import { settleContracts } from './contractService'
-import { MAX_STEP, STEPS_PER_LEVEL, cargoStep, costBetweenSteps, engineSpecAt, engineStep, holdCapacity, withStep, type SteppedPart } from './shipService'
+import { MAX_STEP, STEPS_PER_LEVEL, cargoStep, costBetweenSteps, engineSpec, engineStep, holdCapacity, withStep, type SteppedPart } from './shipService'
 
 /** Share of the price of the steps given up that a yard pays back. */
 export const RESALE_SHARE = 0.5
@@ -179,14 +180,16 @@ export function quoteDowngrade(state: GameState, part: SteppedPart): Downgrade {
   const to = Math.max(0, (Math.ceil(Math.min(from, MAX_STEP) / STEPS_PER_LEVEL) - 1) * STEPS_PER_LEVEL)
   const value = Math.floor(costBetweenSteps(part, to, from) * RESALE_SHARE)
   const toDebt = Math.min(value, debtTotal(state))
-  const before = part === 'engine' ? engineSpecAt(from).fuelPerLy : holdCapacity(state.ship)
-  // The fitted ship's hold, outfitting and all, not the bare step's.
-  const after = part === 'engine' ? engineSpecAt(to).fuelPerLy : holdCapacity(withStep(state.ship, part, to))
+  // The fitted ship's figures, hull and outfitting and all, not the bare step's.
+  const next = withStep(state.ship, part, to)
+  const before = part === 'engine' ? engineSpec(state.ship).fuelPerLy : holdCapacity(state.ship)
+  const after = part === 'engine' ? engineSpec(next).fuelPerLy : holdCapacity(next)
   let refusal: string | null = null
   if (!inPort(state)) refusal = 'Only in port.'
   else if (debtTotal(state) <= 0) refusal = 'You owe nothing.'
   else if (from <= 0) refusal = 'There is nothing fitted to give up.'
   else if (part === 'cargo' && cargoUsed(state) > after) refusal = `Your ${cargoUsed(state)} units of cargo would not fit in ${after}. Sell some first.`
+  else refusal = cannotCarry(next)
   return { part, from, to, value, toDebt, toYou: value - toDebt, before, after, refusal }
 }
 
@@ -372,8 +375,8 @@ export function quoteJob(state: GameState): JobOffer | null {
  * failed delivery pays nothing and charges nothing.
  */
 export function workJob(state: GameState, confirmed: JobOffer, rules: Rules, delivered = true): Change {
-  // A pilot the remedies have left stuck is taken on with the switch off too.
-  if (rules !== 'chill' && !(state.hardship && stranded(state))) return { state, error: 'No company work is on offer.' }
+  // Anyone who owes, or whom the remedies have left stuck, is taken on with the switch off too.
+  if (rules !== 'chill' && state.debts.length === 0 && !(state.hardship && stranded(state))) return { state, error: 'No company work is on offer.' }
   const offer = quoteJob(state)
   if (!offer || offer.id !== confirmed.id || offer.toDebt !== confirmed.toDebt) return { state, error: 'That job is no longer on offer.' }
   const n = record(state).jobs + 1

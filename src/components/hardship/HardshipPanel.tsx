@@ -44,7 +44,7 @@ export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps)
   if ((owed <= 0 && !stuck) || game.journey || game.pendingEncounter) return null
 
   const loan = expansionOn ? quoteLoan(game) : null
-  const job = expansionOn || stuck ? quoteJob(game) : null
+  const job = expansionOn || stuck || game.debts.length > 0 ? quoteJob(game) : null
   const sales = COMMODITIES.flatMap(({ id, name }) => {
     const quoted = quoteCargoSale(game, id as CommodityId, game.cargo[id])
     return quoted ? [{ name, quoted }] : []
