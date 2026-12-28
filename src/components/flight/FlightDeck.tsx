@@ -23,6 +23,7 @@ import { shipLook } from '../hangar/hulls'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
 import EngineVolume from './EngineVolume'
+import RoadLabel from './cockpit/RoadLabel'
 import FlightStage from './FlightStage'
 import ManualControls from './ManualControls'
 import PatrolPanel from './PatrolPanel'
@@ -262,7 +263,8 @@ export default function FlightDeck({
     >
       <div className="flex items-baseline justify-between gap-3">
         <h1 id="flight-title" className="min-w-0 text-lg font-black leading-tight tracking-wide text-white sm:text-2xl">
-          <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-300">
+          <RoadLabel fromId={journey.originPlanetId} toId={journey.destinationPlanetId} />
+          <span className="mt-1 block text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-300">
             In flight to
           </span>
           {to.name}
