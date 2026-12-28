@@ -60,6 +60,7 @@ import { verifyMass } from './verify-mass'
 import { verifyMetered } from './verify-metered'
 import { verifyPumps } from './verify-pumps'
 import { verifyContact } from './verify-contact'
+import { verifyMerge } from './verify-merge'
 import { verifyWorks } from './verify-works'
 import { verifyRescue } from './verify-rescue'
 import { verifyRecovery } from './verify-recovery'
@@ -2187,6 +2188,7 @@ verifyNetwork(check)
 
 // Collisions: contact, whose fault, and the record that holds the flight.
 await verifyContact(check)
+await verifyMerge(check)
 await verifyRecovery(check)
 
 // Running low on fuel, and running dry.

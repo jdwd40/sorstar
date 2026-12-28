@@ -961,7 +961,15 @@ export function advanceRoadside(
       // the ship in and still be there.
       const stop = stopOf(w.flight, m)
       const movingIn = m.stage === 'merging' && stop !== undefined && w.flight.distance >= stop.distance + MERGE_LENGTH - SLIP_SHIFT
-      ask = { ...ask, lane: outer, speedCap: m.stage === 'leaving' || movingIn ? ask.speedCap : undefined }
+      let speedCap = m.stage === 'leaving' || movingIn ? ask.speedCap : undefined
+      // A hull slow to pull away is passed on its way up to speed, and where the hull crosses is fixed
+      // by the slip road. So all the way up it drops back behind whoever has just gone by.
+      // The old roads are flown as they always were.
+      if (!w.manual && route.rules !== 'v7' && m.stage === 'merging') {
+        const pace = pacing(w.flight, outer, nearby(input, w.flight, i))
+        if (pace !== null) speedCap = Math.min(speedCap ?? pace, pace)
+      }
+      ask = { ...ask, lane: outer, speedCap }
     }
 
     const cameFrom = w.flight.distance

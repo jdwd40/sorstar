@@ -141,6 +141,16 @@ export class Cockpit {
     return `ship ${ship.phase} lane ${ship.lane} ${ship.speed.toFixed(0)}m/s stage ${ship.roadside?.stage ?? '-'}; ${near.join(', ')}`
   }
 
+  /** Metres from the ship's nose to the tail of whoever is next ahead in its lane, while any of the hull is over a lane. */
+  roomAhead(): number | null {
+    const ship = this.readout
+    if (!ship || ship.roadside?.hullClear) return null
+    const gaps = this.vehicles
+      .filter((v) => !v.opposing && v.lane === ship.lane && v.distance > ship.distance)
+      .map((v) => v.distance - v.length / 2 - ship.distance - SHIP_LENGTH / 2)
+    return gaps.length ? Math.min(...gaps) : null
+  }
+
   /** What is wrong with the road as drawn this frame. */
   roadFaults(): string[] {
     const traffic = this.director?.traffic
