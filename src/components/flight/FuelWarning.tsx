@@ -1,9 +1,17 @@
 import { CRUISE_SPEED, type FlightReadout } from '../../flight'
+import { journeyRoute } from '../../services/journeyService'
+import { whenDry, type DryEnd } from './cockpit/coasting'
 import { outlookNow } from './cockpit/safety'
 import type { FuelStop, GameState } from '../../types/game'
 import { fmt, fmtMoney } from '../../utils/format'
 
 const ly = (n: number): string => `${n.toFixed(1)} ly`
+
+const NO_DEPOT: Record<DryEnd, string> = {
+  shoulder: 'When it runs out you stop on the shoulder and choose how to get more.',
+  either: 'When it runs out you stop on the shoulder and choose how to get more, or coast into port if there is no room to stop.',
+  coast: 'You will coast the last stretch into port, at no charge.',
+}
 
 interface FuelWarningProps {
   game: GameState
@@ -26,7 +34,7 @@ export default function FuelWarning({ game, now, approve }: FuelWarningProps) {
       ) : (
         <p>
           Your fuel runs out {ly(Math.max(0.1, outlook.toGo - outlook.atCruise))} short, even at cruise.{' '}
-          {stop ? `${stop.name} is the last fuel you can reach.` : 'There is no depot in reach. When it runs out you stop on the shoulder and choose how to get more.'}
+          {stop ? `${stop.name} is the last fuel you can reach.` : `There is no depot in reach. ${NO_DEPOT[whenDry(outlook, journeyRoute(game.journey!), now.distance)]}`}
         </p>
       )}
       {stop && (

@@ -4,7 +4,8 @@
  */
 import { pathToFileURL } from 'node:url'
 import { PLANETS } from '../src/data/gameData'
-import { CRUISE_SPEED, SLIP_LENGTH, hullIsClear, type FlightInput } from '../src/flight'
+import { whenDry } from '../src/components/flight/cockpit/coasting'
+import { CRUISE_SPEED, MERGE_LENGTH, SLIP_LENGTH, hullIsClear, type FlightInput } from '../src/flight'
 import { fuelOf, perMetre, readFuel, routeNeed, tankOf, type FuelChoice } from '../src/services/fuelService'
 import { TOW_MS, approveStop, fuelOutlook, isDry, rescueOffers, takeRescue, type RescueKind, type RescueOffer } from '../src/services/fuelRescueService'
 import { createNewGame } from '../src/services/gameService'
@@ -66,6 +67,7 @@ export function verifyRescue(check: Check): void {
   verifyChoices(check)
   verifyReserve(check)
   verifyWarnings(check)
+  verifyLastStretch(check)
   verifyPatrol(check)
   verifyUntouched(check)
 }
@@ -201,6 +203,35 @@ function verifyWarnings(check: Check): void {
   check(!!approveStop(passed.state, shown).error && isDry(fly(passed.state, passed.now, { until: isDry }).state), 'rescue: with its exit missed the stop is no longer on offer, and the ship ends on the shoulder with a way on')
   const flown = fly(handBack(added.state), stop.now, { byHand: false, until: isDry })
   check(flown.arrival !== null && stop.state.credits - flown.state.credits === shown.cost, `rescue: the added stop at ${shown.name} gets the ship to port for the ${shown.cost} cr quoted`)
+}
+
+/** What the warning says comes of running dry, against where the ship ends up, on every road. */
+function verifyLastStretch(check: Check): void {
+  const said = { shoulder: 0, either: 0, coast: 0 }
+  const wrong: string[] = []
+  for (const a of PLANETS) {
+    for (const b of PLANETS) {
+      if (a.id === b.id) continue
+      const trip = bookJourney({ ...createNewGame(), planetId: a.id, credits: 5_000 }, b.id, START, 'chill', 'full')
+      if (trip.error) continue
+      const route = journeyRoute(trip.state.journey!)
+      const last = route.profile[2].endDistance - SLIP_LENGTH - MERGE_LENGTH
+      for (const off of [-6_000, -4_500, -2_000, -300, 300, 3_000]) {
+        const from = last + off - 1_500
+        if (from < route.profile[2].startDistance) continue
+        const at = fly(trip.state, START, { byHand: false, frame: 1_000, until: (s) => s.journey!.flight.distance >= from && !s.journey!.roadside.manoeuvre })
+        if (at.arrival) continue
+        const journey = at.state.journey!
+        const fuel = fuelOf(at.state, journey)
+        const low: GameState = { ...at.state, voyage: { ...at.state.voyage!, fuel: { ...fuel, stops: [], filled: (last + off + fuel.effort) * perMetre(fuel, route) } } }
+        const words = whenDry(fuelOutlook(low, journey.flight.speed / CRUISE_SPEED)!, route, journey.flight.distance)
+        const end = fly(low, at.now, { byHand: false, frame: 500, until: isDry }).arrival ? 'coast' : 'shoulder'
+        said[words]++
+        if (words !== 'either' && words !== end) wrong.push(`${a.id} to ${b.id} ${off} m: said ${words}, was ${end}`)
+      }
+    }
+  }
+  check(said.shoulder > 0 && said.coast > 0 && wrong.length === 0, `rescue: the warning is right about running dry near port: ${JSON.stringify(said)}${wrong.length ? `; ${wrong.slice(0, 6).join('; ')}` : ''}`)
 }
 
 /** Dry while a patrol has the ship, or just before. Both have their turn, and neither twice. */

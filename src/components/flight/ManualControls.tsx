@@ -108,7 +108,9 @@ export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
           : 'Switch it off to steer and overtake.'
       : owned
         ? now.roadside?.stage === 'to-port'
-          ? 'The patrol has the ship until it docks.'
+          ? now.roadside.owner === 'fuel'
+            ? 'Out of fuel. The ship coasts into port.'
+            : 'The patrol has the ship until it docks.'
           : 'Yours to take once back on the highway.'
         : now.phase === 'departure' || now.phase === 'merge'
           ? 'Yours to take once on the open highway.'
