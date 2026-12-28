@@ -464,9 +464,9 @@ export default function GamePage() {
               </div>
             </div>
 
-            <div className="relative mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-              <div className="stat-tile text-left">
-                <div className="flex items-baseline justify-between gap-2 text-[10px] uppercase tracking-wide text-slate-400">
+            <div className="relative mt-3 flex flex-wrap gap-2">
+              <div className="stat-tile flex-1 text-left">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-[10px] uppercase tracking-wide text-slate-400">
                   <span>Net worth</span>
                   <span className={`whitespace-nowrap ${progress >= 1 ? 'font-bold text-emerald-300' : 'num'}`}>
                     {progress >= 1 ? (
