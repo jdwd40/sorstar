@@ -29,6 +29,7 @@ import { contractDests } from '../services/contractService'
 import { cargoSaleValue, goalProgress, netWorth } from '../services/gameService'
 import { fmt, fmtMoney, fmtPct } from '../utils/format'
 import { sound } from '../utils/sound'
+import type { FuelChoice } from '../services/fuelService'
 import type { ActionResult } from '../context/GameContext'
 import type { TravelResult } from '../services/travelService'
 import type { CommodityId, GameState } from '../types/game'
@@ -313,9 +314,9 @@ export default function GamePage() {
     return res
   }
 
-  const launch = (destId: string): ActionResult => {
+  const launch = (destId: string, fuel?: FuelChoice): ActionResult => {
     // No warp burst: on the highway the engine is what is heard.
-    return runFlight(bookJourney(destId))
+    return runFlight(bookJourney(destId, fuel))
   }
 
   const showArrival = (info: TravelResult) => setArrival({ info })
