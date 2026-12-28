@@ -363,26 +363,32 @@ export default function GamePage() {
     navigate('/', { replace: true })
   }
 
+  const notice = flash && (
+    <div
+      className={`toast-in flex items-center gap-2.5 rounded-lg border px-3 py-2 text-sm font-medium ${
+        flash.kind === 'ok'
+          ? 'border-emerald-700/50 bg-emerald-950/60 text-emerald-100'
+          : 'border-rose-700/50 bg-rose-950/60 text-rose-100'
+      }`}
+      role="status"
+    >
+      {flash.kind === 'ok' ? (
+        <IconCheck className="h-4 w-4 shrink-0" />
+      ) : (
+        <IconBlocked className="h-4 w-4 shrink-0" />
+      )}
+      <span>{flash.message}</span>
+    </div>
+  )
+
   return (
     <Layout>
+      {/* Under way it floats at the top of the screen: in the page it would push the controls off a low window. */}
+      {game.journey && notice && (
+        <div className="pointer-events-none fixed inset-x-3 top-1 z-50 mx-auto w-fit max-w-xl rounded-lg bg-slate-950">{notice}</div>
+      )}
       <div className="space-y-4">
-        {flash && (
-          <div
-            className={`toast-in flex items-center gap-2.5 rounded-lg border px-3 py-2 text-sm font-medium ${
-              flash.kind === 'ok'
-                ? 'border-emerald-700/50 bg-emerald-950/60 text-emerald-100'
-                : 'border-rose-700/50 bg-rose-950/60 text-rose-100'
-            }`}
-            role="status"
-          >
-            {flash.kind === 'ok' ? (
-              <IconCheck className="h-4 w-4 shrink-0" />
-            ) : (
-              <IconBlocked className="h-4 w-4 shrink-0" />
-            )}
-            <span>{flash.message}</span>
-          </div>
-        )}
+        {!game.journey && notice}
 
         {game.journey && (
           <FlightDeck
