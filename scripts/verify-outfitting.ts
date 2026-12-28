@@ -49,6 +49,14 @@ export function verifyOutfitting(check: Check): void {
     'outfitting: and cannot be forced, nor bought in flight',
   )
 
+  const made = fit(up(rich(), 'engine', 10), 'make-kestrel')
+  const armoured = fit(up(rich(), 'cargo', 20), 'shield-2')
+  const down = (s: GameState, part: string) => outfitOffers(s).find((o) => o.id.startsWith(`${part}-down-`))!
+  check(
+    down(made, 'engine').refusal !== null && down(armoured, 'cargo').refusal !== null && confirmOutfit(made, down(made, 'engine'), 'chill').state === made,
+    'outfitting: no step down leaves a part fitted to a ship that cannot carry it',
+  )
+
   // A visual level, both makers, a reload: the figures everything reads agree.
   const built = up(up(rich(), 'engine', 10), 'cargo', 10)
   check(shipLook(built.ship).engineStage === 1 && shipLook(built.ship).cargoStage === 1 && holdCapacity(built.ship) === 20, 'outfitting: ten steps change the shape of engine and hold')

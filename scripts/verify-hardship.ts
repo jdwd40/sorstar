@@ -1,3 +1,4 @@
+import { engineSpec } from '../src/services/shipService'
 /**
  * Checks for the way back from debt (#56). Run as part of `npm run verify`, or
  * alone: `npx tsx scripts/verify-hardship.ts`.
@@ -75,6 +76,14 @@ export function verifyHardship(check: Check): void {
   check(downgrade(full, quoteDowngrade(full, 'cargo')).error !== undefined, 'hardship: a downgrade that would strand cargo is refused')
   check(downgrade({ ...fitted, debts: [] }, down).error !== undefined, 'hardship: no downgrading for cash when nothing is owed')
   check(debtTotal(must(downgrade(cut, quoteDowngrade(cut, 'engine')))) === 0, 'hardship: cargo and engine between them clear the bill')
+
+  const kite = { ...fitted, ship: { ...fitted.ship, hull: 'kite' as const } }
+  const quoted = quoteDowngrade(kite, 'engine')
+  check(
+    quoted.before === engineSpec(kite.ship).fuelPerLy && quoted.after === engineSpec(must(downgrade(kite, quoted)).ship).fuelPerLy,
+    `hardship: the fuel quoted is what this hull gets (${quoted.before} to ${quoted.after} a light year)`,
+  )
+  check(quoteDowngrade({ ...fitted, ship: { ...fitted.ship, engineMake: 'orlov' as const } }, 'engine').refusal !== null, 'hardship: an engine is not stripped from under a maker’s fittings')
 
   // --- Loans -------------------------------------------------------------------
   const start = owing(600)
@@ -168,7 +177,8 @@ export function verifyHardship(check: Check): void {
   const job = quoteJob(hired)!
   const worked = must(workJob(hired, job, 'chill'))
   check(workJob(worked, job, 'chill').error !== undefined, 'hardship: one tap, one job')
-  check(workJob(hired, job, 'classic').error !== undefined, 'hardship: no new company work under the classic rules')
+  check(!workJob(hired, job, 'classic').error, 'hardship: a debt can be worked off with the switch off')
+  check(workJob({ ...hired, debts: [] }, job, 'classic').error !== undefined, 'hardship: no new company work under the classic rules')
   const failed = must(workJob(hired, job, 'chill', false))
   check(debtTotal(failed) === 600 && failed.credits === hired.credits && failed.day === hired.day + job.days && quoteJob(failed)!.id !== job.id, 'hardship: a failed delivery pays nothing and adds nothing')
 

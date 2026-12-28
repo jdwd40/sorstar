@@ -69,6 +69,13 @@ export function previousStep(part: SteppedPart, from: number, hold = 1): number 
 
 const resale = (paid: number): number => Math.floor(paid * RESALE_SHARE)
 
+/** Why a ship stepped down to this could not keep what is fitted to it. Null when it could. */
+export function cannotCarry(next: Ship): string | null {
+  if (next.engineMake && engineStep(next) < STEPS_PER_LEVEL) return `The fitted maker's engine needs step ${STEPS_PER_LEVEL}. Refit the yard engine first.`
+  if ((next.shielding ?? 0) >= 2 && cargoStep(next) < 2 * STEPS_PER_LEVEL) return 'Armoured bulkheads need a Level 2 hold. Remove them first.'
+  return null
+}
+
 export function outfitOffers(state: GameState): OutfitOffer[] {
   const { ship } = state
   const offers: OutfitOffer[] = []
@@ -83,8 +90,8 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
   }
   const buy = (id: string, part: OutfitPart, title: string, detail: string, price: number, next: Ship, refusal?: string | null) =>
     add({ id, part, title, detail, price, invested: price, ship: next }, refusal)
-  const sell = (id: string, part: OutfitPart, title: string, detail: string, paid: number, next: Ship) =>
-    add({ id, part, title, detail, price: -resale(paid), invested: -paid, ship: next })
+  const sell = (id: string, part: OutfitPart, title: string, detail: string, paid: number, next: Ship, refusal?: string | null) =>
+    add({ id, part, title, detail, price: -resale(paid), invested: -paid, ship: next }, refusal)
 
   for (const part of ['engine', 'cargo'] as const) {
     const at = part === 'engine' ? engineStep(ship) : cargoStep(ship)
@@ -95,7 +102,7 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
     }
     if (at > 0) {
       const to = previousStep(part, at, hullSpec(ship).hold)
-      sell(`${part}-down-${to}`, part, `Take the ${name} down to step ${to}`, 'The yard pays half of what the step cost.', costBetweenSteps(part, to, at), withStep(ship, part, to))
+      sell(`${part}-down-${to}`, part, `Take the ${name} down to step ${to}`, 'The yard pays half of what the step cost.', costBetweenSteps(part, to, at), withStep(ship, part, to), cannotCarry(withStep(ship, part, to)))
     }
   }
 
