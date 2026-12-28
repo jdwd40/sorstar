@@ -121,7 +121,23 @@ export interface TrafficVehicle {
   units?: VehicleUnit[]
   /** Shared by the vehicles of one convoy. */
   convoy?: number
+  /**
+   * How it is driven (#46), on a keep-left road: a calm driver leaves more room
+   * and takes longer over everything, a pushy one less. Never less than is safe.
+   */
+  temper?: Temper
+  /** The side it is indicating to, from the moment it means to change lane until it is across. */
+  indicating?: 'left' | 'right' | null
+  /**
+   * Set on something standing in a shut lane: the arrow truck at the head of
+   * roadworks, a broken-down vehicle, whoever is attending an incident. It does
+   * not move, and it is gone when the event it belongs to (`event`) is cleared.
+   */
+  parked?: boolean
+  event?: string
 }
+
+export type Temper = 'calm' | 'steady' | 'pushy'
 
 /**
  * Where a vehicle is going. `through` stays on the road; `port` leaves for the
