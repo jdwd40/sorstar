@@ -118,6 +118,8 @@ export interface ShipBody {
   lateral: number
   /** A lane it has asked to enter and is waiting for. Traffic there makes room. */
   signal: number | null
+  /** Share of an empty ship's braking it has. Left out, all of it. */
+  braking?: number
   /** True while the ship is off the road altogether, at a pull-over or a berth. Traffic ignores its hull. */
   clear?: boolean
 }
@@ -437,10 +439,11 @@ const shipHull = (ship: ShipBody) => ({ distance: ship.distance, length: SHIP_LE
  */
 export function canEnter(traffic: Traffic, ship: ShipBody, mover: TrafficVehicle | null, lane: number): boolean {
   const me = mover ?? shipHull(ship)
+  const braking = COMFORT_BRAKING * (mover ? 1 : (ship.braking ?? 1))
   const fits = (other: { distance: number; length: number; speed: number }, reaction: number): boolean => {
     if (other.distance >= me.distance) {
       const gap = rear(other) - front(me) - STANDSTILL_GAP
-      return gap >= 0 && me.speed <= safeSpeed(gap, other.speed, reaction)
+      return gap >= 0 && me.speed <= safeSpeed(gap, other.speed, reaction, braking)
     }
     const gap = rear(me) - front(other) - STANDSTILL_GAP
     return gap >= 0 && other.speed <= safeSpeed(gap, me.speed, reaction)
@@ -719,6 +722,7 @@ const bodyOf = (readout: FlightReadout, signal: number | null, clear = false): S
   lateral: readout.lateral,
   signal,
   clear,
+  braking: readout.handling?.braking,
 })
 
 /**
@@ -808,6 +812,7 @@ export function autopilot(
   const lane = readout.lane
   const settled = Math.abs(readout.lateral - laneCentre(lane)) < 1
   const reaction = SHIP_REACTION + Math.min(250, traffic.lagMs) / 1000
+  const braking = COMFORT_BRAKING * (ship.braking ?? 1)
   const toApproach = m.approachStart - readout.distance
 
   const cruiseSpeed =
@@ -872,12 +877,12 @@ export function autopilot(
   if (signal !== null && required && !lanes.includes(signal)) lanes.push(signal)
   for (const inLane of lanes) {
     const lead = ahead(inLane)
-    if (lead) cap = Math.min(cap, safeSpeed(lead.gap - STANDSTILL_GAP, lead.speed, reaction))
+    if (lead) cap = Math.min(cap, safeSpeed(lead.gap - STANDSTILL_GAP, lead.speed, reaction, braking))
   }
   // The slip runs out where the open road begins.
   if (lane === 3 && go === 3 && readout.distance < m.cruiseStart) {
     const run = m.cruiseStart - front(shipHull(ship)) - STANDSTILL_GAP
-    cap = Math.min(cap, safeSpeed(run, 0, reaction, 2 * COMFORT_BRAKING))
+    cap = Math.min(cap, safeSpeed(run, 0, reaction, 2 * braking))
   }
 
   const input: FlightInput = { lane: go }

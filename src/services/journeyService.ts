@@ -1,5 +1,5 @@
 import type { GameState, Journey, RadioAnswer, Rules, Ship, Voyage } from '../types/game'
-import { PLANET_MAP, engineAtLevel } from '../data/gameData'
+import { PLANET_MAP } from '../data/gameData'
 import {
   CRUISE_LIMIT,
   MAX_PACE,
@@ -25,7 +25,9 @@ import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { engineLoad, paceGain, wearEngine } from './engineConditionService'
 import { journeyPatrols, logFines } from './patrolService'
+import { flightHandling } from './massService'
 import { summariseTripFuel } from './propulsionService'
+import { engineRating, engineSpec } from './shipService'
 import { arrive, depart, flightReserve, type TravelResult } from './travelService'
 
 /**
@@ -109,7 +111,7 @@ export function bookJourney(
 
 /** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
 function throughWorn(input: FlightInput, ship: Ship, pace: number): FlightInput {
-  const asked = throughEngine(input, engineAtLevel(ship.engineLevel))
+  const asked = throughEngine(input, engineSpec(ship))
   return { ...asked, paceGain: paceGain(asked.paceGain!, pace, ship.engineCondition) }
 }
 
@@ -130,10 +132,11 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 /** What a save says about this trip. A record of any other is over and done with. */
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
-  const { tripId, rules, reserved } = raw as Partial<Record<keyof Voyage, unknown>>
+  // Fields this build does not know are a later one's, and are handed on.
+  const { tripId, rules, reserved, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
-  return { tripId, rules, ...(planned === undefined ? {} : { reserved: planned }) }
+  return { ...later, tripId, rules, ...(planned === undefined ? {} : { reserved: planned }) }
 }
 
 export interface JourneySync {
@@ -194,6 +197,7 @@ export function syncJourney(
       }
     : {}
   const patrols = journeyPatrols(route, journey)
+  const handling = flightHandling(state)
   const step = advanceRoadside(route, patrols, journey.flight, journey.roadside, elapsed, {
     control: manual ? 'manual' : 'autopilot',
     paused: journey.paused,
@@ -201,14 +205,16 @@ export function syncJourney(
     pilot: pilot && { ...pilot, releaseStopId: undefined },
     autopilot,
     neighbours: watched ? neighbours : undefined,
+    handling,
     wallet: {
       credits: state.credits,
-      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, state.ship.engineLevel, state.ship.propulsionUnits),
+      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, engineRating(state.ship), state.ship.propulsionUnits),
     },
   })
   const byHand = step.control === 'manual'
   const readout = readFlight(route, step.flight, (byHand && pilot) || autopilot)
   if (byHand) readout.remainingMs = timeLeftByHand(route, step.flight)
+  readout.handling = handling
   readout.roadside = readRoadside(route, patrols, step.flight, step.roadside)
   const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
   const load = manual && byHand ? engineLoad(step.flight.pace, MAX_PACE.cruise) : 0

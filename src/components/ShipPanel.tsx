@@ -4,12 +4,9 @@ import {
   ENGINE_UPGRADES,
   NAV_UPGRADES,
   UPGRADE_META,
-  cargoCapacityAtLevel,
   dailyUpkeep,
-  engineAtLevel,
-  fuelCostAtLevel,
 } from '../data/gameData'
-import { isMaxUpgrade, nextUpgradeCost } from '../services/playerService'
+import { isMaxUpgrade, nextUpgradeCost, stepOffer } from '../services/playerService'
 import { carriedGoods, netWorth } from '../services/gameService'
 import { cargoFree, cargoUsed } from '../services/marketService'
 import { conditionPercent, overtakingMultiplier } from '../services/engineConditionService'
@@ -19,12 +16,26 @@ import { fmt, fmtMoney } from '../utils/format'
 import type { ActionResult } from '../context/GameContext'
 import { StatTile } from './ui/StatusChip'
 import { highwayOn } from './flight/pilot'
+import { expansionOn } from '../utils/expansion'
+import { loadedShip } from '../services/massService'
+import {
+  MAX_STEP,
+  capacityAt,
+  cargoStep,
+  engineSpec,
+  engineSpecAt,
+  engineStep,
+  holdCapacity,
+  nextAnchor,
+  type EngineSpec,
+} from '../services/shipService'
 import GameBadge from './ui/GameBadge'
 import { IconCargo, IconShip, IconTravel } from './ui/Icons'
 
 interface ShipPanelProps {
   game: GameState
-  travelUpgrade: (type: ShipUpgradeType) => ActionResult
+  /** `toStep` buys the small step shown; without it, a whole tier. */
+  travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
   resetGame: () => void
 }
 
@@ -48,9 +59,7 @@ function tierCount(type: ShipUpgradeType): number {
 }
 
 /** What each engine is like to fly, shown once there is a highway to fly it on. */
-function Handling({ level, maxed }: { level: number; maxed: boolean }) {
-  const now = engineAtLevel(level)
-  const next = maxed ? null : engineAtLevel(level + 1)
+function Handling({ now, next }: { now: EngineSpec; next: EngineSpec | null }) {
   const rows = [
     { label: 'Acceleration', unit: 'm/s²', now: now.acceleration, next: next?.acceleration },
     { label: 'Top speed', unit: 'm/s', now: now.topSpeed, next: next?.topSpeed },
@@ -88,23 +97,28 @@ function UpgradeCard({
 }) {
   const meta = UPGRADE_META[type]
   const maxed = isMaxUpgrade(game, type)
-  const cost = maxed ? 0 : nextUpgradeCost(game, type)
+  const offer = expansionOn && type !== 'nav' ? stepOffer(game, type) : null
+  const cost = maxed ? 0 : offer ? offer.cost : nextUpgradeCost(game, type)
   const affordable = cost > 0 && cost <= game.credits
   const level =
     type === 'cargo' ? game.ship.cargoLevel : type === 'engine' ? game.ship.engineLevel : game.ship.navLevel
   const tiers = tierCount(type)
   const Icon = UPGRADE_ICON[type]
 
+  // What is bought next: a small step with the expansion on, otherwise the next tier.
+  const engineTo = offer?.to ?? nextAnchor(engineStep(game.ship))
+  const engineNow = engineSpec(game.ship)
+  const engineNext = maxed ? null : engineSpecAt(engineTo)
   let current: string
   let next: string
   switch (type) {
     case 'cargo':
-      current = `${cargoCapacityAtLevel(game.ship.cargoLevel)} units`
-      next = maxed ? 'MAX' : `${cargoCapacityAtLevel(game.ship.cargoLevel + 1)} units`
+      current = `${holdCapacity(game.ship)} units`
+      next = maxed ? 'MAX' : `${capacityAt(offer?.to ?? nextAnchor(cargoStep(game.ship)))} units`
       break
     case 'engine':
-      current = `${fuelCostAtLevel(game.ship.engineLevel)} cr/ly`
-      next = maxed ? 'MAX' : `${fuelCostAtLevel(game.ship.engineLevel + 1)} cr/ly`
+      current = `${engineNow.fuelPerLy} cr/ly`
+      next = engineNext ? `${engineNext.fuelPerLy} cr/ly` : 'MAX'
       break
     case 'nav':
       current = game.ship.navLevel >= 1 ? 'Online' : 'Offline'
@@ -124,10 +138,17 @@ function UpgradeCard({
             <p className="text-xs text-slate-400">{meta.description}</p>
           </div>
         </div>
-        <GameBadge tone={maxed ? 'good' : 'info'} title={`Tier ${level} of ${tiers}`}>
-          Lv {level}
-          {maxed ? ' · max' : ` / ${tiers}`}
-        </GameBadge>
+        {offer ? (
+          <GameBadge tone={maxed ? 'good' : 'info'} title={`Step ${offer.from} of ${MAX_STEP}`}>
+            Step {offer.from}
+            {maxed ? ' · max' : ` / ${MAX_STEP}`}
+          </GameBadge>
+        ) : (
+          <GameBadge tone={maxed ? 'good' : 'info'} title={`Tier ${level} of ${tiers}`}>
+            Lv {level}
+            {maxed ? ' · max' : ` / ${tiers}`}
+          </GameBadge>
+        )}
       </div>
 
       {/* Progress along the upgrade ladder, tier by tier. */}
@@ -142,7 +163,7 @@ function UpgradeCard({
         ))}
       </div>
 
-      {type === 'engine' && highwayOn && <Handling level={level} maxed={maxed} />}
+      {type === 'engine' && highwayOn && <Handling now={engineNow} next={engineNext} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="num text-xs text-slate-400">
@@ -151,7 +172,7 @@ function UpgradeCard({
           Next: <span className="font-semibold text-indigo-300">{next}</span>
         </div>
         <button
-          onClick={() => travelUpgrade(type)}
+          onClick={() => travelUpgrade(type, offer?.to)}
           disabled={maxed || !affordable}
           title={
             maxed
@@ -172,13 +193,15 @@ function UpgradeCard({
 export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelProps) {
   const used = cargoUsed(game)
   const free = cargoFree(game)
-  const capacity = cargoCapacityAtLevel(game.ship.cargoLevel)
+  const capacity = holdCapacity(game.ship)
   const invested = game.stats.upgradesInvested
   const goods = carriedGoods(game)
   const sellsFor = goods.reduce((sum, g) => sum + g.sellsFor, 0)
   const holdProfit = goods.reduce((sum, g) => sum + g.sellsFor - g.breakEven, 0)
   const nw = netWorth(game)
   const tank = shipTank(game)
+  const loaded = loadedShip(game)
+  const share = (part: number) => `${Math.round(part * 100)}%`
 
   return (
     <div className="space-y-4">
@@ -212,7 +235,7 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
           />
           <StatTile
             label="Engine"
-            value={`${fuelCostAtLevel(game.ship.engineLevel)}`}
+            value={`${engineSpec(game.ship).fuelPerLy}`}
             hint="cr per light year"
           />
           <StatTile
@@ -226,6 +249,18 @@ export default function ShipPanel({ game, travelUpgrade, resetGame }: ShipPanelP
             value={`${fmtMoney(dailyUpkeep(game.ship))}`}
             hint={`cr/day · ${fmt(game.stats.tripsMade)} trips`}
           />
+          {expansionOn && (
+            <StatTile
+              label="Mass"
+              value={`${loaded.total.toFixed(1)} t`}
+              hint={
+                loaded.cargo > 0
+                  ? `${loaded.cargo.toFixed(1)} t of cargo: gathers speed at ${share(loaded.handling.acceleration)}, brakes at ${share(loaded.handling.braking)}`
+                  : 'empty, at its quickest'
+              }
+              title="A heavy load makes the ship slower to speed up, brake and change lanes. It never lowers the top speed."
+            />
+          )}
           {/* An engine only wears when flown hard by hand. */}
           {conditionPercent(game.ship.engineCondition) < 100 && (
             <StatTile

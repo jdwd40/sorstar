@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { CommodityId, GameState, Planet } from '../types/game'
-import { COMMODITIES, PLANET_TYPE_META, cargoCapacityAtLevel } from '../data/gameData'
+import { COMMODITIES, PLANET_TYPE_META } from '../data/gameData'
+import { holdCapacity } from '../services/shipService'
 import { cargoFree, cargoUsed, priceDirection, quoteBuy, quoteSell } from '../services/marketService'
 import { commodityEventScale } from '../services/marketEventService'
 import { fmt, fmtMoney } from '../utils/format'
@@ -61,7 +62,7 @@ const STICKY_CELL = 'sticky -left-4 z-10 bg-slate-900 pl-2 sm:static sm:bg-trans
 export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProps) {
   const [inputs, setInputs] = useState<Record<string, string>>({})
   const meta = PLANET_TYPE_META[planet.type]
-  const capacity = cargoCapacityAtLevel(game.ship.cargoLevel)
+  const capacity = holdCapacity(game.ship)
   const free = cargoFree(game)
   const used = cargoUsed(game)
 
