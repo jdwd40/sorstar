@@ -1118,6 +1118,21 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
   }
 }
 
+/**
+ * Whether a vehicle this near may be put back when traffic is laid again round a ship on a keep-left
+ * road: one ahead of it, far enough on for the ship to follow without braking hard. The autopilot
+ * there stays behind whatever it catches up with, so the hauler it was following has to be there
+ * again after a reload, a hidden tab or a second on another page. Left out, as everything this
+ * near used to be, every look away would be a way past it (#49).
+ */
+function followable(ship: ShipBody, rail: Rail, rel: number, road: Road): boolean {
+  if (road.rules === 'v7' || rel <= 0) return false
+  const speed = roadSpeed(rail.kind, road)
+  const gap = rel - (VEHICLE_KINDS[rail.kind].length + (ship.length ?? SHIP_LENGTH)) / 2 - STANDSTILL_GAP
+  const closing = Math.max(0, ship.speed - speed)
+  return gap >= ship.speed * SHIP_REACTION + (closing * closing) / (2 * COMFORT_BRAKING * (ship.braking ?? 1))
+}
+
 /** Brings rails into the simulation and drops what has left the neighbourhood. */
 function recycle(route: FlightRoute, traffic: Traffic, ship: ShipBody, resume: boolean): void {
   const m = marks(route)
@@ -1162,7 +1177,7 @@ function recycle(route: FlightRoute, traffic: Traffic, ship: ShipBody, resume: b
         if (at > rail.slip[0] + 150) rail.retired = true
         continue
       }
-    } else if (resume ? Math.abs(rel) < RESUME_CLEAR : !edge) continue
+    } else if (resume ? Math.abs(rel) < RESUME_CLEAR && !followable(ship, rail, rel, road) : !edge) continue
     if (traffic.live.length >= MAX_LIVE_VEHICLES) break
     const kind = { ...VEHICLE_KINDS[rail.kind], speed: roadSpeed(rail.kind, road) }
     const room = kind.length + STANDSTILL_GAP + kind.speed * kind.headway
@@ -1384,7 +1399,7 @@ const bodyOf = (
 /**
  * The neighbourhood round a ship, built from nothing: at launch, on a reload,
  * and after any gap too long to have been watched. Nothing is placed within
- * RESUME_CLEAR of the ship, in any lane.
+ * RESUME_CLEAR of the ship, in any lane, but what a ship on a keep-left road can follow: see `followable`.
  */
 export function createTraffic(
   route: FlightRoute,
@@ -1549,6 +1564,11 @@ export function autopilot(
   }
   // The slip can only be joined beside the destination port.
   if (want === slip && lane !== slip && readout.distance < m.approachStart) want = lane
+  // A stop, a pull-over or the way back from one steers the ship itself and takes only a ceiling
+  // from here. So the ceiling is for the lane the ship is in, not one the autopilot would rather
+  // have: merging back from a stop on the first roads it used to look at the cruising lane, and ran
+  // up behind whoever was in the outer one.
+  if (readout.roadside?.owned === true) want = lane
 
   let go = lane
   let signal: number | null = null

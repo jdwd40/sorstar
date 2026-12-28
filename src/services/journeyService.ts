@@ -342,8 +342,10 @@ export function syncJourney(
   const start = fuel ? { ...journey.flight, effort: fuel.effort } : journey.flight
   // Time nobody watched is flown through the same traffic as time on screen (#49): on a keep-left road
   // a ship left behind an ore train is still behind it when the tab comes back.
+  // So is time on another page of the game: its heartbeat keeps the flight moving but looks at no traffic.
+  const unseen = !watched || (!manual && input === undefined)
   const fly = (span: number, asked: RoadsideInput) =>
-    !watched && route.rules !== 'v7'
+    unseen && route.rules !== 'v7'
       ? advanceUnattended(route, journey.seed, patrols, start, journey.roadside, span, asked)
       : advanceRoadside(route, patrols, start, journey.roadside, span, asked)
   const step = fly(elapsed, {

@@ -65,7 +65,7 @@ const Caption = ({ children }: { children: ReactNode }) => (
  * between them. Everything here has a key, and nothing has to be held to cruise.
  */
 export default function ManualControls({ helm, route, now, paused }: ManualControlsProps) {
-  const { manual, status } = helm
+  const { manual, status, oneKey } = helm
   const owned = now.roadside?.owned === true
   const open = mayTakeHelm(route, now, false)
   const over = owned ? 0 : Math.round(overLimit(now))
@@ -102,7 +102,9 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
     note = open
       ? paused
         ? 'Resume to take the ship.'
-        : 'Press any arrow to take the ship: Right pulls out to pass.'
+        : oneKey
+          ? 'Press any arrow to take the ship: Right pulls out to pass.'
+          : 'Switch it off to steer and overtake.'
       : owned
         ? now.roadside?.stage === 'to-port'
           ? 'The patrol has the ship until it docks.'
@@ -131,7 +133,7 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
       >
         <span>
           Autopilot
-          {manual && <span className="ml-2 hidden text-xs font-normal sm:inline">Space gives it back</span>}
+          {manual && oneKey && <span className="ml-2 hidden text-xs font-normal sm:inline">Space gives it back</span>}
         </span>
         <span className="flex items-center gap-2 text-sm">
           <span>
@@ -175,7 +177,7 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
         {said}
       </span>
 
-      {(manual || (open && !paused)) && (
+      {(manual || (oneKey && open && !paused)) && (
         <>
           <div
             role="group"
@@ -212,23 +214,25 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
                 Hold speed
               </label>
             )}
-            <label className="flex min-h-11 items-center gap-2 font-semibold text-slate-100">
-              Autopilot after
-              <select
-                className="min-h-9 rounded-lg border border-slate-600 bg-slate-900 px-2 text-slate-100"
-                value={String(helm.idle)}
-                onChange={(e) => {
-                  const choice = IDLE_CHOICES.find((each) => String(each) === e.target.value)
-                  if (choice !== undefined) helm.setIdle(choice)
-                }}
-              >
-                {IDLE_CHOICES.map((choice: IdleChoice) => (
-                  <option key={choice} value={String(choice)}>
-                    {choice === 'never' ? 'Never: manual only' : `${choice} s hands off`}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {oneKey && (
+              <label className="flex min-h-11 items-center gap-2 font-semibold text-slate-100">
+                Autopilot after
+                <select
+                  className="min-h-9 rounded-lg border border-slate-600 bg-slate-900 px-2 text-slate-100"
+                  value={String(helm.idle)}
+                  onChange={(e) => {
+                    const choice = IDLE_CHOICES.find((each) => String(each) === e.target.value)
+                    if (choice !== undefined) helm.setIdle(choice)
+                  }}
+                >
+                  {IDLE_CHOICES.map((choice: IdleChoice) => (
+                    <option key={choice} value={String(choice)}>
+                      {choice === 'never' ? 'Never: manual only' : `${choice} s hands off`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <span className="hidden sm:inline">Arrow keys or WASD</span>
           </div>
         </>

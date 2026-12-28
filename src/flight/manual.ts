@@ -94,10 +94,13 @@ export type KeyMeaning =
  * One key, one meaning (#50). Any arrow or WASD key flies the ship, taking it
  * from the autopilot first where a pilot may have it. Space gives it back. A
  * key held down is one press however long it is held. Keys a form field, menu
- * or focused button wants are left alone.
+ * or focused button wants are left alone. `oneKey` is false on a journey booked
+ * on the first rules, where none of this applies.
  */
-export function helmKey(key: KeyPress, manual: boolean, canTake: boolean): KeyMeaning {
+export function helmKey(key: KeyPress, manual: boolean, canTake: boolean, oneKey = true): KeyMeaning {
   if (key.modified || key.typing) return { kind: 'none' }
+  // The first roads keep the helm they had: the switch takes the ship, and the keys fly it once taken.
+  if (!oneKey && (!manual || key.code === 'Space')) return { kind: 'none' }
   if (key.code === 'Space') {
     if (!manual || key.onButton) return { kind: 'none' }
     return key.repeat ? { kind: 'held' } : { kind: 'give-back' }
