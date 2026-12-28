@@ -50,6 +50,7 @@ import { verifyHold } from './verify-hold'
 import { verifyRoadUsers } from './verify-road-users'
 import { verifyRoadDrawing } from './verify-road-drawing'
 import { verifyTrafficDrawing } from './verify-traffic-drawing'
+import { verifyYards } from './verify-yards'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
@@ -2138,6 +2139,7 @@ verifyHighway(check)
 verifyRoadUsers(check)
 verifyRoadDrawing(check)
 verifyTrafficDrawing(check)
+verifyYards(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)

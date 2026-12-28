@@ -12,7 +12,8 @@ import {
 } from '../../../flight'
 import type { Station } from '../../../services/stationService'
 import { Kit } from './kit'
-import { reshape } from './reshape'
+import type { RoadPath } from './roadPath'
+import { StationYard } from './stationYard'
 import type { Place } from './vehicles'
 
 /**
@@ -89,7 +90,7 @@ export function buildStation(kit: Kit, services: Station['services']): Group {
 }
 
 /** The board on a post at the roadside that announces a stop. */
-function signBoard(kit: Kit, name: string, side: string): Group {
+function signBoard(kit: Kit, name: string): Group {
   const texture = kit.draw(512, 160, (g) => {
     g.fillStyle = '#065f46'
     g.fillRect(0, 0, 512, 160)
@@ -99,7 +100,7 @@ function signBoard(kit: Kit, name: string, side: string): Group {
     g.fillStyle = '#ffffff'
     g.textAlign = 'center'
     g.font = '600 34px system-ui, sans-serif'
-    g.fillText(`SERVICES  KEEP ${side}`, 256, 56)
+    g.fillText('SERVICES  KEEP RIGHT', 256, 56)
     g.font = '800 56px system-ui, sans-serif'
     g.fillText(name.toUpperCase(), 256, 124, 470)
   })
@@ -122,20 +123,28 @@ export class Roadside {
   private readonly lamps: InstancedMesh
   private readonly scratch = new Object3D()
 
-  constructor(route: FlightRoute, patrols: readonly Patrol[], stations: readonly Station[]) {
+  private readonly yards: StationYard[] = []
+
+  /** `path` is only needed for a keep-left road, whose stops have boards over it. */
+  constructor(route: FlightRoute, patrols: readonly Patrol[], stations: readonly Station[], path?: RoadPath) {
     const { kit } = this
     const { road } = route
     const at = roadsideLaterals(route)
-    const mirrored = road.outward < 0
     const post = cruiser(kit)
     for (const patrol of patrols) this.spot(post.clone(), patrol.distance, at.post)
     this.escort = post.clone()
     this.group.add(this.escort)
 
     for (const station of stations) {
-      this.spot(signBoard(kit, station.name, mirrored ? 'LEFT' : 'RIGHT'), station.exit.signDistance, at.sign)
-      const stop = buildStation(kit, station.services)
-      this.spot(mirrored ? reshape(stop, (x) => -x) : stop, station.berthDistance, at.berth)
+      if (route.rules === 'keep-left') {
+        const yard = new StationYard(kit, route, station, path)
+        this.yards.push(yard)
+        this.group.add(yard.crew)
+        for (const { model, distance, lateral } of yard.parts) this.spot(model, distance, lateral)
+      } else {
+        this.spot(signBoard(kit, station.name), station.exit.signDistance, at.sign)
+        this.spot(buildStation(kit, station.services), station.berthDistance, at.berth)
+      }
       const rest = station.berthDistance
       for (let d = rest - SLIP_LENGTH; d <= rest + MERGE_LENGTH; d += LAMP_GAP) {
         const centre = slipLateral(route, 'service', rest, d, d > rest)
@@ -170,6 +179,7 @@ export class Roadside {
       // Looking back from just behind the ship, the camera must not end up inside it.
       if (this.escort.position.distanceTo(camera) < 14) this.escort.visible = false
     }
+    for (const yard of this.yards) yard.update(now, place)
     let count = 0
     for (const { distance, lateral } of this.lampsAt) {
       if (Math.abs(distance - now.distance) >= RANGE) continue

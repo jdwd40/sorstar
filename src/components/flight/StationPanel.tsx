@@ -12,7 +12,9 @@ import {
 } from '../../services/stationService'
 import { isPlanned } from '../../services/pumpService'
 import type { GameState, Journey } from '../../types/game'
-import { fmt, fmtClock, fmtMoney } from '../../utils/format'
+import { depotPrice } from '../../services/fuelService'
+import { fmt, fmtClock, fmtMoney, fmtPrice } from '../../utils/format'
+import CounterIcon from './CounterIcon'
 
 interface StationPanelProps {
   game: GameState
@@ -41,6 +43,9 @@ const STAGE_TEXT: Partial<Record<ManoeuvreStage, string>> = {
   merging: 'Rejoining the highway on autopilot.',
 }
 
+/** What a fuel stop in the trip's plan says at the pump, where nobody has asked to stay. */
+const FILLING = 'Pumping the fuel you approved, then flying on by itself.'
+
 /** What the ship is doing. Leave pressed while the flight is paused takes effect on Resume, and says so. */
 function stageText(journey: Journey, stage: ManoeuvreStage | null): string {
   if (stage === null) return ''
@@ -57,6 +62,8 @@ function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProp
   const journey = game.journey!
   const berth = berthOf(journey)
   const { stage } = now.roadside!
+  const fuel = game.voyage?.fuel
+  const passing = stage === 'holding' && !fuel?.stay && (fuel?.stops.some((s) => s.exitId === station.exitId) ?? false)
 
   return (
     <section
@@ -67,7 +74,7 @@ function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProp
         <h2 id="berth-title" className="text-base font-bold text-white">
           {station.name}
         </h2>
-        <p>{stageText(journey, stage)}</p>
+        <p>{passing ? FILLING : stageText(journey, stage)}</p>
       </div>
       {berth && (
         <>
@@ -90,7 +97,8 @@ function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProp
                 aria-labelledby={`counter-${service}`}
                 className="space-y-1 rounded-lg border border-slate-600/60 bg-slate-950/40 p-3"
               >
-                <h3 id={`counter-${service}`} className="font-bold text-white">
+                <h3 id={`counter-${service}`} className="flex items-center gap-2 font-bold text-white">
+                  <CounterIcon service={service} />
                   {SERVICE_NAME[service]}
                 </h3>
                 {counter(service, berth.stopId)}
@@ -157,6 +165,7 @@ export default function StationPanel(props: StationPanelProps) {
     behind && journey.flight.stops.some((s) => s.id === manoeuvreStopId({ owner: 'service', refId: behind.exitId }))
   const missed = behind !== undefined && !visited && askedId === behind.exitId
   const station = ahead ?? behind!
+  const pumpPrice = route.rules === 'keep-left' && station.services.includes('fuel') ? fmtPrice(depotPrice(route, station)) : null
   const requested = ahead !== undefined && requestedId === ahead.exitId
   const late = !ahead || roadside.stage === 'to-port' || now.distance > lastCall(route, now, ahead.exit)
   const signed = ahead !== undefined && now.distance >= ahead.exit.signDistance
@@ -165,7 +174,7 @@ export default function StationPanel(props: StationPanelProps) {
   if (missed) said = `Missed ${behind.name}. There was no safe way in. Flying on.`
   else if (visiting) said = STAGE_TEXT['lining-up']!
   else if (requested) said = `Stopping at ${station.name}. The ship takes the exit by itself.`
-  else if (signed && !late) said = `${station.name} ahead. ${servicesOf(station)}. You can ask to stop.`
+  else if (signed && !late) said = `${station.name} ahead. ${servicesOf(station)}.${pumpPrice ? ` Fuel ${pumpPrice} a unit.` : ''} You can ask to stop.`
 
   return (
     <div>
@@ -186,6 +195,7 @@ export default function StationPanel(props: StationPanelProps) {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 text-[13px] leading-snug text-slate-200">
               <p>{servicesOf(station)}</p>
+              {pumpPrice && <p className="num text-amber-200">Fuel {pumpPrice} a unit</p>}
               <p className="num text-xs text-slate-300">
                 {visiting
                   ? 'Moving over'

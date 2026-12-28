@@ -14,7 +14,9 @@ import { blinkAt } from './blink'
 import { boardsOf, conesOf, type Cone, type HazardBoard } from './hazards'
 import { arrowsOn } from './highway/roadMarks'
 import { SHOULDER_WIDTH, roadShape, type RoadShape } from './highway/roadShape'
-import { drawVehicle, type PlanView } from './vehiclePlan'
+import { stationsOn } from '../../services/stationService'
+import { drawVehicle, drawYard, type PlanView } from './vehiclePlan'
+import { yardsNear } from './yard'
 
 interface RoadPlanProps {
   route: FlightRoute
@@ -58,6 +60,7 @@ export default function RoadPlan({ route, readout, traffic, conditions, layer, r
   useEffect(() => {
     const shape = roadShape(route)
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const stations = stationsOn(route)
     const hazards = conditions.events.map((event) => ({ event, cones: conesOf(route, event), boards: boardsOf(route, event) }))
     let frame = 0
     const draw = () => {
@@ -103,12 +106,15 @@ export default function RoadPlan({ route, readout, traffic, conditions, layer, r
       drawRoads(view)
       drawMarks(view, route, roadScale, laneScale)
       for (const { event, cones } of hazards) if (standing.includes(event)) drawHazard(view, event, cones)
-      for (const v of traffic.current ?? []) {
+      const stops = stations.filter((s) => s.berthDistance > view.from - 300 && s.berthDistance < view.to + 300)
+      for (const stop of stops) drawYard(view, route, stop, now.elapsedMs, false)
+      for (const v of [...(traffic.current ?? []), ...(stops.length > 0 ? yardsNear(route, now) : [])]) {
         if (v.across || v.distance + v.length < view.from || v.distance - v.length > view.to) continue
         g.globalAlpha = v.opposing ? 0.6 : 1
         drawVehicle(view, v)
       }
       g.globalAlpha = 1
+      for (const stop of stops) drawYard(view, route, stop, now.elapsedMs, true)
     }
     draw()
     return () => cancelAnimationFrame(frame)
