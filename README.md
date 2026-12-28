@@ -28,6 +28,10 @@ The loop: **Buy** a commodity at a planet where it's cheap → **Travel** to a p
 - Upgrades report the new total *and* what it changed: buying the 12 → 20 hold tier says `Cargo Hold Lv1 — 20 units (+8)`, not `(+20 units)`.
 - Saves are versioned (currently v7, adding `journey` and `revision` on top of the v6 `pendingEncounter` and the v5 contracts, contract stats, `tradingProfit` and `activeEvents` migrations) and validated/migrated on load. The localStorage key stays at `sorstar.save.v2` on purpose: it names the save, not the schema, so a version bump never strands a browser's progress. Persistence goes through a `GameStore` interface: **PocketBase** when `VITE_PB_URL` is set, `LocalStorageGameStore` when it is not. There is deliberately no default, so an unconfigured production build saves to localStorage rather than pointing every player's browser at their own machine.
 
+## Market terminal
+
+The market shows as cards or as a sortable table (**Cards** / **Terminal**, remembered in `sorstar.marketview`; cards by default on a narrow screen). Each order shows its total, the cash and bays it leaves, and on a sale the profit, before it is placed. **Trend** draws the prices each market has had over the last 14 days; they are recorded as days pass (`priceHistory` in the save), and a new game starts with only today.
+
 ## Cash and cargo strip
 
 The header shows cash and free bays on every screen, in flight too (`1,200 cr · 12 bays free`, or `Full · 0 free`). Press it for bays used, prepaid fuel, engine condition, what the cargo sells for and net worth.
@@ -75,6 +79,8 @@ Headless browsers usually draw in software, so they get the road view too. To te
 Each world is one file in `highway/worlds/`, holding its place in the sky, what drifts beside the road and its port. `look.ts` lists the space that must stay clear, and `npm run verify` flies every lane through all nine ports. `stages.ts` holds the scenery for the stretches of a long road.
 
 Everything in the scene is placed by route distance through `roadPath.ts`. Other vehicles go in `HighwayScene.traffic`, positioned with `place`.
+
+How wide the road is, which side things stand and how high it runs come from `route.road` through `roadShape.ts`, for both views. On a keep-left road (`?expansion=on`) `roadMarks.ts` paints the arrows, `roadWorks.ts` builds tunnel mouths, crossing roads, slip roads and signs, and `RoadPlan.tsx` draws the simple view. Ports and roadside scenery are still built once, for the first road, and `reshape.ts` mirrors and fits them to the lanes there. `scripts/verify-road-drawing.ts` takes the largest hull past all of it on all 72 directions.
 
 ## Hangar
 

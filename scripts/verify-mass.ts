@@ -3,11 +3,11 @@
  * Run as part of `npm run verify`.
  */
 import { CARGO_UPGRADES, COMMODITIES, ENGINE_UPGRADES } from '../src/data/gameData'
-import { MOST_LOST, UNLADEN, handlingFor, isManoeuvreStop, type FlightInput } from '../src/flight'
+import { MOST_LOST, UNLADEN, fastLane, handlingFor, isManoeuvreStop, laneCentre, type FlightInput } from '../src/flight'
 import { createNewGame, netWorth } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 import { buyCommodity, sellCommodity } from '../src/services/marketService'
-import { NOTHING_HELD, canFlyManually, press, steer } from '../src/flight/manual'
+import { NOTHING_HELD, canFlyManually, press, steerOn } from '../src/flight/manual'
 import { flightHandling, loadedShip } from '../src/services/massService'
 import { buyStep, stepOffer } from '../src/services/playerService'
 import { MAX_STEP, costToStep, holdCapacity, withStep, type SteppedPart } from '../src/services/shipService'
@@ -57,7 +57,10 @@ class Run {
 
 function measure(state: GameState, rules: Rules = 'chill') {
   const run = new Run(state, rules)
-  const across = run.until(() => run.flight.lateral === -30, { lane: 0, cruiseSpeed: 240 }).ms
+  // One lane over, whichever lanes this road has: the next faster one, or the slower one from the fastest.
+  const { road } = journeyRoute(run.state.journey!)
+  const lane = run.flight.lane > fastLane(road, run.flight.distance) ? run.flight.lane - 1 : run.flight.lane + 1
+  const across = run.until(() => run.flight.lateral === laneCentre(road, lane), { lane, cruiseSpeed: 240 }).ms
   run.until(() => run.flight.speed === 240, { cruiseSpeed: 240 })
   const stopping = run.until(() => run.flight.speed === 0, { speedCap: 0 }).metres
   const toCruise = run.until(() => run.flight.speed >= 239.9, { cruiseSpeed: 240 }).ms
@@ -117,11 +120,10 @@ function load(h: Highway): void {
   h.state = {
     ...h.state,
     cargo: { ...h.state.cargo, metals: 12 },
-    voyage: { tripId: journey.id, rules: 'chill' },
     // Fuel to fly hard on.
     ship: { ...h.state.ship, propulsionUnits: 60 },
-    journey: { ...journey, rules: 'chill' },
   }
+  if (journey.rules !== 'chill') throw new Error('the flight is not on the new rules')
   if (flightHandling(h.state).braking > 0.8) throw new Error('the load is not felt')
 }
 
@@ -135,7 +137,7 @@ function verifyLoadedFlight(check: Check): void {
   let closest = Infinity
   let slowest = 0
   for (const [from, to, day, trips] of flights) {
-    const h = new Highway(from, to, day, trips, 0)
+    const h = new Highway(from, to, day, trips, 0, {}, 'chill')
     load(h)
     const start = h.now
     while (h.state.journey && h.now - start < 900_000) h.step(100)
@@ -153,14 +155,14 @@ function verifyLoadedFlight(check: Check): void {
   let stops = 0
   let near = Infinity
   for (let i = 0; i < 8; i++) {
-    const h = new Highway(i % 2 ? 'ironreach' : 'eden', i % 2 ? 'eden' : 'ironreach', 1 + i * 3, i, 5, { density: 'busy' })
+    const h = new Highway(i % 2 ? 'ironreach' : 'eden', i % 2 ? 'eden' : 'ironreach', 1 + i * 3, i, 5, { density: 'busy' }, 'chill')
     load(h)
     let stopped = false
     for (let n = 0; n < 9_000 && h.state.journey; n++) {
       if (!h.helm && !h.state.journey.roadside.manoeuvre && canFlyManually(h.road, h.flight.distance)) h.control('manual')
       if (h.helm) {
         h.held = press(NOTHING_HELD, 'KeyW', 'faster')
-        if (n % 90 === 0) h.helm = steer(h.helm, n % 180 ? 'left' : 'right', 3)
+        if (n % 90 === 0) h.helm = steerOn(h.helm, n % 180 ? 'left' : 'right', h.road, h.flight.distance)
       }
       h.step(50)
       stopped ||= h.state.journey?.roadside.manoeuvre?.stage === 'holding'

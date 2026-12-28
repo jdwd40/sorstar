@@ -1,12 +1,21 @@
 import { CRUISE_LIMIT, LANE_WIDTH, MAX_PACE, TICK_MS } from './constants'
 import { createFlight, type FlightState, type FlightStop } from './progress'
+import { fastLane, laneCentre } from './road'
 import {
+  defaultLaneAt,
   distanceAtStandardMs,
   segmentAt,
   standardMsAtDistance,
   standardSpeedAtMs,
   type FlightRoute,
 } from './route'
+
+/** How far to either side a saved hull can believably be: the lanes, and a lane beyond for the first roads' sake. */
+function lateralBounds(route: FlightRoute, distance: number): [number, number] {
+  if (route.rules === 'v7') return [-2 * LANE_WIDTH, 2 * LANE_WIDTH]
+  const centres = [laneCentre(route.road, fastLane(route.road, distance)), laneCentre(route.road, route.road.apron)]
+  return [Math.min(...centres) - LANE_WIDTH, Math.max(...centres) + LANE_WIDTH]
+}
 
 /** Metres of disagreement put down to rounding rather than to a changed road. */
 const SAME_PLACE = 1e-3
@@ -73,7 +82,15 @@ export function restoreFlight(route: FlightRoute, raw: unknown, savedLength: unk
 
   const docked = standardMs >= route.scheduledMs
   const segment = segmentAt(route, distance)
-  const lane = within(saved.lane, 0, segment.laneCentres.length - 1) ? Math.round(saved.lane) : segment.defaultLane
+  // A lane that is not there, as on a flight carried over from the other road, becomes the one the autopilot keeps.
+  const lane =
+    route.rules === 'v7'
+      ? within(saved.lane, 0, segment.laneCentres.length - 1)
+        ? Math.round(saved.lane)
+        : segment.defaultLane
+      : within(saved.lane, fastLane(route.road, distance), route.road.apron)
+        ? Math.round(saved.lane)
+        : defaultLaneAt(route, distance)
   const pace = held ? 0 : within(saved.pace, 0, MAX_PACE.cruise) ? saved.pace : 1
   return {
     routeId: route.id,
@@ -89,7 +106,7 @@ export function restoreFlight(route: FlightRoute, raw: unknown, savedLength: unk
           : pace * standardSpeedAtMs(route, standardMs),
     pace,
     lane,
-    lateral: within(saved.lateral, -2 * LANE_WIDTH, 2 * LANE_WIDTH) ? saved.lateral : segment.laneCentres[lane],
+    lateral: within(saved.lateral, ...lateralBounds(route, distance)) ? saved.lateral : segment.laneCentres[lane],
     stops,
     holdingStopId: held ? held.id : null,
     docked,

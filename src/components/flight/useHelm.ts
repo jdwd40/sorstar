@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   laneNeighbours,
-  segmentAt,
   type FlightInput,
   type FlightReadout,
   type Neighbours,
@@ -14,7 +13,7 @@ import {
   flyByHand,
   press,
   release,
-  steer,
+  steerOn,
   takeHelm,
   type HeldControls,
   type Helm,
@@ -114,7 +113,7 @@ export function useHelm(
       input = step.input
       signal.current = step.signal
       const next: HelmStatus = {
-        waiting: step.signal === null ? null : step.signal < ship.lane ? 'left' : 'right',
+        waiting: step.signal === null ? null : (step.signal - ship.lane) * route.road.outward < 0 ? 'left' : 'right',
         edge: step.helm.edge,
         easing: step.easing,
         speedHold: step.helm.speedHold,
@@ -124,7 +123,7 @@ export function useHelm(
         (Object.keys(next) as (keyof HelmStatus)[]).every((key) => was[key] === next[key]) ? was : next,
       )
     }
-    const readout = advance(input, laneNeighbours(neighbours))
+    const readout = advance(input, laneNeighbours(neighbours, journeyRoute(latest.current.journey).road))
     if (readout) last.current = readout
     return readout
   }, [])
@@ -151,8 +150,7 @@ export function useHelm(
     if (action === 'faster' || action === 'slower') {
       held.current = press(held.current, source, action)
     } else {
-      const { laneCentres } = segmentAt(journeyRoute(latest.current.journey), last.current.distance)
-      helm.current = steer(helm.current, action, laneCentres.length)
+      helm.current = steerOn(helm.current, action, journeyRoute(latest.current.journey), last.current.distance)
     }
   }, [])
 

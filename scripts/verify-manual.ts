@@ -42,7 +42,7 @@ import {
 import { flightHandling } from '../src/services/massService'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
-import type { GameState } from '../src/types/game'
+import type { GameState, Rules } from '../src/types/game'
 
 type Check = (cond: boolean, label: string) => void
 
@@ -446,7 +446,15 @@ export class Highway {
   /** The fastest the ship may slide sideways, in m/s. A slip road is quicker than a lane change. */
   slide = LATERAL_SPEED
 
-  constructor(from: string, to: string, day: number, trips: number, level: number, options: TrafficOptions = {}) {
+  constructor(
+    from: string,
+    to: string,
+    day: number,
+    trips: number,
+    level: number,
+    options: TrafficOptions = {},
+    rules: Rules = 'classic',
+  ) {
     const game = createNewGame()
     this.state = bookJourney(
       {
@@ -458,8 +466,9 @@ export class Highway {
       },
       to,
       this.now,
+      rules,
     ).state
-    this.road = journeyRoute({ originPlanetId: from, destinationPlanetId: to })
+    this.road = journeyRoute(this.state.journey!)
     this.director = new HighwayDirector(this.road, this.state.journey!.seed, options)
     this.vehicles = this.director.follow(readFlight(this.road, this.flight))
   }
@@ -487,7 +496,7 @@ export class Highway {
       input = asked.input
     }
     this.now += frame
-    const moved = syncJourney(this.state, this.now, away ? undefined : input, laneNeighbours(this.vehicles))
+    const moved = syncJourney(this.state, this.now, away ? undefined : input, laneNeighbours(this.vehicles, this.road.road))
     this.state = moved.state
     this.fined += moved.arrival?.fines?.reduce((sum, fine) => sum + fine.charged, 0) ?? 0
     const after = moved.readout!

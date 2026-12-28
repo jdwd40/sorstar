@@ -14,12 +14,14 @@ import { UNLADEN, type Handling } from './handling'
 import type { RoadsideReadout } from './manoeuvre'
 import {
   distanceAtStandardMs,
+  defaultLaneAt,
   segmentAt,
   standardMsAtDistance,
   standardSpeedAtMs,
   type FlightPhase,
   type FlightRoute,
 } from './route'
+import { fastLane, heightAt, outerLane, sectionAt } from './road'
 
 /**
  * A place the ship has to come to rest before it may carry on: a patrol stop,
@@ -128,6 +130,9 @@ export interface FlightReadout {
   elapsedMs: number
   /** How far behind the timetable the ship is. Negative when ahead of it. */
   delayMs: number
+  /** The deck the ship is on and the road's height there, in metres above the datum. */
+  level: number
+  height: number
   holdingStopId: string | null
   docked: boolean
   /** How the ship handles with the load it has. Left out, as if empty. */
@@ -272,8 +277,14 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   const after = segmentAt(route, s.distance)
   if (after.phase !== before.phase) events.push({ type: 'phase', phase: after.phase })
 
-  const wantedLane = input.lane === undefined || !Number.isFinite(input.lane) ? after.defaultLane : input.lane
-  s.lane = clamp(Math.round(wantedLane), 0, after.laneCentres.length - 1)
+  const asked = input.lane === undefined || !Number.isFinite(input.lane) ? undefined : Math.round(input.lane)
+  if (route.rules === 'keep-left') {
+    // The lanes that are open depend on how wide the road is here. A ship in
+    // one that has ended is in the nearest that has not.
+    s.lane = clamp(asked ?? defaultLaneAt(route, s.distance), fastLane(route.road, s.distance), outerLane(route.road, s.distance))
+  } else {
+    s.lane = clamp(asked ?? after.defaultLane, 0, after.laneCentres.length - 1)
+  }
   const centre = after.laneCentres[s.lane]
   const slide = LATERAL_SPEED * sliding * dt
   s.lateral = Math.abs(centre - s.lateral) <= slide ? centre : s.lateral + Math.sign(centre - s.lateral) * slide
@@ -384,6 +395,8 @@ export function readFlight(route: FlightRoute, state: FlightState, input: Flight
     standardRemainingMs: route.scheduledMs - state.standardMs,
     elapsedMs: state.elapsedMs,
     delayMs: state.elapsedMs - state.standardMs,
+    level: sectionAt(route.road, state.distance).level,
+    height: heightAt(route.road, state.distance),
     holdingStopId: state.holdingStopId,
     docked: state.docked,
   }
