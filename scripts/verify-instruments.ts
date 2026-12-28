@@ -27,6 +27,8 @@ import type { Cargo, GameState } from '../src/types/game'
 import { fmtClock, fmtUnits } from '../src/utils/format'
 // The harness loads the services in an order they can start in. This one after it.
 import './verify-manual'
+import { flyCockpitReference } from './fixtures/cockpitFlight'
+import { REFERENCE } from './verify-cockpit-flight'
 import { shipTank } from '../src/services/serviceStop'
 
 type Check = (ok: boolean, label: string) => void
@@ -262,7 +264,52 @@ function verifyLegacy(check: Check): void {
   )
 }
 
-export function verifyInstruments(check: Check): void {
+/**
+ * The dashboard at each point of the reference flight (#97): cruise, a pass by
+ * hand, hand-back, pause, after a reload, docked. What it says is what that
+ * flight is recorded to be, to the figure.
+ */
+async function verifyReference(check: Check): Promise<void> {
+  const wrong: string[] = []
+  const said: string[] = []
+  await flyCockpitReference((point, now, game, remainingMs) => {
+    const want = REFERENCE.points[point]
+    const journey = game.journey
+    if (!journey) {
+      // Docked: the flight deck is gone, and so is the dashboard.
+      if (point !== 'docked') wrong.push(`${point}: no journey`)
+      return
+    }
+    const etaMs = liveEtaMs(now, routeConditions(journeyRoute(journey), journey.seed))
+    const speed = speedReading(now)
+    const fuel = fuelReading(now.fuel)
+    const cargo = cargoReading(game.cargo, holdCapacity(game.ship), CARGO_ROWS)
+    const eta = etaReading(now, etaMs, Math.round((etaMs - now.remainingMs) / 1000), journey.paused)
+    const qty = (id: string) => cargo.shown.find((line) => line.id === id)?.qty ?? 0
+    const bad = [
+      speed.speed !== want.speed && `speed ${speed.speed}, not ${want.speed}`,
+      speed.limit !== want.limit && `limit ${speed.limit}, not ${want.limit}`,
+      (speed.over > 0) !== want.speed > want.limit && 'over the limit or not',
+      (!fuel || Number(fuel.aboard.toFixed(2)) !== want.tank) && `tank ${fuel?.aboard}, not ${want.tank}`,
+      (qty('food') !== want.food || qty('water') !== want.water || qty('fuel') !== want.fuelCargo) && 'cargo',
+      cargo.used !== want.food + want.water + want.fuelCargo && 'bays used',
+      journey.control !== want.control && 'who has the ship',
+      (eta.kind === 'paused') !== want.paused && `clock ${eta.kind}`,
+      Number((remainingMs / 1000).toFixed(1)) !== want.toDockS && 'not the recorded moment',
+      // The clock is the model's time left plus whatever is still in the way: never less, never zero.
+      ((eta.kind !== 'countdown' && eta.kind !== 'paused') || eta.ms < now.remainingMs || eta.ms <= 0) && `clock ${JSON.stringify(eta)}`,
+    ].filter(Boolean)
+    if (bad.length) wrong.push(`${point}: ${bad.join(', ')}`)
+    said.push(`${point} ${speed.speed} m/s, ${fmtClock(etaMs)}${eta.kind === 'paused' ? ' paused' : ''}, tank ${fmtUnits(fuel?.aboard ?? 0)}`)
+  })
+  check(
+    wrong.length === 0 && said.length === 5,
+    `instruments: on the reference flight the dashboard reads what the flight is recorded to be at cruise, during a pass by hand, after hand-back, paused and after a reload: ${said.join('; ')}${wrong.length ? `. WRONG: ${wrong.join('; ')}` : ''}`,
+  )
+}
+
+export async function verifyInstruments(check: Check): Promise<void> {
+  await verifyReference(check)
   verifyCargo(check)
   verifyFlight(check)
   verifyWaiting(check)

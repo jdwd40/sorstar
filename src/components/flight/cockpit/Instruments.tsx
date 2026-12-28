@@ -220,7 +220,8 @@ function Goods({ hold, icons, onMore, open, listId, className }: { hold: CargoRe
             onClick={onMore}
             aria-expanded={open}
             aria-controls={listId}
-            className="num cockpit-more w-full truncate text-left font-bold text-indigo-200 underline decoration-dotted underline-offset-2"
+            // The words are one line high; the part that takes a press is 44 px, reaching over the edges of the panel.
+            className="num cockpit-more relative w-full whitespace-nowrap text-left font-bold text-indigo-200 underline decoration-dotted underline-offset-2 after:absolute after:-inset-x-2 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']"
           >
             +{fmt(hold.more)} more
           </button>
