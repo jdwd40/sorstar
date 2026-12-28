@@ -17,32 +17,33 @@ export default function RescuePanel({ game, take }: { game: GameState; take: (of
         You are safe on the shoulder. Choose how to go on to {to}. You still dock on Day{' '}
         {fmt(game.journey.departureDay + game.journey.gameDays)}.
       </p>
-      <ul className="mt-3 space-y-2">
-        {offers.map((offer) => (
-          <li key={offer.kind} className="rounded-lg bg-slate-900/60 p-3">
-            <h3 className="font-semibold text-white">{offer.title}</h3>
-            {offer.refusal ? (
-              <p className="text-slate-300">{offer.refusal}</p>
-            ) : (
-              <p className="num text-slate-200">
-                {offer.where}. {fmtUnits(offer.units)} units, good for {offer.range.toFixed(1)} ly
-                {offer.enough ? ': enough to go on' : ', which is not enough to get there'}. About{' '}
-                {fmt(Math.round(offer.waitMs / 1000))} seconds.
-              </p>
-            )}
-            <button onClick={() => take(offer)} disabled={offer.refusal !== null} className="btn-primary num mt-2 min-h-11 w-full">
-              {offer.refusal
-                ? 'Not available'
-                : offer.price === 0
+      <ul className="mt-2 space-y-1.5">
+        {offers.map((offer) =>
+          offer.refusal ? (
+            <li key={offer.kind} className="px-2 text-xs text-slate-300">
+              <h3 className="inline font-semibold text-slate-100">{offer.title}:</h3> {offer.refusal}
+            </li>
+          ) : (
+            <li key={offer.kind} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/60 p-2">
+              <div className="min-w-0">
+                <h3 className="font-semibold text-white">{offer.title}</h3>
+                <p className="num text-xs text-slate-200">
+                  {offer.where}. {fmtUnits(offer.units)} units, {offer.range.toFixed(1)} ly
+                  {offer.enough ? ': enough to go on' : ': not enough to get there'}. About {fmt(Math.round(offer.waitMs / 1000))} s.
+                </p>
+              </div>
+              <button onClick={() => take(offer)} className="btn-primary num min-h-11 shrink-0 !px-3 text-sm">
+                {offer.price === 0
                   ? 'Use it'
                   : offer.owed === 0
                     ? `Pay ${fmtMoney(offer.price)}`
                     : offer.payNow === 0
                       ? `Bill me ${fmtMoney(offer.owed)} at port`
                       : `Pay ${fmtMoney(offer.payNow)}, ${fmtMoney(offer.owed)} at port`}
-            </button>
-          </li>
-        ))}
+              </button>
+            </li>
+          ),
+        )}
       </ul>
     </section>
   )

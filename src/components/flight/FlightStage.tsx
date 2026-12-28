@@ -23,13 +23,17 @@ class ViewBoundary extends Component<{ onFail: () => void; children: ReactNode }
   }
 }
 
-type StageProps = Pick<FlightViewProps, 'journey' | 'route' | 'look' | 'readout' | 'traffic'> & { view: FlightView }
+type StageProps = Pick<FlightViewProps, 'journey' | 'route' | 'look' | 'readout' | 'traffic'> & {
+  view: FlightView
+  /** Watched from outside whatever the player's camera: after a collision there is nothing to see from the seat. */
+  outside: boolean
+}
 
 /**
  * What is behind the windscreen: the loaded view if there is one and it is
  * wanted, or the road view. Changing between them never touches the flight.
  */
-export default function FlightStage({ view, ...props }: StageProps) {
+export default function FlightStage({ view, outside, ...props }: StageProps) {
   const road = (
     <div className={STAGE_BOX}>
       <RoadView {...props} />
@@ -42,7 +46,7 @@ export default function FlightStage({ view, ...props }: StageProps) {
           <Suspense fallback={road}>
             <LoadedView
               {...props}
-              camera={view.view === 'cockpit' ? 'forward' : 'chase'}
+              camera={view.view === 'cockpit' && !outside ? 'forward' : 'chase'}
               calm={view.calm}
               resets={view.resets}
               onFail={view.onFail}
@@ -54,7 +58,7 @@ export default function FlightStage({ view, ...props }: StageProps) {
       ) : (
         road
       )}
-      {view.view === 'cockpit' && <CabFrame />}
+      {view.view === 'cockpit' && !outside && <CabFrame />}
       <p
         role="status"
         className={view.notice ? 'absolute inset-x-2 bottom-2 rounded-lg bg-slate-950/85 px-3 py-1.5 text-xs text-slate-200' : 'sr-only'}

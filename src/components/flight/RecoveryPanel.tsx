@@ -49,7 +49,7 @@ export default function RecoveryPanel({ game, remainingMs, paused, skip }: Recov
         {cost > 0 ? `, and it comes to ${fmtMoney(cost)}.` : ', at no cost to you.'}
       </p>
       <Deadlines report={report} />
-      <button ref={button} onClick={skip} className="btn-primary mt-3 min-h-11 w-full">
+      <button ref={button} onClick={skip} className="cab-exit btn-primary mt-3 min-h-11 w-full">
         Skip to {PLANET_MAP[report.port].name}
       </button>
     </section>

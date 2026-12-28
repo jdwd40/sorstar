@@ -21,10 +21,15 @@ import type { GameState, Journey, Ship } from '../../types/game'
 import { shipLook } from '../hangar/hulls'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconPause, IconPlay } from '../ui/Icons'
+import { stationsOn } from '../../services/stationService'
+import CabSheet from './cockpit/CabSheet'
 import CockpitRail from './cockpit/CockpitRail'
 import Instruments from './cockpit/Instruments'
 import MoreMenu from './cockpit/MoreMenu'
 import RoadLabel from './cockpit/RoadLabel'
+import ShallowDesk from './cockpit/ShallowDesk'
+import { fmtRoad } from './cockpit/readings'
+import { useShortScreen } from './cockpit/useShortScreen'
 import SafetyStrip from './cockpit/SafetyStrip'
 import { NEXT_VIEW, VIEW_LABEL, useFlightView } from './cockpit/useFlightView'
 import FlightStage from './FlightStage'
@@ -56,6 +61,8 @@ interface FlightDeckProps {
   rescue?: ReactNode
   /** Set after a collision: takes the place of the controls and everything under them. */
   recovery?: ((now: FlightReadout) => ReactNode) | null
+  /** Stops and fuel for the dash, so asking for one never means leaving the road. */
+  services?: (now: FlightReadout) => ReactNode
   /** Whatever goes under the controls, given the figures on show. */
   children?: (now: FlightReadout) => ReactNode
 }
@@ -186,6 +193,7 @@ export default function FlightDeck({
   stops,
   rescue,
   recovery,
+  services,
   children,
 }: FlightDeckProps) {
   const route = journeyRoute(journey)
@@ -198,6 +206,7 @@ export default function FlightDeck({
   const [now, live, traffic] = useFlight(journey, helm, { drive, onContact })
   const cameras = useMemo(() => cameraSigns(journeyEnforcement(route, journey).cameras), [route, journey.seed]) // eslint-disable-line react-hooks/exhaustive-deps
   const view = useFlightView()
+  const short = useShortScreen()
   const [soundOn, setSoundOn] = useSoundEnabled()
   useEngineSound(journey.paused, live, traffic)
   const [bare, setBare] = useBareDeck()
@@ -246,6 +255,8 @@ export default function FlightDeck({
   const eta = liveEtaMs(now, conditions)
   const held = Math.round((eta - now.remainingMs) / 1000)
 
+  const pulledOver = owned && now.roadside?.owner === 'patrol'
+  const nextStop = stationsOn(route).find((s) => s.exit.distance > now.distance)
   const helmProps = { helm, route, now, paused }
   // A stop, a dry tank or a collision asks for an answer: it goes on the desk, under the readings on one line.
   const call = recovery ? recovery(now) : (rescue ?? (visiting ? stops?.(now) : null))
@@ -255,7 +266,7 @@ export default function FlightDeck({
       ref={deck}
       tabIndex={-1}
       aria-labelledby="flight-title"
-      className={`flight-deck select-none outline-none ${bare ? 'flight-deck-bare' : ''} ${call ? 'flight-deck-call' : ''}`}
+      className={`flight-deck select-none outline-none ${bare ? 'flight-deck-bare' : ''} ${call || pulledOver ? 'flight-deck-call' : ''}`}
     >
       <div className="cab">
         <CockpitRail
@@ -266,26 +277,44 @@ export default function FlightDeck({
 
         {/* Over the top of the picture, so nothing under it moves when a warning comes and goes. */}
         <div className="cab-windscreen relative">
-          <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} view={view} />
+          <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} />
           {route.rules === 'keep-left' && <RoadAhead now={now} conditions={conditions} />}
         </div>
 
-        {!recovery && <SafetyStrip route={route} now={now} conditions={conditions} paused={paused} cameras={cameras} />}
+        {!recovery && (
+          <div className="cab-strip">
+            <SafetyStrip route={route} now={now} conditions={conditions} paused={paused} cameras={cameras} />
+          </div>
+        )}
 
         <div className="cab-desk">
-          <Instruments
-            now={now}
-            journey={journey}
-            eta={eta}
-            held={held}
-            cargo={cargo}
-            capacity={capacity}
-            tank={tank?.(now.progress)}
-            paused={paused}
-            status={status}
-            oneKey={helm.oneKey}
-            bare={bare || Boolean(call)}
-          />
+          {short && !bare && !call && !pulledOver ? (
+            <ShallowDesk
+              now={now}
+              journey={journey}
+              eta={eta}
+              held={held}
+              cargo={cargo}
+              capacity={capacity}
+              tank={tank?.(now.progress)}
+              paused={paused}
+              status={status}
+            />
+          ) : (
+            <Instruments
+              now={now}
+              journey={journey}
+              eta={eta}
+              held={held}
+              cargo={cargo}
+              capacity={capacity}
+              tank={tank?.(now.progress)}
+              paused={paused}
+              status={status}
+              oneKey={helm.oneKey}
+              bare={bare || Boolean(call) || pulledOver}
+            />
+          )}
           {call && <div className="mt-1.5">{call}</div>}
         </div>
         <span role="status" className="sr-only">
@@ -293,7 +322,7 @@ export default function FlightDeck({
         </span>
 
         <div className="cab-controls">
-          {!recovery && <HelmNote {...helmProps} />}
+          {!call && !pulledOver && <HelmNote {...helmProps} />}
           {now.holdingStopId && !isManoeuvreStop(now.holdingStopId) && !paused && (
             <button onClick={() => releaseStop(now.holdingStopId!)} className="btn-primary mb-1.5 min-h-11 w-full">
               Continue
@@ -316,15 +345,25 @@ export default function FlightDeck({
               type="button"
               onClick={() => view.pick(NEXT_VIEW[view.view])}
               title={`Change to ${VIEW_LABEL[NEXT_VIEW[view.view]]}`}
-              className="btn-ghost hidden min-h-12 !px-2 text-sm sm:block"
+              className="cab-camera btn-ghost hidden min-h-12 !px-2 text-sm sm:block"
             >
               <span className="block text-[11px] font-normal leading-tight text-slate-300">Camera</span>
               <span className="block leading-tight">{VIEW_LABEL[view.view]}</span>
             </button>
+            {!recovery && !visiting && nextStop && (
+              <CabSheet
+                id="cab-services"
+                label="Services"
+                hint={now.roadside?.exit?.requested ? 'Stopping' : fmtRoad(nextStop.exit.distance - now.distance)}
+                title="Next service stop"
+              >
+                {services?.(now)}
+              </CabSheet>
+            )}
             <MoreMenu view={view} bare={bare} setBare={setBare} soundOn={soundOn} setSoundOn={setSoundOn}>
               <HelmSettings helm={helm} />
             </MoreMenu>
-            {!recovery && <HelmButtons {...helmProps} />}
+            {!call && !pulledOver && <HelmButtons {...helmProps} />}
           </div>
         </div>
       </div>
