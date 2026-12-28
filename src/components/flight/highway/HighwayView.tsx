@@ -10,7 +10,8 @@ import { yardsNear } from '../yard'
 import { CrashLights } from './crashLights'
 import { roadShape } from './roadShape'
 import { Roadside } from './roadside'
-import { RoadHazards } from './roadHazards'
+import { RoadHazards, hazardBoards } from './roadHazards'
+import { safetyBoards } from './safetyBoards'
 import { HighwayScene } from './scene'
 import { Fleet } from './vehicles'
 import { SpeedCameras } from './speedCameras'
@@ -120,13 +121,17 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       others.current = cars
       made.setDetail(sharpest.current === Infinity)
       made.onStrain = () => cars.setDetail(false)
-      const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route), road.path))
+      const stations = stationsOn(route)
+      const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stations, road.path))
       // The same conditions the traffic was given: both come from the journey's seed.
-      const ahead = (hazards = new RoadHazards(route, road.path, routeConditions(route, seed)))
+      const { events } = routeConditions(route, seed)
+      const ahead = (hazards = new RoadHazards(route, road.path, { events }))
       const lights = (crashed = new CrashLights(route, road.path))
       road.traffic.add(cars.group, sides.group, ahead.group, lights.group)
-      const lenses = (watching = new SpeedCameras(route, road.path, journeyEnforcement(route, { seed }).cameras))
+      const { cameras } = journeyEnforcement(route, { seed })
+      const lenses = (watching = new SpeedCameras(route, road.path, cameras))
       road.traffic.add(lenses.group)
+      road.nameRoad(safetyBoards(route, { events, cameras, stations }))
       const place = road.place.bind(road)
       road.beforeRender = (eye) => {
         const now = readout.current
@@ -137,6 +142,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
           looked = true
           road.resetCamera()
           road.turnView(...ASIDE)
+          road.clearNames(hazardBoards(route, [crashCones(route, crash).event]).map(({ at }) => at))
         }
         // The flight's clock stands still after a collision; the time since does not.
         const blink = blinkAt(now.elapsedMs + (crash?.ms ?? 0), still.current)
