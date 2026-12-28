@@ -44,6 +44,8 @@ export interface InstrumentsProps {
   bare: boolean
   /** The tank of a journey that does not meter its fuel, from the legacy helper. Left out on a metered one. */
   tank?: TankReading | null
+  /** Ms until the ship leaves a planned fuel stop by itself. Null or left out anywhere else. */
+  pumpMs?: number | null
 }
 
 /** Heights the cab allows: 100 px from 640 px wide, 125 px on a phone. */
@@ -311,11 +313,11 @@ function Drive({ manual, oneKey, status }: { manual: boolean; oneKey: boolean; s
  * in sight at once (#91). Phones get two readings to a row, speed and time
  * first. Draws what it is given and keeps no clock of its own.
  */
-export default function Instruments({ now, journey, eta, held, cargo, capacity, paused, status, oneKey, bare, tank }: InstrumentsProps) {
+export default function Instruments({ now, journey, eta, held, cargo, capacity, paused, status, oneKey, bare, tank, pumpMs = null }: InstrumentsProps) {
   const manual = journey.control === 'manual'
   const speed = speedReading(now)
   const fuel = fuelReading(now.fuel, tank)
-  const time = etaReading(now, eta, held, paused)
+  const time = etaReading(now, eta, held, paused, pumpMs)
   if (bare) {
     const line = [...oneLine(time, speed, fuel, cargoReading(cargo, capacity)), manual ? 'manual' : 'autopilot']
     return (

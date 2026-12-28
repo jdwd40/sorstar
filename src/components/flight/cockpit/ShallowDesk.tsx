@@ -3,9 +3,9 @@ import { fmt, fmtClock, fmtUnits } from '../../../utils/format'
 import { cargoReading, etaReading, fuelReading, speedReading } from './readings'
 
 /** The six readings in one shallow row, for a screen too short for the full cluster. */
-export default function ShallowDesk({ now, journey, eta, held, cargo, capacity, paused, status, tank }: Omit<InstrumentsProps, 'bare' | 'oneKey'>) {
+export default function ShallowDesk({ now, journey, eta, held, cargo, capacity, paused, status, tank, pumpMs = null }: Omit<InstrumentsProps, 'bare' | 'oneKey'>) {
   const speed = speedReading(now)
-  const time = etaReading(now, eta, held, paused)
+  const time = etaReading(now, eta, held, paused, pumpMs)
   const fuel = fuelReading(now.fuel, tank)
   const hold = cargoReading(cargo, capacity, 2, 2)
   const manual = journey.control === 'manual'
