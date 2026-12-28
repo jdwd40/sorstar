@@ -187,10 +187,11 @@ const CLEAR_AFTER_MS: Record<Exclude<RoadEventKind, 'congestion'>, number> = {
 }
 /**
  * What following slower traffic in the left lane adds to the open road's share of the timetable,
- * usually and at worst. Measured over 216 autopilot journeys: median 0.31, 0.86 at most.
+ * usually and at worst. Measured over 216 autopilot journeys at the keep-left traffic speeds
+ * (`KEEP_LEFT_SPEED`): median 0.14, 0.35 at most.
  */
-const FOLLOWING_USUALLY = 0.3
-const FOLLOWING_AT_WORST = 0.9
+const FOLLOWING_USUALLY = 0.14
+const FOLLOWING_AT_WORST = 0.4
 /** No more than this many things in the way on one journey. */
 const MOST_EVENTS = 2
 /**

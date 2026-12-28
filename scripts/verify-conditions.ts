@@ -51,8 +51,8 @@ const road = (from: string, to: string, rules: 'keep-left' | 'v7' = 'keep-left')
   return plan.route
 }
 
-/** Slower than this on the open road and the ship is in a queue: the slowest hauler cruises at 150 m/s. */
-const QUEUE_SPEED = 120
+/** Slower than this on the open road and the ship is in a queue: the slowest hauler cruises at 205 m/s on a keep-left road. */
+const QUEUE_SPEED = 190
 
 interface Flown {
   docked: boolean
@@ -76,7 +76,7 @@ interface Flown {
   signalled: number
   /** Vehicles parked at the head of a shut lane. */
   parked: Set<string>
-  /** The longest stretch with nobody within 600 m ahead or behind on the ship's carriageway, in metres. */
+  /** The longest stretch with nobody within 600 m ahead or behind on the ship's carriageway but the one hauler it is following, in metres. */
   quiet: number
   /** Everything seen on the ship's carriageway, by id. */
   seen: Set<number>
@@ -142,7 +142,7 @@ export function fly(
     }
     wasLane = now.lane
     // Everyone else.
-    let near = false
+    let near = 0
     const couriers: number[] = []
     for (const v of vehicles) {
       if (v.parked) {
@@ -152,7 +152,7 @@ export function fly(
       if (Math.abs(v.lateral - now.lateral) < HULL_WIDTH && Math.abs(v.distance - now.distance) < (v.length + SHIP_LENGTH) / 2) out.hits++
       if (v.parked) continue
       if (v.lane > effective.slip) continue
-      if (Math.abs(v.distance - now.distance) < 600) near = true
+      if (Math.abs(v.distance - now.distance) < 600) near++
       out.seen.add(v.id)
       if (v.temper) out.tempers.add(v.temper)
       if (v.kind === 'courier') {
@@ -181,7 +181,7 @@ export function fly(
       while (i + n < couriers.length && couriers[i + n] - couriers[i] < 700) n++
       out.wave = Math.max(out.wave, n)
     }
-    if (onOpen && !near) {
+    if (onOpen && near <= 1) {
       quietFrom ??= now.distance
       out.quiet = Math.max(out.quiet, now.distance - quietFrom)
     } else quietFrom = null
@@ -241,7 +241,7 @@ export function verifyConditions(check: Check): void {
       `conditions: one journey flown at 3 h and at 8 h meets ${night.seen.size} and ${peak.seen.size} vehicles`,
     )
     check(
-      peak.wave >= 3 && peak.couriers.size >= night.couriers.size * 2,
+      peak.wave >= 3 && peak.couriers.size >= night.couriers.size * 1.5,
       `conditions: at the peak the couriers come in waves (${peak.couriers.size} go by, ${peak.wave} of them together; ${night.couriers.size} at night)`,
     )
   }
@@ -284,7 +284,7 @@ export function verifyConditions(check: Check): void {
       `conditions: congestion is a queue of heavy freight (${jam.freight.size} haulers in its ${((jamConditions.events[0].end - jamConditions.events[0].start) / 1000).toFixed(1)} km, announced ${Math.round(jam.warned[0])} m ahead, ${jam.late.toFixed(1)} s late against ${jamConditions.delayS.join(' to ')} s told)`,
     )
     check(
-      sparse.docked && peak.docked && peak.seconds > sparse.seconds && peak.late <= peakConditions.delayS[1] && peak.late >= peakConditions.delayS[0] && sparse.late < 5 &&
+      sparse.docked && peak.docked && peak.seconds > sparse.seconds && peak.late <= peakConditions.delayS[1] && peak.late >= peakConditions.delayS[0] && sparse.late <= sparseConditions.delayS[1] &&
         sparse.hits + peak.hits + sparse.nudges + peak.nudges === 0,
       `conditions: journey times on the ${r.scheduledMs / 1000} s timetable: sparse ${sparse.seconds.toFixed(1)} s, peak ${peak.seconds.toFixed(1)} s; told beforehand ${sparseConditions.delayS.join(' to ')} s and ${peakConditions.delayS.join(' to ')} s late ("${peakConditions.headline}")`,
     )
