@@ -462,7 +462,15 @@ async function flyUnit(u: Unit): Promise<UnitLine> {
 
 function readLines(file: string): UnitLine[] {
   if (!existsSync(file)) return []
-  return readFileSync(file, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l) as UnitLine)
+  // A run stopped while writing leaves half a line: that unit is flown again, and nothing else is lost.
+  return readFileSync(file, 'utf8').split('\n').flatMap((l) => {
+    if (!l.trim()) return []
+    try {
+      return [JSON.parse(l) as UnitLine]
+    } catch {
+      return []
+    }
+  })
 }
 
 async function matrix(): Promise<void> {
@@ -477,7 +485,10 @@ async function matrix(): Promise<void> {
     if (readLines(out).some((l) => l.id === unit.id)) continue
     if (flown >= limit) break
     const line = await flyUnit(unit)
-    appendFileSync(out, `${JSON.stringify(line)}\n`)
+    // After half a line, start a new one, so this unit is not lost with it.
+    const written = existsSync(out) ? readFileSync(out, 'utf8') : ''
+    const torn = written.length > 0 && !written.endsWith('\n')
+    appendFileSync(out, `${torn ? '\n' : ''}${JSON.stringify(line)}\n`)
     flown++
     console.log(`${line.id} seed ${line.seed}: ${line.flights.length} flights in ${line.wallS} s, ${line.failures.length} failures, spread ${line.spreadS.toFixed(1)} s`)
   }
