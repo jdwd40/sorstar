@@ -162,7 +162,7 @@ input[type='number'] {
     box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.16);
   }
   .meter-fill {
-    @apply h-full rounded-full transition-all;
+    @apply block h-full rounded-full transition-all;
   }
 }
 

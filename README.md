@@ -80,6 +80,14 @@ Each world is one file in `highway/worlds/`, holding its place in the sky, what 
 
 Everything in the scene is placed by route distance through `roadPath.ts`. Other vehicles go in `HighwayScene.traffic`, positioned with `place`.
 
+## Hangar
+
+The **Ship** tab opens on the ship in its bay. Drag it, or use the arrow keys, to turn it; pinch, or press + and −, to zoom. **Cutaway** opens its sides to show the works and every bay of the hold, filled or empty. Pressing a part, on the ship or in the list under it, shows what is fitted, its condition and what it can do. **Preview next level** shows the next shape of that part without buying it.
+
+- `src/components/hangar/hulls.ts` describes the ship as plain data: its size, side profile and the places things are fitted. The hangar, the side view and the ship in flight are all built from it, so an upgrade shows in all three. Shapes change once a level, which is ten upgrade steps.
+- The 3D bay (`HangarView.tsx`, `hangarScene.ts`, `shipModel.ts`) is fetched when the Ship tab is opened. It stops drawing when it is out of sight, and with less motion it draws only when something changes.
+- `SideView.tsx` draws the same ship from the side when 3D is missing, too slow or lost, and while the ship is under way.
+
 ## PocketBase persistence
 
 Production uses browser-local saves by default: progress stays in that browser and clearing site data loses it. PocketBase is an optional, separately configured service. When enabled, saves are stored on that server instead of the browser's localStorage. Each browser gets its own anonymous PocketBase account on first use, so every device keeps its own save. The pilot's generated credentials are kept in localStorage (never a real account password) so an expired session resumes the same pilot — and its save — instead of silently starting over. Use **Log in / Sign up** in the header (also available while playing) to bind that save to an email — a new account adopts the browser's current game, and signing in on another device pulls up your account's save.
