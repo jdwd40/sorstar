@@ -21,21 +21,28 @@ const RESERVE = 500
 
 type Flight = { state: GameState; seconds: number } | null
 
-function highway(state: GameState, to: string): Flight {
+/**
+ * A highway leg. `pace` above 1 is a pilot who overtakes all the way: fuel goes
+ * by its square and the time by the pace itself. Traffic and patrols are left out.
+ */
+export function highway(state: GameState, to: string, pace = 1): (Flight & { fuel: number }) | null {
   const plan = tripPlan(state, to, 'enough')
   if (plan.refusal) return null
   const distance = distanceBetween(PLANET_MAP[state.planetId], PLANET_MAP[to])
-  const paid = { ...state, credits: state.credits - plan.total, ship: withTank(state.ship, plan.arrival) }
-  return { state: arrive(paid, to, distance), seconds: scheduledSeconds(distance) }
+  const fuel = plan.total + Math.ceil(plan.need * (pace * pace - 1) * plan.price)
+  if (fuel > state.credits) return null
+  const paid = { ...state, credits: state.credits - fuel, ship: withTank(state.ship, plan.arrival) }
+  return { state: arrive(paid, to, distance), seconds: scheduledSeconds(distance) / pace, fuel }
 }
 
-function gate(state: GameState, to: string): Flight {
+export function gate(state: GameState, to: string): Flight {
   const quote = quoteGate(state, to)
   if (!quote || quote.refusal) return null
   return { state: crossGate(state, to, quote.id).state, seconds: GATE_SECONDS }
 }
 
-function bestLeg(state: GameState, gates: boolean) {
+function bestLeg(state: GameState, gates: boolean, pace: number) {
+  const road = (s: GameState, to: string) => highway(s, to, pace)
   let best: { state: GameState; seconds: number; rate: number; gate: boolean } | null = null
   const take = (end: GameState, seconds: number, byGate: boolean) => {
     const rate = (end.credits - state.credits) / seconds
@@ -43,7 +50,7 @@ function bestLeg(state: GameState, gates: boolean) {
   }
   for (const { id: to } of PLANETS) {
     if (to === state.planetId) continue
-    for (const fly of gates ? [highway, gate] : [highway]) {
+    for (const fly of gates ? [road, gate] : [road]) {
       const empty = fly(state, to)
       if (empty) take(empty.state, empty.seconds, fly === gate)
       for (const { id: good } of COMMODITIES) {
@@ -88,12 +95,13 @@ export function careerMinutes(
   gates: boolean,
   target = 100_000,
   from?: Start,
+  pace = 1,
 ): { minutes: number; legs: number; gateLegs: number } {
   let state: GameState = { ...createNewGame(), contracts: [] }
   if (from) state = { ...state, credits: from.cash, ship: withStep(withStep(state.ship, 'cargo', from.step), 'engine', from.step) }
   let seconds = 0, legs = 0, gateLegs = 0
   while (netWorth(state) < target && legs < 1500) {
-    const leg = bestLeg(state, gates)
+    const leg = bestLeg(state, gates, pace)
     if (!leg) break
     state = outfit(leg.state)
     seconds += leg.seconds

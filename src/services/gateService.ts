@@ -1,5 +1,6 @@
 import type { GameState } from '../types/game'
 import { PLANET_MAP, distanceBetween } from '../data/gameData'
+import { activeContracts, isLongHaul } from './contractService'
 import { cheapestWayOut, tankOf } from './fuelService'
 import { ledgerId, settle } from './ledgerService'
 import { arrive, cannotLeave, type TravelResult } from './travelService'
@@ -64,7 +65,10 @@ export function quoteGate(state: GameState, destId: string): GateQuote | null {
   // Never sell a crossing that would leave the player with nothing to trade and no way to leave again.
   const wayOut = bays > 0 ? 0 : cheapestWayOut(destId, state.ship, tankOf(state.ship))
   let refusal = cannotLeave(state, destId)
-  if (!refusal && left < 0) refusal = `Not enough credits for the toll (${toll} cr).`
+  // A premium paid for time on the road must not be had without spending it.
+  if (!refusal && activeContracts(state).some(isLongHaul))
+    refusal = 'The long-haul load you carry goes by road. No gate will take it.'
+  else if (!refusal && left < 0) refusal = `Not enough credits for the toll (${toll} cr).`
   else if (!refusal && left < wayOut)
     refusal = `That would leave you ${left} cr, with an empty hold, and leaving ${PLANET_MAP[destId].name} takes ${wayOut} cr of fuel.`
   return {

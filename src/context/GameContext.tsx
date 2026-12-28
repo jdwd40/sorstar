@@ -365,8 +365,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     (contractId: string): ActionResult =>
       session.act(
         (state) => acceptContractService(state, contractId),
-        (before) => {
-          const contract = before.contracts.find((c) => c.id === contractId)
+        (_before, after) => {
+          // Read from after: a long-haul job is not on the books until taken.
+          const contract = after.contracts.find((c) => c.id === contractId)
           if (!contract) return { icon: '📜', text: 'Accepted a contract.' }
           return {
             icon: '📜',

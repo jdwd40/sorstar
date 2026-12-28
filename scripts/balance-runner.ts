@@ -5,12 +5,15 @@
  * upgrade steps) can be measured on the same runs.
  */
 import type { CommodityId, GameState } from '../src/types/game'
-import { PLANETS, PLANET_MAP, distanceBetween } from '../src/data/gameData'
+import { COMMODITIES, PLANETS, PLANET_MAP, distanceBetween } from '../src/data/gameData'
 import { createNewGame } from '../src/services/gameService'
 import { advanceDay, buyCommodity, sellCommodity } from '../src/services/marketService'
 import { settleContracts } from '../src/services/contractService'
 import { arrive, depart } from '../src/services/travelService'
 import { scheduledSeconds } from '../src/flight'
+import { acceptContract, deliverContract, longHaulOffers } from '../src/services/contractService'
+import { holdCapacity, withStep } from '../src/services/shipService'
+import { gate, highway } from './career'
 
 /** One flight, as the rules flew it. Costs are credits. */
 export interface Flown {
@@ -146,3 +149,69 @@ export const PAIRS: readonly [Run, Run][] = [
     oneWay('nextera', 'telos', 'electronics', 'Nextera -> Telos, electronics'),
   ],
 ]
+
+/** The expansion's rules at one upgrade step: metered fuel, flown at `pace`, and a gate where asked. */
+export function chill(name: string, { step = 0, pace = 1, gates = false, cash = 0 } = {}): Rules {
+  return {
+    name,
+    start(day, planetId) {
+      const s = TODAY.start(day, planetId)
+      return { ...s, credits: s.credits + cash, ship: withStep(withStep(s.ship, 'cargo', step), 'engine', step) }
+    },
+    holdUnits: (s) => holdCapacity(s.ship),
+    fly(state, to) {
+      const crossed = gates ? gate(state, to) : null
+      if (crossed) return { state: crossed.state, seconds: crossed.seconds, fuel: 0, running: state.credits - crossed.state.credits }
+      const flown = highway(state, to, pace)
+      if (!flown) throw new Error(`Cannot fly to ${to}`)
+      return { state: flown.state, seconds: flown.seconds, fuel: flown.fuel, running: 0 }
+    },
+  }
+}
+
+export interface LongHaul {
+  from: string
+  to: string
+  seconds: number
+  /** Cash gained over the leg: the fee, the rest of the hold's trade, less goods and fuel. */
+  profit: number
+  fee: number
+}
+
+/** The best long-haul job going at `from` on `day`, flown with the rest of the hold full of the best cargo. Null if there is none. */
+export function runLongHaul(rules: Rules, from: string, day: number, only?: string): LongHaul | null {
+  const start = rules.start(day, from)
+  let best: LongHaul | null = null
+  for (const job of longHaulOffers(start).filter((j) => !only || j.destinationPlanetId === only)) {
+    let taken = ok(acceptContract(start, job.id)).state
+    const loaded = buyCommodity(taken, job.commodityId, job.quantity)
+    if (loaded.error) continue
+    taken = loaded.state
+    const room = rules.holdUnits(taken) - job.quantity
+    for (const good of [null, ...COMMODITIES.map((c) => c.id)]) {
+      let state = taken
+      let qty = 0
+      if (good) {
+        for (qty = room; qty > 0; qty--) {
+          const bought = buyCommodity(taken, good, qty)
+          if (!bought.error) {
+            state = bought.state
+            break
+          }
+        }
+        if (!qty) continue
+      }
+      let flown
+      try {
+        flown = rules.fly(state, job.destinationPlanetId)
+      } catch {
+        continue
+      }
+      let end = ok(deliverContract(flown.state, job.id)).state
+      if (good) end = ok(sellCommodity(end, good, qty)).state
+      const profit = end.credits - start.credits
+      if (!best || profit > best.profit) best = { from, to: job.destinationPlanetId, seconds: flown.seconds, profit, fee: job.reward }
+    }
+  }
+  return best
+}

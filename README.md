@@ -40,6 +40,10 @@ The header shows cash and free bays on every screen, in flight too (`1,200 cr ·
 
 Part of the expansion (`?expansion=on`). Two routes also have a commercial gate, both ways: Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), in each case plus 30 cr for every loaded bay. A crossing takes one game day and a few seconds on screen, burns no ship fuel, and is charged once, when you confirm. The booking screen sets it beside the highway: price, fuel, time, arrival day, cash left, deliveries and, with a Navigation Array, events and what your cargo should fetch. The highway still joins every pair of worlds, and with the expansion on it is the ordinary way to travel; the old instant jump is only for the switch off and for encounters already waiting in a save. The list and the tolls are in `src/services/gateService.ts`.
 
+## Long-haul jobs
+
+Part of the expansion. Ports with a road of 6 light years or more also offer up to two long-haul delivery jobs on the Contracts tab: a small load, days to spare, and a fee that adds 50 cr for each minute on the road. One at a time, and no hypergate takes the load. How the expansion's numbers were chosen: [docs/chill-balance.md](docs/chill-balance.md).
+
 ## Space highway pilot
 
 Player guide, settings, switching it on or off and rolling back: [docs/space-highways.md](docs/space-highways.md).

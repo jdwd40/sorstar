@@ -10,6 +10,7 @@ import { advanceDay, buyCommodity, sellCommodity } from '../src/services/marketS
 import { migrate } from '../src/services/migrate'
 import { tripPlan } from '../src/services/fuelService'
 import { bookJourney, journeyRoute } from '../src/services/journeyService'
+import { acceptContract, longHaulOffers } from '../src/services/contractService'
 import { careerMinutes } from './career'
 import type { CommodityId, GameState } from '../src/types/game'
 
@@ -39,6 +40,11 @@ export function verifyGates(check: (ok: boolean, label: string) => void): void {
     fare.toll === 150 + 6 * TOLL_PER_BAY && fare.bays === 6 && cross(loaded, 'telos').state.credits === loaded.credits - fare.toll,
     'gates: every loaded bay is charged for, contract cargo included',
   )
+
+  const hauling = { ...at('nextera'), contracts: [] as GameState['contracts'] }
+  const haul = longHaulOffers(hauling)[0]
+  const carrying = acceptContract(hauling, haul.id).state
+  check(/by road/.test(quoteGate(carrying, 'telos')!.refusal ?? '') && cross(carrying, 'telos').state === carrying, 'gates: a long-haul load is not taken')
 
   // A shortcut must not be the quicker way to get rich.
   // Run from a big hold, where a flat toll paid off most: it failed this by half.
