@@ -60,6 +60,11 @@ import { defaultLaneAt, segmentAt, standardMsAtDistance, type FlightRoute, type 
 export const SLIP_LENGTH = 1_000
 /** How much of the slip road moves the ship sideways. The rest is for braking, off the lanes. */
 export const SLIP_SHIFT = 500
+/**
+ * Metres before the hull starts across that a merging ship begins to mind who is ahead of it in the lane.
+ * A hull slow to pull away is passed on the way up, and has to drop back behind whoever passed it.
+ */
+export const MERGE_LOOK = 400
 /** From rest to back in the outer lane. The last SLIP_SHIFT of it crosses into the lane. */
 export const MERGE_LENGTH = 1_200
 
@@ -960,7 +965,7 @@ export function advanceRoadside(
       // gap was judged before setting off, and whoever was to go by first may have eased off to let
       // the ship in and still be there.
       const stop = stopOf(w.flight, m)
-      const movingIn = m.stage === 'merging' && stop !== undefined && w.flight.distance >= stop.distance + MERGE_LENGTH - SLIP_SHIFT
+      const movingIn = m.stage === 'merging' && stop !== undefined && w.flight.distance >= stop.distance + MERGE_LENGTH - SLIP_SHIFT - MERGE_LOOK
       ask = { ...ask, lane: outer, speedCap: m.stage === 'leaving' || movingIn ? ask.speedCap : undefined }
     }
 
