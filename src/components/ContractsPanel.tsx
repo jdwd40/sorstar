@@ -5,6 +5,9 @@ import { COMMODITY_MAP, MAX_ACTIVE_CONTRACTS, PLANET_MAP } from '../data/gameDat
 import {
   activeContracts,
   availableContracts,
+  isLongHaul,
+  longHaulOffers,
+  longHaulPremium,
   contractRoute,
   describeContract,
   routeFromHere,
@@ -12,6 +15,7 @@ import {
 import { cargoFree, quoteBuy } from '../services/marketService'
 import { commodityEventScale } from '../services/marketEventService'
 import { fmt, fmtMoney } from '../utils/format'
+import { rulesNow } from '../utils/expansion'
 import type { ActionResult } from '../context/GameContext'
 import PlanetVisual from './ui/PlanetVisual'
 import GameBadge, { type BadgeTone } from './ui/GameBadge'
@@ -113,7 +117,7 @@ function ContractCard({
 }) {
   const { title, client, description } = describeContract(contract)
   const planet = PLANET_MAP[contract.destinationPlanetId]
-  const route = contractRoute(contract, engineRating(game.ship))
+  const route = contractRoute(contract, engineRating(game.ship), rulesNow)
   const aboard = game.cargo[contract.commodityId] ?? 0
   const commodity = COMMODITY_MAP[contract.commodityId]
 
@@ -157,6 +161,12 @@ function ContractCard({
 
       <LoadMeter have={aboard} need={contract.quantity} name={commodityName(contract.commodityId)} />
 
+      {isLongHaul(contract) && (
+        <div className="num text-xs text-cyan-200">
+          Long haul: the fee includes {fmtMoney(longHaulPremium(contract))} for the time on the road. One at a time, and not by hypergate.
+        </div>
+      )}
+
       <div className="text-xs italic text-slate-500">“{description}”</div>
 
       {children}
@@ -169,7 +179,7 @@ export default function ContractsPanel({
   acceptContract,
   deliverContract,
 }: ContractsPanelProps) {
-  const offers = availableContracts(game)
+  const offers = [...availableContracts(game), ...(rulesNow === 'chill' ? longHaulOffers(game) : [])]
   const active = activeContracts(game)
   const atCap = active.length >= MAX_ACTIVE_CONTRACTS
 
@@ -331,7 +341,7 @@ function OfferCard({
   blocked: boolean
   accept: () => ActionResult
 }) {
-  const route = contractRoute(contract, engineRating(game.ship))
+  const route = contractRoute(contract, engineRating(game.ship), rulesNow)
   const buyCost = localBuyCost(game, contract.commodityId, contract.quantity)
   const origin = PLANET_MAP[contract.originPlanetId]?.name ?? contract.originPlanetId
   const margin = contract.reward - buyCost - route.fuelCost

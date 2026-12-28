@@ -90,6 +90,8 @@ export const MIN_PACE = 0.4
 /** How quickly pace builds and sheds, per second. Engines can improve the first. */
 export const PACE_GAIN_PER_SECOND = 0.1
 export const PACE_SHED_PER_SECOND = 0.5
+/** And how quickly an autopilot lets go of speed it does not want, with nothing ahead to brake for: 30 m/s² at cruise. */
+export const PACE_EASE_PER_SECOND = 0.125
 
 /** Braking used to come to rest at a required stop, in m/s². */
 export const STOP_BRAKING = 60

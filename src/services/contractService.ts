@@ -1,4 +1,4 @@
-import type { Contract, GameState } from '../types/game'
+import type { Contract, GameState, Rules } from '../types/game'
 import {
   COMMODITIES,
   COMMODITY_MAP,
@@ -17,10 +17,13 @@ import {
   PLANET_MAP,
   PLANETS,
   distanceBetween,
+  engineAtLevel,
   fuelCostBetween,
   withLog,
 } from '../data/gameData'
+import { fuelBill, portPrice } from './fuelService'
 import { engineRating, holdCapacity } from './shipService'
+import { scheduledSeconds } from '../flight'
 import { hashString } from '../utils/hash'
 
 /**
@@ -88,13 +91,17 @@ export function describeContract(contract: Contract): ContractFlavour {
 export function contractRoute(
   contract: Contract,
   engineLevel: number,
+  rules: Rules = 'classic',
 ): { days: number; fuelCost: number } {
   const from = PLANET_MAP[contract.originPlanetId]
   const to = PLANET_MAP[contract.destinationPlanetId]
   if (!from || !to) return { days: 0, fuelCost: 0 }
   return {
     days: distanceBetween(from, to),
-    fuelCost: fuelCostBetween(contract.originPlanetId, contract.destinationPlanetId, engineLevel),
+    fuelCost:
+      rules === 'chill'
+        ? fuelBill(Math.ceil(distanceBetween(from, to) * engineAtLevel(engineLevel).fuelPerLy), portPrice(from.id))
+        : fuelCostBetween(contract.originPlanetId, contract.destinationPlanetId, engineLevel),
   }
 }
 
@@ -246,6 +253,68 @@ export function generateContract(
   return { id, ...draft, reward }
 }
 
+/*
+ * Long-haul jobs: the expansion's optional extra work on the far routes, so a
+ * ten-minute run is worth sitting back for. They are offered beside the board
+ * rather than on it, worked out from the day and the port, and only become part
+ * of the save when taken, as an ordinary contract with a fee that is then fixed.
+ * The client pays for the road, so no hypergate takes the load: see `gateService`.
+ * Only the interface offers them: it asks for them when the expansion is on.
+ */
+
+/** Light years from which a road is long: about five minutes and up. */
+export const LONG_HAUL_MIN_LY = 6
+export const LONG_HAUL_OFFERS = 2
+/** Credits for each minute of the timetable, on top of the goods and the fuel. */
+export const LONG_HAUL_CR_PER_MINUTE = 50
+/** Days to spare beyond the flight. */
+export const LONG_HAUL_SLACK_DAYS = 6
+/** The load, as a share of the hold. Small, so the rest of it can still trade. */
+const LONG_HAUL_SHARE = 0.25
+
+export const isLongHaul = (contract: Pick<Contract, 'id'>): boolean => contract.id.includes('#long')
+
+const roadMinutes = (fromId: string, toId: string): number =>
+  fromId === toId ? 0 : scheduledSeconds(distanceBetween(PLANET_MAP[fromId], PLANET_MAP[toId])) / 60
+
+/** What a long-haul fee includes for the time spent on the road. */
+export const longHaulPremium = (contract: Pick<Contract, 'originPlanetId' | 'destinationPlanetId'>): number =>
+  Math.round(roadMinutes(contract.originPlanetId, contract.destinationPlanetId) * LONG_HAUL_CR_PER_MINUTE)
+
+/** The long-haul jobs going at this port today, less any already taken. */
+export function longHaulOffers(state: GameState): Contract[] {
+  const origin = PLANET_MAP[state.planetId]
+  if (!origin) return []
+  const quantity = Math.max(1, Math.round(holdCapacity(state.ship) * LONG_HAUL_SHARE))
+  const far = PLANETS.filter((p) => p.id !== origin.id && distanceBetween(origin, p) >= LONG_HAUL_MIN_LY)
+  // The farthest road first, so the longest run a port has is always worth taking.
+  far.sort((a, b) => distanceBetween(origin, b) - distanceBetween(origin, a))
+  const offers: Contract[] = []
+  for (let slot = 0; slot < LONG_HAUL_OFFERS && far.length; slot++) {
+    const key = `long:${state.day}:${origin.id}:${slot}`
+    const [destination] = far.splice(slot === 0 ? 0 : hashString(`contract:destination:${key}`) % far.length, 1)
+    const id = `${origin.id}#${state.day}#long${slot}`
+    if (state.contracts.some((c) => c.id === id)) continue
+    const commodity = COMMODITIES[hashString(`contract:commodity:${key}`) % COMMODITIES.length]
+    const draft = {
+      id,
+      commodityId: commodity.id,
+      quantity,
+      originPlanetId: origin.id,
+      destinationPlanetId: destination.id,
+      offeredDay: state.day,
+      deadlineDay: state.day + distanceBetween(origin, destination) + LONG_HAUL_SLACK_DAYS,
+      status: 'available' as const,
+    }
+    // The goods at what this world usually asks, not today's price: nothing the
+    // player does to the market can raise the fee.
+    const goods = Math.round(commodity.basePrice * origin.priceMods[commodity.id]) * quantity
+    const fuel = contractRoute({ ...draft, reward: 0 }, engineRating(state.ship), 'chill').fuelCost
+    offers.push({ ...draft, reward: goods + fuel + longHaulPremium(draft) })
+  }
+  return offers
+}
+
 /**
  * Tops the local board up to `MAX_AVAILABLE_CONTRACTS` offers, and drops the
  * offers that are no longer standing.
@@ -336,7 +405,9 @@ export function acceptContract(
   state: GameState,
   contractIdToAccept: string,
 ): { state: GameState; error?: string } {
-  const contract = state.contracts.find((c) => c.id === contractIdToAccept)
+  const contract =
+    state.contracts.find((c) => c.id === contractIdToAccept) ??
+    longHaulOffers(state).find((c) => c.id === contractIdToAccept)
   if (!contract) return { state, error: 'That contract is no longer on the board.' }
   if (contract.status !== 'available') return { state, error: 'That contract is already taken.' }
   if (contract.originPlanetId !== state.planetId) {
@@ -347,12 +418,17 @@ export function acceptContract(
     return { state, error: `You can carry at most ${MAX_ACTIVE_CONTRACTS} contracts at once.` }
   }
 
+  if (isLongHaul(contract) && activeContracts(state).some(isLongHaul)) {
+    return { state, error: 'One long-haul job at a time.' }
+  }
+
+  const accepted = { ...contract, status: 'accepted' as const }
   return {
     state: refreshBoard({
       ...state,
-      contracts: state.contracts.map((c) =>
-        c.id === contract.id ? { ...c, status: 'accepted' as const } : c,
-      ),
+      contracts: isLongHaul(contract)
+        ? [...state.contracts, accepted]
+        : state.contracts.map((c) => (c.id === contract.id ? accepted : c)),
     }),
   }
 }

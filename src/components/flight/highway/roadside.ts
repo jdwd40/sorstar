@@ -1,10 +1,10 @@
 import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, Vector3 } from 'three'
 import {
   BERTH_OFFSET,
-  LANE_WIDTH,
   MERGE_LENGTH,
   SHOULDER_OFFSET,
   SLIP_LENGTH,
+  laneCentre,
   slipLateral,
   type FlightReadout,
   type FlightRoute,
@@ -12,6 +12,8 @@ import {
 } from '../../../flight'
 import type { Station } from '../../../services/stationService'
 import { Kit } from './kit'
+import type { RoadPath } from './roadPath'
+import { StationYard } from './stationYard'
 import type { Place } from './vehicles'
 
 /**
@@ -23,11 +25,15 @@ import type { Place } from './vehicles'
 /** Further off than this, a thing is lost in the haze. */
 const RANGE = 3200
 /** A patrol sits outside the shoulder it stops ships on, and its escort behind them. */
-export const POST_LATERAL = LANE_WIDTH + SHOULDER_OFFSET + 16
+const POST_OFFSET = SHOULDER_OFFSET + 16
 export const ESCORT_BEHIND = 70
-/** Where a visiting ship rests: the outer lane, and the berth's offset beyond it. */
-export const BERTH_CENTRE = LANE_WIDTH + BERTH_OFFSET
-export const SIGN_LATERAL = 68
+const SIGN_OFFSET = 38
+/** Laterals of the things beside the road: so far outside its slow lane, on whichever side that is. */
+export function roadsideLaterals({ road }: FlightRoute): { post: number; berth: number; sign: number } {
+  const beside = (offset: number) => laneCentre(road, road.slow) + road.outward * offset
+  // A visiting ship rests in the middle of the berth.
+  return { post: beside(POST_OFFSET), berth: beside(BERTH_OFFSET), sign: beside(SIGN_OFFSET) }
+}
 /** Lamps down each side of a slip road, this far apart, and this far out from its middle. */
 const LAMP_GAP = 50
 const LAMP_SIDE = 14
@@ -117,22 +123,34 @@ export class Roadside {
   private readonly lamps: InstancedMesh
   private readonly scratch = new Object3D()
 
-  constructor(route: FlightRoute, patrols: readonly Patrol[], stations: readonly Station[]) {
+  private readonly yards: StationYard[] = []
+
+  /** `path` is only needed for a keep-left road, whose stops have boards over it. */
+  constructor(route: FlightRoute, patrols: readonly Patrol[], stations: readonly Station[], path?: RoadPath) {
     const { kit } = this
+    const { road } = route
+    const at = roadsideLaterals(route)
     const post = cruiser(kit)
-    for (const patrol of patrols) this.spot(post.clone(), patrol.distance, POST_LATERAL)
+    for (const patrol of patrols) this.spot(post.clone(), patrol.distance, at.post)
     this.escort = post.clone()
     this.group.add(this.escort)
 
     for (const station of stations) {
-      this.spot(signBoard(kit, station.name), station.exit.signDistance, SIGN_LATERAL)
-      this.spot(buildStation(kit, station.services), station.berthDistance, BERTH_CENTRE)
+      if (route.rules === 'keep-left') {
+        const yard = new StationYard(kit, route, station, path)
+        this.yards.push(yard)
+        this.group.add(yard.crew)
+        for (const { model, distance, lateral } of yard.parts) this.spot(model, distance, lateral)
+      } else {
+        this.spot(signBoard(kit, station.name), station.exit.signDistance, at.sign)
+        this.spot(buildStation(kit, station.services), station.berthDistance, at.berth)
+      }
       const rest = station.berthDistance
       for (let d = rest - SLIP_LENGTH; d <= rest + MERGE_LENGTH; d += LAMP_GAP) {
         const centre = slipLateral(route, 'service', rest, d, d > rest)
         for (const side of [-LAMP_SIDE, LAMP_SIDE]) {
           // The inner row starts once the slip has drawn clear of the lane.
-          if (centre + side > LANE_WIDTH + 18) this.lampsAt.push({ distance: d, lateral: centre + side })
+          if ((centre + side - laneCentre(road, road.slow)) * road.outward > 18) this.lampsAt.push({ distance: d, lateral: centre + side })
         }
       }
     }
@@ -161,6 +179,7 @@ export class Roadside {
       // Looking back from just behind the ship, the camera must not end up inside it.
       if (this.escort.position.distanceTo(camera) < 14) this.escort.visible = false
     }
+    for (const yard of this.yards) yard.update(now, place)
     let count = 0
     for (const { distance, lateral } of this.lampsAt) {
       if (Math.abs(distance - now.distance) >= RANGE) continue

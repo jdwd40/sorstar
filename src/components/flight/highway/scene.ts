@@ -12,6 +12,7 @@ import {
   MeshBasicMaterial,
   PerspectiveCamera,
   PlaneGeometry,
+  PointLight,
   Points,
   PointsMaterial,
   Quaternion,
@@ -22,14 +23,18 @@ import {
   type Object3D,
 } from 'three'
 import { PLANET_MAP } from '../../../data/gameData'
-import type { FlightReadout, FlightRoute, RouteSegment, RouteSign } from '../../../flight'
+import { crossingAt, heightAt, laneCentre, type FlightReadout, type FlightRoute, type RouteSign } from '../../../flight'
+import type { ShipLook } from '../../hangar/hulls'
+import { buildShip, type ShipModel } from '../../hangar/shipModel'
 import { planetStyle } from '../../ui/planetStyle'
 import { Kit, sequence } from './kit'
 import { buildPort } from './ports'
-import { ONCOMING_HEIGHT, ONCOMING_LATERAL, createRoadPath, smooth, type RoadPath, type RoadPoint } from './roadPath'
-import { RoadSections } from './roadSections'
+import { createRoadPath, type RoadPath, type RoadPoint } from './roadPath'
+import { LAMP_GAP, RoadSections } from './roadSections'
+import { smooth } from './roadShape'
+import { boardHeight, gantry as keepLeftGantry, roadWorks } from './roadWorks'
 import { stageScenery } from './stages'
-import { buildStarhopper, type Starhopper } from './starhopper'
+import type { Way } from './vehicles'
 
 export type CameraMode = 'chase' | 'forward'
 
@@ -39,6 +44,12 @@ const SPACE = '#050814'
 /** Further than this between frames is a reload or a catch-up: cut, do not swoop. */
 const CUT_METRES = 400
 const CRUISE = 240
+
+const SUN = 2.6
+const SKY = 1.1
+/** How much of the sunlight is left in a tunnel, and how bright its lamps are. */
+const TUNNEL_LIGHT = 0.3
+const LAMP = 2200
 
 /** A world further off than this is drawn this far off, and as much smaller: the same to look at, and in range. */
 const WORLD_RANGE = 30_000
@@ -63,14 +74,19 @@ export class HighwayScene {
   private readonly scene = new Scene()
   private readonly camera = new PerspectiveCamera(58, 1, 0.5, 45_000)
   private readonly kit = new Kit()
-  private readonly path: RoadPath
+  readonly path: RoadPath
   private readonly sections: RoadSections
-  private readonly ship: Starhopper
+  private readonly ship: ShipModel
   private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number }[] = []
   private readonly worlds: { distance: number; lateral: number; world: Object3D; hangs: Vector3 }[] = []
   private readonly stars: Points
   private readonly dust: Points
   private readonly dustSeeds: { at: number; lateral: number; height: number }[] = []
+
+  private readonly sun = new DirectionalLight('#fff4dc', SUN)
+  private readonly sky = new HemisphereLight('#a5b4fc', '#1e1b2e', SKY)
+  /** The nearest lamp of a tunnel, which is what passes over the hull. Only on roads that have one. */
+  private readonly lamp: PointLight | null
 
   private centre: RoadPoint
   private mode: CameraMode = 'chase'
@@ -83,6 +99,7 @@ export class HighwayScene {
   constructor(
     canvas: HTMLCanvasElement,
     private readonly route: FlightRoute,
+    look: ShipLook,
   ) {
     // First, so a device without WebGL throws before anything needs freeing.
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' })
@@ -92,25 +109,28 @@ export class HighwayScene {
 
     scene.background = new Color(SPACE)
     scene.fog = new FogExp2(SPACE, 0.00085)
-    scene.add(new HemisphereLight('#a5b4fc', '#1e1b2e', 1.1))
-    const sun = new DirectionalLight('#fff4dc', 2.6)
-    sun.position.set(-0.7, 0.6, 0.55)
-    scene.add(sun)
+    this.sun.position.set(-0.7, 0.6, 0.55)
+    scene.add(this.sky, this.sun)
+    this.lamp = route.road.sections.some((section) => section.tunnel) ? new PointLight('#fde68a', 0, 220) : null
+    if (this.lamp) scene.add(this.lamp)
 
     const from = PLANET_MAP[route.fromId]
     const to = PLANET_MAP[route.toId]
-    const berth = buildPort(kit, from, false)
-    const dock = buildPort(kit, to, true)
+    const { road } = route
+    const keepLeft = road.rules === 'keep-left'
+    const lanes = (at: number) => (keepLeft ? this.path.shape.section(at).lanes : undefined)
+    const berth = buildPort(kit, from, false, lanes(0))
+    const dock = buildPort(kit, to, true, lanes(route.length))
     // A port stands on the ship's own lane there, beside the through lanes.
-    const slip = ({ laneCentres, defaultLane }: RouteSegment) => laneCentres[defaultLane]
-    this.landmark(0, berth.model, Infinity, slip(route.segments[0]))
-    this.landmark(route.length, dock.model, Infinity, slip(route.segments[route.segments.length - 1]))
+    const slip = laneCentre(road, road.slip)
+    this.landmark(0, berth.model, Infinity, slip)
+    this.landmark(route.length, dock.model, Infinity, slip)
 
-    for (const [port, segment, distance] of [
-      [berth, route.segments[0], 0],
-      [dock, route.segments[route.segments.length - 1], route.length],
+    for (const [port, distance] of [
+      [berth, 0],
+      [dock, route.length],
     ] as const) {
-      this.worlds.push({ distance, lateral: slip(segment), world: port.world, hangs: port.hangs })
+      this.worlds.push({ distance, lateral: slip, world: port.world, hangs: port.hangs })
       scene.add(port.world)
     }
 
@@ -125,9 +145,10 @@ export class HighwayScene {
 
     for (const sign of route.signs) this.buildSign(sign)
     this.buildRings(planetStyle(to).rim)
+    for (const { distance, model, range } of roadWorks(kit, route, this.path)) this.landmark(distance, model, range)
     for (const { distance, model, range } of stageScenery(kit, route)) this.landmark(distance, model, range)
 
-    this.ship = buildStarhopper(kit)
+    this.ship = buildShip(kit, look)
     scene.add(this.ship.model)
 
     this.stars = this.buildStars()
@@ -150,7 +171,7 @@ export class HighwayScene {
         ? ['LIMIT AHEAD', String(sign.speedLimit)]
         : sign.kind === 'port'
           ? ['PORT', PLANET_MAP[sign.planetId].name.toUpperCase()]
-          : ['KEEP RIGHT', sign.exitId.replace('exit-', 'EXIT ')]
+          : [this.route.road.outward < 0 ? 'KEEP LEFT' : 'KEEP RIGHT', sign.exitId.replace('exit-', 'EXIT ')]
     const board = kit.draw(512, 192, (g) => {
       g.fillStyle = '#0b1026'
       g.fillRect(0, 0, 512, 192)
@@ -164,14 +185,20 @@ export class HighwayScene {
       g.font = `800 ${sign.kind === 'port' ? 52 : 104}px system-ui, sans-serif`
       g.fillText(large, 256, sign.kind === 'port' ? 126 : 154, 470)
     })
-    const parts = new Group()
     const [left, right] = this.path.edges(sign.distance)
+    const face = kit.own(new MeshBasicMaterial({ map: board }))
+    const panel = new Mesh(kit.own(new PlaneGeometry(48, 18)), face)
+    if (this.route.rules === 'keep-left') {
+      const gantry = keepLeftGantry(kit, this.path, sign.distance)
+      panel.position.set((left + right) / 2, boardHeight(this.route, sign.distance), 1.6)
+      gantry.add(panel)
+      return this.landmark(sign.distance, gantry, 3200)
+    }
+    const parts = new Group()
     const steel = kit.paint('#475569')
     for (const x of [left - 9, right + 9]) kit.add(parts, kit.box, steel, [x, 14, 0], [2.4, 40, 2.4])
     kit.add(parts, kit.box, steel, [(left + right) / 2, 34, 0], [right - left + 18, 2.4, 2.4])
     const gantry = kit.bake(parts)
-    const face = kit.own(new MeshBasicMaterial({ map: board }))
-    const panel = new Mesh(kit.own(new PlaneGeometry(48, 18)), face)
     panel.position.set((left + right) / 2, 44, 1.6)
     gantry.add(panel)
     this.landmark(sign.distance, gantry, 3200)
@@ -188,8 +215,20 @@ export class HighwayScene {
       const last = distance > gate - 1
       const ring = new Group()
       ring.add(new Mesh(hoop, kit.paint('#64748b')), new Mesh(lamp, kit.light(last ? portTone : '#818cf8')))
-      this.landmark(distance, ring, 3200)
+      if (route.rules === 'v7') this.landmark(distance, ring, 3200)
+      else this.fitRing(ring, distance)
     }
+  }
+
+  /** On a keep-left road a ring goes round however many lanes there are, and none stands in rock or in a bridge. */
+  private fitRing(ring: Group, distance: number): void {
+    const { path, route } = this
+    const { tunnel } = path.shape.section(distance)
+    if (tunnel || route.road.crossings.some((crossing) => Math.abs(crossing.distance - distance) < crossing.width)) return
+    const [left, right] = path.edges(distance)
+    const from = left - path.shape.shoulder(distance)
+    ring.scale.setScalar(Math.max(0.8, ((right - from) / 2 + 14) / 70))
+    this.landmark(distance, ring, 3200, (from + right) / 2)
   }
 
   private buildStars(): Points {
@@ -214,9 +253,19 @@ export class HighwayScene {
   /** Specks close to the road, which is what makes speed felt. */
   private buildDust(): Points {
     const random = sequence(9)
+    const keepLeft = this.route.rules === 'keep-left'
     for (let i = 0; i < DUST; i++) {
       const side = random() < 0.5 ? -1 : 1
-      this.dustSeeds.push({ at: random() * DUST_RUN, lateral: side < 0 ? -52 - random() * 26 : 112 + random() * 40, height: -12 + random() * 60 })
+      const at = random() * DUST_RUN
+      // On a keep-left road, beyond its edge on that side: see `blowDust`.
+      const lateral = keepLeft
+        ? side < 0
+          ? -24 - random() * 40
+          : 8 + random() * 30
+        : side < 0
+          ? -52 - random() * 26
+          : 112 + random() * 40
+      this.dustSeeds.push({ at, lateral, height: -12 + random() * 60 })
     }
     const geometry = this.kit.own(new BufferGeometry())
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(DUST * 3), 3))
@@ -236,16 +285,19 @@ export class HighwayScene {
 
   /**
    * Puts something on the road, facing along it. Distances are metres from the
-   * departure berth, laterals metres right of the centre of the outbound road.
-   * `oncoming` puts it on the other road, facing back, with `lateral` measured
-   * from that road's centre.
+   * departure berth, laterals metres right of the route's zero, heights above
+   * the road there. `way` turns it to face back, on the other road, or across
+   * both, on the road that crosses here.
    */
-  place(object: Object3D, distance: number, lateral: number, height: number, oncoming = false): void {
-    const p = oncoming
-      ? this.path.offset(distance, ONCOMING_LATERAL - lateral, ONCOMING_HEIGHT + height)
-      : this.path.offset(distance, lateral, height)
+  place(object: Object3D, distance: number, lateral: number, height: number, way: Way = 'on'): void {
+    const { path, route } = this
+    const crossing = way === 'left' || way === 'right' ? crossingAt(route.road, distance) : undefined
+    const p = crossing
+      ? path.offset(distance, lateral, height + crossing.height - heightAt(route.road, crossing.distance), crossing.distance)
+      : path.offset(distance, lateral, way === 'back' ? path.shape.otherHeight + height : height)
     object.position.set(p.x - this.centre.x, p.y - this.centre.y, p.z - this.centre.z)
-    object.rotation.set(oncoming ? -p.pitch : p.pitch, (oncoming ? Math.PI : 0) - p.heading, 0, 'YXZ')
+    const turn = way === 'back' ? Math.PI : way === 'left' ? Math.PI / 2 : way === 'right' ? -Math.PI / 2 : 0
+    object.rotation.set(crossing ? 0 : way === 'back' ? -p.pitch : p.pitch, turn - p.heading, 0, 'YXZ')
   }
 
   /** Something other than the ship has moved: draw even if it has not. */
@@ -332,6 +384,7 @@ export class HighwayScene {
     this.ship.model.rotateZ(drawn.roll)
     this.ship.model.visible = this.mode === 'chase'
     this.ship.setThrust(now.speed / CRUISE)
+    if (this.lamp) this.lightTunnel(this.lamp, now)
     if (this.dust.visible) this.blowDust(now.distance)
     this.aim(now)
     this.stars.position.copy(this.camera.position)
@@ -339,12 +392,32 @@ export class HighwayScene {
     this.renderer.render(this.scene, this.camera)
   }
 
+  /** Dark between the lamps, and each lamp lights the hull as it goes by. */
+  private lightTunnel(lamp: PointLight, now: FlightReadout): void {
+    let inside = 0
+    for (const { tunnel, start, end } of this.route.road.sections) {
+      if (tunnel) inside = Math.max(inside, smooth(start - 40, start + 80, now.distance) * (1 - smooth(end - 80, end + 40, now.distance)))
+    }
+    const share = 1 - inside * (1 - TUNNEL_LIGHT)
+    this.sun.intensity = SUN * share
+    this.sky.intensity = SKY * share
+    // For whoever asked for less movement the light stays with the ship.
+    const gap = LAMP_GAP * 3
+    const at = this.calm ? now.distance : Math.round(now.distance / gap) * gap
+    lamp.intensity = LAMP * inside * (this.calm ? 0.5 : 1)
+    const [left, right] = this.path.edges(at)
+    this.place(lamp, at, (left + right) / 2, 26)
+  }
+
   private blowDust(distance: number): void {
     const spots = this.dust.geometry.getAttribute('position')
+    const keepLeft = this.route.rules === 'keep-left'
     this.dustSeeds.forEach(({ at, lateral, height }, i) => {
       // Each speck stays put on the road until the ship is past it.
       const lap = Math.ceil((distance - 60 - at) / DUST_RUN)
-      const p = this.path.offset(at + lap * DUST_RUN, lateral, height)
+      const s = at + lap * DUST_RUN
+      const beside = keepLeft ? lateral + this.path.edges(s)[lateral < 0 ? 0 : 1] : lateral
+      const p = this.path.offset(s, beside, height)
       spots.setXYZ(i, p.x - this.centre.x, p.y - this.centre.y, p.z - this.centre.z)
     })
     spots.needsUpdate = true

@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import RoadView from '../RoadView'
 import { STAGE_BOX, type FlightViewProps } from '../flightView'
-import { journeyPatrols } from '../../../services/patrolService'
+import { journeyEnforcement, journeyPatrols } from '../../../services/patrolService'
 import { stationsOn } from '../../../services/stationService'
+import { routeConditions } from '../../../flight'
+import { blinkAt } from '../blink'
+import { crashCones, crashPicture } from '../recoveryScene'
+import { yardsNear } from '../yard'
+import { CrashLights } from './crashLights'
+import { roadShape } from './roadShape'
 import { Roadside } from './roadside'
+import { RoadHazards } from './roadHazards'
 import { HighwayScene, type CameraMode } from './scene'
 import { Fleet } from './vehicles'
+import { SpeedCameras } from './speedCameras'
 import { readViewPrefs, writeViewPrefs, type ViewPrefs } from './viewPrefs'
 
 const TURN: Record<string, [number, number]> = {
@@ -23,7 +31,7 @@ const deviceCalm = () => window.matchMedia('(prefers-reduced-motion: reduce)').m
  * Loaded on demand and only ever in flight: everything that imports three.js is
  * behind this file.
  */
-export default function HighwayView({ journey, route, readout, traffic, onFail, onFrame, maxPixelRatio = Infinity }: FlightViewProps) {
+export default function HighwayView({ journey, route, look, readout, traffic, onFail, onFrame, maxPixelRatio = Infinity }: FlightViewProps) {
   const box = useRef<HTMLDivElement>(null)
   const scene = useRef<HighwayScene | null>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
@@ -32,6 +40,11 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
   const calm = prefs.calm ?? deviceCalm()
 
   const { seed } = journey
+  // Flashing lamps stay lit for whoever asked for less movement.
+  const still = useRef(calm)
+  useEffect(() => {
+    still.current = calm
+  }, [calm])
   // The newest callbacks, without rebuilding the scene when they change.
   const fail = useRef(onFail)
   const drawn = useRef(onFrame)
@@ -41,9 +54,11 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
   }, [onFail, onFrame])
 
   const sharpest = useRef(maxPixelRatio)
+  const others = useRef<Fleet | null>(null)
   const refit = useRef<(() => void) | null>(null)
   useEffect(() => {
     sharpest.current = maxPixelRatio
+    others.current?.setDetail(maxPixelRatio === Infinity)
     refit.current?.()
   }, [maxPixelRatio])
 
@@ -61,9 +76,13 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
     let made: HighwayScene | null = null
     let fleet: Fleet | null = null
     let roadside: Roadside | null = null
+    let watching: SpeedCameras | null = null
+    let hazards: RoadHazards | null = null
+    let crashed: CrashLights | null = null
     // Traffic is a new list each time it moves, which it does even while we are stopped.
     let seen = traffic.current
     let gone = false
+    let looked = false
     const giveUp = (reason: unknown) => {
       console.error('[sorstar] 3D view stopped; flying on instruments:', reason)
       cancelAnimationFrame(frame)
@@ -94,16 +113,39 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
       }
     }
     try {
-      made = new HighwayScene(canvas, route)
+      made = new HighwayScene(canvas, route, look)
       scene.current = made
       const road = made
-      const others = (fleet = new Fleet())
-      const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route)))
-      road.traffic.add(others.group, sides.group)
+      const cars = (fleet = new Fleet(roadShape(route), route.rules === 'keep-left'))
+      cars.setDetail(sharpest.current === Infinity)
+      others.current = cars
+      const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route), road.path))
+      // The same conditions the traffic was given: both come from the journey's seed.
+      const ahead = (hazards = new RoadHazards(route, road.path, routeConditions(route, seed)))
+      const lights = (crashed = new CrashLights(route, road.path))
+      road.traffic.add(cars.group, sides.group, ahead.group, lights.group)
+      const lenses = (watching = new SpeedCameras(route, road.path, journeyEnforcement(route, { seed }).cameras))
+      road.traffic.add(lenses.group)
       const place = road.place.bind(road)
       road.beforeRender = (camera) => {
-        others.update(traffic.current ?? [], camera, place)
-        if (readout.current) sides.update(readout.current, camera, place)
+        const now = readout.current
+        if (!now) return
+        const { crash } = now
+        if (crash && !looked) {
+          // From behind the ship the other one hides everything. The player can still look round.
+          looked = true
+          road.resetCamera()
+          road.turnView(0.7, 0.4)
+        }
+        // The flight's clock stands still after a collision; the time since does not.
+        const blink = blinkAt(now.elapsedMs + (crash?.ms ?? 0), still.current)
+        const picture = crash ? crashPicture(route, crash, traffic.current ?? [], still.current) : null
+        const others = picture ? picture.actors.map((actor) => actor.vehicle) : (traffic.current ?? [])
+        cars.update([...others, ...yardsNear(route, now)], camera, place, blink)
+        lights.update(now, picture, () => crashCones(route, crash!).event, place, blink)
+        sides.update(now, camera, place)
+        ahead.update(now.distance, now.elapsedMs, place, blink)
+        lenses.update(now.distance, place)
       }
       fit()
       watcher.observe(holder)
@@ -131,12 +173,16 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
       canvas.removeEventListener('webglcontextlost', lost)
       fleet?.dispose()
       roadside?.dispose()
+      watching?.dispose()
+      hazards?.dispose()
+      crashed?.dispose()
+      others.current = null
       made?.dispose()
       scene.current = null
       refit.current = null
       canvas.remove()
     }
-  }, [route, readout, traffic, seed])
+  }, [route, look, readout, traffic, seed])
 
   // After the scene is made, and again whenever a setting changes.
   useEffect(() => {
@@ -175,7 +221,7 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
     <button
       onClick={() => change({ camera: mode })}
       aria-pressed={prefs.camera === mode}
-      className={`min-h-10 flex-1 rounded-lg px-2 text-xs font-semibold ${
+      className={`min-h-11 flex-1 rounded-lg px-2 text-xs font-semibold ${
         prefs.camera === mode ? 'bg-indigo-500/40 text-white' : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700/70'
       }`}
     >
@@ -205,14 +251,14 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
         {cameraButton('forward', 'Forward')}
         <button
           onClick={() => scene.current?.resetCamera()}
-          className="min-h-10 flex-1 rounded-lg bg-slate-800/70 px-2 text-xs font-semibold text-slate-200 hover:bg-slate-700/70"
+          className="min-h-11 flex-1 rounded-lg bg-slate-800/70 px-2 text-xs font-semibold text-slate-200 hover:bg-slate-700/70"
         >
           Reset view
         </button>
         <button
           onClick={() => change({ calm: !calm })}
           aria-pressed={calm}
-          className={`min-h-10 flex-1 rounded-lg px-2 text-xs font-semibold ${
+          className={`min-h-11 flex-1 rounded-lg px-2 text-xs font-semibold ${
             calm ? 'bg-indigo-500/40 text-white' : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700/70'
           }`}
         >

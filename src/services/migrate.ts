@@ -21,7 +21,14 @@ import { marketEventId } from './marketEventService'
 import { contractId } from './contractService'
 import { encounterId } from './encounterService'
 import { cleanJourney, cleanVoyage } from './journeyService'
+import { cleanFuelPart, tankCapacity } from './fuelService'
 import { cleanLedger } from './ledgerService'
+import { cleanInsurance } from './insuranceService'
+import { cleanHardship } from './hardshipService'
+import { cleanRecoveries } from './recoveryService'
+import { cleanPriceHistory } from './priceHistoryService'
+import { RESERVE_CAPACITY } from './outfittingService'
+import { ENGINE_MAKES, HULL_SPECS } from './shipService'
 import { cargoStep, engineStep, withStep } from './shipService'
 import { cleanCondition, cleanRepairs, cleanStrainMs } from './engineConditionService'
 import { cleanReceipts, cleanStoredUnits } from './propulsionService'
@@ -299,7 +306,9 @@ export function migrate(raw: GameState): GameState {
     // this flight.
     ship: {
       ...withStep(withStep(state.ship, 'engine', engineStep(state.ship)), 'cargo', cargoStep(state.ship)),
-      propulsionUnits: cleanStoredUnits(state.ship.propulsionUnits),
+      propulsionUnits: cleanStoredUnits(state.ship.propulsionUnits, tankCapacity(state.ship)),
+      ...(state.ship.fuelPart === undefined ? {} : { fuelPart: cleanFuelPart(state.ship.fuelPart) }),
+      ...cleanOutfit(state.ship),
       engineCondition: cleanCondition(state.ship.engineCondition),
       engineStrainMs: cleanStrainMs(state.ship.engineStrainMs),
     },
@@ -309,7 +318,11 @@ export function migrate(raw: GameState): GameState {
     ],
     voyage: cleanVoyage(state.voyage, journey?.id ?? null),
     ledger: cleanLedger(state.ledger),
+    priceHistory: cleanPriceHistory(state.priceHistory),
     debts: cleanDebts(state.debts),
+    ...(state.insurance === undefined ? {} : { insurance: cleanInsurance(state.insurance) }),
+    ...(state.recoveries === undefined ? {} : { recoveries: cleanRecoveries(state.recoveries) }),
+    ...(state.hardship === undefined ? {} : { hardship: cleanHardship(state.hardship) }),
     // Added after v7 without a version of its own: absent simply means no mark.
     markedPlanetId:
       typeof state.markedPlanetId === 'string' && PLANET_MAP[state.markedPlanetId] ? state.markedPlanetId : null,
@@ -329,6 +342,30 @@ export function migrate(raw: GameState): GameState {
   return state
 }
 
+/** Outfitting read from a save: what can be read is kept, the rest is as not fitted. */
+function cleanOutfit(ship: GameState['ship']): Partial<GameState['ship']> {
+  const within = (v: unknown, top: number) => (typeof v === 'number' && v > 0 ? Math.min(top, Math.floor(v)) : 0)
+  return {
+    ...(ship.engineMake === undefined ? {} : { engineMake: ship.engineMake in ENGINE_MAKES ? ship.engineMake : undefined }),
+    ...(ship.navTier === undefined ? {} : { navTier: within(ship.navTier, 2) }),
+    ...(ship.shielding === undefined ? {} : { shielding: within(ship.shielding, 2) }),
+    ...(ship.reserveUnits === undefined ? {} : { reserveUnits: within(ship.reserveUnits, RESERVE_CAPACITY) }),
+    ...(ship.hull === undefined ? {} : { hull: ship.hull in HULL_SPECS ? ship.hull : undefined }),
+    ...(ship.hullPaid === undefined ? {} : { hullPaid: within(ship.hullPaid, Number.MAX_SAFE_INTEGER) }),
+    ...(ship.refits === undefined ? {} : { refits: within(ship.refits, Number.MAX_SAFE_INTEGER) }),
+  }
+}
+
+/** A loan's figures, where they can be read; anything a later build added, as it was. */
+function cleanDebtTerms(raw: Record<string, unknown>): Partial<Debt> {
+  const kept = { ...raw }
+  for (const name of ['payments', 'principal', 'rate', 'instalment', 'dueDay', 'interest', 'missed']) {
+    const v = kept[name]
+    if (v !== undefined && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) delete kept[name]
+  }
+  return kept as Partial<Debt>
+}
+
 /** Money owed, with whatever a later build has added to it. One that names itself and an amount is kept: losing a debt quietly is a gift, and losing a loan's id a bill. */
 function cleanDebts(raw: unknown): Debt[] {
   const out: Debt[] = []
@@ -337,7 +374,7 @@ function cleanDebts(raw: unknown): Debt[] {
     const amount = wholeOrUndef(owed)
     if (typeof id !== 'string' || !id || !amount || out.some((d) => d.id === id)) continue
     out.push({
-      ...later,
+      ...cleanDebtTerms(later),
       id,
       kind: kind === 'bill' ? 'bill' : 'loan',
       lender: typeof lender === 'string' ? lender : 'Unknown lender',

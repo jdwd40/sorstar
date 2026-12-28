@@ -5,6 +5,7 @@ import {
   MAX_CATCH_UP_MS,
   MAX_PACE,
   MIN_PACE,
+  PACE_EASE_PER_SECOND,
   PACE_GAIN_PER_SECOND,
   PACE_SHED_PER_SECOND,
   STOP_BRAKING,
@@ -12,14 +13,17 @@ import {
 } from './constants'
 import { UNLADEN, type Handling } from './handling'
 import type { RoadsideReadout } from './manoeuvre'
+import type { CrashScene } from './recovery'
 import {
   distanceAtStandardMs,
+  defaultLaneAt,
   segmentAt,
   standardMsAtDistance,
   standardSpeedAtMs,
   type FlightPhase,
   type FlightRoute,
 } from './route'
+import { fastLane, heightAt, outerLane, sectionAt } from './road'
 
 /**
  * A place the ship has to come to rest before it may carry on: a patrol stop,
@@ -60,6 +64,8 @@ export interface FlightState {
   /** The stop the ship is resting at, if any. */
   holdingStopId: string | null
   docked: boolean
+  /** Metres' worth of fuel burned beyond cruise. Counted on a flight that starts with a number here. */
+  effort?: number
 }
 
 /** What the pilot, the autopilot or the traffic asks for this step. */
@@ -76,8 +82,20 @@ export interface FlightInput {
   lane?: number
   /** How quickly pace builds, per second. Left out, the standard ship's. */
   paceGain?: number
+  /**
+   * Come down to the speed asked for gently, at `PACE_EASE_PER_SECOND`, where
+   * nothing but that speed asks for less. A `speedCap` is still braked for in
+   * full. The keep-left autopilot asks for this, so taking the ship back from
+   * a pilot at speed is not a jolt.
+   */
+  easeDown?: boolean
   /** What the load leaves of acceleration, braking and sliding. Left out, all of it. */
   handling?: Handling
+  /**
+   * How high `effort` may go. Near it the ship eases back to cruise, so what
+   * fuel is left is always enough. Left out, nothing holds the ship back.
+   */
+  effortLimit?: number
   /** An explicit pause. No time passes at all. */
   paused?: boolean
   /** Lets the ship leave the named stop. Naming one stop never clears another. */
@@ -102,6 +120,8 @@ export interface FlightStep {
 
 /** What the instruments and the view read. All derived; nothing here is stored. */
 export interface FlightReadout {
+  /** Whether a pilot had the ship at the end of the step, by the save's account. Left out, nobody has said. */
+  byHand?: boolean
   /** 0 at the berth, 1 docked. */
   progress: number
   distance: number
@@ -121,12 +141,37 @@ export interface FlightReadout {
   elapsedMs: number
   /** How far behind the timetable the ship is. Negative when ahead of it. */
   delayMs: number
+  /** The deck the ship is on and the road's height there, in metres above the datum. */
+  level: number
+  height: number
   holdingStopId: string | null
   docked: boolean
   /** How the ship handles with the load it has. Left out, as if empty. */
   handling?: Handling
+  /** Metered fuel, on a flight that has it. Filled in as the roadside is. */
+  fuel?: FuelGauge
   /** Patrols and stops. Filled in when the flight is read as part of a journey. */
   roadside?: RoadsideReadout
+  /** Set from a collision on: the ship is standing on the road, waiting for its tow. */
+  crash?: CrashScene
+}
+
+/** Metered fuel, in units, fractions and all. See `readFuel`. */
+export interface FuelGauge {
+  /** Metres' worth burned by flying fast, and metres covered on nothing. See `VoyageFuel`. */
+  effort: number
+  coasted: number
+  aboard: number
+  /** To the dock from here, at cruise. */
+  needed: number
+  /** Left on docking, at cruise from here on. */
+  arrival: number
+  slack: number
+  burned: number
+  extra: number
+  range: number
+  capacity: number
+  room: number
 }
 
 /** A ship at the departure berth, about to leave. */
@@ -181,6 +226,13 @@ function wantedPace(input: FlightInput, maxPace: number): number {
   return clamp(input.cruiseSpeed / CRUISE_SPEED, Math.min(MIN_PACE, maxPace), maxPace)
 }
 
+/** Fuel a metre takes at this pace, as a multiple of cruise. Going slower saves nothing. */
+export const burnAt = (pace: number): number => Math.max(1, pace) ** 2
+
+/** Effort still to be spent easing back to cruise from this pace, at worst. */
+const effortToEase = (pace: number, shedPerSecond: number): number =>
+  pace <= 1 ? 0 : (CRUISE_SPEED * (pace * pace - 1) ** 2) / (4 * shedPerSecond)
+
 /** One tick. Mutates the working copy advanceFlight made. */
 function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: FlightEvent[]): void {
   const dt = TICK_MS / 1000
@@ -189,18 +241,27 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   const standardSpeed = standardSpeedAtMs(route, s.standardMs)
 
   let target = wantedPace(input, before.maxPace)
+  const uncapped = target
   if (input.speedCap !== undefined && Number.isFinite(input.speedCap) && standardSpeed > 0) {
     target = Math.min(target, Math.max(0, input.speedCap) / standardSpeed)
+  }
+  const shed = PACE_SHED_PER_SECOND * braking
+  if (input.effortLimit !== undefined && target > 1) {
+    // Allowing for this tick and the next, at the pace it could reach by then.
+    const soon = Math.max(1, s.pace) + 2 * (input.paceGain ?? PACE_GAIN_PER_SECOND) * dt
+    const left = input.effortLimit - (s.effort ?? 0) - 2 * (burnAt(soon) - 1) * soon * CRUISE_SPEED * dt
+    if (left <= effortToEase(soon, shed)) target = 1
   }
   s.pace =
     s.pace < target
       ? Math.min(target, s.pace + (input.paceGain ?? PACE_GAIN_PER_SECOND) * acceleration * dt)
-      : Math.max(target, s.pace - PACE_SHED_PER_SECOND * braking * dt)
+      : Math.max(target, s.pace - (input.easeDown && target === uncapped && s.pace > 1 ? Math.min(shed, PACE_EASE_PER_SECOND) : shed) * dt)
 
   // The ship moves along the standard profile at `pace` times its rate, so it
   // slows where the profile slows and stops where the profile stops. Flying
   // faster shortens the trip; it cannot carry the ship past the port.
   let stepMs = s.pace * TICK_MS
+  const wasAt = s.distance
   const stop = s.stops.find((candidate) => !candidate.cleared)
   let reached = false
   if (stop) {
@@ -224,12 +285,21 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
     s.distance = distanceAtStandardMs(route, s.standardMs)
     s.speed = (stepMs / TICK_MS) * standardSpeedAtMs(route, s.standardMs)
   }
+  if (s.effort !== undefined) {
+    s.effort += (s.distance - wasAt) * (burnAt(stepMs / TICK_MS) - 1)
+  }
 
   const after = segmentAt(route, s.distance)
   if (after.phase !== before.phase) events.push({ type: 'phase', phase: after.phase })
 
-  const wantedLane = input.lane === undefined || !Number.isFinite(input.lane) ? after.defaultLane : input.lane
-  s.lane = clamp(Math.round(wantedLane), 0, after.laneCentres.length - 1)
+  const asked = input.lane === undefined || !Number.isFinite(input.lane) ? undefined : Math.round(input.lane)
+  if (route.rules === 'keep-left') {
+    // The lanes that are open depend on how wide the road is here. A ship in
+    // one that has ended is in the nearest that has not.
+    s.lane = clamp(asked ?? defaultLaneAt(route, s.distance), fastLane(route.road, s.distance), outerLane(route.road, s.distance))
+  } else {
+    s.lane = clamp(asked ?? after.defaultLane, 0, after.laneCentres.length - 1)
+  }
   const centre = after.laneCentres[s.lane]
   const slide = LATERAL_SPEED * sliding * dt
   s.lateral = Math.abs(centre - s.lateral) <= slide ? centre : s.lateral + Math.sign(centre - s.lateral) * slide
@@ -340,6 +410,8 @@ export function readFlight(route: FlightRoute, state: FlightState, input: Flight
     standardRemainingMs: route.scheduledMs - state.standardMs,
     elapsedMs: state.elapsedMs,
     delayMs: state.elapsedMs - state.standardMs,
+    level: sectionAt(route.road, state.distance).level,
+    height: heightAt(route.road, state.distance),
     holdingStopId: state.holdingStopId,
     docked: state.docked,
   }

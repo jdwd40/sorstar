@@ -1,16 +1,19 @@
 import { engineRating } from '../../services/shipService'
 import { useId, useMemo, useRef, useState } from 'react'
 import { PLANETS, PLANET_MAP, distanceBetween } from '../../data/gameData'
-import type { FlightReadout } from '../../flight'
+import { liveEtaMs, routeConditions, type FlightReadout } from '../../flight'
 import { describeContract } from '../../services/contractService'
 import { conditionPercent, overtakingMultiplier } from '../../services/engineConditionService'
+import { planTrip } from '../../services/fuelService'
+import { journeyRoute } from '../../services/journeyService'
 import { flightManifest } from '../../services/manifestService'
 import { quoteTripFuel } from '../../services/propulsionService'
 import { hasPrepaidFuel, shipTank } from '../../services/serviceStop'
-import type { GameState } from '../../types/game'
+import type { FuelStop, GameState } from '../../types/game'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 import { IconCargo } from '../ui/Icons'
 import FuelLine from './FuelLine'
+import FuelWarning from './FuelWarning'
 import RadioCard from './RadioCard'
 
 interface FlightDeskProps {
@@ -18,6 +21,8 @@ interface FlightDeskProps {
   now: FlightReadout
   answerCall: (callId: string, accept: boolean) => void
   markPlanet: (planetId: string | null) => void
+  /** Adds the fuel stop the player was shown. */
+  approveStop: (stop: FuelStop) => void
   /** Hands the ship over before the pilot looks down to read. */
   engageAutopilot: () => void
 }
@@ -28,13 +33,14 @@ const signed = (n: number): string => `${n < 0 ? '-' : '+'}${fmtMoney(Math.abs(n
  * The trader's side of the bridge: radio calls, and the ship's papers for
  * anyone who wants them. Reading only. Closed, it is one button.
  */
-export default function FlightDesk({ game, now, answerCall, markPlanet, engageAutopilot }: FlightDeskProps) {
+export default function FlightDesk({ game, now, answerCall, markPlanet, approveStop, engageAutopilot }: FlightDeskProps) {
   const [open, setOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   const id = useId()
   const manifest = useMemo(() => (open ? flightManifest(game) : null), [open, game])
   const journey = game.journey
-  if (!journey) return null
+  const conditions = useMemo(() => (journey ? routeConditions(journeyRoute(journey), journey.seed) : null), [journey])
+  if (!journey || !conditions) return null
 
   const atMs = journey.scheduledMs - now.standardRemainingMs
   const to = PLANET_MAP[journey.destinationPlanetId]
@@ -51,7 +57,15 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
 
   /** Credits due for a trip on from here, after what will still be in the tank. */
   const fuelOn = (planetId: string) =>
-    quoteTripFuel({
+    now.fuel
+      ? planTrip({
+          route: journeyRoute({ originPlanetId: to.id, destinationPlanetId: planetId, rules: journey.rules }),
+          ship: game.ship,
+          aboard: Math.max(0, now.fuel.arrival),
+          credits: game.credits,
+          choice: 'enough',
+        }).total
+      : quoteTripFuel({
       fromId: to.id,
       toId: planetId,
       engineLevel: engineRating(game.ship),
@@ -67,6 +81,8 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
           {Math.floor(overtakingMultiplier(game.ship.engineCondition) * 100)}% of normal. Autopilot is not affected.
         </p>
       )}
+
+      <FuelWarning game={game} now={now} approve={approveStop} />
 
       <RadioCard
         game={game}
@@ -97,7 +113,7 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
               <dd className="text-right font-semibold text-white">{to.name}</dd>
               <dt className="text-slate-300">Docks in</dt>
               <dd className="num text-right font-semibold text-white">
-                {fmtClock(now.remainingMs)}, Day {fmt(manifest.arriveDay)}
+                {fmtClock(liveEtaMs(now, conditions))}, Day {fmt(manifest.arriveDay)}
               </dd>
               <dt className="text-slate-300">Fuel paid</dt>
               <dd className="num text-right font-semibold text-white">{fmtMoney(journey.fuelPaid)}</dd>

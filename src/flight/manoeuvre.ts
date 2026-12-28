@@ -22,22 +22,26 @@ import {
   type PatrolState,
   type Wallet,
 } from './patrol'
+import { breach, cameraTolerance, follow, type Camera, type Observer, type OffenceKind, type Seen } from './enforcement'
 import {
   addStop,
   advanceFlight,
+  burnAt,
   type FlightEvent,
   type FlightInput,
   type FlightState,
   type FlightStop,
 } from './progress'
-import { segmentAt, standardMsAtDistance, type FlightRoute, type RouteExit } from './route'
+import { FIRST_ROAD, canStopBetween, laneCentre, outerLane, sectionAt, steadyLane, withClosures, type LaneClosure, type Road } from './road'
+import { reachesLane, type VehicleUnit } from './vehicles'
+import { defaultLaneAt, segmentAt, standardMsAtDistance, type FlightRoute, type RouteExit } from './route'
 
 /**
  * Leaving the highway and getting back on it.
  *
- * One state machine for both reasons a ship stops: a patrol escort, which lets
- * the ship go by itself, and a service berth, which holds until the player
- * leaves. `advanceRoadside` flies the ship with it, in place of advanceFlight.
+ * One state machine for every reason a ship stops: a patrol escort, which lets
+ * the ship go by itself, a service berth, which holds until the player leaves,
+ * and a dry tank, which holds on the shoulder until there is fuel in it. `advanceRoadside` flies the ship with it, in place of advanceFlight.
  *
  *   lining-up  crossing to the outer lane, one gap at a time
  *   leaving    down the slip road, off the lanes, then braking to rest
@@ -69,8 +73,24 @@ export const SHIP_HALF_LENGTH = 20
 
 /** Where the autopilot takes over for a requested exit, before the slip road. */
 export const EXIT_APPROACH = 1_900
+/** The same for a stop the trip cannot do without: room to come across from the furthest lane. */
+export const PLANNED_APPROACH = 4_000
+/** How long the autopilot rests at a planned stop: hose on, tank filled, hose off. */
+export const PUMP_MS = 6_000
+/** How long fuel takes to get aboard at the roadside once the player has chosen how. */
+export const RESCUE_MS = 6_000
+/** The fastest a ship glides with nothing in the tank, in m/s. */
+export const GLIDE_SPEED = 160
+/** How firmly a ship not yet in the slow lane holds back from a planned exit, in m/s². */
+const HOLD_BACK = 20
+
 /** Slack on top of braking distance before a stop may be booked. */
 export const STOP_MARGIN = 50
+
+/** Open road wanted between the end of a merge and lanes that are shut, to get out of them in good time. */
+export const CLOSURE_ROOM = 1_500
+/** How far ahead a ship changing lanes by itself looks for lanes that are shut. */
+export const CLOSURE_LOOK = 2_500
 
 /** The shortest time between the patrol's signal and leaving the road. */
 export const PATROL_SIGNAL_MS = 2_500
@@ -94,6 +114,7 @@ export const CROSSING_YIELD_AFTER_MS = 2_000
 export const PACING_REACH = 200
 export const PACING_EASE = 0.88
 export const PACING_FLOOR = 150
+export const PACING_BESIDE_FLOOR = 120
 /** After this long the ship stops humouring the next lane and gets on with the trip in its own. */
 export const PACING_MAX_MS = 15_000
 /** The longest a ship waits for a gap. Past it, it goes: no trip can be stuck here. */
@@ -104,7 +125,7 @@ export const GAP_POLL_MS = 250
 /** A radio offer keeps quiet when a requested exit is this near on the timetable. */
 export const EXIT_QUIET_MS = 12_000
 
-export type ManoeuvreOwner = 'patrol' | 'service'
+export type ManoeuvreOwner = 'patrol' | 'service' | 'fuel'
 export type ManoeuvreStage =
   | 'lining-up'
   | 'leaving'
@@ -116,12 +137,12 @@ export type ManoeuvreStage =
 
 export interface Manoeuvre {
   owner: ManoeuvreOwner
-  /** The offence or the exit it is for. */
+  /** The offence or the exit it is for, or where the tank ran dry. */
   refId: string
   stage: ManoeuvreStage
   /** Time in this stage. */
   stageMs: number
-  /** The player has asked to leave the berth. */
+  /** The player has asked to leave the berth, or has fuel on the way. */
   leave: boolean
 }
 
@@ -161,6 +182,27 @@ export interface RoadsideInput {
   neighbours?: Neighbours
   /** What the load leaves of the ship's handling, whoever is flying it. */
   handling?: Handling
+  /** See `FlightInput.effortLimit`. */
+  effortLimit?: number
+  /** The lanes shut on this trip. No ship is pulled over just before them, or put into them. */
+  closures?: readonly LaneClosure[]
+  /** Lets a pilot fly past `effortLimit`. The autopilot never does. */
+  mayRunDry?: boolean
+  /** Metres of road, `effort` included, that the fuel is good for. Past it the ship glides to the shoulder. */
+  tankMetres?: number
+  /** What each planned stop will add to that, by exit, from the moment the ship is at rest there. */
+  fills?: Readonly<Record<string, number>>
+  /**
+   * Exits the approved trip cannot do without. The ship asks for each by itself,
+   * slows down rather than miss one, and leaves the berth when the pump is done.
+   * A patrol waits its turn: the ship is stopped once it is back on the road.
+   */
+  itinerary?: readonly string[]
+  /** At a planned stop, wait for the player after all. */
+  stay?: boolean
+  /** Fixed cameras and radar, and the stretches where lane rules are not judged. Keep-left roads. See `enforcement`. */
+  cameras?: readonly Camera[]
+  excused?: Seen['excused']
   wallet: Wallet
 }
 
@@ -195,7 +237,7 @@ export function createRoadside(): RoadsideState {
 export const manoeuvreStopId = (m: Pick<Manoeuvre, 'owner' | 'refId'>): string => `${m.owner}:${m.refId}`
 
 /** True for stops this module books and releases. Nothing else should release them. */
-export const isManoeuvreStop = (stopId: string): boolean => /^(patrol|service):/.test(stopId)
+export const isManoeuvreStop = (stopId: string): boolean => /^(patrol|service|fuel):/.test(stopId)
 
 /** Whether the ship is flying itself and the controls do nothing. */
 export const shipIsOwned = (roadside: RoadsideState): boolean =>
@@ -229,6 +271,26 @@ export function roomToStop(route: FlightRoute, slipStart: number): boolean {
   return slipStart >= open.startDistance && slipStart + SLIP_LENGTH + MERGE_LENGTH <= open.endDistance
 }
 
+/**
+ * Whether the road itself lets a ship pull off at `slipStart`: shoulder all the
+ * way from the slip road to the end of the merge, not in a tunnel, not across a
+ * slip lane, not on a ramp. Always so on the first roads.
+ */
+export function shoulderToStop(route: FlightRoute, slipStart: number): boolean {
+  return canStopBetween(route.road, slipStart, slipStart + SLIP_LENGTH + MERGE_LENGTH)
+}
+
+/** Whether today's works leave room to pull off at `slipStart`, merge back, and then get past them. */
+const clearOfWorks = (closures: readonly LaneClosure[], slipStart: number): boolean =>
+  closures.every((c) => c.end <= slipStart || c.start >= slipStart + SLIP_LENGTH + MERGE_LENGTH + CLOSURE_ROOM)
+
+/** The lane to make for: `lane`, or the nearest to it that today's works leave open for long enough. */
+function openLaneBy(road: Road, closures: readonly LaneClosure[], lane: number, distance: number): number {
+  const to = distance + CLOSURE_LOOK
+  if (lane > road.slow || !closures.some((c) => c.start < to && c.end > distance)) return lane
+  return steadyLane(withClosures(road, closures), lane, distance, to)
+}
+
 const smooth = (x: number): number => {
   const t = Math.min(1, Math.max(0, x))
   return t * t * (3 - 2 * t)
@@ -242,18 +304,20 @@ export function slipLateral(
   distance: number,
   merging: boolean,
 ): number {
-  const { laneCentres } = segmentAt(route, distance)
-  const offset = owner === 'patrol' ? SHOULDER_OFFSET : BERTH_OFFSET
+  const { road } = route
+  const offset = owner === 'service' ? BERTH_OFFSET : SHOULDER_OFFSET
   const share = merging
     ? 1 - smooth((distance - (rest + MERGE_LENGTH - SLIP_SHIFT)) / SLIP_SHIFT)
     : smooth((distance - (rest - SLIP_LENGTH)) / SLIP_SHIFT)
-  return laneCentres[laneCentres.length - 1] + offset * share
+  // Outward of the outermost lane: to the right on the first roads, to the left where traffic keeps left.
+  return laneCentre(road, outerLane(road, distance)) + offset * share * road.outward
 }
 
 /** Whether no part of the ship is over a live lane. */
 export function hullIsClear(route: FlightRoute, flight: FlightState): boolean {
-  const { laneCentres } = segmentAt(route, flight.distance)
-  return flight.lateral - SHIP_HALF_WIDTH >= laneCentres[laneCentres.length - 1] + LANE_WIDTH / 2
+  const { road } = route
+  const beyond = (flight.lateral - laneCentre(road, outerLane(road, flight.distance))) * road.outward
+  return beyond - SHIP_HALF_WIDTH >= road.laneWidth / 2
 }
 
 const stopOf = (flight: FlightState, m: Manoeuvre): FlightStop | undefined =>
@@ -266,7 +330,7 @@ function onSlip(route: FlightRoute, flight: FlightState, m: Manoeuvre): FlightSt
   if (m.stage !== 'leaving' && m.stage !== 'holding' && m.stage !== 'waiting' && m.stage !== 'merging') return flight
   return {
     ...flight,
-    lane: segmentAt(route, flight.distance).laneCentres.length - 1,
+    lane: outerLane(route.road, flight.distance),
     lateral: slipLateral(route, m.owner, stop.distance, flight.distance, m.stage === 'merging'),
   }
 }
@@ -281,6 +345,8 @@ export interface RoadVehicle {
   speed: number
   length: number
   opposing: boolean
+  width?: number
+  units?: readonly VehicleUnit[]
 }
 
 /** Two hulls share a lane while a centre is nearer than this to the lane's. */
@@ -290,14 +356,20 @@ const HULL_REACH = 22
  * Published traffic as neighbours for a gap check. A vehicle sliding between
  * two lanes is in both.
  */
-export function laneNeighbours(vehicles: readonly RoadVehicle[]): LaneNeighbour[] {
+export function laneNeighbours(vehicles: readonly RoadVehicle[], road: Road = FIRST_ROAD): LaneNeighbour[] {
   const out: LaneNeighbour[] = []
-  for (const { lane, lateral, distance, speed, length, opposing } of vehicles) {
+  for (const vehicle of vehicles) {
+    const { lane, lateral, distance, speed, length, opposing } = vehicle
     if (opposing || lane === null) continue
-    const centre = (lane - 1) * LANE_WIDTH
+    const centre = laneCentre(road, lane)
     out.push({ lane, distance, speed, length })
-    const other = lane + Math.sign(lateral - centre)
-    if (other !== lane && Math.abs(lateral - (other - 1) * LANE_WIDTH) < HULL_REACH) {
+    // Whichever part is furthest out of line says which other lane it is in: a trailer still following counts.
+    const outOfLine = (vehicle.units ?? []).reduce(
+      (worst, unit) => (Math.abs(unit.lateral - centre) > Math.abs(worst - centre) ? unit.lateral : worst),
+      lateral,
+    )
+    const other = lane + Math.sign(outOfLine - centre) * road.outward
+    if (other !== lane && reachesLane(vehicle, laneCentre(road, other), HULL_REACH)) {
       out.push({ lane: other, distance, speed, length })
     }
   }
@@ -377,7 +449,8 @@ function pacing(flight: FlightState, lane: number, neighbours: readonly LaneNeig
   }
   if (!lead) return null
   const beside = lead.distance - flight.distance < roomFor(lead)
-  return Math.max(PACING_FLOOR, beside ? lead.speed * PACING_EASE : lead.speed)
+  // Beside the slowest hauler on the road the floor has to be under its speed, or the two fly level until the exit has gone by.
+  return beside ? Math.max(PACING_BESIDE_FLOOR, lead.speed * PACING_EASE) : Math.max(PACING_FLOOR, lead.speed)
 }
 
 /** Flies a copy of the ship ahead on autopilot and notes where it goes. */
@@ -408,7 +481,7 @@ function mergePath(
   handling: Handling | undefined,
 ): PathPoint[] {
   const released = advanceFlight(route, flight, 0, { releaseStopId: manoeuvreStopId(m) }).state
-  const lane = segmentAt(route, rest).laneCentres.length - 1
+  const lane = outerLane(route.road, rest)
   const path = foresee(route, released, { lane, handling }, (f) => f.distance >= rest + MERGE_LENGTH)
     .filter(
       ({ flight: f }) =>
@@ -432,8 +505,7 @@ export function lastCall(
   exit: RouteExit,
 ): number {
   const { slide } = flight.handling ?? UNLADEN
-  const { laneCentres } = segmentAt(route, exit.distance)
-  const crossing = (Math.max(0, laneCentres.length - 1 - flight.lane) * LANE_WIDTH) / (LATERAL_SPEED * slide)
+  const crossing = (Math.max(0, outerLane(route.road, exit.distance) - flight.lane) * LANE_WIDTH) / (LATERAL_SPEED * slide)
   return exit.distance - flight.speed * (2 + crossing)
 }
 
@@ -452,14 +524,16 @@ export function requestExit(
   const { manoeuvre } = roadside
   if (!exit || flight.routeId !== route.id) return { ok: false, reason: 'There is no such exit on this road.' }
   if (roadside.request === exitId) return { ok: true, roadside }
-  if (manoeuvre?.stage === 'to-port') return { ok: false, reason: 'The patrol is seeing you to port.' }
+  if (manoeuvre?.stage === 'to-port') return { ok: false, reason: 'The ship is already being seen to port.' }
   if (manoeuvre?.owner === 'service' && manoeuvre.stage !== 'settling') {
     return { ok: false, reason: 'You are already taking an exit.' }
   }
   if (flight.docked || flight.distance > lastCall(route, { ...flight, handling }, exit)) {
     return { ok: false, reason: 'It is too late to take that exit.' }
   }
-  if (!roomToStop(route, exit.distance)) return { ok: false, reason: 'That exit is closed.' }
+  if (!roomToStop(route, exit.distance) || !shoulderToStop(route, exit.distance)) {
+    return { ok: false, reason: 'That exit is closed.' }
+  }
   return { ok: true, roadside: { ...roadside, request: exitId } }
 }
 
@@ -467,6 +541,41 @@ export function requestExit(
 export function cancelExit(roadside: RoadsideState): Result {
   if (roadside.request === null) return { ok: false, reason: 'No exit has been requested.' }
   return { ok: true, roadside: { ...roadside, request: null } }
+}
+
+/** There is fuel on the way to a ship standing dry: it goes on once that is aboard. */
+export function endRescue(roadside: RoadsideState): Result {
+  const m = roadside.manoeuvre
+  if (m?.owner !== 'fuel' || m.stage !== 'holding' || m.leave) return { ok: false, reason: 'The ship is not waiting for fuel.' }
+  return { ok: true, roadside: { ...roadside, manoeuvre: { ...m, leave: true, stageMs: 0 } } }
+}
+
+/** A ship standing dry, set down at the berth of a stop further on. It leaves by itself when there is a gap. */
+export function towToBerth(
+  route: FlightRoute,
+  flight: FlightState,
+  roadside: RoadsideState,
+  exit: RouteExit,
+  tookMs: number,
+): { flight: FlightState; roadside: RoadsideState } {
+  const manoeuvre: Manoeuvre = { owner: 'service', refId: exit.id, stage: 'holding', stageMs: 0, leave: true }
+  const id = manoeuvreStopId(manoeuvre)
+  const distance = exit.distance + SLIP_LENGTH
+  const atMs = standardMsAtDistance(route, distance)
+  const stops = flight.stops.filter((s) => s.id !== flight.holdingStopId && s.id !== id)
+  return {
+    flight: onSlip(route, {
+      ...flight,
+      elapsedMs: flight.elapsedMs + tookMs,
+      standardMs: atMs,
+      distance,
+      stops: [...stops, { id, distance, atMs, cleared: false }].sort((a, b) => a.distance - b.distance),
+      holdingStopId: id,
+      speed: 0,
+      pace: 0,
+    }, manoeuvre),
+    roadside: { ...roadside, manoeuvre, request: null },
+  }
 }
 
 /** Leaves the berth. Free, and always allowed. The ship goes when there is a gap. */
@@ -483,6 +592,9 @@ export function leaveBerth(roadside: RoadsideState): Result {
 /** The furthest a ship can get in one tick, for looking ahead. */
 const TICK_REACH = (CRUISE_SPEED * MAX_PACE.cruise * TICK_MS) / 1000
 
+/** More than any ship covers in a tick, hand-flown and flat out: 500 m/s. */
+const LINE_REACH = (500 * TICK_MS) / 1000
+
 /** How many of the next `ticks` can be flown without looking at the roadside. `watching` is who could see a pilot speed. */
 function calmTicks(
   route: FlightRoute,
@@ -490,14 +602,20 @@ function calmTicks(
   flight: FlightState,
   roadside: RoadsideState,
   ticks: number,
+  /** The next planned exit, and whether the ship leaves a berth by itself. */
+  planned: RouteExit | undefined,
+  leaves: boolean,
+  tankMetres: number | undefined,
 ): number {
   const { patrol, manoeuvre: m, request } = roadside
   if (patrol.offence || patrol.mustComply || patrol.watches.length > 0) return 1
   // A voluntary berth waits as long as the player likes.
-  if (m) return m.owner === 'service' && m.stage === 'holding' && !m.leave ? ticks : 1
+  // So does a ship with no fuel.
+  if (m) return m.owner !== 'patrol' && m.stage === 'holding' && !m.leave && !leaves ? ticks : 1
   let clear = Infinity
   const exit = exitOf(route, request)
-  if (exit) clear = exit.distance - EXIT_APPROACH - flight.distance
+  if (exit) clear = exit.distance - (exit === planned ? PLANNED_APPROACH : EXIT_APPROACH) - flight.distance
+  if (tankMetres !== undefined) clear = Math.min(clear, (tankMetres - flight.distance - (flight.effort ?? 0)) / burnAt(MAX_PACE.cruise))
   for (const p of watching) if (flight.distance <= p.to) clear = Math.min(clear, p.from - flight.distance)
   return Math.min(ticks, Math.max(1, Math.floor(clear / TICK_REACH)))
 }
@@ -551,6 +669,59 @@ function nearby(input: RoadsideInput, flight: FlightState, afterTicks: number): 
 }
 
 /**
+ * The rules of a keep-left road, after the speed patrols have had their look:
+ * how the ship is being driven, and the cameras it has just passed. One
+ * offence at a time, and a cooldown after each, so two observers never bill
+ * the same thing twice.
+ */
+function judge(
+  route: FlightRoute,
+  w: Working,
+  input: RoadsideInput,
+  patrols: readonly Patrol[],
+  cameras: readonly Camera[],
+  cameFrom: number,
+  speedLimit: number,
+  tick: number,
+): void {
+  const { distance, speed, lane, lateral, elapsedMs } = w.flight
+  const watcher = w.manual ? patrols.find((p) => distance >= p.from && distance <= p.to) : undefined
+  const seen: Seen = {
+    manual: w.manual,
+    elapsedMs,
+    distance,
+    before: cameFrom,
+    speed,
+    speedLimit,
+    lane,
+    lateral,
+    // Also at a lane change, watched or not, to tell whether the pilot was making way.
+    neighbours: watcher || lane !== w.patrol.track?.lane ? nearby(input, w.flight, tick) : [],
+    excused: input.excused ?? [],
+  }
+  const track = follow(w.patrol.track, seen, route.road)
+  if (track !== w.patrol.track) w.patrol = { ...w.patrol, track }
+  if (!w.manual || w.patrol.offence || w.patrol.cooldownMs > 0) return
+  const record = (kind: OffenceKind, observer: Observer, by: string, gap?: number): void => {
+    const offences = w.patrol.offences + 1
+    const offence: Offence = { id: `offence-${offences}`, patrolId: by, kind, observer, speed, speedLimit, distance, lane, atMs: elapsedMs, ...(gap === undefined ? {} : { gap }) }
+    w.patrol = { ...w.patrol, offences, offence, watches: [] }
+  }
+  const camera = cameras.find((c) => cameFrom < c.distance && distance >= c.distance)
+  if (camera && speed > speedLimit * (1 + cameraTolerance(camera.kind))) {
+    // Posted, not pulled over: the receipt is written at once.
+    record('speed', camera.kind, camera.id)
+    settle(w, input.wallet, camera.kind as 'camera' | 'radar')
+    return
+  }
+  const wrong = watcher && breach(route, track, seen)
+  if (wrong) {
+    record(wrong.kind, 'patrol', watcher.id, wrong.gap)
+    w.patrol = { ...w.patrol, mustComply: false }
+  }
+}
+
+/**
  * advanceFlight with the roadside in it: patrols watching, exits being taken,
  * and the ship leaving and rejoining the lanes. Pure, and spent in the same
  * whole ticks, so slicing the time differently gives the same answer.
@@ -591,13 +762,39 @@ export function advanceRoadside(
   }
 
   const { handling } = input
+  let tank = input.tankMetres
+  const closures = input.closures ?? []
   /** Whether the autopilot is flying through traffic, and so picks its own lane once it has the ship. */
   const steered = input.autopilot?.lane !== undefined
 
+  const leaves = (m: Manoeuvre): boolean =>
+    m.owner === 'service' && !input.stay && (input.itinerary ?? []).includes(m.refId)
+  const itinerary = (input.itinerary ?? []).flatMap((id) => exitOf(route, id) ?? [])
+  const cameras = input.cameras ?? []
+
   for (let i = 0; i < ticks; i++) {
     // --- Who has the ship ---
+    // In order: a planned stop near enough to be missed, the patrol, any other exit.
     let m: Manoeuvre | null = w.manoeuvre
-    if (w.patrol.offence && (!m || m.stage === 'settling' || (m.owner === 'service' && m.stage === 'lining-up'))) {
+    const planned =
+      itinerary.length === 0 || (m?.owner === 'service' && m.stage !== 'lining-up' && m.stage !== 'settling')
+        ? undefined
+        : itinerary.find((e) => e.distance > w.flight.distance || (m?.stage === 'lining-up' && e.id === m.refId))
+    if (planned && w.request === null) w.request = planned.id
+    const near = planned !== undefined && w.request === planned.id && planned.distance - w.flight.distance <= PLANNED_APPROACH
+    // A pull-over begun now would still be going on when the exit came up.
+    const pressing =
+      planned !== undefined &&
+      w.request === planned.id &&
+      planned.distance - w.flight.distance <= PLANNED_APPROACH + SLIP_LENGTH + MERGE_LENGTH
+    if (pressing && m?.owner === 'patrol' && m.stage === 'lining-up') {
+      finish(w, m)
+      m = null
+    }
+    if (near && (!m || m.stage === 'settling')) {
+      if (m) finish(w, m)
+      enter(w, 'service', planned.id, 'lining-up')
+    } else if (w.patrol.offence && !pressing && (!m || m.stage === 'settling' || (m.owner === 'service' && m.stage === 'lining-up'))) {
       if (m) finish(w, m)
       enter(w, 'patrol', w.patrol.offence.id, 'lining-up')
     } else if (!m || m.stage === 'settling') {
@@ -605,6 +802,15 @@ export function advanceRoadside(
       if (exit && w.flight.distance >= exit.distance - EXIT_APPROACH && w.flight.distance <= lastCall(route, { ...w.flight, handling }, exit)) {
         if (m) finish(w, m)
         enter(w, 'service', exit.id, 'lining-up')
+      } else if (
+        // Near a stop the plan makes anyway, it glides on to that.
+        !pressing &&
+        tank !== undefined &&
+        w.flight.distance < route.length &&
+        w.flight.distance + (w.flight.effort ?? 0) >= tank
+      ) {
+        if (m) finish(w, m)
+        enter(w, 'fuel', `dry@${Math.floor(w.flight.distance)}`, 'lining-up')
       }
     }
     m = w.manoeuvre
@@ -613,24 +819,28 @@ export function advanceRoadside(
     const gone =
       !exit ||
       w.flight.distance >= exit.distance ||
-      ((!m || m.stage === 'settling') && w.flight.distance > lastCall(route, { ...w.flight, handling }, exit))
+      (exit !== planned && (!m || m.stage === 'settling') && w.flight.distance > lastCall(route, { ...w.flight, handling }, exit))
     if (w.request !== null && !taking && gone) {
       w.events.push({ type: 'exit-missed', exitId: w.request })
       w.request = null
     }
 
     // --- Where the manoeuvre has got to ---
-    const { laneCentres, defaultLane, phase } = segmentAt(route, w.flight.distance)
-    const outer = laneCentres.length - 1
-    const centred = w.flight.lateral === laneCentres[w.flight.lane]
+    const { phase } = segmentAt(route, w.flight.distance)
+    const defaultLane = defaultLaneAt(route, w.flight.distance)
+    const outer = outerLane(route.road, w.flight.distance)
+    const centred = w.flight.lateral === laneCentre(route.road, w.flight.lane)
     if (m) {
       const stop = stopOf(w.flight, m)
       const held = stop !== undefined && w.flight.holdingStopId === stop.id
       if (m.stage === 'lining-up') {
         const across = w.flight.lane === outer && centred
-        if (m.owner === 'patrol') {
-          if (!roomToStop(route, w.flight.distance)) enter(w, 'patrol', m.refId, 'to-port')
-          else if (across && m.stageMs >= PATROL_SIGNAL_MS) slipOff(route, w, m, w.flight.distance + SLIP_LENGTH, handling)
+        if (m.owner !== 'service') {
+          if (!roomToStop(route, w.flight.distance)) enter(w, m.owner, m.refId, 'to-port')
+          // Where there is no shoulder here, the patrol follows until there is.
+          else if (across && m.stageMs >= PATROL_SIGNAL_MS && shoulderToStop(route, w.flight.distance) && clearOfWorks(closures, w.flight.distance)) {
+            slipOff(route, w, m, w.flight.distance + SLIP_LENGTH, handling)
+          }
         } else if (!exit || exit.id !== m.refId) {
           enter(w, 'service', m.refId, 'settling')
         } else if (w.flight.distance >= exit.distance) {
@@ -651,9 +861,16 @@ export function advanceRoadside(
           if (m.stage !== 'merging') enter(w, m.owner, m.refId, 'merging')
         } else if (held && m.stage === 'leaving') {
           enter(w, m.owner, m.refId, 'holding')
+          if (tank !== undefined && m.owner === 'service') tank += input.fills?.[m.refId] ?? 0
           if (m.owner === 'patrol') settle(w, input.wallet, 'roadside')
         } else if (m.stage === 'holding') {
-          if (m.owner === 'service' ? m.leave : m.stageMs >= PATROL_HOLD_MS) enter(w, m.owner, m.refId, 'waiting')
+          const done =
+            m.owner === 'service'
+              ? m.leave || (leaves(m) && m.stageMs >= PUMP_MS)
+              : m.owner === 'fuel'
+                ? m.leave && m.stageMs >= RESCUE_MS
+                : m.stageMs >= PATROL_HOLD_MS
+          if (done) enter(w, m.owner, m.refId, 'waiting')
         } else if (held && m.stage === 'waiting' && m.stageMs % GAP_POLL_MS === 0) {
           const around = nearby(input, w.flight, i)
           if (
@@ -680,12 +897,19 @@ export function advanceRoadside(
       : m && !(m.stage === 'to-port' && steered)
         ? { speedCap: input.autopilot?.speedCap }
         : { ...input.autopilot, paused: false }
+    if (!w.manual && m?.owner === 'fuel' && m.stage === 'lining-up') ask.speedCap = Math.min(ask.speedCap ?? Infinity, GLIDE_SPEED)
     ask.handling = handling
+    // Handed a ship going faster than it cruises, the keep-left autopilot lets the speed fall away. Braking is for what is ahead.
+    if (!w.manual && route.rules !== 'v7') ask.easeDown = true
+    ask.effortLimit = w.manual && input.mayRunDry ? undefined : input.effortLimit
     if (!w.manual && ask.cruiseSpeed !== undefined) ask.cruiseSpeed = Math.min(CRUISE_LIMIT, ask.cruiseSpeed)
     if (i > 0 || (ask.releaseStopId !== undefined && isManoeuvreStop(ask.releaseStopId))) ask.releaseStopId = undefined
 
     // Stretches where nothing here can happen go to the flight model whole.
-    const calm = calmTicks(route, w.manual ? patrols : [], w.flight, { patrol: w.patrol, manoeuvre: m, request: w.request }, ticks - i)
+    let calm = calmTicks(route, w.manual ? patrols : [], w.flight, { patrol: w.patrol, manoeuvre: m, request: w.request }, ticks - i, planned, m !== null && leaves(m), tank)
+    // A camera is one line across the road: it is not to be flown over inside one long step.
+    const line = w.manual ? cameras.find((c) => c.distance > w.flight.distance) : undefined
+    if (line) calm = Math.min(calm, Math.max(1, Math.floor((line.distance - w.flight.distance) / LINE_REACH)))
     if (calm > 1) {
       const step = advanceFlight(route, w.flight, calm * TICK_MS, ask)
       w.flight = m ? onSlip(route, step.state, m) : step.state
@@ -706,13 +930,17 @@ export function advanceRoadside(
     }
 
     if (m && (m.stage === 'lining-up' || m.stage === 'settling' || m.stage === 'to-port')) {
-      const goal = m.stage === 'lining-up' ? outer : defaultLane
+      const goal = openLaneBy(route.road, closures, m.stage === 'lining-up' ? outer : defaultLane, w.flight.distance)
       if (!w.manual && phase === 'cruise' && ask.lane === undefined) {
         const next = w.flight.lane + Math.sign(goal - w.flight.lane)
         let lane = w.flight.lane
         const around = next === lane ? [] : nearby(input, w.flight, i)
         const cap = m.stageMs < PACING_MAX_MS ? pacing(w.flight, next, around) : null
         if (cap !== null) ask.speedCap = Math.min(ask.speedCap ?? cap, cap)
+        if (planned && m.stage === 'lining-up' && planned.id === m.refId && !(next === lane && centred)) {
+          const room = Math.max(0, planned.distance - 4 * SHIP_HALF_LENGTH - w.flight.distance)
+          ask.speedCap = Math.min(ask.speedCap ?? Infinity, Math.sqrt(2 * HOLD_BACK * room))
+        }
         if (next !== lane && centred && m.stageMs % GAP_POLL_MS === 0) {
           const crossing = LANE_WIDTH / (LATERAL_SPEED * (handling ?? UNLADEN).slide) + 1
           const clear =
@@ -732,6 +960,7 @@ export function advanceRoadside(
       ask = { ...ask, lane: outer, speedCap: m.stage === 'leaving' ? ask.speedCap : undefined }
     }
 
+    const cameFrom = w.flight.distance
     const step = advanceFlight(route, w.flight, TICK_MS, ask)
     w.flight = m ? onSlip(route, step.state, m) : step.state
     w.events.push(...step.events)
@@ -749,12 +978,18 @@ export function advanceRoadside(
     }
     if (!m || m.stage === 'settling') {
       const before = w.patrol
-      w.patrol = watchSpeed(w.patrol, patrols, {
+      const limit = segmentAt(route, w.flight.distance).speedLimit
+      const keepLeft = route.rules !== 'v7'
+      // Only a patrol on the ship's own level can see it.
+      const level = keepLeft ? sectionAt(route.road, w.flight.distance).level : 0
+      const inSight = keepLeft ? patrols.filter((p) => (p.level ?? level) === level) : patrols
+      w.patrol = watchSpeed(w.patrol, inSight, {
         manual: w.manual,
         distance: w.flight.distance,
         speed: w.flight.speed,
-        speedLimit: segmentAt(route, w.flight.distance).speedLimit,
+        speedLimit: limit,
       })
+      if (keepLeft) judge(route, w, input, inSight, cameras, cameFrom, limit, i)
       if (w.patrol.watches.length > 0 && before.watches.length === 0) {
         w.events.push({ type: 'speed-warning', patrolId: w.patrol.watches[0].patrolId })
       }
@@ -797,6 +1032,8 @@ export interface RoadsideReadout {
   yieldLane: number | null
   /** Resting at a service berth: show its services and the free Leave action. */
   atBerth: boolean
+  /** Standing dry on the shoulder, waiting for the player to choose how to get fuel. */
+  outOfFuel: boolean
   /** How long until the patrol lets the ship go. */
   patrolReleaseMs: number | null
   /** The requested exit, or else the next one once its sign is up. */
@@ -818,15 +1055,17 @@ export function readRoadside(
   patrols: readonly Patrol[],
   flight: FlightState,
   roadside: RoadsideState,
+  closures: readonly LaneClosure[] = [],
 ): RoadsideReadout {
   const { patrol, manoeuvre: m, request } = roadside
-  const { laneCentres, defaultLane } = segmentAt(route, flight.distance)
-  const outer = laneCentres.length - 1
+  const defaultLane = defaultLaneAt(route, flight.distance)
+  const outer = outerLane(route.road, flight.distance)
 
   let yieldLane: number | null = null
   if (m?.stage === 'merging') yieldLane = outer
   else if (m && (m.stage === 'lining-up' || m.stage === 'settling')) {
-    const next = flight.lane + Math.sign((m.stage === 'lining-up' ? outer : defaultLane) - flight.lane)
+    const goal = openLaneBy(route.road, closures, m.stage === 'lining-up' ? outer : defaultLane, flight.distance)
+    const next = flight.lane + Math.sign(goal - flight.lane)
     if (next !== flight.lane) yieldLane = next
   }
 
@@ -855,6 +1094,7 @@ export function readRoadside(
     hullClear: hullIsClear(route, flight),
     yieldLane,
     atBerth: m?.owner === 'service' && m.stage === 'holding',
+    outOfFuel: m?.owner === 'fuel' && m.stage === 'holding' && !m.leave,
     patrolReleaseMs:
       m?.owner === 'patrol' && m.stage === 'holding' ? Math.max(0, PATROL_HOLD_MS - m.stageMs) : null,
     exit,
@@ -886,8 +1126,9 @@ export function readRoadside(
 export function askOfTraffic(
   { roadside }: { roadside?: RoadsideReadout },
   lane?: number | null,
-): { yieldLane?: number | null; hullClear?: boolean } {
-  if (!roadside?.owned || roadside.stage === 'to-port') return { yieldLane: lane }
+): { yieldLane?: number | null; hullClear?: boolean; manual?: boolean } {
+  // A lane given here is a pilot's: only a pilot has one to give.
+  if (!roadside?.owned || roadside.stage === 'to-port') return { yieldLane: lane, manual: lane !== undefined }
   return { yieldLane: roadside.yieldLane, hullClear: roadside.hullClear }
 }
 
@@ -939,7 +1180,7 @@ export function restoreRoadside(
   if (flight.docked) {
     manoeuvre = null
   } else if (stop) {
-    const owner: ManoeuvreOwner = stop.id.startsWith('patrol:') ? 'patrol' : 'service'
+    const owner = stop.id.slice(0, stop.id.indexOf(':')) as ManoeuvreOwner
     const refId = stop.id.slice(owner.length + 1)
     const same = was.owner === owner && was.refId === refId
     let now: ManoeuvreStage = 'leaving'
@@ -953,12 +1194,12 @@ export function restoreRoadside(
       stageMs: same && stage === now ? stageMs : 0,
       leave: same && was.leave === true,
     }
-  } else if (typeof was.refId === 'string' && (was.owner === 'patrol' || was.owner === 'service')) {
+  } else if (typeof was.refId === 'string' && (was.owner === 'patrol' || was.owner === 'service' || was.owner === 'fuel')) {
     const { owner, refId } = was as { owner: ManoeuvreOwner; refId: string }
     const holds =
       stage === 'settling' ||
-      (stage === 'lining-up' && (owner === 'patrol' ? patrol.offence?.id === refId : request === refId)) ||
-      (stage === 'to-port' && owner === 'patrol' && patrol.offence !== null)
+      (stage === 'lining-up' && (owner === 'fuel' || (owner === 'patrol' ? patrol.offence?.id === refId : request === refId))) ||
+      (stage === 'to-port' && (owner === 'fuel' || (owner === 'patrol' && patrol.offence !== null)))
     if (holds) manoeuvre = { owner, refId, stage: stage!, stageMs, leave: false }
   }
   return {

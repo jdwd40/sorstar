@@ -40,12 +40,28 @@ import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
+import { verifyRoads } from './verify-roads'
+import { verifyAutopilot } from './verify-autopilot'
+import { verifyConditions } from './verify-conditions'
+import { verifyVehicles } from './verify-vehicles'
 import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
+import { verifyPriceHistory } from './verify-price-history'
+import { verifyHold } from './verify-hold'
 import { verifyRoadUsers } from './verify-road-users'
+import { verifyRoadDrawing } from './verify-road-drawing'
+import { verifyTrafficDrawing } from './verify-traffic-drawing'
+import { verifyYards } from './verify-yards'
+import { verifyRecoveryScene } from './verify-recovery-scene'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
+import { verifyMetered } from './verify-metered'
+import { verifyPumps } from './verify-pumps'
+import { verifyContact } from './verify-contact'
+import { verifyWorks } from './verify-works'
+import { verifyRescue } from './verify-rescue'
+import { verifyRecovery } from './verify-recovery'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
 import { verifySound } from './verify-sound'
@@ -56,6 +72,15 @@ import { verifyStations } from './verify-stations'
 import { verifyStops } from './verify-stops'
 import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
+import { verifyBalance } from './verify-balance'
+import { verifyGates } from './verify-gates'
+import { verifyInsurance } from './verify-insurance'
+import { verifyHangar } from './verify-hangar'
+import { verifyEnforcement } from './verify-enforcement'
+import { verifyCameraDrawing } from './verify-camera-drawing'
+import { verifyOutfitting } from './verify-outfitting'
+import { verifyHardship } from './verify-hardship'
+import { verifyShipyard } from './verify-shipyard'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2125,6 +2150,10 @@ verifyHighway(check)
 
 // Other vehicles in the 3D view.
 verifyRoadUsers(check)
+verifyRoadDrawing(check)
+verifyTrafficDrawing(check)
+verifyYards(check)
+verifyRecoveryScene(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
@@ -2134,6 +2163,8 @@ await verifySaves(check)
 
 // What a load weighs, what that does to the ship, and buying by the step.
 await verifyMass(check)
+verifyMetered(check)
+verifyPumps(check)
 
 // The same flight with a pilot at the controls.
 verifyManual(check)
@@ -2143,10 +2174,28 @@ await verifySound(check)
 
 // Highway traffic and the autopilot that flies through it (src/flight/traffic.ts).
 verifyTraffic(check)
+verifyRoads(check)
+verifyVehicles(check)
+verifyConditions(check)
+verifyAutopilot(check)
 verifyNetwork(check)
+
+// Collisions: contact, whose fault, and the record that holds the flight.
+await verifyContact(check)
+await verifyRecovery(check)
+
+// Running low on fuel, and running dry.
+verifyRescue(check)
+verifyWorks(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)
+
+// Cash and free bays in the header.
+verifyHold(check)
+
+// Daily prices for the market's trend charts.
+verifyPriceHistory(check)
 
 // Patrols, pull-overs and stops: the rules, then the same in the game. The long
 // version of the rules (`npm run verify -- --long`) tries every route and more traffic.
@@ -2160,6 +2209,15 @@ verifyServices(check)
 await verifyFuelWiring(check)
 await verifyGarage(check)
 verifyView(check)
+verifyInsurance(check)
+verifyHangar(check)
+verifyEnforcement(check)
+verifyCameraDrawing(check)
+verifyOutfitting(check)
+verifyHardship(check)
+verifyGates(check)
+verifyBalance(check)
+verifyShipyard(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

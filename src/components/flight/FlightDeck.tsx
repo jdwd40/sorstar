@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
 import {
+  CRASHES_ON,
+  Drive,
   HighwayDirector,
   askOfTraffic,
   isManoeuvreStop,
+  liveEtaMs,
   readFlight,
+  routeConditions,
+  type Contact,
   type FlightInput,
   type FlightReadout,
   type ManoeuvreStage,
@@ -12,25 +17,37 @@ import {
   type TrafficVehicle,
 } from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
-import type { Journey } from '../../types/game'
+import type { Journey, Ship } from '../../types/game'
 import { fmt, fmtClock } from '../../utils/format'
+import { shipLook } from '../hangar/hulls'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
 import EngineVolume from './EngineVolume'
 import FlightStage from './FlightStage'
 import ManualControls from './ManualControls'
 import PatrolPanel from './PatrolPanel'
+import { cameraSigns } from '../../flight'
+import { journeyEnforcement } from '../../services/patrolService'
+import RoadAhead from './RoadAhead'
 import { useHelm, type HelmControls } from './useHelm'
 import { useEngineSound } from './useEngineSound'
 
 interface FlightDeckProps {
   journey: Journey
+  ship: Ship
   tick: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
+  /** One frame on the expansion's rules, a fixed step at a time. See `GameSession.drive`. */
+  drive: (step: (ms: number) => void) => void
+  onContact: (contact: Contact) => void
   setPaused: (paused: boolean) => void
   setManual: (manual: boolean) => { ok: boolean }
   releaseStop: (stopId: string) => void
   /** The next service stop, and the berth once the ship is there. */
   stops?: (now: FlightReadout) => ReactNode
+  /** Set while the ship stands dry: goes above everything else there is to press. */
+  rescue?: ReactNode
+  /** Set after a collision: takes the place of the controls and everything under them. */
+  recovery?: ((now: FlightReadout) => ReactNode) | null
   /** Whatever goes under the controls, given the figures on show. */
   children?: (now: FlightReadout) => ReactNode
 }
@@ -65,25 +82,47 @@ const SETTLE_MS = 600
  */
 function useFlight(
   journey: Journey,
-  { tick, yieldLane }: Pick<HelmControls, 'tick' | 'yieldLane'>,
+  { tick, yieldLane, seeRoad }: Pick<HelmControls, 'tick' | 'yieldLane' | 'seeRoad'>,
+  { drive, onContact }: Pick<FlightDeckProps, 'drive' | 'onContact'>,
 ): [FlightReadout, RefObject<FlightReadout>, RefObject<TrafficVehicle[]>] {
   const [shown, setShown] = useState(() => readFlight(journeyRoute(journey), journey.flight))
   const live = useRef(shown)
   const traffic = useRef<TrafficVehicle[]>([])
-  const { id, seed, originPlanetId, destinationPlanetId } = journey
+  const { id, seed, originPlanetId, destinationPlanetId, rules } = journey
   useEffect(() => {
     // Traffic and the autopilot that flies through it. Rebuilt from the
     // journey seed on every mount; nothing about it is saved.
-    const director = new HighwayDirector(journeyRoute({ originPlanetId, destinationPlanetId }), seed)
-    traffic.current = director.follow(live.current)
+    const route = journeyRoute({ originPlanetId, destinationPlanetId, rules })
+    let move: () => FlightReadout | null
+    if (rules === 'chill') {
+      const road = new Drive(route, seed, live.current, { crashes: CRASHES_ON })
+      traffic.current = road.vehicles
+      move = () => {
+        let last: FlightReadout | null = null
+        drive((ms) => {
+          const { readout, contact } = road.step((input, vehicles) => tick(input, vehicles, ms), yieldLane)
+          last = readout ?? last
+          traffic.current = road.vehicles
+          if (contact) onContact(contact)
+        })
+        return last
+      }
+    } else {
+      const director = new HighwayDirector(route, seed)
+      traffic.current = director.follow(live.current)
+      move = () => {
+        const now = tick(director.input(), traffic.current)
+        if (now) traffic.current = director.follow(now, askOfTraffic(now, yieldLane()))
+        return now
+      }
+    }
     let frame = 0
     let drawnAt = 0
     const next = (at: number) => {
       frame = requestAnimationFrame(next)
-      const now = tick(director.input(), traffic.current)
+      const now = move()
       if (!now) return
       live.current = now
-      traffic.current = director.follow(now, askOfTraffic(now, yieldLane()))
       if (at - drawnAt >= FIGURES_MS) {
         drawnAt = at
         setShown(now)
@@ -91,7 +130,7 @@ function useFlight(
     }
     frame = requestAnimationFrame(next)
     return () => cancelAnimationFrame(frame)
-  }, [tick, yieldLane, id, seed, originPlanetId, destinationPlanetId])
+  }, [tick, yieldLane, seeRoad, drive, onContact, id, seed, originPlanetId, destinationPlanetId, rules])
   return [shown, live, traffic]
 }
 
@@ -140,16 +179,26 @@ function Instrument({ label, value, hint }: { label: string; value: ReactNode; h
  */
 export default function FlightDeck({
   journey,
+  ship: { cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull },
   tick,
+  drive,
+  onContact,
   setPaused,
   setManual,
   releaseStop,
   stops,
+  rescue,
+  recovery,
   children,
 }: FlightDeckProps) {
   const route = journeyRoute(journey)
+  const look = useMemo(
+    () => shipLook({ cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull }),
+    [cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull],
+  )
+  const conditions = useMemo(() => routeConditions(route, journey.seed), [route, journey.seed])
   const helm = useHelm(journey, tick, setManual)
-  const [now, live, traffic] = useFlight(journey, helm)
+  const [now, live, traffic] = useFlight(journey, helm, { drive, onContact })
   const [soundOn, setSoundOn] = useSoundEnabled()
   useEngineSound(journey.paused, live, traffic)
   const [bare, setBare] = useBareDeck()
@@ -185,6 +234,10 @@ export default function FlightDeck({
   const { paused } = journey
   const status = paused
     ? 'Paused'
+    : recovery
+      ? 'Waiting for recovery'
+    : owned && now.roadside?.owner === 'fuel'
+      ? 'Out of fuel'
     : owned && now.roadside?.owner === 'patrol'
       ? 'Pulled over'
       : visiting && stage
@@ -194,6 +247,9 @@ export default function FlightDeck({
         : PHASE_LABEL[now.phase]
   const percent = Math.round(now.progress * 100)
   const limitAhead = now.upcomingLimit
+  // The flight model's own figure, and whatever is still in the way.
+  const eta = liveEtaMs(now, conditions)
+  const held = Math.round((eta - now.remainingMs) / 1000)
 
   return (
     <section
@@ -219,7 +275,11 @@ export default function FlightDeck({
         </span>
       </div>
 
-      <FlightStage journey={journey} route={route} readout={live} traffic={traffic} />
+      {/* Over the top of the picture, so nothing under it moves when a warning comes and goes. */}
+      <div className="relative">
+        <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} />
+        {route.rules === 'keep-left' && <RoadAhead now={now} conditions={conditions} />}
+      </div>
 
       <div>
         <div
@@ -242,12 +302,19 @@ export default function FlightDeck({
         </div>
       </div>
 
-      <PatrolPanel route={route} now={now} paused={paused} />
+      {recovery ? (
+        recovery(now)
+      ) : (
+        <>
+          <PatrolPanel route={route} now={now} paused={paused} cameras={cameraSigns(journeyEnforcement(route, journey).cameras)} />
+          {rescue}
 
-      {/* Under the controls while there are any, so they stay put; the berth goes above what is left of them. */}
-      {visiting && stops?.(now)}
-      <ManualControls helm={helm} route={route} now={now} paused={paused} />
-      {!visiting && stops?.(now)}
+          {/* Under the controls while there are any, so they stay put; the berth goes above what is left of them. */}
+          {visiting && stops?.(now)}
+          <ManualControls helm={helm} route={route} now={now} paused={paused} />
+          {!visiting && stops?.(now)}
+        </>
+      )}
 
       <div className="flex gap-2">
         {now.holdingStopId && !isManoeuvreStop(now.holdingStopId) && !paused && (
@@ -278,17 +345,17 @@ export default function FlightDeck({
         </button>
       </div>
 
-      {bare ? (
+      {recovery ? null : bare ? (
         <p className="num text-center text-sm font-semibold text-white">
-          {fmtClock(now.remainingMs)} to dock · {fmt(paused ? 0 : Math.round(now.speed))} m/s · limit{' '}
+          {fmtClock(eta)} to dock · {fmt(paused ? 0 : Math.round(now.speed))} m/s · limit{' '}
           {fmt(now.speedLimit)}
         </p>
       ) : (
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Instrument
             label="Docks in"
-            value={fmtClock(now.remainingMs)}
-            hint={`on Day ${fmt(journey.departureDay + journey.gameDays)}`}
+            value={fmtClock(eta)}
+            hint={`on Day ${fmt(journey.departureDay + journey.gameDays)}${held > 0 ? `, ${held} s delay` : ''}`}
           />
           <Instrument
             label="Speed"
@@ -307,14 +374,14 @@ export default function FlightDeck({
           <Instrument
             label="Control"
             value={journey.control === 'manual' ? 'Manual' : 'Autopilot'}
-            hint={journey.control === 'manual' ? 'you have the ship' : 'docks by itself'}
+            hint={journey.control === 'manual' ? 'you have the ship' : 'any arrow takes it'}
           />
         </dl>
       )}
 
       <EngineVolume muted={!soundOn} />
 
-      {children?.(now)}
+      {!recovery && children?.(now)}
 
       <p className="text-xs text-slate-300">
         Trading, contracts and upgrades reopen when you dock. The flight carries on if you switch tabs or close the

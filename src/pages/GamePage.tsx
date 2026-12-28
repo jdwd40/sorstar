@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { expansionOn } from '../utils/expansion'
 import { useNavigate } from 'react-router-dom'
 import { useGame } from '../context/GameContext'
 import { IconPlanetType } from '../components/ui/Icons'
@@ -7,6 +8,10 @@ import MarketPanel from '../components/MarketPanel'
 import TravelPanel from '../components/TravelPanel'
 import ArrivalReport from '../components/ArrivalReport'
 import FlightDeck from '../components/flight/FlightDeck'
+import RescuePanel from '../components/flight/RescuePanel'
+import { isDry } from '../services/fuelRescueService'
+import RecoveryPanel from '../components/flight/RecoveryPanel'
+import { incidentUnderWay } from '../services/incidentService'
 import FlightDesk from '../components/flight/FlightDesk'
 import ServiceCounter from '../components/flight/ServiceCounter'
 import StationPanel from '../components/flight/StationPanel'
@@ -14,6 +19,8 @@ import EncounterModal from '../components/EncounterModal'
 import ContractsPanel from '../components/ContractsPanel'
 import ShipPanel from '../components/ShipPanel'
 import LogPanel from '../components/LogPanel'
+import InsurancePanel from '../components/insurance/InsurancePanel'
+import HardshipPanel from '../components/hardship/HardshipPanel'
 import VictoryModal from '../components/VictoryModal'
 import {
   COMMODITY_MAP,
@@ -27,6 +34,7 @@ import { contractDests } from '../services/contractService'
 import { cargoSaleValue, goalProgress, netWorth } from '../services/gameService'
 import { fmt, fmtMoney, fmtPct } from '../utils/format'
 import { sound } from '../utils/sound'
+import type { FuelChoice } from '../services/fuelService'
 import type { ActionResult } from '../context/GameContext'
 import type { TravelResult } from '../services/travelService'
 import type { CommodityId, GameState } from '../types/game'
@@ -172,8 +180,14 @@ export default function GamePage() {
     sell,
     waitDay,
     travel,
+    crossGate,
     bookJourney,
     tickJourney,
+    driveJourney,
+    crashJourney,
+    skipRecovery,
+    takeRescue,
+    approveFuelStop,
     setJourneyPaused,
     setManualControl,
     releaseStop,
@@ -186,6 +200,11 @@ export default function GamePage() {
     dismissJourneyArrival,
     resolveEncounter,
     travelUpgrade,
+    outfit,
+    buyInsurance,
+    cancelInsurance,
+    applyRemedy,
+    tradeShip,
     acceptContract,
     deliverContract,
     resetGame,
@@ -308,9 +327,9 @@ export default function GamePage() {
     return res
   }
 
-  const launch = (destId: string): ActionResult => {
+  const launch = (destId: string, fuel?: FuelChoice): ActionResult => {
     // No warp burst: on the highway the engine is what is heard.
-    return runFlight(bookJourney(destId))
+    return runFlight(bookJourney(destId, fuel))
   }
 
   const showArrival = (info: TravelResult) => setArrival({ info })
@@ -365,7 +384,23 @@ export default function GamePage() {
           <FlightDeck
             key={game.journey.id}
             journey={game.journey}
+            ship={game.ship}
             tick={tickJourney}
+            drive={driveJourney}
+            onContact={crashJourney}
+            rescue={isDry(game) ? <RescuePanel game={game} take={(offer) => runFlight(takeRescue(offer))} /> : null}
+            recovery={
+              incidentUnderWay(game)
+                ? (now) => (
+                    <RecoveryPanel
+                      game={game}
+                      remainingMs={now.remainingMs}
+                      paused={game.journey!.paused}
+                      skip={() => runFlight(skipRecovery())}
+                    />
+                  )
+                : null
+            }
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
             setManual={(manual) => runFlight(setManualControl(manual))}
             releaseStop={(id) => runFlight(releaseStop(id))}
@@ -388,6 +423,7 @@ export default function GamePage() {
                 now={now}
                 answerCall={(id, accept) => runFlight(answerCall(id, accept))}
                 markPlanet={(id) => runFlight(markPlanet(id))}
+                approveStop={(stop) => runFlight(approveFuelStop(stop))}
                 engageAutopilot={() => runFlight(setManualControl(false))}
               />
             )}
@@ -441,6 +477,11 @@ export default function GamePage() {
                 <span className="num text-slate-500"> · pop {planet.population.toLocaleString()}</span>
               </p>
               <div className="col-span-2 flex items-center gap-2 sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end">
+                {expansionOn && (
+                  <button onClick={() => setTab('ship')} className="btn-ghost btn-sm flex-1 py-2 sm:flex-none">
+                    Outfit ship
+                  </button>
+                )}
                 <button
                   onClick={() => runAction(() => waitDay(), 'wait')}
                   title={
@@ -461,9 +502,9 @@ export default function GamePage() {
               </div>
             </div>
 
-            <div className="relative mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-              <div className="stat-tile text-left">
-                <div className="flex items-baseline justify-between gap-2 text-[10px] uppercase tracking-wide text-slate-400">
+            <div className="relative mt-3 flex flex-wrap gap-2">
+              <div className="stat-tile flex-1 text-left">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-[10px] uppercase tracking-wide text-slate-400">
                   <span>Net worth</span>
                   <span className={`whitespace-nowrap ${progress >= 1 ? 'font-bold text-emerald-300' : 'num'}`}>
                     {progress >= 1 ? (
@@ -547,6 +588,7 @@ export default function GamePage() {
 
         {/* Every action is refused in flight, so nothing here offers one. */}
         <fieldset disabled={game.journey !== null} className="min-w-0">
+          <HardshipPanel game={game} applyRemedy={(change, done) => runAction(() => applyRemedy(change, done))} />
           {tab === 'market' && (
             <MarketPanel
               game={game}
@@ -559,6 +601,7 @@ export default function GamePage() {
             <TravelPanel
               game={game}
               travel={(id) => runAction(() => travel(id))}
+              crossGate={(id, quoteId) => runAction(() => crossGate(id, quoteId))}
               bookJourney={launch}
               onArrival={showArrival}
             />
@@ -574,7 +617,16 @@ export default function GamePage() {
             <ShipPanel
               game={game}
               travelUpgrade={(type, toStep) => runAction(() => travelUpgrade(type, toStep), 'upgrade')}
+              outfit={(offer) => runAction(() => outfit(offer), 'upgrade')}
+              tradeShip={(offer) => runAction(() => tradeShip(offer), 'upgrade')}
               resetGame={handleNewGame}
+            />
+          )}
+          {tab === 'ship' && (
+            <InsurancePanel
+              game={game}
+              buyInsurance={(confirmed) => runAction(() => buyInsurance(confirmed), 'buy')}
+              cancelInsurance={() => runAction(cancelInsurance)}
             />
           )}
           {tab === 'log' && <LogPanel game={game} />}

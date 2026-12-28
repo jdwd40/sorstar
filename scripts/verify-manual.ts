@@ -38,11 +38,13 @@ import {
   throughEngine,
   type HeldControls,
   type Helm,
+  type PilotOptions,
+  type PilotStep,
 } from '../src/flight/manual'
 import { flightHandling } from '../src/services/massService'
 import { createNewGame } from '../src/services/gameService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
-import type { GameState } from '../src/types/game'
+import type { GameState, Rules } from '../src/types/game'
 
 type Check = (cond: boolean, label: string) => void
 
@@ -445,21 +447,36 @@ export class Highway {
   tellTraffic = true
   /** The fastest the ship may slide sideways, in m/s. A slip road is quicker than a lane change. */
   slide = LATERAL_SPEED
+  /** What the assistance last said to the pilot: warnings, and whether it wants the ship back. */
+  pilot: PilotStep | null = null
+  pilotOptions: PilotOptions = {}
+  /** What the arrival report said, once docked. */
+  arrival: NonNullable<ReturnType<typeof syncJourney>['arrival']> | null = null
 
-  constructor(from: string, to: string, day: number, trips: number, level: number, options: TrafficOptions = {}) {
+  constructor(
+    from: string,
+    to: string,
+    day: number,
+    trips: number,
+    level: number,
+    options: TrafficOptions = {},
+    rules: Rules = 'classic',
+    fitted: Partial<GameState['ship']> = {},
+  ) {
     const game = createNewGame()
     this.state = bookJourney(
       {
         ...game,
         day,
         planetId: from,
-        ship: { ...game.ship, engineLevel: level },
+        ship: { ...game.ship, engineLevel: level, ...fitted },
         stats: { ...game.stats, tripsMade: trips },
       },
       to,
       this.now,
+      rules,
     ).state
-    this.road = journeyRoute({ originPlanetId: from, destinationPlanetId: to })
+    this.road = journeyRoute(this.state.journey!)
     this.director = new HighwayDirector(this.road, this.state.journey!.seed, options)
     this.vehicles = this.director.follow(readFlight(this.road, this.flight))
   }
@@ -481,15 +498,21 @@ export class Highway {
     let input: FlightInput | undefined = this.director.input()
     this.signal = undefined
     if (this.helm && canFlyManually(this.road, ship.distance)) {
-      const asked = flyByHand(this.road, this.helm, this.held, ship, this.vehicles, frame)
+      // As the flight deck does it: the road with today's shut lanes, and the pilot's choice of hand-back.
+      const asked = flyByHand(this.road, this.helm, this.held, ship, this.vehicles, frame, {
+        road: this.director.traffic?.road,
+        ...this.pilotOptions,
+      })
+      this.pilot = asked
       this.helm = asked.helm
       this.signal = asked.signal
       input = asked.input
     }
     this.now += frame
-    const moved = syncJourney(this.state, this.now, away ? undefined : input, laneNeighbours(this.vehicles))
+    const moved = syncJourney(this.state, this.now, away ? undefined : input, laneNeighbours(this.vehicles, this.road.road))
     this.state = moved.state
     this.fined += moved.arrival?.fines?.reduce((sum, fine) => sum + fine.charged, 0) ?? 0
+    if (moved.arrival) this.arrival = moved.arrival
     const after = moved.readout!
     if (before.control === 'manual' && this.state.journey?.control !== 'manual') {
       this.handBacks++

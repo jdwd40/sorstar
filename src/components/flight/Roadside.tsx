@@ -1,24 +1,27 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { BERTH_OFFSET, SHOULDER_OFFSET, type FlightReadout, type FlightRoute, type Patrol } from '../../flight'
+import { BERTH_OFFSET, SHOULDER_OFFSET, laneCentre, type FlightReadout, type FlightRoute, type Camera, type Patrol } from '../../flight'
 import { stationsOn } from '../../services/stationService'
+import CameraMarks from './CameraMarks'
+import { approachSigns } from './yard'
 
 interface RoadsideProps {
   route: FlightRoute
   patrols: readonly Patrol[]
+  cameras: readonly Camera[]
   readout: RefObject<FlightReadout>
   /** Pixels per metre along the road and across it, shared with the road view. */
   roadScale: number
   laneScale: number
 }
 
-/** Where a stop's sign stands, and its deck: just past the berth a ship rests in. */
-const SIGN_LATERAL = 62
-const DECK_LATERAL = 30 + BERTH_OFFSET + 34
+/** All in metres outside the slow lane. Where a stop's sign stands, and its deck: just past the berth a ship rests in. */
+const SIGN_OFFSET = 32
+const DECK_OFFSET = BERTH_OFFSET + 34
 /** Half the widest thing here, in pixels, with room to spare. */
 const REACH = 160
 
 /** A patrol sits further out than the shoulder it stops ships on, and its escort just behind them. */
-const POST_LATERAL = 30 + SHOULDER_OFFSET + 16
+const POST_OFFSET = SHOULDER_OFFSET + 16
 const ESCORT_BEHIND = 70
 
 const Cruiser = () => (
@@ -46,9 +49,11 @@ const Orbital = () => (
  * Patrol ships, speed signs and service stops on the road view, placed from the
  * same route and patrols the rules use. Decoration: the instruments say all of it in words.
  */
-export default function Roadside({ route, patrols, readout, roadScale, laneScale }: RoadsideProps) {
+export default function Roadside({ route, patrols, cameras, readout, roadScale, laneScale }: RoadsideProps) {
   const layer = useRef<HTMLDivElement>(null)
   const escort = useRef<HTMLSpanElement>(null)
+  const { road } = route
+  const beside = (offset: number) => laneCentre(road, road.slow) + offset * road.outward
   const limits = route.signs.filter((sign) => sign.kind === 'limit')
 
   useEffect(() => {
@@ -85,17 +90,32 @@ export default function Roadside({ route, patrols, readout, roadScale, laneScale
         <span
           key={sign.distance}
           data-at={sign.distance}
-          data-lateral={-80}
+          data-lateral={road.outward < 0 ? beside(74) : -80}
           className="num invisible absolute left-0 top-0 rounded-full border-2 border-rose-500 bg-white px-1.5 text-[11px] font-bold text-slate-950"
         >
           {sign.kind === 'limit' && sign.speedLimit}
         </span>
       ))}
-      {stationsOn(route).flatMap((station) => [
+      {/* A keep-left road's stops are drawn with it: only their boards are here. */}
+      {route.rules === 'keep-left' &&
+        stationsOn(route).flatMap((station) =>
+          approachSigns(route, station).map(({ distance, name, away, price }) => (
+            <span
+              key={distance}
+              data-at={distance}
+              data-lateral={beside(SIGN_OFFSET)}
+              className="invisible absolute left-0 top-0 whitespace-nowrap rounded border border-emerald-200 bg-emerald-800 px-2 py-0.5 text-center text-[11px] font-bold leading-tight text-white"
+            >
+              {name} <span className="num">{away}</span>
+              {price && <span className="num block text-amber-200">Fuel {price}</span>}
+            </span>
+          )),
+        )}
+      {route.rules !== 'keep-left' && stationsOn(route).flatMap((station) => [
         <span
           key={`${station.exitId}-sign`}
           data-at={station.exit.signDistance}
-          data-lateral={SIGN_LATERAL}
+          data-lateral={beside(SIGN_OFFSET)}
           className="invisible absolute left-0 top-0 whitespace-nowrap rounded border border-emerald-200 bg-emerald-800 px-1.5 py-0.5 text-[11px] font-bold leading-tight text-white"
         >
           {station.name}
@@ -103,17 +123,18 @@ export default function Roadside({ route, patrols, readout, roadScale, laneScale
         <span
           key={station.exitId}
           data-at={station.berthDistance}
-          data-lateral={DECK_LATERAL}
+          data-lateral={beside(DECK_OFFSET)}
           className="invisible absolute left-0 top-0"
         >
           <Orbital />
         </span>,
       ])}
+      <CameraMarks route={route} cameras={cameras} laneScale={laneScale} />
       {patrols.map((patrol) => (
         <span
           key={patrol.id}
           data-at={patrol.distance}
-          data-lateral={POST_LATERAL}
+          data-lateral={beside(POST_OFFSET)}
           className="invisible absolute left-0 top-0"
         >
           <Cruiser />

@@ -2,6 +2,7 @@ import { engineSpec } from '../services/shipService'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState, Planet } from '../types/game'
 import { PLANET_MAP, PLANETS, distanceBetween } from '../data/gameData'
+import { portPrice, type FuelChoice } from '../services/fuelService'
 import { canTravel, travelCost, tripFuel } from '../services/travelService'
 import { getTradeLeads } from '../services/intelService'
 import {
@@ -11,7 +12,8 @@ import {
   sectorEvents,
 } from '../services/marketEventService'
 import { contractDests } from '../services/contractService'
-import { fmt, fmtMoney } from '../utils/format'
+import { fmt, fmtMoney, fmtPrice, fmtUnits } from '../utils/format'
+import { rulesNow } from '../utils/expansion'
 import { sound } from '../utils/sound'
 import Modal from './Modal'
 import type { ActionResult } from '../context/GameContext'
@@ -19,6 +21,8 @@ import type { TravelResult } from '../services/travelService'
 import SectorMap, { type SectorRoute } from './ui/SectorMap'
 import { fliesHighway } from './flight/pilot'
 import BookingModal from './flight/BookingModal'
+import GateTransit from './gate/GateTransit'
+import { gateBetween, gateToll } from '../services/gateService'
 import PlanetVisual from './ui/PlanetVisual'
 import GameBadge from './ui/GameBadge'
 import { StatTile } from './ui/StatusChip'
@@ -27,8 +31,10 @@ import { IconBlocked, IconPlanetType, IconTravel, IconWarning } from './ui/Icons
 interface TravelPanelProps {
   game: GameState
   travel: (destId: string) => ActionResult
+  /** Pays a hypergate toll and crosses at once. */
+  crossGate: (destId: string, quoteId: string) => ActionResult
   /** Departs on the highway instead, on the routes that have one. */
-  bookJourney: (destId: string) => ActionResult
+  bookJourney: (destId: string, fuel?: FuelChoice) => ActionResult
   /**
    * Hands the arrival report up to the page.
    *
@@ -41,13 +47,15 @@ interface TravelPanelProps {
 
 type Phase = 'idle' | 'charging' | 'jumping'
 
-export default function TravelPanel({ game, travel, bookJourney, onArrival }: TravelPanelProps) {
+export default function TravelPanel({ game, travel, crossGate, bookJourney, onArrival }: TravelPanelProps) {
   const current = PLANET_MAP[game.planetId]
   const fuelPerLy = engineSpec(game.ship).fuelPerLy
   const [confirmDest, setConfirmDest] = useState<Planet | null>(null)
   const [phase, setPhase] = useState<Phase>('idle')
   const [jumpTo, setJumpTo] = useState<Planet | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
+  // A crossing already paid for, on screen until its picture has played.
+  const [crossing, setCrossing] = useState<{ from: Planet; to: Planet; info: TravelResult } | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const warpTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
 
@@ -60,8 +68,8 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
 
   const destinations = useMemo(() => {
     return PLANETS.filter((p) => p.id !== game.planetId).map((planet) => {
-      const cost = travelCost(game, planet.id)
-      const check = canTravel(game, planet.id)
+      const cost = travelCost(game, planet.id, rulesNow)
+      const check = canTravel(game, planet.id, rulesNow)
       const ly = distanceBetween(current, planet)
       // A docked ship can always look at a highway booking: one it cannot pay
       // for says there what is missing.
@@ -80,14 +88,16 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
     const map = new Map<string, SectorRoute>()
     map.set(current.id, { ly: 0, cost: 0, blocked: null })
     for (const { planet, cost, ly, check } of destinations) {
-      map.set(planet.id, { ly, cost, blocked: check.ok ? null : (check.reason ?? null) })
+      const gate = rulesNow === 'chill' ? gateBetween(current.id, planet.id) : null
+      const toll = gate ? gateToll(game, gate) : undefined
+      map.set(planet.id, { ly, cost, toll, blocked: check.ok ? null : (check.reason ?? null) })
     }
     return map
-  }, [destinations, current])
+  }, [destinations, current, game])
 
   const intel = useMemo(() => {
     if (game.ship.navLevel < 1) return []
-    return getTradeLeads(game)
+    return getTradeLeads(game, rulesNow)
   }, [game])
 
   // A market disruption at a planet is a mark on the chart even without the
@@ -130,11 +140,23 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
     if (flying) setConfirmDest(null)
   }, [flying])
 
-  const launchFlight = () => {
+  const launchFlight = (fuel?: FuelChoice) => {
     if (!confirmDest) return
     setConfirmDest(null)
-    const res = bookJourney(confirmDest.id)
+    const res = bookJourney(confirmDest.id, fuel)
     if (!res.ok) setMapError(res.message)
+  }
+
+  const takeGate = (quoteId: string) => {
+    if (!confirmDest) return
+    const dest = confirmDest
+    setConfirmDest(null)
+    const res = crossGate(dest.id, quoteId)
+    if (!res.ok) setMapError(res.message)
+    else if (res.info) {
+      sound.travel()
+      setCrossing({ from: current, to: dest, info: res.info })
+    }
   }
 
   const executeTravel = () => {
@@ -175,7 +197,8 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
             </span>
           </h2>
           <span className="text-[11px] text-slate-500">
-            Engine <span className="num text-slate-300">{fuelPerLy}</span> cr / ly
+            Engine <span className="num text-slate-300">{fuelPerLy}</span>{' '}
+            {rulesNow === 'chill' ? `units / ly, ${fmtPrice(portPrice(current.id))} a unit here` : 'cr / ly'}
           </span>
         </div>
 
@@ -241,6 +264,11 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
                                 highway
                               </GameBadge>
                             )}
+                            {routes.get(planet.id)?.toll !== undefined && (
+                              <GameBadge tone="info" title="A hypergate runs here too, for a toll">
+                                gate {fmtMoney(routes.get(planet.id)!.toll!)}
+                              </GameBadge>
+                            )}
                             {game.markedPlanetId === planet.id && (
                               <GameBadge tone="info" title="You marked this port in flight">
                                 marked
@@ -266,7 +294,7 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
                       {fmtMoney(cost)}
                       {game.ship.propulsionUnits > 0 && (
                         <div className="text-[11px] font-normal text-slate-300">
-                          +{fmt(tripFuel(game, planet.id).fromTank)} from tank
+                          +{fmtUnits(tripFuel(game, planet.id, rulesNow).fromTank)} from tank
                         </div>
                       )}
                     </td>
@@ -425,6 +453,7 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
           dest={confirmDest}
           onCancel={cancelTravel}
           onLaunch={launchFlight}
+          onGate={takeGate}
         />
       )}
 
@@ -470,6 +499,17 @@ export default function TravelPanel({ game, travel, bookJourney, onArrival }: Tr
             </button>
           </div>
         </Modal>
+      )}
+
+      {crossing && (
+        <GateTransit
+          from={crossing.from}
+          to={crossing.to}
+          onDone={() => {
+            setCrossing(null)
+            onArrival(crossing.info)
+          }}
+        />
       )}
 
       {phase !== 'idle' && jumpTo && (

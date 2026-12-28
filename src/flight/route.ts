@@ -24,6 +24,8 @@ import {
   SIGN_LEAD_MS,
   STAGE_MS,
 } from './constants'
+import { laneCentre, sectionAt, v7Road, type Road, type RoadRules } from './road'
+import { ROAD_SIGN_LEAD, planKeepLeftRoad } from './roadPlan'
 
 /** The five stretches of a journey, in the order they are flown. */
 export type FlightPhase = 'departure' | 'merge' | 'cruise' | 'approach' | 'docking'
@@ -61,6 +63,19 @@ export type RouteSign =
   | { kind: 'exit'; distance: number; appliesAt: number; exitId: string }
   | { kind: 'port'; distance: number; appliesAt: number; planetId: string }
 
+/** Signs about the road itself, kept apart from the three kinds above so nothing that reads those has to change. */
+export type RoadSign =
+  /** The number of through lanes on the ship's side changes. `ends` is the lane that stops, if one does; move `merge`. */
+  | { kind: 'lanes'; distance: number; appliesAt: number; lanes: number; ends: number | null; merge: 'left' | 'right' | null }
+  /**
+   * Which lanes go where at an interchange. `through` lanes carry on to `planetId`,
+   * the ship's destination; `exit` is the lane that leaves, for somewhere else.
+   */
+  | { kind: 'direction'; distance: number; appliesAt: number; planetId: string; through: number[]; exit: number | null }
+  | { kind: 'tunnel'; distance: number; appliesAt: number; length: number }
+  /** A bridge ahead, or the ship's own road climbing over one. `clearance` is the room under the upper deck. */
+  | { kind: 'crossing'; distance: number; appliesAt: number; over: boolean; clearance: number }
+
 /** A place a slip road can leave the highway. Nothing is built there yet. */
 export interface RouteExit {
   id: string
@@ -88,7 +103,16 @@ export interface RouteStage {
 
 /** One direction of one journey. Plain data: safe to store, send or compare. */
 export interface FlightRoute {
+  /**
+   * `from>to`, whatever the road's rules: the two roads between a pair are the same length on the same
+   * timetable, so a flight's distance means the same place on either, and a build that knows only the
+   * first roads can carry a keep-left flight on. `rules` says which road this is.
+   */
   id: string
+  /** The rules this road was built under. A journey keeps them from departure to dock. */
+  rules: RoadRules
+  /** Lanes, sides, levels and crossings. Everything that needs to know where a lane is reads it here. */
+  road: Road
   fromId: string
   toId: string
   /** Map distance, exactly as the calendar and the fuel bill see it. */
@@ -100,6 +124,8 @@ export interface FlightRoute {
   segments: RouteSegment[]
   profile: ProfilePiece[]
   signs: RouteSign[]
+  /** Lane changes, tunnels, crossings and directions, in the order they are passed. Empty on the first roads. */
+  roadSigns: RoadSign[]
   exits: RouteExit[]
   /**
    * The open cruise as a run of stages, in the order they are flown. The return
@@ -213,6 +239,7 @@ const lanes = (count: number): number[] => Array.from({ length: count }, (_, i) 
 export function planFlight(
   fromId: string | null | undefined,
   toId: string | null | undefined,
+  rules: RoadRules = 'v7',
 ): FlightRoutePlan {
   const from = fromId ? PLANET_MAP[fromId] : undefined
   const to = toId ? PLANET_MAP[toId] : undefined
@@ -299,8 +326,40 @@ export function planFlight(
     appliesAt: exit.distance,
     exitId: exit.id,
   }))
+  const stages = layStages(from.id, to.id, distanceLy, cruiseMs, exitCount, open.startDistance, open.endDistance)
+  const road =
+    rules === 'keep-left'
+      ? planKeepLeftRoad({
+          fromId: from.id,
+          toId: to.id,
+          length,
+          segments,
+          profile,
+          stages,
+          exits,
+          pair: pairNumber(from.id, to.id),
+        })
+      : v7Road(
+          length,
+          segments.find((segment) => segment.phase === 'cruise')!.start,
+          segments.find((segment) => segment.phase === 'approach')!.start,
+        )
+  if (rules === 'keep-left') {
+    // The same five stretches, on the new road's lanes: out along the port slip,
+    // across into the slow lane, and the cruising lane wherever the road has one.
+    // `defaultLaneAt` is what the autopilot keeps to; this is the stretch's usual.
+    const centres = Array.from({ length: road.apron + 1 }, (_, lane) => laneCentre(road, lane))
+    for (const segment of segments) {
+      segment.laneCentres = centres
+      segment.defaultLane =
+        segment.phase === 'merge' ? road.slow : segment.phase === 'cruise' ? Math.max(0, road.slow - 1) : road.slip
+    }
+    for (const exit of exits) exit.lane = road.slow
+  }
   const route: FlightRoute = {
     id: `${from.id}>${to.id}`,
+    rules,
+    road,
     fromId: from.id,
     toId: to.id,
     distanceLy,
@@ -309,9 +368,52 @@ export function planFlight(
     segments,
     profile,
     signs,
+    roadSigns: [],
     exits,
-    stages: layStages(from.id, to.id, distanceLy, cruiseMs, exitCount, open.startDistance, open.endDistance),
+    stages,
   }
+  const roadSigns = route.roadSigns
+  // The road's own signs: a change in the number of lanes, a tunnel, a crossing, and which lanes go on at an interchange.
+  road.sections.forEach((section, i) => {
+    const before = road.sections[i - 1]
+    if (!before) return
+    const sign = Math.max(0, section.start - ROAD_SIGN_LEAD)
+    if (before.lanes !== section.lanes) {
+      const loses = section.lanes < before.lanes
+      roadSigns.push({
+        kind: 'lanes',
+        distance: sign,
+        appliesAt: section.start,
+        lanes: section.lanes,
+        // The lane nearest the median is the one that ends; its traffic moves outward.
+        ends: loses ? road.slow - (before.lanes - 1) : null,
+        merge: loses ? (road.outward === -1 ? 'left' : 'right') : null,
+      })
+    }
+    if (section.tunnel && !before.tunnel) {
+      roadSigns.push({ kind: 'tunnel', distance: sign, appliesAt: section.start, length: section.end - section.start })
+    }
+    if (section.slip === 'exit') {
+      roadSigns.push({
+        kind: 'direction',
+        distance: sign,
+        appliesAt: section.start,
+        planetId: to.id,
+        through: Array.from({ length: section.lanes }, (_, n) => road.slow - n),
+        exit: road.slip,
+      })
+    }
+  })
+  for (const crossing of road.crossings) {
+    roadSigns.push({
+      kind: 'crossing',
+      distance: Math.max(0, crossing.distance - ROAD_SIGN_LEAD),
+      appliesAt: crossing.distance,
+      over: crossing.kind === 'over',
+      clearance: crossing.clearance,
+    })
+  }
+  roadSigns.sort((a, b) => a.distance - b.distance)
   // A limit sign stands ahead of every change of limit, far enough back that a
   // ship on the timetable passes it before it has to start slowing.
   for (let i = 1; i < segments.length; i++) {
@@ -369,6 +471,18 @@ export function standardMsAtDistance(route: FlightRoute, distance: number): numb
       ? run / piece.startSpeed
       : (Math.sqrt(Math.max(0, piece.startSpeed * piece.startSpeed + 2 * a * run)) - piece.startSpeed) / a
   return Math.min(piece.endMs, piece.startMs + t * 1000)
+}
+
+/**
+ * The lane the autopilot keeps to at a distance. On the first roads that is the
+ * stretch's own. On a keep-left road the cruising lane depends on how wide the
+ * road is there: the lane inside the slow lane, or the slow lane itself where
+ * there is only one each way.
+ */
+export function defaultLaneAt(route: FlightRoute, distance: number): number {
+  const segment = segmentAt(route, distance)
+  if (route.rules !== 'keep-left' || segment.phase !== 'cruise') return segment.defaultLane
+  return sectionAt(route.road, distance).lanes >= 2 ? route.road.slow - 1 : route.road.slow
 }
 
 /** The stretch of road a distance falls in. The far end belongs to docking. */

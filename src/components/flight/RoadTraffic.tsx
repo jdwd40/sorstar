@@ -42,6 +42,8 @@ export default function RoadTraffic({ readout, traffic, roadScale, laneScale }: 
       let used = 0
       for (const v of traffic.current ?? []) {
         if (used >= POOL) break
+        // On a road that crosses this one: drawn with it, above or below.
+        if (v.across) continue
         const x = shipX + (v.distance - now.distance) * roadScale
         const half = (v.length * roadScale) / 2
         if (x + half < 0 || x - half > width) continue

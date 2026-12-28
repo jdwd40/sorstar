@@ -2,6 +2,7 @@ import type { RepairReceipt } from '../services/engineConditionService'
 import type { FuelReceipt } from '../services/propulsionService'
 import type { RoadsideState } from '../flight/manoeuvre'
 import type { FlightState } from '../flight/progress'
+import type { ClaimSettlement, Incident, IncidentStatement, Insurance } from './incident'
 
 export type CommodityId =
   | 'food'
@@ -52,6 +53,9 @@ export type Markets = Record<string, Record<CommodityId, MarketListing>>
 
 export type ShipUpgradeType = 'cargo' | 'engine' | 'nav'
 
+export type EngineMake = 'kestrel' | 'orlov'
+export type HullId = 'starhopper' | 'kite' | 'atlas'
+
 export interface Ship {
   name: string
   className: string
@@ -71,6 +75,24 @@ export interface Ship {
    */
   engineStep: number
   cargoStep: number
+  /** The part of a unit in the tank beyond `propulsionUnits`, 0 to 1. See `fuelService`. */
+  fuelPart?: number
+  /** Units this hull's tank holds. Absent means the Starhopper's 60. */
+  tankUnits?: number
+  /** Whose engine is fitted. Absent means the yard's own. See `outfittingService`. */
+  engineMake?: EngineMake
+  /** Computers above the Navigation Array, 0 to 2. */
+  navTier?: number
+  /** Cargo shielding, 0 to 2. `shieldedShare` says what it saves in a crash. */
+  shielding?: number
+  /** Units in the emergency reserve, apart from the tank. Absent means none is fitted. */
+  reserveUnits?: number
+  /** Outfitting jobs done, which keeps their receipts apart. */
+  refits?: number
+  /** Which ship this is. Absent means the Starhopper. See `shipyardService`. */
+  hull?: HullId
+  /** What of the hull's price counts towards net worth: never more than was paid. */
+  hullPaid?: number
 }
 
 export interface Cargo {
@@ -332,6 +354,78 @@ export interface Voyage {
   rules: Rules
   /** Credits the player has set aside for approved services on this trip. */
   reserved?: number
+  /** Metered fuel. See `fuelService`. */
+  fuel?: VoyageFuel
+  /** Set by a collision, and from then on the flight goes no further. See `incidentService`. */
+  incident?: VoyageIncident
+}
+
+/** A collision on the flight under way. */
+export interface VoyageIncident {
+  record: Incident
+  /** Real time since, pauses left out, in ms: how far the recovery has got. */
+  ms: number
+}
+
+/** What a collision came to, as shown to the player and kept for the insurer and the ledger. See `recoveryService`. */
+export interface RecoveryReport {
+  /** The incident's. */
+  id: string
+  /** Without its evidence. */
+  incident: Incident
+  port: string
+  destination: string
+  /** Towed on to the destination rather than back. */
+  onward: boolean
+  towLy: number
+  days: number
+  /** The day the ship was docked. */
+  day: number
+  statement: IncidentStatement
+  claim: ClaimSettlement
+  /** Of `claim.remaining`: taken now, and left as a debt. */
+  paid: number
+  owed: number
+  /** Every delivery promised at the time. `short` is what the collision took from its load. */
+  contracts: {
+    id: string
+    title: string
+    commodityId: CommodityId
+    destination: string
+    deadlineDay: number
+    daysLeft: number
+    failed: boolean
+    short: number
+  }[]
+}
+
+/** A refuelling stop approved with the trip. */
+export interface FuelStop {
+  exitId: string
+  name: string
+  /** Whole units, the price of one, and the bill. */
+  units: number
+  price: number
+  cost: number
+  /** Pumped and paid for, or no longer needed. */
+  done?: boolean
+}
+
+/** Metered fuel on the flight under way. What is aboard is worked out from this: `readFuel`. */
+export interface VoyageFuel {
+  /** Units the whole road takes at cruise, fixed at departure. */
+  need: number
+  /** Everything put in the tank: aboard at departure, and bought since. */
+  filled: number
+  /** Metres' worth of fuel burned beyond cruise, by flying fast. */
+  effort: number
+  /** Metres covered with nothing in the tank: gliding to the shoulder, or under tow. They burn nothing. */
+  coasted?: number
+  /** `ship.propulsionUnits` as last written, to notice fuel an older build has sold. */
+  spare: number
+  stops: FuelStop[]
+  /** The player wants to stay at the next planned stop, rather than fill up and go. */
+  stay?: boolean
 }
 
 export type LedgerKind =
@@ -360,6 +454,9 @@ export interface LedgerEntry {
   text: string
   /** The trip it belongs to, if any. */
   tripId?: string
+  /** Units of fuel bought, and the price of one. */
+  units?: number
+  price?: number
 }
 
 export interface Ledger {
@@ -382,6 +479,36 @@ export interface Debt {
   owed: number
   /** The day it was taken on. */
   day: number
+  /** Payments made on it, which keeps their ids apart. */
+  payments?: number
+  /** A loan's terms and where it has got to. See `hardshipService`. */
+  principal?: number
+  /** Charged on what is owed, each period. */
+  rate?: number
+  /** Principal due each period. */
+  instalment?: number
+  dueDay?: number
+  /** Interest added so far. Never passes its cap. */
+  interest?: number
+  missed?: number
+}
+
+/** What the way back from debt remembers. See `hardshipService`. */
+export interface Hardship {
+  /** Company jobs taken and loans ever given: keeps ids apart. */
+  jobs: number
+  loans: number
+  /** Set only while a company job's days pass, so that no bill falls due in them. */
+  working?: boolean
+  /** The debt when the pilot signed on, which sets the least each job clears. */
+  signedOn?: number
+}
+
+/** Recent daily prices by planet and commodity, oldest first. See `priceHistoryService`. */
+export interface PriceHistory {
+  /** The day of the newest price. */
+  day: number
+  prices: Partial<Record<string, Partial<Record<CommodityId, number[]>>>>
 }
 
 export interface GameState {
@@ -401,6 +528,8 @@ export interface GameState {
   cargo: Cargo
   costBasis: Partial<Record<CommodityId, number>>
   markets: Markets
+  /** Absent until a day has passed. */
+  priceHistory?: PriceHistory
   /**
    * Market events currently running anywhere in the sector, newest span
    * included. Only active events are kept: each is dropped the day after it
@@ -435,6 +564,12 @@ export interface GameState {
   /** Everything settled outside the market. */
   ledger: Ledger
   debts: Debt[]
+  /** Policies and claims. Absent until the first policy is bought. See `insuranceService`. */
+  insurance?: Insurance
+  /** Absent until a loan or a company job is taken. */
+  hardship?: Hardship
+  /** Collisions recovered from, latest last. */
+  recoveries?: RecoveryReport[]
   /** A port the player means to look at next. A note to self; it does nothing. */
   markedPlanetId: string | null
   stats: Stats
