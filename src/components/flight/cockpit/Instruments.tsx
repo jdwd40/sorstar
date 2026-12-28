@@ -140,11 +140,11 @@ function Eta({ eta, day }: { eta: EtaReading; day: number }) {
     <div className={`${PANEL} order-2 sm:order-4`}>
       <div className={LABEL}>ETA to dock</div>
       <div className="flex items-baseline justify-between gap-1 sm:block">
-        <div className={`num font-black ${eta.kind === 'paused' ? 'text-slate-400' : 'text-white'} ${words ? 'text-xl leading-7 sm:text-2xl sm:leading-10' : 'text-2xl leading-7 sm:text-4xl sm:leading-10'}`}>
+        <div className={`num font-black ${eta.kind === 'paused' ? 'text-slate-400' : 'text-white'} ${words ? 'text-xl leading-7 sm:text-2xl sm:leading-10' : 'text-2xl leading-7 sm:text-3xl sm:leading-9 lg:text-4xl lg:leading-10'}`}>
           <span className="inline-block sm:min-w-[4ch]">{big}</span>
         </div>
         <div className="num whitespace-nowrap text-[11px] font-semibold leading-4 text-slate-200 sm:hidden">{brief}</div>
-        <div className="num hidden truncate text-xs font-semibold leading-4 text-slate-200 sm:block" title={small}>
+        <div className="num hidden truncate text-xs font-semibold leading-4 text-slate-200 sm:block sm:whitespace-normal lg:whitespace-nowrap" title={small}>
           {small}
         </div>
       </div>
@@ -174,8 +174,9 @@ function Fuel({ fuel, metered }: { fuel: FuelReading | null; metered: boolean })
             : ''
   return (
     <div className={`${PANEL} order-4 sm:order-2 ${warn ? '!border-amber-300' : ''}`}>
-      <div className="flex items-baseline justify-between gap-1">
-        <span className={LABEL}>Ship fuel</span>
+      {/* Five gauges across a tablet are narrow: the name goes over the figure. */}
+      <div className="flex items-baseline justify-between gap-1 sm:block lg:flex">
+        <span className={`${LABEL} sm:block lg:inline`}>Ship fuel</span>
         <span className="num whitespace-nowrap text-xs leading-[0.875rem] text-slate-200 sm:text-sm sm:leading-6">
           <strong className="text-[13px] font-black text-white sm:text-xl">{fmtUnits(fuel.aboard)}</strong> / {fmt(fuel.capacity)}
           <span className="hidden lg:inline"> units</span>
@@ -194,7 +195,7 @@ function Fuel({ fuel, metered }: { fuel: FuelReading | null; metered: boolean })
           <span key={n} className={`flex-1 rounded-[1px] ${n < fuel.lit ? (warn ? 'bg-amber-300' : 'bg-cyan-300') : 'bg-slate-700'}`} />
         ))}
       </div>
-      <div className={`num h-4 truncate text-[11px] font-semibold leading-4 sm:mt-1 sm:text-xs ${warn ? 'text-amber-200' : 'text-cyan-200'}`}>
+      <div className={`num h-4 truncate text-[11px] font-semibold leading-4 sm:mt-1 sm:h-auto sm:whitespace-normal sm:leading-[0.875rem] lg:h-4 lg:truncate lg:text-xs lg:leading-4 ${warn ? 'text-amber-200' : 'text-cyan-200'}`}>
         {warn && <span aria-hidden="true">▲ </span>}
         {note}
       </div>
@@ -261,7 +262,7 @@ const CargoList = memo(function CargoList({ cargo, capacity }: Pick<InstrumentsP
         <span className="num whitespace-nowrap text-[11px] font-bold leading-4 text-cyan-200 sm:text-xs">
           {fmt(all.used)} / {fmt(all.capacity)}
           <span className="sr-only"> bays used</span>
-          <span className="font-semibold text-slate-300"> · {all.used > all.capacity ? `${fmt(all.used - all.capacity)} over` : `${fmt(all.free)} free`}</span>
+          <span className="font-semibold text-slate-300 sm:hidden lg:inline"> · {all.used > all.capacity ? `${fmt(all.used - all.capacity)} over` : `${fmt(all.free)} free`}</span>
         </span>
       </div>
       {/* The same hold twice: a phone has room for fewer lines. Only one is ever shown. */}
@@ -296,14 +297,14 @@ function Drive({ manual, oneKey, status }: { manual: boolean; oneKey: boolean; s
       }`}
     >
       <div className={`${LABEL} hidden sm:block`}>Drive</div>
-      <div className={`flex items-center gap-1.5 text-sm font-black leading-[1.125rem] sm:text-lg sm:leading-7 ${manual ? 'text-amber-200' : 'text-cyan-200'}`}>
+      <div className={`flex items-center gap-1.5 text-sm font-black leading-[1.125rem] lg:text-lg sm:leading-6 lg:leading-7 ${manual ? 'text-amber-200' : 'text-cyan-200'}`}>
         {/* A round lamp for the autopilot, a diamond for the pilot: told apart without colour. */}
         <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 ${manual ? 'rotate-45 bg-amber-300' : 'rounded-full bg-cyan-300'}`} />
         {manual ? 'Manual' : 'Autopilot'}
       </div>
       <div className="min-w-0 text-right sm:text-left">
-        <div className="truncate text-xs font-semibold leading-[1.125rem] text-white sm:text-sm sm:leading-5">{status}</div>
-        <div className="hidden truncate text-xs leading-4 text-slate-300 sm:block">{manual ? 'You have the ship' : oneKey ? 'Any arrow to drive' : 'Docks by itself'}</div>
+        <div className="truncate text-xs font-semibold leading-[1.125rem] text-white sm:whitespace-normal sm:leading-4 lg:truncate lg:text-sm lg:leading-5">{status}</div>
+        <div className="hidden truncate text-xs leading-4 text-slate-300 lg:block">{manual ? 'You have the ship' : oneKey ? 'Any arrow to drive' : 'Docks by itself'}</div>
       </div>
     </div>
   )
