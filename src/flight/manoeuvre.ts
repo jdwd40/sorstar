@@ -872,8 +872,12 @@ export function advanceRoadside(
         ask = { ...ask, lane }
       }
     } else if (m) {
-      // Off the lanes, the ship ahead in them is nobody's business.
-      ask = { ...ask, lane: outer, speedCap: m.stage === 'leaving' ? ask.speedCap : undefined }
+      // Off the lanes, the ship ahead in them is nobody's business. Coming back onto them it is: the
+      // gap was judged before setting off, and whoever was to go by first may have eased off to let
+      // the ship in and still be there.
+      const stop = stopOf(w.flight, m)
+      const movingIn = m.stage === 'merging' && stop !== undefined && w.flight.distance >= stop.distance + MERGE_LENGTH - SLIP_SHIFT
+      ask = { ...ask, lane: outer, speedCap: m.stage === 'leaving' || movingIn ? ask.speedCap : undefined }
     }
 
     const cameFrom = w.flight.distance

@@ -329,7 +329,7 @@ export default function FlightDeck({
           <Instrument
             label="Control"
             value={journey.control === 'manual' ? 'Manual' : 'Autopilot'}
-            hint={journey.control === 'manual' ? 'you have the ship' : 'any arrow takes it'}
+            hint={journey.control === 'manual' ? 'you have the ship' : helm.oneKey ? 'any arrow takes it' : 'docks by itself'}
           />
         </dl>
       )}

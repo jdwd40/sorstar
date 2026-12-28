@@ -3,7 +3,7 @@
  * Run as part of `npm run verify`.
  */
 import { PLANETS } from '../src/data/gameData'
-import { CRUISE_LIMIT, laneEnd, laneOpen, readFlight, routeConditions, type FlightReadout, type TrafficVehicle } from '../src/flight'
+import { CRUISE_LIMIT, HighwayDirector, laneEnd, laneOpen, readFlight, routeConditions, type FlightReadout, type TrafficVehicle } from '../src/flight'
 import {
   NOTHING_HELD,
   PILOT_KEYS,
@@ -23,6 +23,8 @@ import { loadedShip } from '../src/services/massService'
 import { migrate } from '../src/services/migrate'
 import type { GameState } from '../src/types/game'
 import { Highway } from './verify-manual'
+// After the harness, which loads the services in an order they can start in.
+import { berthOf, leaveStation, requestStation, stationsOn } from '../src/services/stationService'
 
 type Check = (cond: boolean, label: string) => void
 
@@ -233,6 +235,77 @@ function verifyUnattended(check: Check): void {
   )
 }
 
+/** However the time is spent, the ship is behind the same traffic: no look away is a way past it. */
+function verifyLookingAway(check: Check): void {
+  const rows: string[] = []
+  let agree = true
+  let clean = true
+  for (const [from, to, seed] of [['nextera', 'korbant', 3], ['eden', 'telos', 1], ['telos', 'drax', 2], ['aurelia', 'ironreach', 4]] as const) {
+    const watched = new Highway(from, to, seed, seed, 2, {}, 'chill')
+    while (watched.state.journey) watched.step(100)
+    // Reloaded every 10 s: the flight deck lays its traffic again each time.
+    const reloaded = new Highway(from, to, seed, seed, 2, {}, 'chill')
+    for (let n = 0; reloaded.state.journey; n++) {
+      if (n % 100 === 99) {
+        ;(reloaded as { director: HighwayDirector }).director = new HighwayDirector(reloaded.road, reloaded.state.journey.seed)
+        reloaded.vehicles = reloaded.director.follow(readFlight(reloaded.road, reloaded.flight))
+        reloaded.state = reload(reloaded.state)
+      }
+      reloaded.step(100)
+    }
+    // Another page of the game: a heartbeat a second and no flight deck. A hidden tab: a look every 7 s.
+    const beats = (gap: number): number => {
+      let state = bookJourney({ ...createNewGame(), day: seed, planetId: from, stats: { ...createNewGame().stats, tripsMade: seed } }, to, START, 'chill').state
+      let now = START
+      while (state.journey && now < START + 3_600_000) {
+        now += gap
+        state = syncJourney(state, now).state
+      }
+      return state.planetId === to ? now - START : Infinity
+    }
+    const scheduled = watched.road.scheduledMs
+    const ratios = [watched.now - START, reloaded.now - START, beats(1_000), beats(7_000)].map((ms) => ms / scheduled)
+    rows.push(`${ratios.map((r) => r.toFixed(2)).join('/')}`)
+    if (ratios.some((r) => r < 1.03 || Math.abs(r - ratios[0]) > 0.07)) agree = false
+    if (watched.overlaps + reloaded.overlaps + watched.jumps + reloaded.jumps + watched.director.traffic!.nudges + reloaded.director.traffic!.nudges > 0) clean = false
+  }
+  check(
+    agree && clean,
+    `autopilot: watched all the way, reloaded every 10 s, left on another page and with the tab hidden, four trips take much the same time, none of them the bare timetable: ${rows.join(', ')} times it; no contact after a reload`,
+  )
+}
+
+/** Back onto the road after a service stop, on the first roads, where this used to run up behind whoever had eased off to let it in. */
+function verifyMergeBack(check: Check): void {
+  let flights = 0
+  let stops = 0
+  let shoved = 0
+  let bad = 0
+  for (const [from, to, seed] of [['drax', 'ironreach', 3], ['vorgon', 'ironreach', 1], ['ironreach', 'drax', 2], ['eden', 'telos', 3], ['korbant', 'telos', 1]] as const) {
+    const h = new Highway(from, to, seed, seed, seed % 6, { density: 'busy' })
+    const stations = stationsOn(h.road)
+    if (stations.length === 0) continue
+    const asked = requestStation(h.state, stations[seed % stations.length].exitId)
+    if (asked.error) continue
+    h.state = asked.state
+    flights++
+    const frame = [16, 33, 100][seed % 3]
+    for (let n = 0; n < 1_800_000 / frame && h.state.journey; n++) {
+      h.step(frame)
+      if (h.state.journey && berthOf(h.state.journey)) {
+        stops++
+        h.state = leaveStation(h.state).state
+      }
+    }
+    shoved += h.director.traffic!.nudges
+    if (h.state.journey || h.overlaps > 0) bad++
+  }
+  check(
+    flights >= 4 && stops >= flights && shoved === 0 && bad === 0,
+    `autopilot: coming back onto a busy first road from a service stop it stays behind whoever is in the lane: ${flights} flights, ${stops} stops, ${shoved} vehicles shoved aside, all dock`,
+  )
+}
+
 function verifyNavigation(check: Check): void {
   // Whatever navigation computer is fitted flies the road the same way. What a better one saves is fuel and planning (#42), never safety.
   const basic = trip('telos', 'ironreach', 2, 'plain', false, { navLevel: 0 })
@@ -281,6 +354,11 @@ function verifyKeys(check: Check): void {
       helmKey(key('Space', { onButton: true }), true, true).kind === 'none' &&
       helmKey(key('Space', { repeat: true }), true, true).kind === 'held',
     'helm: Space gives the ship back, once, and is left to a focused button',
+  )
+  check(
+    codes.every((code) => helmKey(key(code), false, true, false).kind === 'none' && helmKey(key(code), true, true, false).kind === 'press') &&
+      helmKey(key('Space'), true, true, false).kind === 'none',
+    'helm: on a journey booked on the first rules the helm is as it was: no key takes the ship, Space does nothing, and the keys fly it once the switch has handed it over',
   )
 
   // Where a press takes nothing: the port, the approach, a pause, a stop, a manoeuvre that owns the ship.
@@ -677,6 +755,8 @@ export function verifyAutopilot(check: Check): void {
   verifyEveryRoad(check)
   verifyDiversion(check)
   verifyUnattended(check)
+  verifyLookingAway(check)
+  verifyMergeBack(check)
   verifyNavigation(check)
   verifyKeys(check)
   verifyPass(check)
