@@ -54,6 +54,7 @@ import { verifyStations } from './verify-stations'
 import { verifyStops } from './verify-stops'
 import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
+import { verifyBalance } from './verify-balance'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2152,6 +2153,7 @@ verifyServices(check)
 await verifyFuelWiring(check)
 await verifyGarage(check)
 verifyView(check)
+verifyBalance(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)
