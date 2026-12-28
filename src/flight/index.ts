@@ -7,6 +7,7 @@
 export * from './constants'
 export * from './road'
 export * from './roadPlan'
+export * from './vehicles'
 export * from './handling'
 export * from './route'
 export * from './progress'

@@ -31,6 +31,7 @@ import {
   type FlightStop,
 } from './progress'
 import { FIRST_ROAD, canStopBetween, laneCentre, outerLane, type Road } from './road'
+import { reachesLane, type VehicleUnit } from './vehicles'
 import { defaultLaneAt, segmentAt, standardMsAtDistance, type FlightRoute, type RouteExit } from './route'
 
 /**
@@ -293,6 +294,8 @@ export interface RoadVehicle {
   speed: number
   length: number
   opposing: boolean
+  width?: number
+  units?: readonly VehicleUnit[]
 }
 
 /** Two hulls share a lane while a centre is nearer than this to the lane's. */
@@ -304,12 +307,18 @@ const HULL_REACH = 22
  */
 export function laneNeighbours(vehicles: readonly RoadVehicle[], road: Road = FIRST_ROAD): LaneNeighbour[] {
   const out: LaneNeighbour[] = []
-  for (const { lane, lateral, distance, speed, length, opposing } of vehicles) {
+  for (const vehicle of vehicles) {
+    const { lane, lateral, distance, speed, length, opposing } = vehicle
     if (opposing || lane === null) continue
     const centre = laneCentre(road, lane)
     out.push({ lane, distance, speed, length })
-    const other = lane + Math.sign(lateral - centre) * road.outward
-    if (other !== lane && Math.abs(lateral - laneCentre(road, other)) < HULL_REACH) {
+    // Whichever part is furthest out of line says which other lane it is in: a trailer still following counts.
+    const outOfLine = (vehicle.units ?? []).reduce(
+      (worst, unit) => (Math.abs(unit.lateral - centre) > Math.abs(worst - centre) ? unit.lateral : worst),
+      lateral,
+    )
+    const other = lane + Math.sign(outOfLine - centre) * road.outward
+    if (other !== lane && reachesLane(vehicle, laneCentre(road, other), HULL_REACH)) {
       out.push({ lane: other, distance, speed, length })
     }
   }

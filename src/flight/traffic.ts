@@ -1,4 +1,18 @@
 import {
+  VEHICLE_MODELS,
+  modelHeight,
+  modelLength,
+  modelWidth,
+  pickConvoyModel,
+  pickLivery,
+  pickModel,
+  trackTrailers,
+  trailerSwing,
+  unitsOf,
+  type VehicleModelId,
+  type VehicleUnit,
+} from './vehicles'
+import {
   APPROACH_SPEED,
   CRUISE_LIMIT,
   CRUISE_SPEED,
@@ -65,6 +79,7 @@ export interface TrafficVehicle {
   lane: number | null
   /** Metres per second along the ship's direction. Negative for oncoming traffic. */
   speed: number
+  /** Bumper to bumper, every trailer included. */
   length: number
   /** True for the other carriageway, across the median. */
   opposing: boolean
@@ -88,6 +103,24 @@ export interface TrafficVehicle {
    * road, positive to the right. Its `speed` along the road is then 0.
    */
   across?: number
+  /**
+   * What it is and whose (#45), on a keep-left road: a design from
+   * `VEHICLE_MODELS` and a carrier from `LIVERIES`. The same vehicle `id` on the
+   * same journey always has the same ones. `width` and `tall` are its widest and
+   * tallest part, in metres.
+   */
+  model?: VehicleModelId
+  livery?: string
+  width?: number
+  tall?: number
+  /**
+   * The parts of a vehicle that pulls trailers, tractor first. Each trailer
+   * follows the part ahead of it across the road, so draw and test each where
+   * it says it is. Left out for a rigid vehicle.
+   */
+  units?: VehicleUnit[]
+  /** Shared by the vehicles of one convoy. */
+  convoy?: number
 }
 
 /**
@@ -116,6 +149,9 @@ const ROLE: Record<RoadKind, Role> = { bulk: 'heavy', freighter: 'heavy', liner:
 /** How far ahead a vehicle looks for the lane it should be in. */
 const LANE_LOOK = 900
 
+/** A trailer this near its tractor's line is wholly inside the tractor's lane. */
+const TRAILER_CLEAR = 5
+
 /** A simulated vehicle: the public part, plus what the simulation needs. */
 interface LiveVehicle extends TrafficVehicle {
   lane: number
@@ -138,6 +174,8 @@ interface Rail {
   role?: Role
   slip?: [number, number]
   home: string | null
+  model?: VehicleModelId
+  convoy?: number
   live: boolean
   /** Passed, docked or gone for good. */
   retired: boolean
@@ -367,7 +405,7 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
   const destination = portProfile(route.toId)
   // A vehicle is placed by where a ship on the timetable would draw level with it.
   const road = route.road
-  const meet = (kind: VehicleKind, role: Role, at: number, home: string, offset = 0) => {
+  const meet = (kind: VehicleKind, role: Role, at: number, home: string, offset = 0, group: Pick<Rail, 'model' | 'convoy'> = {}) => {
     const v = VEHICLE_KINDS[kind].speed
     rails.push({
       kind,
@@ -377,6 +415,7 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
       bound: 'through',
       role,
       home,
+      ...group,
       live: false,
       retired: false,
     })
@@ -432,7 +471,10 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
       const [fewest, most] = port.convoy
       const count = fewest + Math.floor(roll(seed, 4, b) * (most - fewest + 1))
       at = clearOfQuiet(at, port.convoyKind, (count - 1) * 280)
-      if (passable(at)) for (let i = 0; i < count; i++) meet(port.convoyKind, 'heavy', at, home, -i * 280)
+      // A convoy is all one design: the world's own trade, or now and then the military.
+      const group =
+        road.rules === 'v7' ? {} : { model: pickConvoyModel(port.convoyKind, home, `${seed}:${b}`), convoy: b + 1 }
+      if (passable(at)) for (let i = 0; i < count; i++) meet(port.convoyKind, 'heavy', at, home, -i * 280, group)
     } else if (kind === 'blocked') {
       at = clearOfQuiet(at, port.overtaker, 70)
       if (passable(at)) {
@@ -518,7 +560,25 @@ function layRails(route: FlightRoute, seed: number, density: TrafficDensity, opt
       retired: false,
     })
   }
+  // What each one is. Decided here, once, from the seed and its place in the traffic.
+  if (road.rules !== 'v7') {
+    rails.forEach((rail, i) => {
+      rail.model ??= pickModel(rail.kind, rail.home, `${seed}:${i}`)
+    })
+  }
   return rails
+}
+
+/** Gives a vehicle on a keep-left road its design, its owner and its parts. `key` names it for good. */
+function dress<T extends TrafficVehicle>(vehicle: T, key: string, model?: VehicleModelId): T {
+  const design = VEHICLE_MODELS[model ?? pickModel(vehicle.kind, vehicle.home ?? null, key)]
+  vehicle.model = design.id
+  vehicle.livery = pickLivery(design.id, vehicle.home ?? null, key)
+  vehicle.length = modelLength(design)
+  vehicle.width = modelWidth(design)
+  vehicle.tall = modelHeight(design)
+  if (design.trailers.length > 0) vehicle.units = unitsOf(design, vehicle.lateral)
+  return vehicle
 }
 
 const front = (v: { distance: number; length: number }): number => v.distance + v.length / 2
@@ -643,10 +703,12 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
     const slide = LATERAL_SPEED * dt
     if (Math.abs(centre - v.lateral) <= slide) {
       v.lateral = centre
-      v.from = null
+      // A train is still in the lane it left until its last trailer has followed it across.
+      if (!v.units || trailerSwing(v.units) < TRAILER_CLEAR) v.from = null
     } else {
       v.lateral += Math.sign(centre - v.lateral) * slide
     }
+    if (v.units) trackTrailers(v.units, v.lateral, v.speed * dt)
 
     // The nearest thing ahead in any lane this hull is in. The ship counts
     // where it is, and gently where it has only asked to be.
@@ -805,6 +867,10 @@ function recycle(route: FlightRoute, traffic: Traffic, ship: ShipBody, resume: b
       bound: rail.bound,
       home: rail.home,
     }
+    if (road.rules !== 'v7') {
+      dress(vehicle, `${traffic.seed}:${i}`, rail.model)
+      if (rail.convoy !== undefined) vehicle.convoy = rail.convoy
+    }
     vehicle.speed = rail.bound === 'ramp' ? 60 : Math.min(rail.v, wantedSpeed(route, m, vehicle))
     if (rail.bound === 'join') vehicle.speed = Math.min(vehicle.speed, 120)
     traffic.live.push(vehicle)
@@ -826,6 +892,8 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
   const kinds: VehicleKind[][] = [['courier', 'liner'], ['liner', 'freighter'], ['bulk', 'freighter']]
   const road = route.road
   const widest = widestLanes(road)
+  // On a keep-left road everything in sight is something in particular, the same each time it is looked at.
+  const wear = (v: TrafficVehicle): TrafficVehicle => (road.rules === 'v7' ? v : dress(v, `${traffic.seed}:s${v.id}`))
   for (let lane = 0; lane < widest; lane++) {
     // The other carriageway keeps to its own left too: its fastest lane is the one nearest the median.
     const row = widest === 1 ? 2 : Math.round((lane * 2) / (widest - 1))
@@ -843,7 +911,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
         const section = sectionAt(road, distance)
         // Its lane has to be there, and a tunnel's dividing wall hides it altogether.
         if (lane >= section.lanes || section.tunnel) continue
-        out.push({
+        out.push(wear({
           id: 100_000 * (lane * 2 + pick + 1) + k,
           kind,
           distance,
@@ -855,7 +923,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
           braking: false,
           // Which port's trade it carries is a coin toss that stays tossed.
           home: roll(traffic.seed, 26 + lane, k) < 0.5 ? route.fromId : route.toId,
-        })
+        }))
       }
     }
   }
@@ -871,7 +939,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
       const last = Math.floor((CROSSING_REACH + v * seconds) / CROSSING_SPACING)
       for (let k = first; k <= last; k++) {
         if (roll(traffic.seed, 40 + lane, k) >= chance) continue
-        out.push({
+        out.push(wear({
           id: 800_000 + lane * 10_000 + (((k % 10_000) + 10_000) % 10_000),
           kind,
           distance: along,
@@ -882,10 +950,10 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
           length: VEHICLE_KINDS[kind].length,
           opposing: false,
           braking: false,
-          home: null,
+          home: roll(traffic.seed, 46 + lane, k) < 0.5 ? route.fromId : route.toId,
           level: crossing.level,
           height: crossing.height,
-        })
+        }))
       }
     }
   }
@@ -903,7 +971,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
       const phase = seconds / period + roll(traffic.seed, 34 + port, i)
       const distance = home + 140 * triangle(phase)
       if (distance < from || distance > to) continue
-      out.push({
+      out.push(wear({
         id: 900_000 + port * 100 + i,
         kind: 'tug',
         distance,
@@ -914,7 +982,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
         opposing: false,
         braking: false,
         home: worlds[port],
-      })
+      }))
     }
   }
 }
