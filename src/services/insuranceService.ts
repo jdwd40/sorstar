@@ -215,7 +215,8 @@ export function cancelPolicy(state: GameState): { state: GameState; error?: stri
  * is where the ship is, or is bound for while days pass in flight.
  */
 export function billPremiums(state: GameState, port = state.planetId): GameState {
-  if (!state.insurance) return state
+  // Nothing falls due while the pilot is away on a company job.
+  if (!state.insurance || state.hardship?.working) return state
   let next = state
   for (const { id } of state.insurance.policies) {
     for (;;) {
