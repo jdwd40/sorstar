@@ -45,6 +45,7 @@ import { verifyConditions } from './verify-conditions'
 import { verifyVehicles } from './verify-vehicles'
 import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
+import { verifyPriceHistory } from './verify-price-history'
 import { verifyHold } from './verify-hold'
 import { verifyRoadUsers } from './verify-road-users'
 import { verifyRoadDrawing } from './verify-road-drawing'
@@ -2164,6 +2165,9 @@ await verifyRadio(check)
 
 // Cash and free bays in the header.
 verifyHold(check)
+
+// Daily prices for the market's trend charts.
+verifyPriceHistory(check)
 
 // Patrols, pull-overs and stops: the rules, then the same in the game. The long
 // version of the rules (`npm run verify -- --long`) tries every route and more traffic.
