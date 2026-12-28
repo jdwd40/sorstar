@@ -383,19 +383,94 @@ input[type='number'] {
   animation: credit-float 1.6s ease-out forwards;
 }
 
-/* How tall the picture is. Folding the instruments gives their room to it. */
+/* The cab. It fills the screen under the header, and the windscreen takes a
+   fixed share of that: nothing said on the desk below can move or shrink it.
+   Small viewport units, so a phone's address bar cannot either. */
 .flight-deck {
-  --stage-h: 10rem;
+  --cab-h: max(30rem, calc(100vh - var(--page-head, 3.5rem) - 1rem));
+  --cab-h: max(30rem, calc(100svh - var(--page-head, 3.5rem) - 1rem - env(safe-area-inset-bottom, 0px)));
+  --share: 0.47;
+  --stage-h: calc(var(--cab-h) * var(--share));
+  scroll-margin-top: calc(var(--page-head, 3.5rem) + 0.5rem);
 }
 .flight-deck-bare {
-  --stage-h: 19rem;
+  --share: 0.62;
+}
+.flight-deck-call {
+  --share: 0.4;
+}
+.cab {
+  display: flex;
+  min-height: var(--cab-h);
+  flex-direction: column;
+  border: 1px solid #334155;
+  border-radius: 0.75rem;
+  background: linear-gradient(180deg, #131c2b, #0b1220 60%);
+  box-shadow: 0 18px 40px -26px #000;
+}
+.cab-rail {
+  border-bottom: 1px solid #334155;
+}
+/* The top of the dash: a lip of light where it meets the glass. */
+.cab-desk {
+  flex: 1;
+  padding: 0.375rem;
+}
+.cab-controls {
+  padding: 0 0.375rem 0.375rem;
+}
+.cab-buttons {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 0.375rem;
+}
+.cab-helm {
+  grid-column: 1 / -1;
+}
+/* Pillars and hood, over the edges of the picture only. */
+.cab-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cab-pillar {
+  position: absolute;
+  inset-block: 0;
+  width: clamp(1rem, 5%, 3.5rem);
+  background: linear-gradient(90deg, #1b2536, #2b384d 70%, #0b1220);
+  clip-path: polygon(0 0, 55% 0, 25% 14%, 18% 78%, 100% 100%, 0 100%);
+}
+.cab-pillar-left {
+  left: 0;
+}
+.cab-pillar-right {
+  right: 0;
+  transform: scaleX(-1);
+}
+.cab-hood {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.875rem;
+  background: linear-gradient(180deg, #3b4a61, #131c2b 35%);
+  clip-path: polygon(0 70%, 30% 55%, 36% 0, 64% 0, 70% 55%, 100% 70%, 100% 100%, 0 100%);
 }
 @media (min-width: 640px) {
   .flight-deck {
-    --stage-h: 18rem;
+    --share: 0.6;
   }
   .flight-deck-bare {
-    --stage-h: min(30rem, 62vh);
+    --share: 0.74;
+  }
+  .flight-deck-call {
+    --share: 0.45;
+  }
+  .cab-buttons {
+    grid-template-columns: 1.4fr 1fr 1fr 4fr;
+  }
+  .cab-helm {
+    grid-column: auto;
   }
 }
 

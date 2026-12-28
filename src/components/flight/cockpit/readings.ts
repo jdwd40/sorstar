@@ -142,10 +142,12 @@ export function fuelReading(gauge: FlightReadout['fuel'], legacy?: TankReading |
 
 // ---------------------------------------------------------------- cargo
 
-/** Goods listed before the rest are folded into "+N more". Two columns of three. */
+/** Lines the list has room for on a wide dashboard and on a phone, the "+N more" line among them. */
 export const CARGO_ROWS = 6
+export const CARGO_ROWS_PHONE = 4
 /** Up to this many goods get a line each; more go two to a line. */
 export const CARGO_ONE_COLUMN = 3
+export const CARGO_ONE_COLUMN_PHONE = 2
 
 export interface CargoLine {
   id: CommodityId
@@ -169,15 +171,15 @@ export interface CargoReading {
   columns: 1 | 2
 }
 
-export function cargoReading(cargo: Cargo, capacity: number, open = false): CargoReading {
+/** `rows` is how many lines there is room for; leave it out for the whole list. */
+export function cargoReading(cargo: Cargo, capacity: number, rows = Infinity, oneColumn = CARGO_ONE_COLUMN): CargoReading {
   const lines = COMMODITIES.flatMap(({ id, name, icon }) => {
     const qty = cargo[id] ?? 0
     return qty > 0 ? [{ id, name, icon, qty }] : []
   })
   const used = lines.reduce((sum, line) => sum + line.qty, 0)
-  // Folding one good away to say "+1 more" takes the room the good would have had.
-  const fold = !open && lines.length > CARGO_ROWS
-  const shown = fold ? lines.slice(0, CARGO_ROWS - 1) : lines
+  // Saying "+2 more" takes the room one of the goods would have had.
+  const shown = lines.length > rows ? lines.slice(0, Math.max(0, rows - 1)) : lines
   const rest = lines.slice(shown.length)
   return {
     lines,
@@ -187,6 +189,53 @@ export function cargoReading(cargo: Cargo, capacity: number, open = false): Carg
     used,
     capacity,
     free: Math.max(0, capacity - used),
-    columns: lines.length > CARGO_ONE_COLUMN ? 2 : 1,
+    columns: lines.length > oneColumn ? 2 : 1,
   }
+}
+
+// ------------------------------------------------------------- one line
+
+const clock = (ms: number): string => {
+  const seconds = Math.ceil(Math.max(0, ms) / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** The time to dock in a few words, or why there is none. */
+export function etaWords(eta: EtaReading): string {
+  switch (eta.kind) {
+    case 'docked':
+      return 'Docked'
+    case 'countdown':
+      return `${clock(eta.ms)} to dock`
+    case 'paused':
+      return `Paused, ${clock(eta.ms)} to dock`
+    case 'held':
+      return `${eta.why} for ${clock(eta.releaseMs)}, then ${clock(eta.thenMs)} to dock`
+    case 'open':
+      return eta.thenMs === null ? eta.why : `${eta.why}, then ${clock(eta.thenMs)} to dock`
+  }
+}
+
+const units = (n: number): string => String(Math.floor(n * 10 + 1e-6) / 10)
+
+/**
+ * Everything in one line, for Big view and for when something else has the
+ * desk: time or what the ship waits for, speed and limit, tank, hold.
+ */
+export function oneLine(eta: EtaReading, speed: SpeedReading, fuel: FuelReading | null, hold: Pick<CargoReading, 'used' | 'capacity'>): string[] {
+  return [
+    etaWords(eta),
+    `${speed.speed} m/s${speed.over > 0 ? `, over limit ${speed.limit}` : `, limit ${speed.limit}`}`,
+    ...(fuel ? [`ship fuel ${units(fuel.aboard)} / ${fuel.capacity}${fuel.state === 'short' || fuel.state === 'dry' ? ' low' : ''}`] : []),
+    hold.used === 0 ? 'hold empty' : `cargo ${hold.used} / ${hold.capacity}`,
+  ]
+}
+
+/** The same for a phone, which has one short line: time or what the ship waits for, speed over limit, tank. */
+export function shortLine(eta: EtaReading, speed: SpeedReading, fuel: FuelReading | null): string[] {
+  return [
+    etaWords(eta),
+    `${speed.speed}/${speed.limit} m/s${speed.over > 0 ? ' over' : ''}`,
+    ...(fuel ? [`fuel ${units(fuel.aboard)}/${fuel.capacity}${fuel.state === 'short' || fuel.state === 'dry' ? ' low' : ''}`] : []),
+  ]
 }

@@ -16,11 +16,13 @@ function HoldButton({
   helm,
   action,
   label,
+  disabled,
   children,
 }: {
   helm: HelmControls
   action: PilotAction
   label: string
+  disabled: boolean
   children: ReactNode
 }) {
   const pointer = (e: PointerEvent) => `pointer:${action}:${e.pointerId}`
@@ -30,7 +32,8 @@ function HoldButton({
     <button
       type="button"
       aria-label={label}
-      className="btn-ghost flex min-h-14 touch-none flex-col items-center justify-center !px-1 text-lg leading-none active:!bg-indigo-500/60"
+      disabled={disabled}
+      className="btn-ghost flex min-h-12 touch-none flex-col items-center justify-center !px-1 text-lg leading-none active:!bg-indigo-500/60"
       onPointerDown={(e) => {
         if (e.button !== 0) return
         // Keeps the release coming here when a thumb slides off the button.
@@ -55,16 +58,14 @@ function HoldButton({
 }
 
 const Caption = ({ children }: { children: ReactNode }) => (
-  <span className="mt-1 text-[11px] font-semibold text-slate-200">{children}</span>
+  <span className="mt-0.5 text-[11px] font-semibold text-slate-200">{children}</span>
 )
 
 /**
- * Who has the ship, and the controls when it is the pilot.
- *
- * Steering sits under the left thumb and speed under the right, with room
- * between them. Everything here has a key, and nothing has to be held to cruise.
+ * One line on the helm, always there and always one height, so nothing moves
+ * under a thumb: over the limit, a warning, or what the next press does.
  */
-export default function ManualControls({ helm, route, now, paused }: ManualControlsProps) {
+export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
   const { manual, status, oneKey } = helm
   const owned = now.roadside?.owned === true
   const open = mayTakeHelm(route, now, false)
@@ -120,123 +121,123 @@ export default function ManualControls({ helm, route, now, paused }: ManualContr
   else if (status.easing) note = 'Easing off behind the ship ahead.'
   else note = status.speedHold ? `Holding ${fmt(status.speed)} m/s.` : 'Coasts to cruising speed when you let go.'
 
+  const urgent = over > 0 || (manual && warning !== '' && !status.waiting && !status.edge)
   return (
-    <div className="space-y-2">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={!manual}
-        aria-describedby={manual ? undefined : 'helm-note'}
-        disabled={!manual && (!open || paused)}
-        onClick={() => (manual ? helm.giveBack() : helm.take())}
-        className={`${manual ? 'btn-primary' : 'btn-ghost'} flex min-h-12 w-full items-center justify-between gap-3`}
-      >
-        <span>
-          Autopilot
-          {manual && oneKey && <span className="ml-2 hidden text-xs font-normal sm:inline">Space gives it back</span>}
-        </span>
-        <span className="flex items-center gap-2 text-sm">
-          <span>
-            {manual ? 'Off' : 'On'}
-            {manual && <span className="hidden sm:inline">: you have the ship</span>}
+    <div
+      className={`flex min-h-9 items-center justify-center px-2 text-center text-xs leading-tight sm:min-h-6 sm:text-sm ${
+        over > 0 ? 'bg-rose-600/90 font-bold text-white' : urgent ? 'font-bold text-amber-300' : 'text-slate-200'
+      }`}
+    >
+      <span role="alert" className="sr-only">
+        {over > 0 && 'Over the limit'}
+      </span>
+      <p id="helm-note" className="num">
+        {over > 0 && (
+          <span aria-hidden="true">
+            Over the limit by {fmt(over)} m/s{warning ? '. ' : ''}
           </span>
-          <span
-            aria-hidden="true"
-            className={`flex h-6 w-11 items-center rounded-full p-0.5 ${
-              manual ? 'justify-start bg-slate-900/60' : 'justify-end bg-cyan-500/80'
-            }`}
-          >
-            <span className="h-5 w-5 rounded-full bg-white" />
-          </span>
-        </span>
-      </button>
-
-      {/* One slot with two readings, so nothing moves under a thumb when it turns red. */}
-      <p
-        className={
-          over > 0
-            ? 'rounded-lg border border-rose-400 bg-rose-600/90 px-3 py-2 text-center font-bold text-white'
-            : manual
-              ? 'rounded-lg border border-slate-600/60 px-3 py-2 text-center text-slate-200'
-              : 'sr-only'
-        }
-      >
-        <span role="alert">{over > 0 && 'Over the limit'}</span>
-        <span aria-hidden="true" className="num">
-          {over > 0 ? ` by ${fmt(over)} m/s` : manual && `Within the ${fmt(now.speedLimit)} m/s limit`}
-        </span>
-      </p>
-
-      <p
-        id="helm-note"
-        className={`text-center text-sm ${manual && warning && !status.waiting && !status.edge ? 'font-bold text-amber-300' : 'text-slate-200'}`}
-      >
-        {note}
+        )}
+        {over > 0 ? warning : note}
       </p>
       <span role="status" className="sr-only">
         {said}
       </span>
-
-      {(manual || (oneKey && open && !paused)) && (
-        <>
-          <div
-            role="group"
-            aria-label={manual ? 'Flight controls' : 'Flight controls: any of them takes the ship'}
-            className="grid grid-cols-[1fr_1fr_0.4fr_1fr_1fr] gap-2"
-          >
-            <HoldButton helm={helm} action="left" label="Move one lane left">
-              <span aria-hidden="true">◀</span>
-              <Caption>Left</Caption>
-            </HoldButton>
-            <HoldButton helm={helm} action="right" label="Move one lane right">
-              <span aria-hidden="true">▶</span>
-              <Caption>Right</Caption>
-            </HoldButton>
-            <span aria-hidden="true" />
-            <HoldButton helm={helm} action="slower" label="Brake while held">
-              <span aria-hidden="true">▼</span>
-              <Caption>Brake</Caption>
-            </HoldButton>
-            <HoldButton helm={helm} action="faster" label="Speed up while held">
-              <span aria-hidden="true">▲</span>
-              <Caption>Faster</Caption>
-            </HoldButton>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-slate-300">
-            {manual && (
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-slate-100">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5 accent-indigo-500"
-                  checked={status.speedHold}
-                  onChange={(e) => helm.setSpeedHold(e.target.checked)}
-                />
-                Hold speed
-              </label>
-            )}
-            {oneKey && (
-              <label className="flex min-h-11 items-center gap-2 font-semibold text-slate-100">
-                Autopilot after
-                <select
-                  className="min-h-9 rounded-lg border border-slate-600 bg-slate-900 px-2 text-slate-100"
-                  value={String(helm.idle)}
-                  onChange={(e) => {
-                    const choice = IDLE_CHOICES.find((each) => String(each) === e.target.value)
-                    if (choice !== undefined) helm.setIdle(choice)
-                  }}
-                >
-                  {IDLE_CHOICES.map((choice: IdleChoice) => (
-                    <option key={choice} value={String(choice)}>
-                      {choice === 'never' ? 'Never: manual only' : `${choice} s hands off`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <span className="hidden sm:inline">Arrow keys or WASD</span>
-          </div>
-        </>
-      )}
     </div>
+  )
+}
+
+/** Who has the ship. */
+export function AutopilotSwitch({ helm, route, now, paused }: ManualControlsProps) {
+  const { manual, oneKey } = helm
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={!manual}
+      aria-describedby={manual ? undefined : 'helm-note'}
+      disabled={!manual && (!mayTakeHelm(route, now, false) || paused)}
+      onClick={() => (manual ? helm.giveBack() : helm.take())}
+      title={manual && oneKey ? 'Space gives it back' : undefined}
+      className={`${manual ? 'btn-primary' : 'btn-ghost'} flex min-h-12 items-center justify-between gap-2 !px-3 text-sm`}
+    >
+      Autopilot
+      <span className="flex items-center gap-1.5">
+        {manual ? 'Off' : 'On'}
+        <span
+          aria-hidden="true"
+          className={`flex h-5 w-9 items-center rounded-full p-0.5 ${
+            manual ? 'justify-start bg-slate-900/60' : 'justify-end bg-cyan-500/80'
+          }`}
+        >
+          <span className="h-4 w-4 rounded-full bg-white" />
+        </span>
+      </span>
+    </button>
+  )
+}
+
+/**
+ * The controls themselves. Steering sits under the left thumb and speed under
+ * the right. They keep their place when they are no use, so nothing else moves.
+ */
+export function HelmButtons({ helm, route, now, paused }: ManualControlsProps) {
+  const { manual, oneKey } = helm
+  const live = manual || (oneKey && mayTakeHelm(route, now, false) && !paused)
+  const button = (action: PilotAction, label: string, mark: string, caption: string) => (
+    <HoldButton helm={helm} action={action} label={label} disabled={!live}>
+      <span aria-hidden="true">{mark}</span>
+      <Caption>{caption}</Caption>
+    </HoldButton>
+  )
+  return (
+    <div
+      role="group"
+      aria-label={manual ? 'Flight controls' : 'Flight controls: any of them takes the ship'}
+      className="cab-helm grid grid-cols-4 gap-1.5"
+    >
+      {button('left', 'Move one lane left', '◀', 'Left')}
+      {button('right', 'Move one lane right', '▶', 'Right')}
+      {button('slower', 'Brake while held', '▼', 'Brake')}
+      {button('faster', 'Speed up while held', '▲', 'Faster')}
+    </div>
+  )
+}
+
+/** The settings of the helm, for the More panel. */
+export function HelmSettings({ helm }: { helm: HelmControls }) {
+  const { manual, oneKey, status } = helm
+  return (
+    <>
+      {manual && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-slate-100">
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-indigo-500"
+            checked={status.speedHold}
+            onChange={(e) => helm.setSpeedHold(e.target.checked)}
+          />
+          Hold speed
+        </label>
+      )}
+      {oneKey && (
+        <label className="flex min-h-11 items-center justify-between gap-2 font-semibold text-slate-100">
+          Autopilot after
+          <select
+            className="min-h-11 rounded-lg border border-slate-600 bg-slate-900 px-2 text-slate-100"
+            value={String(helm.idle)}
+            onChange={(e) => {
+              const choice = IDLE_CHOICES.find((each) => String(each) === e.target.value)
+              if (choice !== undefined) helm.setIdle(choice)
+            }}
+          >
+            {IDLE_CHOICES.map((choice: IdleChoice) => (
+              <option key={choice} value={String(choice)}>
+                {choice === 'never' ? 'Never: manual only' : `${choice} s hands off`}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </>
   )
 }

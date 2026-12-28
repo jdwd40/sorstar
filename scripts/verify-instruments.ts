@@ -5,11 +5,15 @@
 import { COMMODITIES } from '../src/data/gameData'
 import { HighwayDirector, askOfTraffic, laneNeighbours, liveEtaMs, routeConditions, type FlightReadout } from '../src/flight'
 import {
+  CARGO_ONE_COLUMN_PHONE,
   CARGO_ROWS,
+  CARGO_ROWS_PHONE,
   FUEL_SEGMENTS,
   cargoReading,
   etaReading,
   fuelReading,
+  oneLine,
+  shortLine,
   speedReading,
   type EtaReading,
 } from '../src/components/flight/cockpit/readings'
@@ -48,15 +52,17 @@ function verifyCargo(check: Check): void {
   const said: string[] = []
   for (const [name, cargo, capacity] of loads) {
     const state: GameState = { ...game, cargo }
-    const folded = cargoReading(cargo, capacity)
-    const open = cargoReading(cargo, capacity, true)
+    const folded = cargoReading(cargo, capacity, CARGO_ROWS)
+    const phone = cargoReading(cargo, capacity, CARGO_ROWS_PHONE, CARGO_ONE_COLUMN_PHONE)
+    const open = cargoReading(cargo, capacity)
     const used = cargoUsed(state)
     const listed = (r: typeof folded) => r.shown.reduce((sum, line) => sum + line.qty, 0) + r.moreBays
     // The same after the save has been written and read back, in flight.
     const booked = reload(bookJourney({ ...state, planetId: 'eden' }, 'aurelia', START, 'chill').state)
-    const after = cargoReading(booked.cargo, capacity)
+    const after = cargoReading(booked.cargo, capacity, CARGO_ROWS)
     const ok =
-      folded.used === used && listed(folded) === used && listed(open) === used && open.more === 0 &&
+      folded.used === used && listed(folded) === used && listed(phone) === used && listed(open) === used && open.more === 0 &&
+      phone.shown.length + (phone.more > 0 ? 1 : 0) <= CARGO_ROWS_PHONE && phone.used === used && phone.free === folded.free &&
       folded.used + folded.free === capacity && folded.shown.length + (folded.more > 0 ? 1 : 0) <= CARGO_ROWS &&
       folded.lines.every((line) => line.qty === cargo[line.id] && line.qty > 0) &&
       folded.lines.length === Object.values(cargo).filter((qty) => qty > 0).length &&
@@ -69,9 +75,9 @@ function verifyCargo(check: Check): void {
   const some = cargoReading(hold({ food: 6, water: 3 }), bays)
   const taken = cargoReading(hold({ food: 6, water: 3, medicine: 2 }), bays)
   check(
-    some.columns === 1 && cargoReading(all, 40).columns === 2 && cargoReading(hold({}), bays).lines.length === 0 &&
+    some.columns === 1 && cargoReading(all, 40).columns === 2 && cargoReading(all, 40, CARGO_ROWS_PHONE).more === 5 && cargoReading(hold({}), bays).lines.length === 0 &&
       taken.used === some.used + 2 && taken.free === some.free - 2 && taken.lines.some((l) => l.id === 'medicine' && l.qty === 2),
-    'instruments: a load of up to three goods gets a line each, a mixed one goes two to a line, and cargo accepted on the way is on the list at once',
+    'instruments: a load of up to three goods gets a line each, a mixed one goes two to a line, a phone lists three of eight and says five more, and cargo accepted on the way is on the list at once',
   )
 }
 
@@ -156,7 +162,7 @@ function verifyFlight(check: Check): void {
     if (frames === 600 && state.journey) {
       const back = reload(state)
       const again = syncJourney(back, at).readout
-      if (!again || JSON.stringify([speedReading(again), fuelReading(again.fuel)]) !== JSON.stringify([speed, fuel]) || JSON.stringify(cargoReading(back.cargo, 12)) !== JSON.stringify(cargoReading(state.cargo, 12))) restored = false
+      if (!again || JSON.stringify([speedReading(again), fuelReading(again.fuel)]) !== JSON.stringify([speed, fuel]) || JSON.stringify(cargoReading(back.cargo, 12, CARGO_ROWS)) !== JSON.stringify(cargoReading(state.cargo, 12, CARGO_ROWS))) restored = false
       return back
     }
     // The tab asleep for 20 s: what comes back is the state after it, not a guess.
@@ -224,6 +230,25 @@ function verifyWaiting(check: Check): void {
   )
 }
 
+function verifyOneLine(check: Check): void {
+  const state = bookJourney({ ...createNewGame(), planetId: 'eden', cargo: hold({ food: 6, water: 3 }) }, 'telos', START, 'chill').state
+  const now = syncJourney(state, START + 60_000).readout!
+  const road = now.roadside!
+  const line = (seen: FlightReadout, paused = false) =>
+    oneLine(etaReading(seen, 95_000, 0, paused), speedReading(seen), fuelReading(seen.fuel), cargoReading(state.cargo, 12)).join(' · ')
+  const moving = line(now)
+  const phone = shortLine(etaReading(now, 95_000, 0, false), speedReading(now), fuelReading(now.fuel)).join(' · ')
+  const dry = line({ ...now, speed: 0, fuel: { ...now.fuel!, aboard: 0, arrival: -4 }, roadside: { ...road, owned: true, owner: 'fuel', outOfFuel: true } })
+  const towed = line({ ...now, speed: 0, crash: {} as NonNullable<FlightReadout['crash']> })
+  const berth = line({ ...now, speed: 0, roadside: { ...road, owned: true, owner: 'service', atBerth: true } })
+  check(
+    moving.startsWith('1:35 to dock') && phone === `1:35 to dock · ${Math.round(now.speed)}/${now.speedLimit} m/s · fuel ${fmtUnits(now.fuel!.aboard)}/${now.fuel!.capacity}` && phone.length < 48 && moving.includes(`${Math.round(now.speed)} m/s, limit ${now.speedLimit}`) && moving.includes(`ship fuel ${fmtUnits(now.fuel!.aboard)} / `) && moving.endsWith('cargo 9 / 12') &&
+      dry.startsWith('Out of fuel, then 1:35 to dock') && dry.includes('ship fuel 0 / ') && dry.includes(' low') &&
+      towed.startsWith('Waiting for recovery · 0 m/s') && !towed.includes('to dock') && berth.startsWith('At the berth, then 1:35 to dock'),
+    `instruments: the one line for Big view, a dry tank, a berth and a wreck still gives time or what the ship waits for, speed and limit, tank and hold: "${moving}"; "${dry}"; "${towed}"`,
+  )
+}
+
 function verifyLegacy(check: Check): void {
   const game = createNewGame()
   const state = bookJourney({ ...game, planetId: 'eden', ship: { ...game.ship, propulsionUnits: 9 } }, 'aurelia', START).state
@@ -241,5 +266,6 @@ export function verifyInstruments(check: Check): void {
   verifyCargo(check)
   verifyFlight(check)
   verifyWaiting(check)
+  verifyOneLine(check)
   verifyLegacy(check)
 }

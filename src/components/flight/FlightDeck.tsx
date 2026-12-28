@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { PLANET_MAP } from '../../data/gameData'
 import {
   CRASHES_ON,
   Drive,
@@ -17,15 +16,18 @@ import {
   type TrafficVehicle,
 } from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
-import type { Journey, Ship } from '../../types/game'
-import { fmt, fmtClock } from '../../utils/format'
+import type { GameState, Journey, Ship } from '../../types/game'
 import { shipLook } from '../hangar/hulls'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
-import { IconMuted, IconPause, IconPlay, IconSound } from '../ui/Icons'
-import EngineVolume from './EngineVolume'
+import { IconPause, IconPlay } from '../ui/Icons'
+import CockpitRail from './cockpit/CockpitRail'
+import Instruments from './cockpit/Instruments'
+import MoreMenu from './cockpit/MoreMenu'
+import RoadLabel from './cockpit/RoadLabel'
+import SafetyStrip from './cockpit/SafetyStrip'
+import { useFlightView } from './cockpit/useFlightView'
 import FlightStage from './FlightStage'
-import ManualControls from './ManualControls'
-import PatrolPanel from './PatrolPanel'
+import { AutopilotSwitch, HelmButtons, HelmNote, HelmSettings } from './ManualControls'
 import { cameraSigns } from '../../flight'
 import { journeyEnforcement } from '../../services/patrolService'
 import RoadAhead from './RoadAhead'
@@ -35,6 +37,9 @@ import { useEngineSound } from './useEngineSound'
 interface FlightDeckProps {
   journey: Journey
   ship: Ship
+  /** What is in the hold, and how many bays it has. */
+  cargo: GameState['cargo']
+  capacity: number
   tick: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
   /** One frame on the expansion's rules, a fixed step at a time. See `GameSession.drive`. */
   drive: (step: (ms: number) => void) => void
@@ -156,30 +161,18 @@ function useBareDeck(): [boolean, (bare: boolean) => void] {
   return [bare, change]
 }
 
-const fmtRoad = (metres: number): string =>
-  metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`
-
-function Instrument({ label, value, hint }: { label: string; value: ReactNode; hint: ReactNode }) {
-  return (
-    <div className="stat-tile !p-2">
-      <dt className="text-[11px] uppercase tracking-wider text-slate-300">{label}</dt>
-      <dd>
-        <span className="num block text-xl font-bold leading-tight text-white">{value}</span>
-        <span className="num block text-xs text-slate-300">{hint}</span>
-      </dd>
-    </div>
-  )
-}
-
 /**
  * The bridge, for as long as the save has a flight in it.
  *
  * Shown by the page rather than the Travel tab, so no tab can put it away. The
- * controls sit under the picture and never over the ship.
+ * cab fills the screen: rail, windscreen, safety strip, instruments, controls.
+ * Whatever is not needed to drive goes under it.
  */
 export default function FlightDeck({
   journey,
   ship: { cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull },
+  cargo,
+  capacity,
   tick,
   drive,
   onContact,
@@ -199,6 +192,8 @@ export default function FlightDeck({
   const conditions = useMemo(() => routeConditions(route, journey.seed), [route, journey.seed])
   const helm = useHelm(journey, tick, setManual)
   const [now, live, traffic] = useFlight(journey, helm, { drive, onContact })
+  const cameras = useMemo(() => cameraSigns(journeyEnforcement(route, journey).cameras), [route, journey.seed]) // eslint-disable-line react-hooks/exhaustive-deps
+  const view = useFlightView()
   const [soundOn, setSoundOn] = useSoundEnabled()
   useEngineSound(journey.paused, live, traffic)
   const [bare, setBare] = useBareDeck()
@@ -229,8 +224,6 @@ export default function FlightDeck({
     return () => cancelAnimationFrame(frame)
   }, [stage])
 
-  const from = PLANET_MAP[journey.originPlanetId]
-  const to = PLANET_MAP[journey.destinationPlanetId]
   const { paused } = journey
   const status = paused
     ? 'Paused'
@@ -241,152 +234,96 @@ export default function FlightDeck({
     : owned && now.roadside?.owner === 'patrol'
       ? 'Pulled over'
       : visiting && stage
-        ? VISIT_LABEL[stage]
+        ? (VISIT_LABEL[stage] ?? 'At a stop')
       : now.holdingStopId
         ? 'Holding at a stop'
         : PHASE_LABEL[now.phase]
-  const percent = Math.round(now.progress * 100)
-  const limitAhead = now.upcomingLimit
   // The flight model's own figure, and whatever is still in the way.
   const eta = liveEtaMs(now, conditions)
   const held = Math.round((eta - now.remainingMs) / 1000)
+
+  const helmProps = { helm, route, now, paused }
+  // A stop, a dry tank or a collision asks for an answer: it takes the instruments' place.
+  const call = recovery ? recovery(now) : (rescue ?? (visiting ? stops?.(now) : null))
 
   return (
     <section
       ref={deck}
       tabIndex={-1}
       aria-labelledby="flight-title"
-      className={`card flight-deck scroll-mt-28 select-none space-y-3 p-3 outline-none sm:p-4 ${
-        bare ? 'flight-deck-bare' : ''
-      }`}
+      className={`flight-deck select-none outline-none ${bare ? 'flight-deck-bare' : ''} ${call ? 'flight-deck-call' : ''}`}
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <h1 id="flight-title" className="min-w-0 text-lg font-black leading-tight tracking-wide text-white sm:text-2xl">
-          <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-300">
-            In flight to
-          </span>
-          {to.name}
-        </h1>
-        <span
-          role="status"
-          className={`shrink-0 text-sm font-semibold ${paused ? 'text-amber-300' : 'text-cyan-200'}`}
-        >
+      <div className="cab">
+        <CockpitRail
+          journey={journey}
+          progress={now.progress}
+          road={<RoadLabel fromId={journey.originPlanetId} toId={journey.destinationPlanetId} />}
+        />
+
+        {/* Over the top of the picture, so nothing under it moves when a warning comes and goes. */}
+        <div className="cab-windscreen relative">
+          <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} view={view} />
+          {route.rules === 'keep-left' && <RoadAhead now={now} conditions={conditions} />}
+        </div>
+
+        {!recovery && <SafetyStrip route={route} now={now} conditions={conditions} paused={paused} cameras={cameras} />}
+
+        <div className="cab-desk">
+          {call || (
+            <Instruments
+              now={now}
+              journey={journey}
+              eta={eta}
+              held={held}
+              cargo={cargo}
+              capacity={capacity}
+              paused={paused}
+              status={status}
+              oneKey={helm.oneKey}
+              bare={bare}
+            />
+          )}
+        </div>
+        <span role="status" className="sr-only">
           {status}
         </span>
-      </div>
 
-      {/* Over the top of the picture, so nothing under it moves when a warning comes and goes. */}
-      <div className="relative">
-        <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} />
-        {route.rules === 'keep-left' && <RoadAhead now={now} conditions={conditions} />}
-      </div>
-
-      <div>
-        <div
-          className="meter h-2"
-          role="progressbar"
-          aria-label={`Progress to ${to.name}`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-        >
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-300"
-            style={{ width: `${now.progress * 100}%` }}
-          />
+        <div className="cab-controls">
+          {!recovery && <HelmNote {...helmProps} />}
+          {now.holdingStopId && !isManoeuvreStop(now.holdingStopId) && !paused && (
+            <button onClick={() => releaseStop(now.holdingStopId!)} className="btn-primary mb-1.5 min-h-11 w-full">
+              Continue
+            </button>
+          )}
+          <div className="cab-buttons">
+            {!recovery && <AutopilotSwitch {...helmProps} />}
+            <button
+              onClick={(e) => {
+                // `detail` is 0 for a key press, which is never half of a double click.
+                if (e.detail > 0 && performance.now() - launchedAt < SETTLE_MS) return
+                setPaused(!paused)
+              }}
+              className={`${paused ? 'btn-primary' : 'btn-ghost'} flex min-h-12 items-center justify-center gap-2 !px-2 text-sm`}
+            >
+              {paused ? <IconPlay className="h-4 w-4" /> : <IconPause className="h-4 w-4" />}
+              {paused ? 'Resume' : 'Pause'}
+            </button>
+            <MoreMenu view={view} bare={bare} setBare={setBare} soundOn={soundOn} setSoundOn={setSoundOn}>
+              <HelmSettings helm={helm} />
+            </MoreMenu>
+            {!recovery && <HelmButtons {...helmProps} />}
+          </div>
         </div>
-        <div className="num mt-1 flex justify-between gap-2 text-xs text-slate-300">
-          <span>{from.name}</span>
-          <span>{percent}%</span>
-          <span>{to.name}</span>
-        </div>
       </div>
 
-      {recovery ? (
-        recovery(now)
-      ) : (
-        <>
-          <PatrolPanel route={route} now={now} paused={paused} cameras={cameraSigns(journeyEnforcement(route, journey).cameras)} />
-          {rescue}
-
-          {/* Under the controls while there are any, so they stay put; the berth goes above what is left of them. */}
-          {visiting && stops?.(now)}
-          <ManualControls helm={helm} route={route} now={now} paused={paused} />
-          {!visiting && stops?.(now)}
-        </>
-      )}
-
-      <div className="flex gap-2">
-        {now.holdingStopId && !isManoeuvreStop(now.holdingStopId) && !paused && (
-          <button onClick={() => releaseStop(now.holdingStopId!)} className="btn-primary min-h-11 flex-1">
-            Continue
-          </button>
-        )}
-        <button
-          onClick={(e) => {
-            // `detail` is 0 for a key press, which is never half of a double click.
-            if (e.detail > 0 && performance.now() - launchedAt < SETTLE_MS) return
-            setPaused(!paused)
-          }}
-          className={`${paused ? 'btn-primary' : 'btn-ghost'} flex min-h-11 flex-1 items-center justify-center gap-2 !px-3 sm:!px-5`}
-        >
-          {paused ? <IconPlay className="h-4 w-4" /> : <IconPause className="h-4 w-4" />}
-          {paused ? 'Resume' : 'Pause'}
-        </button>
-        <button
-          onClick={() => setSoundOn(!soundOn)}
-          className="btn-ghost flex min-h-11 items-center justify-center gap-2 !px-3 sm:!px-5"
-        >
-          {soundOn ? <IconSound className="h-4 w-4" /> : <IconMuted className="h-4 w-4" />}
-          <span className="sr-only sm:not-sr-only">{soundOn ? 'Sound on' : 'Sound off'}</span>
-        </button>
-        <button onClick={() => setBare(!bare)} className="btn-ghost min-h-11 whitespace-nowrap !px-3 sm:!px-5">
-          {bare ? 'Small view' : 'Big view'}
-        </button>
-      </div>
-
-      {recovery ? null : bare ? (
-        <p className="num text-center text-sm font-semibold text-white">
-          {fmtClock(eta)} to dock · {fmt(paused ? 0 : Math.round(now.speed))} m/s · limit{' '}
-          {fmt(now.speedLimit)}
+      <div className="space-y-3 pt-3">
+        {!recovery && !visiting && stops?.(now)}
+        {!recovery && children?.(now)}
+        <p className="text-xs text-slate-300">
+          Trading, contracts and upgrades reopen when you dock. The flight carries on if you switch tabs or close the
+          game.
         </p>
-      ) : (
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Instrument
-            label="Docks in"
-            value={fmtClock(eta)}
-            hint={`on Day ${fmt(journey.departureDay + journey.gameDays)}${held > 0 ? `, ${held} s delay` : ''}`}
-          />
-          <Instrument
-            label="Speed"
-            value={`${fmt(paused ? 0 : Math.round(now.speed))} m/s`}
-            hint={`${fmtRoad(now.remainingDistance)} to go`}
-          />
-          <Instrument
-            label="Limit"
-            value={`${fmt(now.speedLimit)} m/s`}
-            hint={
-              limitAhead
-                ? `${fmt(limitAhead.speedLimit)} in ${fmtRoad(limitAhead.distanceAhead)}`
-                : 'to the dock'
-            }
-          />
-          <Instrument
-            label="Control"
-            value={journey.control === 'manual' ? 'Manual' : 'Autopilot'}
-            hint={journey.control === 'manual' ? 'you have the ship' : helm.oneKey ? 'any arrow takes it' : 'docks by itself'}
-          />
-        </dl>
-      )}
-
-      <EngineVolume muted={!soundOn} />
-
-      {!recovery && children?.(now)}
-
-      <p className="text-xs text-slate-300">
-        Trading, contracts and upgrades reopen when you dock. The flight carries on if you switch tabs or close the
-        game.
-      </p>
+      </div>
     </section>
   )
 }
