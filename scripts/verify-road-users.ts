@@ -4,7 +4,8 @@
  * Run as part of `npm run verify`.
  */
 import { Box3, InstancedMesh, Matrix4, Object3D, Vector3 } from 'three'
-import { BERTH_CENTRE, POST_LATERAL, Roadside, buildStation } from '../src/components/flight/highway/roadside'
+import { Roadside, buildStation, roadsideLaterals } from '../src/components/flight/highway/roadside'
+import { roadShape } from '../src/components/flight/highway/roadShape'
 import { Kit } from '../src/components/flight/highway/kit'
 import { stationsOn } from '../src/services/stationService'
 import { FLEET_CAPACITY, Fleet, VEHICLE_SIZE, type Place } from '../src/components/flight/highway/vehicles'
@@ -16,6 +17,7 @@ import {
   placePatrols,
   planFlight,
   readFlight,
+  type RoadRules,
   type TrafficVehicle,
   type VehicleKind,
 } from '../src/flight'
@@ -40,12 +42,15 @@ export function verifyRoadUsers(check: Check): void {
   Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => null }) } })
   const placed: { distance: number; lateral: number; oncoming: boolean }[] = []
   // A straight road down -z, the oncoming one centred 130 m to the left.
-  const place: Place = (object: Object3D, distance, lateral, height, oncoming = false) => {
+  const place: Place = (object: Object3D, distance, lateral, height, way = 'on') => {
+    const oncoming = way === 'back'
     placed.push({ distance, lateral, oncoming })
-    object.position.set(oncoming ? -130 - lateral : lateral, height, -distance)
+    object.position.set(lateral, height, -distance)
     object.rotation.set(0, oncoming ? Math.PI : 0, 0)
   }
-  const fleet = new Fleet()
+  const first = planFlight('eden', 'ironreach')
+  if (!first.ok) return check(false, first.reason)
+  const fleet = new Fleet(roadShape(first.route))
   const meshes = fleet.group.children as InstancedMesh[]
   const far = new Vector3(0, 500, 0)
 
@@ -84,7 +89,7 @@ export function verifyRoadUsers(check: Check): void {
     'road users: a vehicle is drawn exactly where the simulation has it',
   )
   check(
-    placed[1].oncoming && placed[1].lateral === -30 && placed[2].lateral === 30 && placed[2].distance === 700,
+    placed[1].oncoming && placed[1].lateral === -100 && placed[2].lateral === -160 && placed[2].distance === 700,
     'road users: oncoming lanes keep their order on the drawn road',
   )
 
@@ -122,13 +127,21 @@ export function verifyRoadUsers(check: Check): void {
   fleet.dispose()
   check(freed === owned.size && parent.children.length === 0, `road users: everything is freed (${freed} of ${owned.size})`)
 
-  verifyRoadside(check, place, placed)
+  verifyRoadside(check, place, placed, 'v7')
+  verifyRoadside(check, place, placed, 'keep-left')
 }
 
-function verifyRoadside(check: Check, place: Place, placed: { distance: number; lateral: number }[]): void {
-  const plan = planFlight('eden', 'ironreach')
+function verifyRoadside(check: Check, place: Place, placed: { distance: number; lateral: number }[], rules: RoadRules): void {
+  const plan = planFlight('eden', 'ironreach', rules)
   if (!plan.ok) return check(false, plan.reason)
   const { route } = plan
+  const on = `road users (${rules})`
+  const beside = roadsideLaterals(route)
+  check(
+    [beside.post, beside.berth, beside.sign].every((lateral) => lateral * route.road.outward > 0) &&
+      (rules === 'keep-left' || (beside.post === 82 && beside.berth === 120 && beside.sign === 68)),
+    `${on}: patrols, stops and their signs are on the side ships pull over to`,
+  )
   const stations = stationsOn(route)
   const patrols = placePatrols(route, 3)
   const side = new Roadside(route, patrols, stations)
@@ -138,17 +151,17 @@ function verifyRoadside(check: Check, place: Place, placed: { distance: number; 
   placed.length = 0
   side.update({ ...start, distance: stations[0].berthDistance }, far, place)
   check(
-    placed.some((p) => p.distance === stations[0].berthDistance && p.lateral === BERTH_CENTRE) &&
+    placed.some((p) => p.distance === stations[0].berthDistance && p.lateral === beside.berth) &&
       placed.some((p) => p.distance === stations[0].exit.signDistance),
-    'road users: the service stop and its sign stand where the rules have them',
+    `${on}: the service stop and its sign stand where the rules have them`,
   )
   side.update({ ...start, distance: patrols[0]?.distance ?? 0 }, far, place)
   check(
     patrols.every((patrol) =>
       Math.abs(patrol.distance - patrols[0].distance) >= 3200 ||
-      placed.some((p) => p.distance === patrol.distance && p.lateral === POST_LATERAL),
+      placed.some((p) => p.distance === patrol.distance && p.lateral === beside.post),
     ),
-    'road users: patrols hold station beyond the shoulder',
+    `${on}: patrols hold station beyond the shoulder`,
   )
 
   // Nothing of the stop reaches into the berth or the camera behind and above it.
@@ -162,8 +175,8 @@ function verifyRoadside(check: Check, place: Place, placed: { distance: number; 
     for (let i = 0; i < points.count; i++) if (room.containsPoint(at.fromBufferAttribute(points, i))) return true
     return false
   })
-  check(!blocked, 'road users: the berth and its camera are clear of the stop')
+  check(!blocked, `${on}: the berth and its camera are clear of the stop`)
   kit.dispose()
   side.dispose()
-  check(side.group.children.length === 0, 'road users: patrols and stops leave with the view')
+  check(side.group.children.length === 0, `${on}: patrols and stops leave with the view`)
 }

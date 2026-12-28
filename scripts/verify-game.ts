@@ -45,6 +45,7 @@ import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
 import { verifyHold } from './verify-hold'
 import { verifyRoadUsers } from './verify-road-users'
+import { verifyRoadDrawing } from './verify-road-drawing'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
@@ -2129,6 +2130,7 @@ verifyHighway(check)
 
 // Other vehicles in the 3D view.
 verifyRoadUsers(check)
+verifyRoadDrawing(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)

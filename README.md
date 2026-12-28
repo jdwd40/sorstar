@@ -76,6 +76,8 @@ Each world is one file in `highway/worlds/`, holding its place in the sky, what 
 
 Everything in the scene is placed by route distance through `roadPath.ts`. Other vehicles go in `HighwayScene.traffic`, positioned with `place`.
 
+How wide the road is, which side things stand and how high it runs come from `route.road` through `roadShape.ts`, for both views. On a keep-left road (`?expansion=on`) `roadMarks.ts` paints the arrows, `roadWorks.ts` builds tunnel mouths, crossing roads, slip roads and signs, and `RoadPlan.tsx` draws the simple view. Ports and roadside scenery are still built once, for the first road, and `reshape.ts` mirrors and fits them to the lanes there. `scripts/verify-road-drawing.ts` takes the largest hull past all of it on all 72 directions.
+
 ## Hangar
 
 The **Ship** tab opens on the ship in its bay. Drag it, or use the arrow keys, to turn it; pinch, or press + and −, to zoom. **Cutaway** opens its sides to show the works and every bay of the hold, filled or empty. Pressing a part, on the ship or in the list under it, shows what is fitted, its condition and what it can do. **Preview next level** shows the next shape of that part without buying it.
