@@ -17,6 +17,7 @@ import { RoadConditionsLine } from './RoadAhead'
 import PlanetVisual from '../ui/PlanetVisual'
 import { StatTile } from '../ui/StatusChip'
 import { IconBlocked, IconTravel } from '../ui/Icons'
+import RoadLabel from './cockpit/RoadLabel'
 
 interface BookingModalProps {
   game: GameState
@@ -83,6 +84,7 @@ export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }:
           <h2 id="booking-title" className="text-xl font-bold text-white">
             {byGate ? 'Take the hypergate' : 'Fly the highway'} to {dest.name}?
           </h2>
+          {!byGate && <RoadLabel fromId={game.planetId} toId={dest.id} />}
           <p className="text-sm text-slate-300">
             {byGate ? 'A toll, a short crossing, and you are there.' : 'Autopilot flies and docks. You can look away at any time.'}
           </p>
