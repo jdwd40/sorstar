@@ -49,7 +49,7 @@ export default function StartPage() {
     <Layout>
       <div className="flex flex-col items-center py-8 text-center">
         <IconMark className="mb-4 h-16 w-16 text-indigo-300 text-glow" />
-        <h1 className="mb-2 text-5xl font-black tracking-widest text-indigo-200 text-glow sm:text-6xl">
+        <h1 className="mb-2 text-5xl font-black tracking-widest text-indigo-200 text-glow max-[19.9em]:text-[length:15vw] max-[19.9em]:leading-tight sm:text-6xl">
           SORSTAR
         </h1>
         <p className="mb-8 max-w-xl text-lg text-slate-300">

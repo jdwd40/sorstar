@@ -113,15 +113,15 @@ export default function HoldStrip({ game, slim = false }: { game: GameState; sli
         }
       >
         <span className="flex items-center gap-1">
-          <IconCredits className="h-4 w-4 text-slate-400" />
+          <IconCredits className={`h-4 w-4 text-slate-400 ${slim ? '' : 'max-[19.9em]:hidden'}`} />
           <span className={`num font-bold ${short ? 'text-amber-300' : 'text-emerald-300'}`}>{cash}</span>
           {short && <span className="text-[11px] font-semibold text-amber-300">can’t buy here</span>}
         </span>
-        <span className={`text-slate-500 ${slim ? 'hidden sm:inline' : ''}`} aria-hidden="true">
+        <span className={`text-slate-500 ${slim ? 'hidden sm:inline' : 'max-[19.9em]:hidden'}`} aria-hidden="true">
           ·
         </span>
         <span className="flex items-center gap-1">
-          <IconCargo className="h-4 w-4 text-slate-400" />
+          <IconCargo className={`h-4 w-4 text-slate-400 ${slim ? '' : 'max-[19.9em]:hidden'}`} />
           <span className={`num font-bold ${full ? 'text-rose-300' : state === 'near-full' ? 'text-amber-300' : 'text-white'}`}>
             {slim ? `${fmt(Math.max(0, capacity - used))} bays free` : room}
           </span>

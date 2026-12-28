@@ -127,7 +127,7 @@ function ContractCard({
         {/* Where it goes is the first thing to read, so the world leads. */}
         <PlanetVisual planet={planet} size="md" className="m-1 shrink-0" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start justify-between gap-2 max-[19.9em]:flex-wrap">
             <div className="min-w-0">
               <div className="text-sm font-bold text-white">{title}</div>
               <div className="text-[11px] text-slate-500">{client}</div>

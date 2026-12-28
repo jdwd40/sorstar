@@ -196,12 +196,12 @@ export default function Layout({ children }: LayoutProps) {
   return (
     <div className="min-h-screen flex flex-col">
       <Starfield />
-      <div ref={head} className="sticky top-0 z-40">
+      <div ref={head} className={`sticky top-0 z-40 ${game?.journey ? '' : 'max-[19.9em]:relative'}`}>
         <SyncWarnings />
         <header className={`border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md ${game?.journey ? 'flight-head' : ''}`}>
           <div
             className={`mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 ${
-              game?.journey ? 'min-h-11 py-1' : 'min-h-14 py-2'
+              game?.journey ? 'min-h-11 py-1' : 'min-h-14 py-2 max-[19.9em]:gap-y-[4px] max-[19.9em]:px-[12px] max-[19.9em]:py-[6px]'
             }`}
           >
             <Link
