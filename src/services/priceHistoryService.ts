@@ -20,15 +20,17 @@ export function recordPrices(history: PriceHistory | undefined, day: number, bef
   for (const [planetId, record] of Object.entries(after)) {
     const market: Partial<Record<CommodityId, number[]>> = {}
     for (const id of Object.keys(record) as CommodityId[]) {
-      const past = kept[planetId]?.[id] ?? [before[planetId]?.[id]?.price ?? record[id].price]
-      market[id] = [...past, record[id].price].slice(-HISTORY_DAYS)
+      // A finished day keeps the price it closed at, after the day's own trades:
+      // that is the price "since yesterday" is measured from.
+      const earlier = kept[planetId]?.[id]?.slice(0, -1) ?? []
+      market[id] = [...earlier, before[planetId]?.[id]?.price ?? record[id].price, record[id].price].slice(-HISTORY_DAYS)
     }
     prices[planetId] = market
   }
   return { ...history, day: day + 1, prices }
 }
 
-/** A market's prices up to today, oldest first. Never empty: today's is always known. */
+/** A market's prices up to today, oldest first. The last is always the price now. */
 export function priceSeries(
   history: PriceHistory | undefined,
   day: number,
@@ -37,7 +39,7 @@ export function priceSeries(
   today: number,
 ): number[] {
   const past = history?.day === day ? history.prices[planetId]?.[commodityId] : undefined
-  return past?.length ? past : [today]
+  return [...(past?.slice(0, -1) ?? []), today]
 }
 
 /** What a stored history can be trusted for. What a later build added is carried along. */
