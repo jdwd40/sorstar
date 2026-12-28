@@ -4,6 +4,7 @@ import { COMMODITY_MAP, PLANET_MAP } from '../../data/gameData'
 import { activeContracts, describeContract } from '../../services/contractService'
 import { journeyRoute } from '../../services/journeyService'
 import { tripPlan, type FuelChoice } from '../../services/fuelService'
+import { PLANNED_STOP_MS } from '../../services/pumpService'
 import { tripFuel } from '../../services/travelService'
 import { rulesNow } from '../../utils/expansion'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
@@ -29,7 +30,7 @@ const Hint = ({ children }: { children: ReactNode }) => <span className="text-[1
  * it costs nothing.
  */
 export default function BookingModal({ game, dest, onCancel, onLaunch }: BookingModalProps) {
-  const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id })
+  const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id, rules: rulesNow })
   const trip = tripFuel(game, dest.id)
   // On the new rules the player says how much to take. Until they do, the plan does.
   const [choice, setChoice] = useState<FuelChoice>()
@@ -67,7 +68,7 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
       </div>
 
       <div className="mb-4 grid grid-cols-3 gap-2">
-        <StatTile label="Flight time" value={fmtClock(route.scheduledMs)} hint={<Hint>real minutes</Hint>} />
+        <StatTile label="Flight time" value={fmtClock(route.scheduledMs + (plan?.stops.length ?? 0) * PLANNED_STOP_MS)} hint={<Hint>real minutes</Hint>} />
         <StatTile label="Arrives" value={`Day ${fmt(arriveDay)}`} hint={<Hint>{fmt(route.distanceLy)} days on</Hint>} />
         <StatTile
           label="Fuel"

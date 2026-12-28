@@ -10,6 +10,7 @@ import {
   type Station,
   type StationService,
 } from '../../services/stationService'
+import { isPlanned } from '../../services/pumpService'
 import type { GameState, Journey } from '../../types/game'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 
@@ -27,7 +28,10 @@ const fmtAhead = (metres: number): string =>
   metres < 1000 ? `${Math.ceil(metres / 50) * 50} m` : `${(metres / 1000).toFixed(1)} km`
 
 const servicesOf = (station: Station): string =>
-  station.services.map((s, i) => (i === 0 ? SERVICE_NAME[s] : SERVICE_NAME[s].toLowerCase())).join(' and ')
+  station.services
+    .map((s, i) => (i === 0 ? SERVICE_NAME[s] : SERVICE_NAME[s].toLowerCase()))
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' and $1')
 
 const STAGE_TEXT: Partial<Record<ManoeuvreStage, string>> = {
   'lining-up': 'Moving over for the exit.',
@@ -120,7 +124,10 @@ export default function StationPanel(props: StationPanelProps) {
   const stations = stationsOn(route)
   const { roadside } = now
   const visiting = roadside?.owner === 'service' && roadside.owned
-  const requestedId = roadside?.exit?.requested ? roadside.exit.exitId : null
+  const booked = roadside?.exit?.requested ? roadside.exit.exitId : null
+  // A stop the fuel plan makes anyway: what the player can ask for there is to stay.
+  const planned = booked !== null && isPlanned(game, booked)
+  const requestedId = planned && !game.voyage?.fuel?.stay ? null : booked
 
   // Which stop was asked for, kept until it is behind the ship: long enough to say it was missed.
   const [askedId, setAskedId] = useState(requestedId)
@@ -184,7 +191,9 @@ export default function StationPanel(props: StationPanelProps) {
                   ? 'Moving over'
                   : requested
                     ? 'Exits on autopilot'
-                    : `Adds ${Math.ceil(DETOUR_MS / 5_000) * 5} s and your stay`}
+                    : planned
+                      ? 'Planned fuel stop: fills up and flies on'
+                      : `Adds ${Math.ceil(DETOUR_MS / 5_000) * 5} s and your stay`}
               </p>
             </div>
             {/* One button throughout, so a keyboard on it is not left behind when it changes its mind. */}
@@ -193,7 +202,7 @@ export default function StationPanel(props: StationPanelProps) {
               disabled={!requested && late}
               className={`${requested ? 'btn-ghost' : 'btn-primary'} min-h-11 shrink-0`}
             >
-              {requested ? 'Cancel stop' : late ? 'Too late' : 'Stop here'}
+              {requested ? (planned ? 'Do not stay' : 'Cancel stop') : late ? 'Too late' : planned ? 'Stay there' : 'Stop here'}
             </button>
           </div>
         ) : (
