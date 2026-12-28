@@ -13,7 +13,7 @@ export default function RescuePanel({ game, take }: { game: GameState; take: (of
       <h2 id="rescue-title" className="text-base font-bold text-white">
         Out of fuel
       </h2>
-      <p role="status">
+      <p>
         You are safe on the shoulder. Choose how to go on to {to}. You still dock on Day{' '}
         {fmt(game.journey.departureDay + game.journey.gameDays)}.
       </p>
@@ -26,13 +26,19 @@ export default function RescuePanel({ game, take }: { game: GameState; take: (of
           ) : (
             <li key={offer.kind} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/60 p-2">
               <div className="min-w-0">
-                <h3 className="font-semibold text-white">{offer.title}</h3>
+                <h3 id={`rescue-${offer.kind}`} className="font-semibold text-white">
+                  {offer.title}
+                </h3>
                 <p className="num text-xs text-slate-200">
                   {offer.where}. {fmtUnits(offer.units)} units, {offer.range.toFixed(1)} ly
                   {offer.enough ? ': enough to go on' : ': not enough to get there'}. About {fmt(Math.round(offer.waitMs / 1000))} s.
                 </p>
               </div>
-              <button onClick={() => take(offer)} className="btn-primary num min-h-11 shrink-0 !px-3 text-sm">
+              <button
+                id={`rescue-${offer.kind}-take`}
+                aria-labelledby={`rescue-${offer.kind} rescue-${offer.kind}-take`}
+                onClick={() => take(offer)}
+                className="btn-primary num min-h-11 shrink-0 !px-3 text-sm">
                 {offer.price === 0
                   ? 'Use it'
                   : offer.owed === 0

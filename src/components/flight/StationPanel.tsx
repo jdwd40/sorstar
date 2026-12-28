@@ -92,7 +92,7 @@ function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProp
               ['Docks in', fmtClock(now.remainingMs)],
             ].map(([label, value]) => (
               <div key={label} className="rounded-lg border border-slate-600/60 px-1 py-1.5">
-                <dt className="text-[11px] text-slate-300">{label}</dt>
+                <dt className="text-[0.6875rem] text-slate-300">{label}</dt>
                 <dd className="num font-semibold text-white">{value}</dd>
               </div>
             ))}
@@ -203,7 +203,7 @@ export default function StationPanel(props: StationPanelProps) {
         </p>
         {ahead ? (
           <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 text-[13px] leading-snug text-slate-200">
+            <div className="min-w-0 text-[0.8125rem] leading-snug text-slate-200">
               <p>{servicesOf(station)}</p>
               {pumpPrice && <p className="num text-amber-200">Fuel {pumpPrice} a unit</p>}
               <p className="num text-xs text-slate-300">

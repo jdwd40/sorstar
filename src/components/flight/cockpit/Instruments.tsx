@@ -50,7 +50,7 @@ export interface InstrumentsProps {
 
 /** Heights the cab allows: 100 px from 640 px wide, 125 px on a phone. */
 const PANEL = 'cockpit-gauge relative min-w-0 rounded-lg border border-[#334155] bg-[#0b1220] px-2 py-0.5 sm:px-2.5 sm:py-1.5'
-const LABEL = 'whitespace-nowrap text-[10px] font-semibold uppercase leading-[0.875rem] tracking-[0.12em] text-slate-300 sm:leading-4'
+const LABEL = 'whitespace-nowrap text-[0.625rem] font-semibold uppercase leading-[0.875rem] tracking-[0.12em] text-slate-300 sm:leading-4'
 
 /** Ticks round three quarters of a circle, lit up to the needle. */
 function Dial({ speed }: { speed: SpeedReading }) {
@@ -81,7 +81,7 @@ function Speed({ speed }: { speed: SpeedReading }) {
   const over = speed.over > 0
   const limit = (
     <span
-      className={`num whitespace-nowrap rounded-full px-1.5 text-[10px] font-bold uppercase leading-3 tracking-wider sm:leading-4 ${
+      className={`num whitespace-nowrap rounded-full px-1.5 text-[0.625rem] font-bold uppercase leading-3 tracking-wider sm:leading-4 ${
         // Over the limit the badge changes shape as well as colour, and the line under it says so.
         over ? 'border border-dashed border-slate-950 bg-amber-300 text-slate-950 outline outline-1 outline-amber-300' : 'border border-amber-300/60 text-amber-200'
       }`}
@@ -95,7 +95,7 @@ function Speed({ speed }: { speed: SpeedReading }) {
   const brief = over ? `▲ +${fmt(speed.over)}` : speed.lower ? `▼${fmt(speed.lower.limit)} ${roadBrief(speed.lower.metres)}` : ''
   return (
     <div
-      className={`cockpit-speed relative order-1 min-w-0 rounded-lg border px-2 py-0.5 sm:order-3 sm:h-[100px] sm:w-[100px] sm:rounded-full sm:border-0 sm:p-0 ${
+      className={`cockpit-speed relative order-1 min-w-0 rounded-lg border px-2 py-0.5 sm:order-3 sm:h-[6.25rem] sm:w-[6.25rem] sm:rounded-full sm:border-0 sm:p-0 ${
         over ? 'border-amber-300 bg-amber-950/50' : 'border-[#334155] bg-[#0b1220]'
       }`}
     >
@@ -113,11 +113,11 @@ function Speed({ speed }: { speed: SpeedReading }) {
             <span className="sr-only">Speed </span>
             {fmt(speed.speed)}
           </span>
-          <span className="text-[10px] font-semibold leading-3 text-slate-300 sm:text-xs sm:leading-3">m/s</span>
-          <span className="num ml-auto whitespace-nowrap text-[10px] font-semibold text-amber-200 sm:hidden">{brief}</span>
+          <span className="text-[0.625rem] font-semibold leading-3 text-slate-300 sm:text-xs sm:leading-3">m/s</span>
+          <span className="num ml-auto whitespace-nowrap text-[0.625rem] font-semibold text-amber-200 sm:hidden">{brief}</span>
         </div>
         <div className="mt-0.5 hidden leading-none sm:block">{limit}</div>
-        <p className="num hidden h-3 text-[9px] font-semibold leading-3 text-amber-200 sm:block">{notice}</p>
+        <p className="num hidden h-3 text-[0.5625rem] font-semibold leading-3 text-amber-200 sm:block">{notice}</p>
       </div>
     </div>
   )
@@ -143,7 +143,7 @@ function Eta({ eta, day }: { eta: EtaReading; day: number }) {
         <div className={`num font-black ${eta.kind === 'paused' ? 'text-slate-400' : 'text-white'} ${words ? 'text-xl leading-7 sm:text-2xl sm:leading-10' : 'text-2xl leading-7 sm:text-3xl sm:leading-9 lg:text-4xl lg:leading-10'}`}>
           <span className="inline-block sm:min-w-[4ch]">{big}</span>
         </div>
-        <div className="num whitespace-nowrap text-[11px] font-semibold leading-4 text-slate-200 sm:hidden">{brief}</div>
+        <div className="num whitespace-nowrap text-[0.6875rem] font-semibold leading-4 text-slate-200 sm:hidden">{brief}</div>
         <div className="num hidden truncate text-xs font-semibold leading-4 text-slate-200 sm:block sm:whitespace-normal lg:whitespace-nowrap" title={small}>
           {small}
         </div>
@@ -178,7 +178,7 @@ function Fuel({ fuel, metered }: { fuel: FuelReading | null; metered: boolean })
       <div className="flex items-baseline justify-between gap-1 sm:block lg:flex">
         <span className={`${LABEL} sm:block lg:inline`}>Ship fuel</span>
         <span className="num whitespace-nowrap text-xs leading-[0.875rem] text-slate-200 sm:text-sm sm:leading-6">
-          <strong className="text-[13px] font-black text-white sm:text-xl">{fmtUnits(fuel.aboard)}</strong> / {fmt(fuel.capacity)}
+          <strong className="text-[0.8125rem] font-black text-white sm:text-xl">{fmtUnits(fuel.aboard)}</strong> / {fmt(fuel.capacity)}
           <span className="hidden lg:inline"> units</span>
         </span>
       </div>
@@ -195,7 +195,7 @@ function Fuel({ fuel, metered }: { fuel: FuelReading | null; metered: boolean })
           <span key={n} className={`flex-1 rounded-[1px] ${n < fuel.lit ? (warn ? 'bg-amber-300' : 'bg-cyan-300') : 'bg-slate-700'}`} />
         ))}
       </div>
-      <div className={`num h-4 truncate text-[11px] font-semibold leading-4 sm:mt-1 sm:h-auto sm:whitespace-normal sm:leading-[0.875rem] lg:h-4 lg:truncate lg:text-xs lg:leading-4 ${warn ? 'text-amber-200' : 'text-cyan-200'}`}>
+      <div className={`num h-4 truncate text-[0.6875rem] font-semibold leading-4 sm:mt-1 sm:h-auto sm:whitespace-normal sm:leading-[0.875rem] lg:h-4 lg:truncate lg:text-xs lg:leading-4 ${warn ? 'text-amber-200' : 'text-cyan-200'}`}>
         {warn && <span aria-hidden="true">▲ </span>}
         {note}
       </div>
@@ -207,7 +207,7 @@ function Goods({ hold, icons, onMore, open, listId, className }: { hold: CargoRe
   if (hold.lines.length === 0) return <p className={`${className} text-sm font-semibold leading-5 text-slate-200 sm:text-base`}>Empty</p>
   const two = hold.columns === 2
   return (
-    <ul className={`${className} grid gap-x-2 ${two ? 'grid-cols-2 text-[11px] leading-[0.875rem] sm:text-xs sm:leading-[1.15rem]' : 'grid-cols-1 text-xs leading-[0.875rem] sm:text-sm sm:leading-[1.15rem]'}`}>
+    <ul className={`${className} grid gap-x-2 ${two ? 'grid-cols-2 text-[0.6875rem] leading-[0.875rem] sm:text-xs sm:leading-[1.15rem]' : 'grid-cols-1 text-xs leading-[0.875rem] sm:text-sm sm:leading-[1.15rem]'}`}>
       {hold.shown.map((line) => (
         <li key={line.id} className="flex min-w-0 items-baseline justify-between gap-1">
           <span className="min-w-0 truncate font-semibold text-white" title={line.name}>
@@ -259,7 +259,7 @@ const CargoList = memo(function CargoList({ cargo, capacity }: Pick<InstrumentsP
     <div ref={box} className={`${PANEL} order-3 sm:order-1`}>
       <div className="flex items-baseline justify-between gap-1">
         <span className={LABEL}>Cargo</span>
-        <span className="num whitespace-nowrap text-[11px] font-bold leading-4 text-cyan-200 sm:text-xs">
+        <span className="num whitespace-nowrap text-[0.6875rem] font-bold leading-4 text-cyan-200 sm:text-xs">
           {fmt(all.used)} / {fmt(all.capacity)}
           <span className="sr-only"> bays used</span>
           <span className="font-semibold text-slate-300 sm:hidden lg:inline"> · {all.used > all.capacity ? `${fmt(all.used - all.capacity)} over` : `${fmt(all.free)} free`}</span>

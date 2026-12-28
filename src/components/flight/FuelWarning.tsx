@@ -11,13 +11,13 @@ interface FuelWarningProps {
   approve: (stop: FuelStop) => void
 }
 
-/** Says when the fuel will not last, what slowing down would do, and what a stop would cost. Quiet otherwise. */
+/** Says when the fuel will not last, what slowing down would do, and what a stop would cost. Quiet otherwise. The warning strip announces it: these figures move all the time. */
 export default function FuelWarning({ game, now, approve }: FuelWarningProps) {
   const outlook = outlookNow(game, now)
   if (!outlook?.warning) return null
   const { stop } = outlook
   return (
-    <div role="status" className="rounded-lg border border-amber-400/40 bg-amber-950/40 p-3 text-sm text-amber-100">
+    <div className="rounded-lg border border-amber-400/40 bg-amber-950/40 p-3 text-sm text-amber-100">
       {outlook.warning === 'slow-down' ? (
         <p>
           At this speed your fuel lasts {ly(outlook.atSpeed)} of the {ly(outlook.toGo)} to go. Slow to {fmt(CRUISE_SPEED)} m/s, or hand back

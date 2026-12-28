@@ -68,7 +68,7 @@ export default function FlightStage({ view, outside, ...props }: StageProps) {
             e.currentTarget.closest<HTMLElement>('.flight-deck')?.focus({ preventScroll: true })
             view.to3d?.()
           }}
-          className="absolute left-2 top-2 z-10 min-h-11 min-w-11 rounded-lg border border-cyan-300 bg-slate-950/90 px-3 text-sm font-semibold text-cyan-100 hover:bg-slate-800"
+          className="cab-3d absolute left-2 top-2 z-10 min-h-[44px] min-w-[44px] rounded-lg border border-cyan-300 bg-slate-950/90 px-3 text-sm font-semibold text-cyan-100 hover:bg-slate-800"
         >
           3D view
         </button>

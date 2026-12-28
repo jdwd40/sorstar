@@ -58,7 +58,7 @@ export default function CabSheet({ id, label, hint, lit = false, title, children
         className={`btn-ghost min-h-12 !px-1 text-sm leading-tight ${lit ? '!bg-amber-300 !text-slate-950' : ''}`}
       >
         {label}
-        {hint && <span className="num block text-[11px] font-normal">{hint}</span>}
+        {hint && <span className="num block text-[0.6875rem] font-normal">{hint}</span>}
       </button>
       {open && (
         <div ref={sheet} id={id} role="dialog" aria-label={title} tabIndex={-1} className="cab-sheet space-y-2 text-sm outline-none">
