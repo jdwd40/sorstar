@@ -221,7 +221,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
           </div>
         )}
 
-        <div className="table-wrap mt-4 -mx-4 px-4 sm:mx-0 sm:px-0">
+        <div className="table-wrap relative mt-4 -mx-4 px-4 sm:mx-0 sm:px-0">
           <table className="w-full text-sm sm:min-w-[34rem]">
             <thead>
               <tr className="table-head">
