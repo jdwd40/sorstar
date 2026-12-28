@@ -25,8 +25,9 @@ import { Cockpit } from './fuzz-flight-adapter'
  * rough: hands off with reloads, pauses, hidden tabs and service stops.
  * chaos: rough, plus a wild pilot who speeds and weaves.
  * stop:  steady, with a service stop asked for where the road has one.
+ * reload: steady, closed and opened again along the way. Same result as steady.
  */
-type Mode = 'steady' | 'bare' | 'rough' | 'chaos' | 'stop'
+type Mode = 'steady' | 'bare' | 'rough' | 'chaos' | 'stop' | 'reload'
 
 interface Case {
   from: string
@@ -48,6 +49,7 @@ interface Result {
 
 /** What the interruptions actually did, over the whole run. */
 const did = { reload: 0, pause: 0, hidden: 0, manual: 0 }
+const setBack = { count: 0, most: 0 }
 
 /** How far flight time through traffic may move with the frame rate. */
 const TRAFFIC_TOLERANCE_MS = 5_000
@@ -138,6 +140,28 @@ async function fly(c: Case): Promise<Result> {
     }
   }
 
+  /** Closes the tab, waits, and opens the save again. The ship must not be further back. */
+  const reopen = async (gap: number) => {
+    did.reload++
+    trace(`reload ${(gap / 1000).toFixed(1)}s from ${tab.session.game!.journey!.flight.distance.toFixed(0)} m at ${tab.session.game!.journey!.flight.speed.toFixed(0)} m/s pace ${tab.session.game!.journey!.flight.pace.toFixed(2)}; saved ${browser.stored.journey!.flight.distance.toFixed(0)} m, ${((browser.now - browser.stored.journey!.checkpointAt) / 1000).toFixed(1)}s old`)
+    const distance = tab.session.game!.journey!.flight.distance
+    const savedFirst = r() < 0.5
+    if (savedFirst) tab.session.handOver()
+    browser.now += gap
+    tab = await browser.tab()
+    tabs.push(tab)
+    cockpit = new Cockpit(tab, traffic)
+    const after = tab.session.game!.journey?.flight.distance
+    if (after === undefined || after >= distance - 1) return
+    // A tab that died without saving replays at most one checkpoint at timetable
+    // pace, so a ship that was catching up comes back a little short. Noted, not failed.
+    if (savedFirst) fail(`reload put the ship back ${(distance - after).toFixed(0)} m after saving on closing`)
+    else {
+      setBack.count++
+      setBack.most = Math.max(setBack.most, distance - after)
+    }
+  }
+
   while (tab.session.game!.journey && browser.now < deadline) {
     const ms = c.step || Math.round(8 + r() * r() * 400)
     cockpit.frame(ms)
@@ -167,6 +191,7 @@ async function fly(c: Case): Promise<Result> {
       money()
       tab.session.leaveStation()
     }
+    if (c.mode === 'reload' && tab.session.game!.journey && r() < ms / 30_000) await reopen(Math.round(500 + r() * r() * 600_000))
     if (!rough || !tab.session.game!.journey) continue
     const call = radioCall(tab.game)
     if (call && r() < 0.01) tab.session.answerCall(call.id, false)
@@ -175,18 +200,12 @@ async function fly(c: Case): Promise<Result> {
     if (r() < ms / 30_000) {
       const what = r()
       const gap = Math.round(500 + r() * r() * 600_000)
-      trace(`${what < 0.3 ? 'reload' : what < 0.55 ? 'pause' : what < 0.8 ? 'hidden tab' : 'other'} ${(gap / 1000).toFixed(1)}s`)
-      if (what < 0.3) did.reload++
-      else if (what < 0.55) did.pause++
+      if (what >= 0.3) trace(`${what < 0.55 ? 'pause' : what < 0.8 ? 'hidden tab' : 'other'} ${(gap / 1000).toFixed(1)}s`)
+      if (what < 0.55) did.pause++
       else if (what < 0.8) did.hidden++
-      else if (c.mode === 'chaos') did.manual++
-      if (what < 0.3) {
-        if (r() < 0.5) tab.session.handOver()
-        browser.now += gap
-        tab = await browser.tab()
-        tabs.push(tab)
-        cockpit = new Cockpit(tab, traffic)
-      } else if (what < 0.55) {
+      else if (what >= 0.8 && c.mode === 'chaos') did.manual++
+      if (what < 0.3) await reopen(gap)
+      else if (what < 0.55) {
         tab.session.setJourneyPaused(true)
         const at = tab.session.game!.journey?.flight.elapsedMs
         browser.now += gap
@@ -284,6 +303,10 @@ async function main(): Promise<void> {
           const results = []
           for (const step of steps) results.push(await at(mode, step))
           const [first] = results
+          if (mode === 'steady') {
+            const reloaded = await at('reload', 250)
+            if (reloaded.money !== first.money) failures.push(`${from}:${to} mode=reload seed=${seed} step=250: different result after reload ${reloaded.money} / ${first.money}`)
+          }
           results.slice(1).forEach((other, i) => {
             const name = `${from}:${to} mode=${mode} seed=${seed} step=${steps[i + 1]} against step=${steps[0]}`
             if (other.money !== first.money) failures.push(`${name}: different result ${other.money} / ${first.money}`)
@@ -308,6 +331,7 @@ async function main(): Promise<void> {
   for (const line of failures.slice(0, Number(arg('show') ?? 60))) console.log(`FAIL ${line}`)
   console.log(`${flights} flights, ${failures.length} failures. Stops served ${stops}, fines ${fines} cr, widest flight-time spread between frame rates ${(spread / 1000).toFixed(2)} s.`)
   console.log(`Interruptions: ${did.reload} reloads, ${did.pause} pauses, ${did.hidden} hidden tabs, ${did.manual} or more takeovers by hand.`)
+  console.log(`Note: ${setBack.count} reloads without a save brought the ship back short, by at most ${setBack.most.toFixed(0)} m.`)
   process.exit(failures.length === 0 ? 0 : 1)
 }
 
