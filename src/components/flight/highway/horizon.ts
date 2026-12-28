@@ -8,6 +8,8 @@ import {
   LinearMipmapLinearFilter,
   Mesh,
   NoColorSpace,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   RepeatWrapping,
   ShaderMaterial,
   SphereGeometry,
@@ -162,6 +164,9 @@ export class Horizon {
           // Drawn with what is solid, before the road, and over any world whatever its distance;
           // it then hides the stars and the rings of a world that are drawn later.
           blending: CustomBlending,
+          // The picture stays solid at their soft edges, or the page behind would show through.
+          blendSrcAlpha: OneFactor,
+          blendDstAlpha: OneMinusSrcAlphaFactor,
           depthFunc: AlwaysDepth,
         }),
       )
