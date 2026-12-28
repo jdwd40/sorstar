@@ -3,7 +3,7 @@
  * Run as part of `npm run verify`.
  */
 import { PLANETS } from '../src/data/gameData'
-import { PUMP_MS, isManoeuvreStop, manoeuvreStopId } from '../src/flight'
+import { PUMP_MS, isManoeuvreStop, manoeuvreStopId, routeConditions } from '../src/flight'
 import { canFlyManually, NOTHING_HELD, press, steerOn } from '../src/flight/manual'
 import { SPECIAL_MS, buyCounterOffer, counterOffers, type CounterKind } from '../src/services/counterService'
 import { fuelOutlook } from '../src/services/fuelRescueService'
@@ -99,10 +99,13 @@ function verifyPlanned(check: Check): void {
   const hidden = syncJourney(booked, START + 20 * 60_000)
   const direct = syncJourney(book({ ...start, ship: { ...start.ship, tankUnits: 60 } }, 'telos'), START + 20 * 60_000)
   const extra = flown.ms - journeyRoute(booked.journey!).scheduledMs
+  const worstS = routeConditions(journeyRoute(booked.journey!), booked.journey!.seed).delayS[1]
   check(
     hidden.arrival !== undefined && hidden.state.credits === flown.state.credits && near(tankOf(hidden.state.ship), tankOf(flown.state.ship)) &&
-      pumped(hidden.state) === 1 && pumped(direct.state) === 0 && Math.abs(extra - PLANNED_STOP_MS) < 1_500,
-    `pumps: with the page hidden the whole way the stop is made and paid for the same, and it adds ${(extra / 1000).toFixed(1)} s`,
+      pumped(hidden.state) === 1 && pumped(direct.state) === 0 && extra >= 0 && extra <= PLANNED_STOP_MS + worstS * 1000,
+    // Time nobody watches is flown through traffic now (#49), so the trip is no longer the timetable plus the stop to the second:
+    // the ship is behind a hauler before and after it, and catches the same one up again. Measured: 325.5 s with the stop, 325.1 s without.
+    `pumps: with the page hidden the whole way the stop is made and paid for the same, and the trip is ${(extra / 1000).toFixed(1)} s over the timetable: inside the ${(PLANNED_STOP_MS / 1000).toFixed(1)} s stop and the ${worstS} s the board allowed for traffic`,
   )
 
   // Saved and loaded at every point of the visit, one at a time and all together.
