@@ -364,8 +364,12 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
                         {eventScale !== 1 && <EventMoveBadge scale={eventScale} title="A market event is moving this price" />}
                       </div>
                       <div className="num text-[11px] text-slate-400">
-                        {fmt(listing?.stock ?? 0)} in stock · <span className={owned ? 'font-bold text-cyan-200' : ''}>{fmt(owned)} held</span>
-                        {owned > 0 && row.basis !== undefined && ` at ${fmtMoney(row.basis)}`}
+                        {fmt(listing?.stock ?? 0)} in stock
+                        {/* Its own line from the start, so a first purchase does not move Buy and Sell. */}
+                        <span className="block">
+                          <span className={owned ? 'font-bold text-cyan-200' : ''}>{fmt(owned)} held</span>
+                          {owned > 0 && row.basis !== undefined && ` at ${fmtMoney(row.basis)}`}
+                        </span>
                       </div>
                     </div>
                     <div className="text-right">
