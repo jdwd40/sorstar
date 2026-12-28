@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import RoadView from '../RoadView'
 import { STAGE_BOX, type FlightViewProps } from '../flightView'
-import { journeyPatrols } from '../../../services/patrolService'
+import { journeyEnforcement, journeyPatrols } from '../../../services/patrolService'
 import { stationsOn } from '../../../services/stationService'
 import { routeConditions } from '../../../flight'
 import { blinkAt } from '../blink'
@@ -11,6 +11,7 @@ import { Roadside } from './roadside'
 import { RoadHazards } from './roadHazards'
 import { HighwayScene, type CameraMode } from './scene'
 import { Fleet } from './vehicles'
+import { SpeedCameras } from './speedCameras'
 import { readViewPrefs, writeViewPrefs, type ViewPrefs } from './viewPrefs'
 
 const TURN: Record<string, [number, number]> = {
@@ -73,6 +74,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
     let made: HighwayScene | null = null
     let fleet: Fleet | null = null
     let roadside: Roadside | null = null
+    let watching: SpeedCameras | null = null
     let hazards: RoadHazards | null = null
     // Traffic is a new list each time it moves, which it does even while we are stopped.
     let seen = traffic.current
@@ -117,6 +119,8 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       // The same conditions the traffic was given: both come from the journey's seed.
       const ahead = (hazards = new RoadHazards(route, road.path, routeConditions(route, seed)))
       road.traffic.add(cars.group, sides.group, ahead.group)
+      const lenses = (watching = new SpeedCameras(route, road.path, journeyEnforcement(route, { seed }).cameras))
+      road.traffic.add(lenses.group)
       const place = road.place.bind(road)
       road.beforeRender = (camera) => {
         const now = readout.current
@@ -125,6 +129,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
         cars.update([...(traffic.current ?? []), ...yardsNear(route, now)], camera, place, blink)
         sides.update(now, camera, place)
         ahead.update(now.distance, now.elapsedMs, place, blink)
+        lenses.update(now.distance, place)
       }
       fit()
       watcher.observe(holder)
@@ -152,6 +157,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       canvas.removeEventListener('webglcontextlost', lost)
       fleet?.dispose()
       roadside?.dispose()
+      watching?.dispose()
       hazards?.dispose()
       others.current = null
       made?.dispose()

@@ -23,6 +23,8 @@ import EngineVolume from './EngineVolume'
 import FlightStage from './FlightStage'
 import ManualControls from './ManualControls'
 import PatrolPanel from './PatrolPanel'
+import { cameraSigns } from '../../flight'
+import { journeyEnforcement } from '../../services/patrolService'
 import RoadAhead from './RoadAhead'
 import { useHelm, type HelmControls } from './useHelm'
 import { useEngineSound } from './useEngineSound'
@@ -262,7 +264,7 @@ export default function FlightDeck({
         </div>
       </div>
 
-      <PatrolPanel route={route} now={now} paused={paused} />
+      <PatrolPanel route={route} now={now} paused={paused} cameras={cameraSigns(journeyEnforcement(route, journey).cameras)} />
 
       {/* Under the controls while there are any, so they stay put; the berth goes above what is left of them. */}
       {visiting && stops?.(now)}

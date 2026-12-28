@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
-import type { FlightReadout, FlightRoute, RoadsideReadout } from '../../flight'
-import { measured } from '../../services/patrolService'
+import type { CameraSign, FlightReadout, FlightRoute, RoadsideReadout } from '../../flight'
+import { issuer, measured } from '../../services/patrolService'
 import { fmt, fmtMoney } from '../../utils/format'
 
 interface PatrolPanelProps {
   route: FlightRoute
+  /** Signs for the fixed cameras on this journey. */
+  cameras?: readonly CameraSign[]
   now: FlightReadout
   paused: boolean
 }
@@ -21,8 +23,16 @@ interface Sign {
 }
 
 /** The one thing the road has to say now: a patrol first, then a change of limit. */
-function signFor(route: FlightRoute, now: FlightReadout, roadside: RoadsideReadout): Sign {
+function signFor(route: FlightRoute, now: FlightReadout, roadside: RoadsideReadout, signs: readonly CameraSign[]): Sign {
   const { patrolAhead } = roadside
+  const camera = signs.find((s) => now.distance >= s.distance && now.distance < s.cameraAt)
+  if (camera) {
+    return {
+      text: `Speed camera in ${fmtAhead(camera.cameraAt - now.distance)}`,
+      said: `Speed camera ahead. The limit is ${now.speedLimit}.`,
+      tone: 'notice',
+    }
+  }
   if (patrolAhead) {
     const { patrol, distanceAhead } = patrolAhead
     if (now.distance >= patrol.from) {
@@ -43,6 +53,8 @@ function signFor(route: FlightRoute, now: FlightReadout, roadside: RoadsideReado
   }
   return { text: 'No patrol in sight', said: '', tone: 'plain' }
 }
+
+const OFFENCE_TEXT = { clearance: 'Passing too close', weaving: 'Weaving through traffic', 'passed-left': 'Overtaking on the left' }
 
 const STAGE_TEXT: Partial<Record<NonNullable<RoadsideReadout['stage']>, string>> = {
   'lining-up': 'The patrol is guiding you to the shoulder. There is nothing you need to do.',
@@ -71,12 +83,14 @@ function PullOver({ roadside, paused }: { roadside: RoadsideReadout; paused: boo
       className="space-y-2 rounded-lg border border-sky-300/50 bg-sky-950/80 p-3 text-sm text-slate-100"
     >
       <h2 id="patrol-title" className="font-bold text-white">
-        Space Patrol: pulled over{caught && ' for speeding'}
+        Space Patrol: pulled over{caught && (caught.kind && caught.kind !== 'speed' ? '' : ' for speeding')}
       </h2>
       {caught && (
         <dl className="space-y-0.5">
           <Row label="Measured speed">{fmt(Math.round(caught.speed))} m/s</Row>
           <Row label="Speed limit">{fmt(caught.speedLimit)} m/s</Row>
+          {caught.kind && caught.kind !== 'speed' && <Row label="Recorded">{OFFENCE_TEXT[caught.kind]}</Row>}
+          {caught.gap !== undefined && <Row label="Room given">{caught.gap} m</Row>}
           {receipt && <Row label="Fine">{receipt.charged > 0 ? fmtMoney(receipt.charged) : 'Warning only'}</Row>}
         </dl>
       )}
@@ -113,19 +127,20 @@ function announcement(roadside: RoadsideReadout): string {
  * thumb when a patrol comes into view. The taller card only replaces it once the
  * patrol has the ship and the controls under it are gone.
  */
-export default function PatrolPanel({ route, now, paused }: PatrolPanelProps) {
+export default function PatrolPanel({ route, now, paused, cameras = [] }: PatrolPanelProps) {
   const { roadside } = now
   if (!roadside || now.docked) return null
   const pulledOver = roadside.owner === 'patrol' && roadside.owned
   const { warning } = roadside
-  const sign = signFor(route, now, roadside)
+  const sign = signFor(route, now, roadside, cameras)
+  const posted = roadside.receipts.filter((r) => r.at === 'camera' || r.at === 'radar').slice(-1)[0]
   const paid = roadside.receipts.reduce((sum, r) => sum + r.charged, 0)
 
   return (
     <div>
       <p role="alert" className="sr-only">
         {pulledOver
-          ? 'Pulled over for speeding. The patrol has the ship.'
+          ? 'Pulled over. The patrol has the ship.'
           : warning && `Patrol is timing you. Slow to ${warning.speedLimit}.`}
       </p>
       <p role="status" className="sr-only">
@@ -148,7 +163,9 @@ export default function PatrolPanel({ route, now, paused }: PatrolPanelProps) {
           <span className="min-w-0">
             {warning ? `Patrol is timing you. Slow to ${fmt(warning.speedLimit)}` : sign.text}
             {!warning && sign.tone === 'plain' && paid > 0 && (
-              <span className="num block text-xs">Fined {fmtMoney(paid)} on this trip</span>
+              <span className="num block text-xs">
+                Fined {fmtMoney(paid)} on this trip{posted && `: ${issuer(posted).toLowerCase()} read ${measured(posted)}`}
+              </span>
             )}
           </span>
           <span className="num shrink-0 text-right">

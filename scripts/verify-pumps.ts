@@ -55,7 +55,8 @@ function fly(booked: GameState, frame = 50, each?: (s: GameState, now: number) =
   throw new Error('it never docked')
 }
 
-const spent = (s: GameState): number => -s.ledger.entries.reduce((sum, e) => sum + e.amount, 0)
+// Fines are receipts too (#52), and are counted as the harness sees them.
+const spent = (s: GameState): number => -s.ledger.entries.reduce((sum, e) => sum + (e.kind === 'fine' ? 0 : e.amount), 0)
 const pumped = (s: GameState): number => s.ledger.entries.filter((e) => e.id.includes('/planned-fuel#')).length
 
 /** Bought, burned and left agree, and the credits with the receipts. */

@@ -3,7 +3,7 @@ import { PLANET_MAP } from '../../data/gameData'
 import { routeConditions, segmentAt } from '../../flight'
 import PlanetVisual from '../ui/PlanetVisual'
 import type { FlightViewProps } from './flightView'
-import { journeyPatrols } from '../../services/patrolService'
+import { journeyEnforcement, journeyPatrols } from '../../services/patrolService'
 import RoadPlan from './RoadPlan'
 import RoadTraffic from './RoadTraffic'
 import Roadside from './Roadside'
@@ -88,6 +88,7 @@ export default function RoadView({ journey, route, readout, traffic }: Omit<Flig
         <Roadside
           route={route}
           patrols={journeyPatrols(route, journey)}
+          cameras={journeyEnforcement(route, journey).cameras}
           readout={readout}
           roadScale={ROAD_SCALE}
           laneScale={LANE_SCALE}
