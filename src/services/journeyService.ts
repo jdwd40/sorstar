@@ -1,9 +1,11 @@
-import type { GameState, Journey, RadioAnswer, Rules, Ship, Voyage, VoyageFuel } from '../types/game'
+import type { GameState, Journey, RadioAnswer, RecoveryReport, Rules, Ship, Voyage, VoyageFuel } from '../types/game'
 import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import {
   CRUISE_LIMIT,
   CRUISE_SPEED,
   MAX_PACE,
+  RECOVERY_MS,
+  SLIDE_MS,
   TRAFFIC_GAP_MS,
   advanceFlight,
   advanceRoadside,
@@ -19,11 +21,15 @@ import {
   readRoadside,
   restoreFlight,
   restoreRoadside,
+  slideAt,
   type FlightInput,
   type FlightReadout,
   type FlightRoute,
   type Neighbours,
   type RoadsideEvent,
+  closuresNow,
+  routeConditions,
+  type LaneClosure,
 } from '../flight'
 import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
@@ -36,13 +42,18 @@ import {
   cleanVoyageFuel,
   effortLimit,
   fuelOf,
+  glided,
   readFuel,
   stopsReserved,
+  plannedFills,
+  tankMetres,
   tripPlan,
   withFuel,
   withTank,
   type FuelChoice,
 } from './fuelService'
+import { cleanIncident, incidentUnderWay, sceneOf } from './incidentService'
+import { recover, skipRecovery } from './recoveryService'
 import { ledgerId, settle, tripEntries } from './ledgerService'
 import { PLANNED_STOP_MS, itineraryOf, servePlan, stopsLeft } from './pumpService'
 import { engineRating, engineSpec } from './shipService'
@@ -63,12 +74,6 @@ import { arrive, cannotLeave, depart, flightReserve, type TravelResult } from '.
  * device, a frozen tab - nobody was steering, so the autopilot flew it.
  */
 export const MANUAL_GAP_MS = 2_000
-
-/** Whether a pilot may burn what the ship needs to reach port. Not until there is help for a dry tank (#51). */
-const PILOT_MAY_RUN_DRY = false
-
-/** Spare fuel below which a pilot is told the ship is saving it. */
-const SAVING_UNITS = 0.25
 
 /** A sanity bound on booked days read from a save. The longest trip is 9 ly. */
 const MAX_GAME_DAYS = 60
@@ -218,6 +223,17 @@ function meteredSummary(
   }
 }
 
+/** The last trip asked about: a screen asks a hundred times a second, and the answer never changes. */
+let lastClosures: { route: FlightRoute; seed: number; closures: LaneClosure[] } | null = null
+
+/** The lanes shut on this trip, for as long as it takes. */
+function journeyClosures(route: FlightRoute, { seed }: Journey): LaneClosure[] {
+  if (lastClosures?.route !== route || lastClosures.seed !== seed) {
+    lastClosures = { route, seed, closures: closuresNow(routeConditions(route, seed).events, 0) }
+  }
+  return lastClosures.closures
+}
+
 /** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
 function throughWorn(input: FlightInput, ship: Ship, pace: number): FlightInput {
   const asked = throughEngine(input, engineSpec(ship))
@@ -242,16 +258,18 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
   // Fields this build does not know are a later one's, and are handed on.
-  const { tripId, rules, reserved, fuel, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  const { tripId, rules, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
   const metered = cleanVoyageFuel(fuel)
+  const crash = cleanIncident(incident, journeyId)
   return {
     ...later,
     tripId,
     rules,
     ...(planned === undefined ? {} : { reserved: planned }),
     ...(metered ? { fuel: metered } : {}),
+    ...(crash ? { incident: crash } : {}),
   }
 }
 
@@ -291,6 +309,7 @@ export function syncJourney(
   const route = journeyRoute(journey)
   const known = journey.checkpointAt > 0
   const elapsed = known && !journey.paused ? Math.max(0, now - journey.checkpointAt) : 0
+  if (incidentUnderWay(state)) return syncRecovery(state, journey, route, now, elapsed)
   // Leaving port, the approach and docking are the autopilot's, whoever had the ship before.
   const manual =
     journey.control === 'manual' &&
@@ -313,6 +332,7 @@ export function syncJourney(
       }
     : {}
   const patrols = journeyPatrols(route, journey)
+  const closures = journeyClosures(route, journey)
   const handling = flightHandling(state)
   // On metered fuel flying fast is paid for by the unit, and only out of what
   // the rest of the plan can spare.
@@ -322,8 +342,10 @@ export function syncJourney(
   const start = fuel ? { ...journey.flight, effort: fuel.effort } : journey.flight
   // Time nobody watched is flown through the same traffic as time on screen (#49): on a keep-left road
   // a ship left behind an ore train is still behind it when the tab comes back.
+  // So is time on another page of the game: its heartbeat keeps the flight moving but looks at no traffic.
+  const unseen = !watched || (!manual && input === undefined)
   const fly = (span: number, asked: RoadsideInput) =>
-    !watched && route.rules !== 'v7'
+    unseen && route.rules !== 'v7'
       ? advanceUnattended(route, journey.seed, patrols, start, journey.roadside, span, asked)
       : advanceRoadside(route, patrols, start, journey.roadside, span, asked)
   const step = fly(elapsed, {
@@ -335,7 +357,11 @@ export function syncJourney(
     neighbours: watched ? neighbours : undefined,
     handling,
     effortLimit: fuel ? effortLimit(fuel, route, journey.flight.distance) : undefined,
-    mayRunDry: PILOT_MAY_RUN_DRY,
+    // A pilot may burn what the ship needs to reach port: there is help for a dry tank (#51).
+    mayRunDry: fuel !== null,
+    tankMetres: fuel ? tankMetres(fuel, route) : undefined,
+    fills: fuel ? plannedFills(fuel, route) : undefined,
+    closures,
     itinerary: fuel ? itineraryOf(fuel, route, journey.flight.distance) : undefined,
     stay: fuel?.stay,
     ...journeyEnforcement(route, journey),
@@ -355,9 +381,10 @@ export function syncJourney(
   const burnt: VoyageFuel | null = fuel && { ...fuel, effort: Math.max(fuel.effort, effort ?? 0) }
   const byHand = step.control === 'manual'
   const readout = readFlight(route, step.flight, (byHand && pilot) || autopilot)
+  readout.byHand = byHand
   if (byHand) readout.remainingMs = timeLeftByHand(route, step.flight)
   readout.handling = handling
-  readout.roadside = readRoadside(route, patrols, step.flight, step.roadside)
+  readout.roadside = readRoadside(route, patrols, step.flight, step.roadside, closures)
   const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
   const load = manual && byHand ? engineLoad(step.flight.pace, MAX_PACE.cruise) : 0
   // On the expansion's rules each fine is a receipt in the ledger, charged once whatever replays.
@@ -372,9 +399,9 @@ export function syncJourney(
   const charged: GameState = { ...billed, ship: wornBy(state.ship, load, step.simulatedMs) }
   const served = burnt && servePlan(charged, journey, route, step.flight, burnt)
   const paid = served?.state ?? charged
-  const used = served?.fuel ?? null
+  const used = served ? glided(served.fuel, route, flight.distance) : null
   const after = used && readFuel(used, route, state.ship, flight.distance)
-  if (after) readout.fuel = { ...after, saving: byHand && !PILOT_MAY_RUN_DRY && after.slack < SAVING_UNITS }
+  if (after) readout.fuel = after
   if (used) readout.remainingMs += stopsLeft(used) * PLANNED_STOP_MS
 
   if (step.flight.docked) {
@@ -426,6 +453,66 @@ export function syncJourney(
     events: step.events,
     readout,
   }
+}
+
+/**
+ * After a collision only the clock moves, until the ship is brought in. That is
+ * one state like any other arrival, and the same one however long anyone watched.
+ */
+function syncRecovery(state: GameState, journey: Journey, route: FlightRoute, now: number, elapsed: number): JourneySync {
+  const incident = incidentUnderWay(state)!
+  const { flight } = journey
+  const ms = incident.ms + elapsed
+  const { distance } = flight
+  const crash = sceneOf(incident.record, ms)
+  // The view sees the ship slide to a stop. The save keeps where it was hit.
+  const slid = crash ? Math.min(route.length - distance, slideAt(crash.speed, ms)) : 0
+  const readout = readFlight(route, { ...flight, distance: distance + slid, elapsedMs: flight.elapsedMs + ms })
+  readout.speed = crash && ms < SLIDE_MS ? crash.speed * (1 - ms / SLIDE_MS) : 0
+  readout.remainingMs = Math.max(0, RECOVERY_MS - ms)
+  readout.handling = flightHandling(state)
+  readout.roadside = readRoadside(route, journeyPatrols(route, journey), flight, journey.roadside)
+  if (crash) readout.crash = crash
+  const fuel = fuelOf(state, journey)
+  const gauge = fuel && readFuel(fuel, route, state.ship, distance)
+  if (gauge) readout.fuel = gauge
+  const waiting: GameState = {
+    ...state,
+    voyage: { ...state.voyage!, incident: { ...incident, ms } },
+    journey: { ...journey, checkpointAt: now },
+  }
+  if (ms < RECOVERY_MS) return { state: waiting, events: [], readout }
+
+  // Fuel for the rest of the road was never burned, and stops not made were never paid for.
+  const docked = gauge ? { ...waiting, ship: withTank(waiting.ship, gauge.aboard) } : waiting
+  const { state: settled, report } = recover(docked, route)
+  return {
+    state: settled,
+    events: [],
+    readout,
+    arrival: {
+      state: settled,
+      toId: report.port,
+      fromName: PLANET_MAP[journey.originPlanetId].name,
+      toName: PLANET_MAP[report.port].name,
+      distanceLy: report.towLy,
+      fuelCost: journey.fuelPaid,
+      fuel: fuel && gauge ? meteredSummary(settled, journey.id, fuel, gauge.burned, gauge.aboard) : undefined,
+      repairs: state.receipts.filter((r) => r.kind === 'repair'),
+      days: report.days,
+      arriveDay: report.day,
+      fines: journey.roadside.patrol.receipts,
+      notes: journey.radio.filter((a) => a.accepted).map((a) => a.summary),
+      recovery: report,
+    },
+  }
+}
+
+/** What the rest of the trip would come to, for the player to read while they wait. */
+export function recoveryAhead(state: GameState): RecoveryReport | null {
+  const { journey } = state
+  if (!journey || !incidentUnderWay(state)) return null
+  return syncRecovery(skipRecovery(state), journey, journeyRoute(journey), journey.checkpointAt, 0).arrival?.recovery ?? null
 }
 
 /**

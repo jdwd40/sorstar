@@ -28,9 +28,36 @@ Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything her
 - "Step 25" sets engine and hold to step 25 and adds 20,000 cr for stock.
 - A career takes the best real profit a second each leg (it sees the arrival price, so it does better than a player), buys steps while 500 cr stays in hand, and ignores contracts.
 
+## Crashes, insurance and upkeep
+
+`npx tsx scripts/running-costs.ts` prints these. The bills are for an at-fault collision towed 3 ly, cargo aside, with comprehensive cover. The autopilot never crashes.
+
+| Ship | Cover | Premium, 30 days | Light crash, you pay | Hard crash, you pay |
+| --- | --- | ---: | ---: | ---: |
+| starter | none | 0 | 448 | 912 |
+| starter | Beacon | 70 | 80 | 100 |
+| starter | Aegis | 115 | 30 | 30 |
+| step 25 | none | 0 | 768 | 1872 |
+| step 25 | Beacon | 105 | 88 | 852 |
+| step 25 | Aegis | 173 | 30 | 30 |
+
+| Career to 100,000 cr | Flying min | Legs |
+| --- | ---: | ---: |
+| calm autopilot, no costs | 129 | 111 |
+| calm, comprehensive cover kept up | 129 | 113 |
+| manual at 300 m/s, no costs | 103 | 113 |
+| manual, worn out and serviced every leg | 86 | 97 |
+| manual, uninsured, a hard at-fault crash every 20 legs | 101 | 115 |
+
+- **Running costs do not decide a career.** A full engine service is 20 cr and a premium about one short run a month.
+- **Do not read the minutes to better than about 20 minutes.** The simulated trader buys steps greedily, so a few credits change what it buys and when. That is why two careers with extra costs come out quicker.
+- **A hard crash early on hurts.** Uninsured, 912 cr against a 1,200 cr start. What cannot be paid is owed, with remedies and company work to clear it.
+- **Beacon stops being enough on a developed ship:** its 500 cr hull limit leaves 852 cr of a hard crash to the pilot.
+- Wear is charged here as the worst case, a service from 0% after every leg.
+
 ## Not measured yet
 
-Maintenance and wear (#49), ships for sale (#51), insurance and incidents (#55), loans and company recovery (#56), rush-hour traffic (#46). Those careers are added when the features are on main. Loans, claims and sales are kept out of winning by the ledger, but no career here uses them.
+Rush-hour traffic, service-stop shops, fuel rescue call-outs, fines, loan interest and ships for sale are in no career here.
 
 ## For playtesters
 

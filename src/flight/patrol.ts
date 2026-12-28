@@ -237,6 +237,10 @@ export function watchSpeed(state: PatrolState, patrols: readonly Patrol[], now: 
   }
 }
 
+/** What an offence costs, whatever it was for, to somebody who can pay. */
+export const assessedFine = ({ kind, speed, speedLimit }: Pick<Offence, 'kind' | 'speed' | 'speedLimit'>): number =>
+  kind && kind !== 'speed' ? FLAT_FINE[kind] : fineFor(speed, speedLimit)
+
 /** The going rate, in whole credits, before anyone looks in the player's wallet. */
 export function fineFor(speed: number, speedLimit: number): number {
   const excess = speed / speedLimit - 1
@@ -283,7 +287,7 @@ export function settleOffence(
   const { offence } = state
   if (!offence) return { state, receipt: null }
   const { kind, gap, lane, atMs } = offence
-  const assessed = kind && kind !== 'speed' ? FLAT_FINE[kind] : fineFor(offence.speed, offence.speedLimit)
+  const assessed = assessedFine(offence)
   const receipt: FineReceipt = {
     offenceId: offence.id,
     patrolId: offence.patrolId,

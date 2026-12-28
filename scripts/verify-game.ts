@@ -52,11 +52,16 @@ import { verifyRoadUsers } from './verify-road-users'
 import { verifyRoadDrawing } from './verify-road-drawing'
 import { verifyTrafficDrawing } from './verify-traffic-drawing'
 import { verifyYards } from './verify-yards'
+import { verifyRecoveryScene } from './verify-recovery-scene'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
 import { verifyMetered } from './verify-metered'
 import { verifyPumps } from './verify-pumps'
+import { verifyContact } from './verify-contact'
+import { verifyWorks } from './verify-works'
+import { verifyRescue } from './verify-rescue'
+import { verifyRecovery } from './verify-recovery'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
 import { verifySound } from './verify-sound'
@@ -68,6 +73,7 @@ import { verifyStops } from './verify-stops'
 import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
 import { verifyBalance } from './verify-balance'
+import { verifyRunningCosts } from './running-costs'
 import { verifyGates } from './verify-gates'
 import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
@@ -2148,6 +2154,7 @@ verifyRoadUsers(check)
 verifyRoadDrawing(check)
 verifyTrafficDrawing(check)
 verifyYards(check)
+verifyRecoveryScene(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
@@ -2173,6 +2180,14 @@ verifyVehicles(check)
 verifyConditions(check)
 verifyAutopilot(check)
 verifyNetwork(check)
+
+// Collisions: contact, whose fault, and the record that holds the flight.
+await verifyContact(check)
+await verifyRecovery(check)
+
+// Running low on fuel, and running dry.
+verifyRescue(check)
+verifyWorks(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)
@@ -2203,6 +2218,7 @@ verifyOutfitting(check)
 verifyHardship(check)
 verifyGates(check)
 verifyBalance(check)
+verifyRunningCosts(check)
 verifyShipyard(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)

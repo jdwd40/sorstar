@@ -250,7 +250,8 @@ export function quoteLoan(state: GameState): LoanQuote | null {
 
 /** Borrows, and pays the bills with it at once. What is left over is yours to trade with. */
 export function takeLoan(state: GameState, confirmed: LoanQuote, rules: Rules): Change {
-  if (rules !== 'chill') return { state, error: 'No loans are on offer.' }
+  // A debt already in the save can be dealt with whatever the switch says.
+  if (rules !== 'chill' && debtTotal(state) <= 0) return { state, error: 'No loans are on offer.' }
   const now = quoteLoan(state)
   if (!now || now.n !== confirmed.n || now.principal !== confirmed.principal) return { state, error: 'That loan is no longer on offer.' }
   const id = ledgerId.loan('portbank', state.day, now.n)
@@ -375,8 +376,8 @@ export function quoteJob(state: GameState): JobOffer | null {
  * failed delivery pays nothing and charges nothing.
  */
 export function workJob(state: GameState, confirmed: JobOffer, rules: Rules, delivered = true): Change {
-  // Anyone who owes, or whom the remedies have left stuck, is taken on with the switch off too.
-  if (rules !== 'chill' && state.debts.length === 0 && !(state.hardship && stranded(state))) return { state, error: 'No company work is on offer.' }
+  // With the switch off, only for a pilot in debt, or one the remedies have left stuck.
+  if (rules !== 'chill' && debtTotal(state) <= 0 && !(state.hardship && stranded(state))) return { state, error: 'No company work is on offer.' }
   const offer = quoteJob(state)
   if (!offer || offer.id !== confirmed.id || offer.toDebt !== confirmed.toDebt) return { state, error: 'That job is no longer on offer.' }
   const n = record(state).jobs + 1

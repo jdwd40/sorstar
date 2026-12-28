@@ -5,7 +5,9 @@ import { journeyEnforcement, journeyPatrols } from '../../../services/patrolServ
 import { stationsOn } from '../../../services/stationService'
 import { routeConditions } from '../../../flight'
 import { blinkAt } from '../blink'
+import { crashCones, crashPicture } from '../recoveryScene'
 import { yardsNear } from '../yard'
+import { CrashLights } from './crashLights'
 import { roadShape } from './roadShape'
 import { Roadside } from './roadside'
 import { RoadHazards } from './roadHazards'
@@ -76,9 +78,11 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
     let roadside: Roadside | null = null
     let watching: SpeedCameras | null = null
     let hazards: RoadHazards | null = null
+    let crashed: CrashLights | null = null
     // Traffic is a new list each time it moves, which it does even while we are stopped.
     let seen = traffic.current
     let gone = false
+    let looked = false
     const giveUp = (reason: unknown) => {
       console.error('[sorstar] 3D view stopped; flying on instruments:', reason)
       cancelAnimationFrame(frame)
@@ -118,15 +122,27 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route), road.path))
       // The same conditions the traffic was given: both come from the journey's seed.
       const ahead = (hazards = new RoadHazards(route, road.path, routeConditions(route, seed)))
-      road.traffic.add(cars.group, sides.group, ahead.group)
+      const lights = (crashed = new CrashLights(route, road.path))
+      road.traffic.add(cars.group, sides.group, ahead.group, lights.group)
       const lenses = (watching = new SpeedCameras(route, road.path, journeyEnforcement(route, { seed }).cameras))
       road.traffic.add(lenses.group)
       const place = road.place.bind(road)
       road.beforeRender = (camera) => {
         const now = readout.current
-        const blink = blinkAt(now?.elapsedMs ?? 0, still.current)
         if (!now) return
-        cars.update([...(traffic.current ?? []), ...yardsNear(route, now)], camera, place, blink)
+        const { crash } = now
+        if (crash && !looked) {
+          // From behind the ship the other one hides everything. The player can still look round.
+          looked = true
+          road.resetCamera()
+          road.turnView(0.7, 0.4)
+        }
+        // The flight's clock stands still after a collision; the time since does not.
+        const blink = blinkAt(now.elapsedMs + (crash?.ms ?? 0), still.current)
+        const picture = crash ? crashPicture(route, crash, traffic.current ?? [], still.current) : null
+        const others = picture ? picture.actors.map((actor) => actor.vehicle) : (traffic.current ?? [])
+        cars.update([...others, ...yardsNear(route, now)], camera, place, blink)
+        lights.update(now, picture, () => crashCones(route, crash!).event, place, blink)
         sides.update(now, camera, place)
         ahead.update(now.distance, now.elapsedMs, place, blink)
         lenses.update(now.distance, place)
@@ -159,6 +175,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, on
       roadside?.dispose()
       watching?.dispose()
       hazards?.dispose()
+      crashed?.dispose()
       others.current = null
       made?.dispose()
       scene.current = null

@@ -89,7 +89,7 @@ export function verifyHardship(check: Check): void {
   const start = owing(600)
   const terms = quoteLoan(start)!
   check(terms.principal === 700 && terms.instalment === 117 && terms.totalRepayable > 700 && terms.totalRepayable <= 700 * (1 + INTEREST_CAP), `hardship: a loan is quoted whole (${terms.principal} now, ${terms.totalRepayable} back)`)
-  check(takeLoan(start, terms, 'classic').error !== undefined, 'hardship: no new loans under the classic rules')
+  check(!takeLoan(start, terms, 'classic').error && takeLoan({ ...start, debts: [] }, terms, 'classic').error !== undefined, 'hardship: with the switch off, a loan is still there for a bill already owed, and for nothing else')
   const lent = must(takeLoan(start, terms, 'chill'))
   check(
     lent.credits === 100 && lent.debts.length === 1 && lent.debts[0].kind === 'loan' && lent.debts[0].owed === 700 && netWorth(lent) === netWorth(start),
@@ -177,8 +177,7 @@ export function verifyHardship(check: Check): void {
   const job = quoteJob(hired)!
   const worked = must(workJob(hired, job, 'chill'))
   check(workJob(worked, job, 'chill').error !== undefined, 'hardship: one tap, one job')
-  check(!workJob(hired, job, 'classic').error, 'hardship: a debt can be worked off with the switch off')
-  check(workJob({ ...hired, debts: [] }, job, 'classic').error !== undefined, 'hardship: no new company work under the classic rules')
+  check(!workJob(hired, job, 'classic').error && workJob({ ...hired, debts: [] }, job, 'classic').error !== undefined, 'hardship: with the switch off, company work is still there for a pilot in debt, and for nobody else')
   const failed = must(workJob(hired, job, 'chill', false))
   check(debtTotal(failed) === 600 && failed.credits === hired.credits && failed.day === hired.day + job.days && quoteJob(failed)!.id !== job.id, 'hardship: a failed delivery pays nothing and adds nothing')
 

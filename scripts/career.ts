@@ -96,14 +96,17 @@ export function careerMinutes(
   target = 100_000,
   from?: Start,
   pace = 1,
+  /** Running costs, for the careers that carry them: once before the first leg, and after each. */
+  costs: { atStart?: (s: GameState) => GameState; afterLeg?: (s: GameState) => GameState } = {},
 ): { minutes: number; legs: number; gateLegs: number } {
   let state: GameState = { ...createNewGame(), contracts: [] }
   if (from) state = { ...state, credits: from.cash, ship: withStep(withStep(state.ship, 'cargo', from.step), 'engine', from.step) }
+  if (costs.atStart) state = costs.atStart(state)
   let seconds = 0, legs = 0, gateLegs = 0
   while (netWorth(state) < target && legs < 1500) {
     const leg = bestLeg(state, gates, pace)
     if (!leg) break
-    state = outfit(leg.state)
+    state = outfit(costs.afterLeg ? costs.afterLeg(leg.state) : leg.state)
     seconds += leg.seconds
     legs++
     if (leg.gate) gateLegs++
