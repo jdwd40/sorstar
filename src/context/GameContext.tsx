@@ -7,6 +7,7 @@ import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } 
 import { travel as travelService, resolveEncounter as resolveEncounterService, type TravelResult } from '../services/travelService'
 import { describeEncounter } from '../services/encounterService'
 import { rulesNow } from '../utils/expansion'
+import { buyPolicy, cancelPolicy, type Quote } from '../services/insuranceService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
 import {
@@ -44,6 +45,9 @@ interface GameContextValue {
   travel: (destId: string) => ActionResult
   resolveEncounter: (choiceId: string) => ActionResult
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
+  /** Buys the insurance quote the player confirmed, or stops it renewing. */
+  buyInsurance: (confirmed: Quote) => ActionResult
+  cancelInsurance: () => ActionResult
   acceptContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
@@ -344,6 +348,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  // The service writes its own log lines.
+  const buyInsurance = useCallback(
+    (confirmed: Quote): ActionResult =>
+      session.act((state) => buyPolicy(state, confirmed, rulesNow), () => [], () => ({ message: 'Policy bought.' })),
+    [session],
+  )
+  const cancelInsurance = useCallback(
+    (): ActionResult => session.act(cancelPolicy, () => [], () => ({ message: 'Renewal cancelled.' })),
+    [session],
+  )
+
   const acceptContract = useCallback(
     (contractId: string): ActionResult =>
       session.act(
@@ -438,6 +453,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       travel,
       resolveEncounter,
       travelUpgrade,
+      buyInsurance,
+      cancelInsurance,
       acceptContract,
       deliverContract,
       bookJourney,
@@ -479,6 +496,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       travel,
       resolveEncounter,
       travelUpgrade,
+      buyInsurance,
+      cancelInsurance,
       acceptContract,
       deliverContract,
       bookJourney,

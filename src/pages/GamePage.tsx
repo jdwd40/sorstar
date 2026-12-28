@@ -14,6 +14,7 @@ import EncounterModal from '../components/EncounterModal'
 import ContractsPanel from '../components/ContractsPanel'
 import ShipPanel from '../components/ShipPanel'
 import LogPanel from '../components/LogPanel'
+import InsurancePanel from '../components/insurance/InsurancePanel'
 import VictoryModal from '../components/VictoryModal'
 import {
   COMMODITY_MAP,
@@ -186,6 +187,8 @@ export default function GamePage() {
     dismissJourneyArrival,
     resolveEncounter,
     travelUpgrade,
+    buyInsurance,
+    cancelInsurance,
     acceptContract,
     deliverContract,
     resetGame,
@@ -575,6 +578,13 @@ export default function GamePage() {
               game={game}
               travelUpgrade={(type, toStep) => runAction(() => travelUpgrade(type, toStep), 'upgrade')}
               resetGame={handleNewGame}
+            />
+          )}
+          {tab === 'ship' && (
+            <InsurancePanel
+              game={game}
+              buyInsurance={(confirmed) => runAction(() => buyInsurance(confirmed), 'buy')}
+              cancelInsurance={() => runAction(cancelInsurance)}
             />
           )}
           {tab === 'log' && <LogPanel game={game} />}
