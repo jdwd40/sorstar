@@ -75,6 +75,7 @@ import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
 import { verifyBalance } from './verify-balance'
 import { verifyRunningCosts } from './running-costs'
+import { verifyLongCareers } from './long-careers'
 import { verifyGates } from './verify-gates'
 import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
@@ -2222,6 +2223,7 @@ verifyHardship(check)
 verifyGates(check)
 verifyBalance(check)
 verifyRunningCosts(check)
+verifyLongCareers(check)
 verifyShipyard(check)
 await verifyCockpitFlight(check)
 

@@ -1,6 +1,6 @@
 # Balance under the expansion's rules
 
-Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything here is simulated. Nobody has playtested it.** `npm run verify` runs a short version of the checks; `npx tsx scripts/verify-balance.ts` prints the full tables (about a minute).
+Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything here is simulated. Nobody has playtested it.** `npm run verify` runs a short version of the checks; `npx tsx scripts/verify-balance.ts` prints the first set of full tables (about a minute) and `npx tsx scripts/long-careers.ts` the careers, steps and round trips (about fifteen minutes).
 
 ## In short
 
@@ -8,10 +8,15 @@ Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything her
 | --- | --- |
 | Is a short run still worth it? | Yes: 74 to 128 cr a minute on the starter ship, unchanged from before the expansion within a few credits. |
 | Is a ten-minute run worth sitting back for? | With its long-haul job, Nextera to Telos earns a median 118 cr a minute. Without one, 9 (food) to 79 (electronics). |
-| Does the first run buy something? | Yes. The first hold step is 64 cr and the engine step 48 cr, and there is fuel left to go on. |
+| Does the first run buy something? | An engine step, yes: 48 cr against 110 cr of profit. The first hold purchase is 132 cr for one bay, because the yard sells the first two steps together; the 1,200 cr start covers it, the first run's profit does not. |
 | Can a shortcut trivialise progression? | A flat gate toll did: it halved the time to 100,000 cr. With the toll per loaded bay a greedy career takes no gate at all. |
-| Fast or efficient? | Flying at 300 m/s saves a fifth of the time and costs about 60% more fuel. It pays on a full valuable hold and loses on cheap food. |
-| Is calm flying viable? | Yes: 129 flying minutes to 100,000 cr with no speeding, insurance or contracts; 103 for someone who overtakes all the way. |
+| Fast or efficient? | Flying at 300 m/s saves a fifth of the time and costs about 60% more fuel. With the best load each way it earns 13% to 25% more a minute on every round trip measured, because fuel is a small part of the profit (2% to 14% at cruise). It loses only on a poor load, such as food on the long haul. |
+| Is calm flying viable? | Yes: a median 96 flying minutes to 100,000 cr over five starting days (83 to 129) with no speeding, insurance or contracts; 81 (66 to 103) for someone who overtakes all the way. |
+| Does a career keep going past 20 minutes? | Yes. The calm trader is worth about 9,300 cr at 20 minutes, 24,000 at 40, 41,000 at 60 and 91,000 at 90. |
+| What does a hard crash cost? | Without cover about 1,000 cr ten minutes in, which is 40% of what the pilot is worth then; 1,700 to 2,400 at 40 minutes and 3,000 to 4,200 at 75. With Aegis kept up: 14, 142 and 1,600. |
+| Can a pilot in debt recover? | Yes, and at no cost in flying time: company deliveries are settled at the desk. Three crashes took 31 deliveries and 292 game days to work off. |
+| Short hop or long haul? | There and back with the best load each way, the starter ship earns 158 to 526 cr a minute on a short hop and about 45 on the 20-minute haul; 63 to 70 with the long-haul job. |
+| Is every step worth buying? | Every hold purchase adds bays and pays for itself on the first run in 3 trips early on and 68 at step 50. Engine steps do not pay for themselves on fuel: see below. |
 
 ## Tuning
 
@@ -20,6 +25,16 @@ Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything her
 - **Kept as they are:** upgrade step prices, the 1,200 cr start, the 100,000 cr target.
 - **To decide later:** the starting cash buys about nine steps before any trade. Nextera to Ironreach with electronics (481 cr a minute) is still far above everything else, as it was before. A full single-good load often loses on order impact from about step 25, so the top hold steps are poor value unless goods are mixed.
 
+## Found, and not changed
+
+Nothing below was tuned. Each is a figure that looks wrong, with what it would take to put right.
+
+1. **Cover lapses at the first renewal for a trader whose cash is in the hold.** A premium falls due on a game day, and game days pass in flight, when the money is cargo. The trader who buys cover once and loads all it can lost it at the first renewal in 5 of 5 starts ("145 cr was due and could not be paid") while worth about 5,000 cr, and was uninsured at the second and third crash. A pilot who holds back three premiums kept Aegis in 5 of 5 starts and Beacon in 4 of 5. The rule is as written and the player is told. A fix would be to take a premium that falls due in flight at the next dock after the load is sold, or to give a few days' grace.
+2. **Engine steps do not pay for themselves on fuel.** Steps 0 to 10 cost 600 cr and save 6 cr on the three-minute round trip: 100 trips, five hours of flying. Steps 40 to 50 cost 17,000 cr and save 2 cr a trip. On the 20-minute round trip the first ten steps take 29 trips. What an engine buys is speed by hand (300 to 360 m/s top speed) and pull under load, which these tables do not price. The whole engine ladder is 31,200 cr of the 73,400 cr of steps. Options: cheaper engine steps, dearer fuel, or a faster autopilot cruise with a better engine.
+3. **The first hold purchase is 132 cr, not about 100.** Steps 1 and 6 add no bay, so the yard sells each with the next. One bay for 132 cr takes 8.8 round trips to earn back; the next costs 71 cr and takes 2.6.
+4. **Company work costs game days and no flying time.** That is how it is built. It means a debt changes nothing a player can feel in minutes: 18 deliveries to clear 3,790 cr are 18 presses.
+5. **A long haul without its job earns between a tenth and a third of a short hop a minute** (about 45 against 158 to 526), and with the job less than half of the poorest short hop (63 to 70 against 158). A player who wants the ten-minute drive pays for it in income. Whether that is right is a question for playtesting.
+
 ## Assumptions
 
 - Real market prices and order impact. Departure days 1 to 30, a new trader, one good a leg, full hold.
@@ -27,6 +42,9 @@ Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything her
 - Times are flying time on the timetable. Time spent trading is not counted.
 - "Step 25" sets engine and hold to step 25 and adds 20,000 cr for stock.
 - A career takes the best real profit a second each leg (it sees the arrival price, so it does better than a player), buys steps while 500 cr stays in hand, and ignores contracts.
+- Careers by the clock start on departure days 1, 6, 11, 16 and 21 and the median is given. One start says little: a few credits change what the greedy trader buys and where it goes.
+- A crash in a career is the game's own: a booked journey, a collision at 90 m/s into the back of a hauler half way along (0.56 on the game's scale), the tow, the bill, the claim and the debt, all from the services the game uses. What is left of the load is sold at the port the tow goes to.
+- Round trips take the best single good each way, in the quantity that pays most, with cash never the limit.
 
 ## Crashes, insurance and upkeep
 
@@ -44,11 +62,12 @@ Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything her
 | Career to 100,000 cr | Flying min | Legs |
 | --- | ---: | ---: |
 | calm autopilot, no costs | 129 | 111 |
-| calm, comprehensive cover kept up | 129 | 113 |
+| calm, comprehensive cover bought once (it lapses on day 31) | 129 | 113 |
 | manual at 300 m/s, no costs | 103 | 113 |
 | manual, worn out and serviced every leg | 86 | 97 |
 | manual, uninsured, a hard at-fault crash every 20 legs | 101 | 115 |
 
+- These five are from day 1 only. The medians over five starting days are under "Careers by the clock".
 - **Running costs do not decide a career.** A full engine service is 20 cr and a premium about one short run a month.
 - **Do not read the minutes to better than about 20 minutes.** The simulated trader buys steps greedily, so a few credits change what it buys and when. That is why two careers with extra costs come out quicker.
 - **A hard crash early on hurts.** Uninsured, 912 cr against a 1,200 cr start. What cannot be paid is owed, with remedies and company work to clear it.
@@ -57,7 +76,7 @@ Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything her
 
 ## Not measured yet
 
-Rush-hour traffic, service-stop shops, fuel rescue call-outs, fines, loan interest and ships for sale are in no career here.
+Rush-hour traffic, service-stop shops, fuel rescue call-outs, fines, loan interest and ships for sale are in no career here. Nor are mixed loads, the other hulls, or what a better engine is worth to a pilot flying above 300 m/s or pulling a heavy load.
 
 ## For playtesters
 
@@ -68,6 +87,111 @@ Fly the first run (Eden to Ironreach with food and back with metals), then the l
 3. Would you fly home, or stop at Telos? Why?
 4. Did the long-haul fee feel worth ten minutes?
 5. Did you overtake, and was the extra fuel noticeable?
+
+## Careers by the clock
+
+Net worth in cr, median of 5 starting days (hold step / engine step from day 1)
+
+| Career | 20 min | 40 min | 60 min | 90 min | 120 min | 100,000 cr at, median (range) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| calm automatic | 9267 (24/13) | 23981 (34/24) | 40962 (41/31) | 90602 (50/41) | 140092 (50/50) | 96 min (83..129) |
+| frequent manual, 300 m/s | 8071 (26/16) | 29034 (37/27) | 55210 (47/37) | 125448 (50/50) | 167055 (50/50) | 81 min (66..103) |
+| manual, crashes, Beacon bought once, all cash in the hold | 7729 (25/15) | 28643 (41/31) | 67311 (50/47) | 117847 (50/50) | 166136 (50/50) | 74 min (60..122) |
+| manual, crashes, Beacon, premium kept in hand | 7625 (23/13) | 19304 (34/24) | 52185 (48/38) | 86802 (50/50) | 134371 (50/50) | 96 min (80..119) |
+| manual, crashes, Aegis, premium kept in hand | 7520 (24/14) | 27041 (38/28) | 58508 (50/41) | 114340 (50/50) | 156705 (50/50) | 83 min (77..92) |
+| manual, crashes, no cover, trades on while owing | 6868 (26/15) | 17817 (35/25) | 37068 (43/33) | 76482 (50/46) | 123246 (50/50) | 103 min (69..119) |
+| manual, crashes, no cover, company work until clear | 8106 (26/16) | 25992 (39/29) | 55583 (49/39) | 92466 (50/50) | 161037 (50/50) | 98 min (93..100) |
+
+- **Every career keeps growing well past 20 minutes**, and the median of each reaches 100,000 cr in 74 to 103 flying minutes.
+- **Do not rank the careers by their minutes.** The ranges overlap, and a tow or a company delivery passes game days in which the markets recover, so a career with crashes can come out ahead. Read what a crash costs from the next table.
+
+### What each crash did, median of the starting days
+
+| Career | Crash | Bill cr | of it cargo | Cover in force | Cover paid | Pilot paid | Owed | Net worth lost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| manual, crashes, Beacon bought once, all cash in the hold | 1 | 996 | 20 | 5 of 5 | 916 | 80 | 0 | 63 |
+| manual, crashes, Beacon bought once, all cash in the hold | 2 | 2340 | 129 | 1 of 5 | 0 | 218 | 972 | 2376 |
+| manual, crashes, Beacon bought once, all cash in the hold | 3 | 4264 | 163 | 0 of 5 | 0 | 4151 | 0 | 4119 |
+| manual, crashes, Beacon, premium kept in hand | 1 | 982 | 32 | 5 of 5 | 902 | 80 | 0 | 59 |
+| manual, crashes, Beacon, premium kept in hand | 2 | 1564 | 75 | 5 of 5 | 1082 | 476 | 0 | 529 |
+| manual, crashes, Beacon, premium kept in hand | 3 | 3803 | 136 | 4 of 5 | 1123 | 1598 | 0 | 2857 |
+| manual, crashes, Aegis, premium kept in hand | 1 | 955 | 24 | 5 of 5 | 925 | 30 | 0 | 14 |
+| manual, crashes, Aegis, premium kept in hand | 2 | 2491 | 667 | 5 of 5 | 2461 | 30 | 0 | 142 |
+| manual, crashes, Aegis, premium kept in hand | 3 | 4255 | 111 | 5 of 5 | 2668 | 1594 | 0 | 1618 |
+| manual, crashes, no cover, trades on while owing | 1 | 1007 | 20 | 0 of 5 | 0 | 35 | 867 | 980 |
+| manual, crashes, no cover, trades on while owing | 2 | 1624 | 79 | 0 of 5 | 0 | 697 | 806 | 1669 |
+| manual, crashes, no cover, trades on while owing | 3 | 2874 | 113 | 0 of 5 | 0 | 1558 | 1191 | 3033 |
+| manual, crashes, no cover, company work until clear | 1 | 1007 | 20 | 0 of 5 | 0 | 35 | 867 | 980 |
+| manual, crashes, no cover, company work until clear | 2 | 2268 | 282 | 0 of 5 | 0 | 47 | 1694 | 2358 |
+| manual, crashes, no cover, company work until clear | 3 | 3912 | 116 | 0 of 5 | 0 | 88 | 3447 | 4222 |
+| manual, crashes, no cover, company work until clear | company work | 31 deliveries | 292 game days | | | |  | no flying time |
+
+- **Without cover the first crash is the one that hurts:** about 1,000 cr against a pilot worth 2,400 cr. Later bills are bigger, because repairs grow with what has been spent on the ship, and matter less.
+- **Aegis takes nearly all of it** until the bill passes its limits at the third crash. Beacon's 500 cr hull limit leaves 480 to 1,600 cr to the pilot from the second crash on.
+- **Cover is only cover while the premium can be paid.** See "Found, and not changed".
+
+Cover that ended:
+
+- manual, crashes, Beacon bought once, all cash in the hold: in 5 of 5 starts. First: day 31: Beacon Mutual cover lapsed: 145 cr was due and could not be paid.
+- manual, crashes, Beacon, premium kept in hand: in 1 of 5 starts. First: day 151: Beacon Mutual cover lapsed: 157 cr was due and could not be paid.
+
+The uninsured pilot who works for the company, from day 1:
+
+- leg 6 (minute 10): hard crash, bill 945 cr of which cargo 20; no cover in force, pilot paid 83, owed 842; net worth 2361 -> 1432
+- worked 5 company deliveries over 46 game days to clear 842 cr, and left with 761 cr
+- leg 40 (minute 38): hard crash, bill 2031 cr of which cargo 282; no cover in force, pilot paid 11, owed 1738; net worth 21035 -> 19042
+- worked 8 company deliveries over 84 game days to clear 1738 cr, and left with 1154 cr
+- leg 80 (minute 72): hard crash, bill 3912 cr of which cargo 108; no cover in force, pilot paid 14, owed 3790; net worth 68095 -> 63824
+- worked 18 company deliveries over 162 game days to clear 3790 cr, and left with 2839 cr
+
+## Steps, pace and distance
+
+### Engine steps by ten, on fuel alone at cruise
+
+| Steps | Price cr | Fuel saved a trip, Eden and Ironreach (3 min) | Trips to pay | Fuel saved a trip, Nextera and Telos (20 min) | Trips to pay | Top speed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 to 10 | 600 | 6 | 100 | 21 | 29 | 300 to 310 |
+| 10 to 20 | 1600 | 5 | 320 | 20 | 80 | 310 to 320 |
+| 20 to 30 | 3800 | 5 | 760 | 21 | 181 | 320 to 330 |
+| 30 to 40 | 8200 | 6 | 1367 | 21 | 390 | 330 to 345 |
+| 40 to 50 | 17000 | 2 | 8500 | 10 | 1700 | 345 to 360 |
+
+Hold steps, trips of the first run to pay for one: step 2, 8.8; steps 3 to 10, 2.6 to 4.9; 11 to 20, 4 to 15; 21 to 30, 9 to 26; 31 to 40, 21 to 59; 41 to 50, 45 to 68. The first run fills 100 bays for 2,103 cr a trip against 474 cr for 12: order impact halves what a bay earns there, and the top steps pay faster on richer routes.
+
+### Fast against efficient, there and back with the best load each way
+
+| Round trip | Step | Cruise: min | profit | fuel cr | per min | 300 m/s: min | profit | fuel cr | per min |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Eden Prime and Ironreach Colony | 0 | 3.0 | 474.5 | 33 | 158 | 2.4 | 454.5 | 53 | 189 |
+| Eden Prime and Ironreach Colony | 25 | 3.0 | 1214 | 19 | 405 | 2.4 | 1203 | 30 | 501 |
+| Eden Prime and Ironreach Colony | 50 | 3.0 | 2127 | 9 | 709 | 2.4 | 2121 | 15 | 884 |
+| Telos and Vorgon Foundry | 0 | 2.0 | 1051 | 25 | 526 | 1.6 | 1036 | 40 | 648 |
+| Telos and Vorgon Foundry | 25 | 2.0 | 1638 | 15 | 819 | 1.6 | 1629 | 24 | 1018 |
+| Telos and Vorgon Foundry | 50 | 2.0 | 2183 | 7 | 1092 | 1.6 | 2179 | 11 | 1362 |
+| Nextera and Ironreach Colony | 0 | 3.0 | 1141.5 | 37 | 381 | 2.4 | 1119.5 | 59 | 466 |
+| Nextera and Ironreach Colony | 25 | 3.0 | 2842 | 22 | 947 | 2.4 | 2829 | 35 | 1179 |
+| Nextera and Ironreach Colony | 50 | 3.0 | 5364 | 10 | 1788 | 2.4 | 5357 | 17 | 2232 |
+| Telos and Nextera | 0 | 20.0 | 892 | 125 | 45 | 16.0 | 821 | 196 | 51 |
+| Telos and Nextera | 25 | 20.0 | 2627.5 | 74 | 131 | 16.0 | 2585.5 | 116 | 162 |
+| Telos and Nextera | 50 | 20.0 | 5262.5 | 32 | 263 | 16.0 | 5243.5 | 51 | 328 |
+| Nextera and Telos | 0 | 20.0 | 879.5 | 125 | 44 | 16.0 | 808.5 | 196 | 51 |
+| Nextera and Telos | 25 | 20.0 | 2597.5 | 74 | 130 | 16.0 | 2555.5 | 116 | 160 |
+| Nextera and Telos | 50 | 20.0 | 5223.5 | 32 | 261 | 16.0 | 5204.5 | 51 | 325 |
+
+### Short hop against long haul, there and back, a real minute of flying
+
+| Round trip | Step | Min | Bays out / back | Days with a load back | Profit | Per min | With the long-haul job out: profit | per min | days offered |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Eden Prime and Ironreach Colony | 0 | 3.0 | 12 / 12 | 100% | 474.5 | 158 | - | - | 0 |
+| Eden Prime and Ironreach Colony | 25 | 3.0 | 40 / 40 | 100% | 1214 | 405 | - | - | 0 |
+| Telos and Vorgon Foundry | 0 | 2.0 | 10 / 12 | 100% | 1051 | 526 | - | - | 0 |
+| Telos and Vorgon Foundry | 25 | 2.0 | 10 / 40 | 100% | 1638 | 819 | - | - | 0 |
+| Nextera and Ironreach Colony | 0 | 3.0 | 12 / 12 | 100% | 1141.5 | 381 | - | - | 0 |
+| Nextera and Ironreach Colony | 25 | 3.0 | 40 / 40 | 100% | 2842 | 947 | - | - | 0 |
+| Telos and Nextera | 0 | 20.0 | 12 / 12 | 100% | 892 | 45 | 1409.5 | 70 | 30 of 30 |
+| Telos and Nextera | 25 | 20.0 | 40 / 40 | 100% | 2627.5 | 131 | 3044.5 | 152 | 30 of 30 |
+| Nextera and Telos | 0 | 20.0 | 12 / 12 | 100% | 879.5 | 44 | 1254 | 63 | 30 of 30 |
+| Nextera and Telos | 25 | 20.0 | 40 / 40 | 100% | 2597.5 | 130 | 2742.5 | 137 | 30 of 30 |
 
 ## Full tables
 
@@ -140,3 +264,60 @@ Offered on 30 of 30 days, median 1178 cr, 117.8 a minute.
 | calm, gates open | 129 | 111 | 0 |
 | manual at 300 m/s | 103 | 113 | 0 |
 
+### Every step, on the first run there and back (Eden and Ironreach, best load each way, cash no limit)
+
+| Step | Hold step cr | Bays | Profit a trip | Trips to pay for the step | Engine step cr | Fuel per ly | Top speed | Fuel a trip cr |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0 | 12 | 474.5 | - | 0 | 6.00 | 300 | 33 |
+| 1 | 64 | 12 | 474.5 | with the next | 48 | 5.90 | 301 | 33 |
+| 2 | 68 | 13 | 489.5 | 8.8 | 51 | 5.80 | 302 | 32 |
+| 3 | 71 | 14 | 516.5 | 2.6 | 53 | 5.70 | 303 | 32 |
+| 4 | 74 | 15 | 542 | 2.9 | 56 | 5.60 | 304 | 31 |
+| 5 | 79 | 16 | 567.5 | 3.1 | 59 | 5.50 | 305 | 30 |
+| 6 | 81 | 16 | 567.5 | with the next | 61 | 5.40 | 306 | 30 |
+| 7 | 86 | 17 | 601.5 | 4.9 | 64 | 5.30 | 307 | 29 |
+| 8 | 89 | 18 | 635 | 2.7 | 67 | 5.20 | 308 | 29 |
+| 9 | 92 | 19 | 666.5 | 2.9 | 69 | 5.10 | 309 | 28 |
+| 10 | 96 | 20 | 699 | 3.0 | 72 | 5.00 | 310 | 27 |
+| 11 | 176 | 21 | 730 | 5.7 | 128 | 4.90 | 311 | 27 |
+| 12 | 186 | 22 | 762 | 5.8 | 135 | 4.80 | 312 | 27 |
+| 13 | 195 | 23 | 793.5 | 6.2 | 142 | 4.70 | 313 | 27 |
+| 14 | 206 | 24 | 823 | 7.0 | 150 | 4.60 | 314 | 26 |
+| 15 | 215 | 26 | 875 | 4.1 | 156 | 4.50 | 315 | 25 |
+| 16 | 225 | 27 | 894.5 | 11.5 | 164 | 4.40 | 316 | 25 |
+| 17 | 234 | 28 | 914 | 12.0 | 170 | 4.30 | 317 | 24 |
+| 18 | 245 | 29 | 930 | 15.3 | 178 | 4.20 | 318 | 24 |
+| 19 | 254 | 30 | 953.5 | 10.8 | 185 | 4.10 | 319 | 23 |
+| 20 | 264 | 32 | 1006.5 | 5.0 | 192 | 4.00 | 320 | 22 |
+| 21 | 416 | 33 | 1032 | 16.3 | 304 | 3.90 | 321 | 22 |
+| 22 | 439 | 35 | 1081 | 9.0 | 321 | 3.80 | 322 | 21 |
+| 23 | 462 | 36 | 1105.5 | 18.9 | 338 | 3.70 | 323 | 21 |
+| 24 | 486 | 38 | 1153 | 10.2 | 354 | 3.60 | 324 | 20 |
+| 25 | 508 | 40 | 1200 | 10.8 | 372 | 3.50 | 325 | 19 |
+| 26 | 532 | 41 | 1223.5 | 22.6 | 388 | 3.40 | 326 | 19 |
+| 27 | 554 | 43 | 1268.5 | 12.3 | 406 | 3.30 | 327 | 18 |
+| 28 | 578 | 44 | 1290.5 | 26.3 | 422 | 3.20 | 328 | 18 |
+| 29 | 601 | 46 | 1333 | 14.1 | 439 | 3.10 | 329 | 18 |
+| 30 | 624 | 48 | 1371.5 | 16.2 | 456 | 3.00 | 330 | 17 |
+| 31 | 880 | 50 | 1396.5 | 35.2 | 656 | 2.90 | 332 | 17 |
+| 32 | 929 | 52 | 1420.5 | 38.7 | 692 | 2.80 | 333 | 16 |
+| 33 | 978 | 54 | 1456 | 27.5 | 729 | 2.70 | 335 | 16 |
+| 34 | 1026 | 56 | 1491 | 29.3 | 766 | 2.60 | 336 | 15 |
+| 35 | 1076 | 59 | 1542.5 | 20.9 | 801 | 2.50 | 338 | 14 |
+| 36 | 1124 | 61 | 1575.5 | 34.1 | 839 | 2.40 | 339 | 14 |
+| 37 | 1174 | 63 | 1610.5 | 33.5 | 874 | 2.30 | 341 | 13 |
+| 38 | 1222 | 65 | 1640 | 41.4 | 911 | 2.20 | 342 | 13 |
+| 39 | 1271 | 67 | 1661.5 | 59.1 | 948 | 2.10 | 344 | 12 |
+| 40 | 1320 | 70 | 1697 | 37.2 | 984 | 2.00 | 345 | 11 |
+| 41 | 1840 | 73 | 1725.5 | 64.6 | 1360 | 1.95 | 347 | 11 |
+| 42 | 1942 | 76 | 1769 | 44.6 | 1436 | 1.90 | 348 | 11 |
+| 43 | 2045 | 79 | 1813 | 46.5 | 1511 | 1.85 | 350 | 11 |
+| 44 | 2146 | 82 | 1856.5 | 49.3 | 1586 | 1.80 | 351 | 10 |
+| 45 | 2249 | 85 | 1898.5 | 53.5 | 1663 | 1.75 | 353 | 10 |
+| 46 | 2351 | 88 | 1940.5 | 56.0 | 1737 | 1.70 | 354 | 10 |
+| 47 | 2454 | 91 | 1981.5 | 59.9 | 1814 | 1.65 | 356 | 9 |
+| 48 | 2555 | 94 | 2022 | 63.1 | 1889 | 1.60 | 357 | 9 |
+| 49 | 2658 | 97 | 2062.5 | 65.6 | 1964 | 1.55 | 359 | 9 |
+| 50 | 2760 | 100 | 2103 | 68.1 | 2040 | 1.50 | 360 | 9 |
+
+Hold steps that add no bay: 2 of 50. Slowest to pay for itself on this run: step 50, 68 trips.

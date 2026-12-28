@@ -12,7 +12,7 @@ import { createNewGame, netWorth } from '../src/services/gameService'
 import { buyCommodity, sellCommodity } from '../src/services/marketService'
 import { cargoStep, costToStep, engineStep, holdCapacity, withStep } from '../src/services/shipService'
 import { arrive } from '../src/services/travelService'
-import type { GameState } from '../src/types/game'
+import type { CommodityId, GameState } from '../src/types/game'
 
 /** A crossing on screen, counted as flying time. */
 const GATE_SECONDS = 5.5
@@ -41,39 +41,52 @@ export function gate(state: GameState, to: string): Flight {
   return { state: crossGate(state, to, quote.id).state, seconds: GATE_SECONDS }
 }
 
-function bestLeg(state: GameState, gates: boolean, pace: number) {
+/** The leg a greedy trader takes, and what it loaded for it. */
+export interface BestLeg {
+  state: GameState
+  seconds: number
+  rate: number
+  gate: boolean
+  to: string
+  good: CommodityId | null
+  qty: number
+}
+
+/** `keep` is cash not to be put into the hold: a pilot who wants a premium paid on the way holds it back. */
+export function bestLeg(state: GameState, gates: boolean, pace: number, keep = 0): BestLeg | null {
   const road = (s: GameState, to: string) => highway(s, to, pace)
-  let best: { state: GameState; seconds: number; rate: number; gate: boolean } | null = null
-  const take = (end: GameState, seconds: number, byGate: boolean) => {
+  let best: BestLeg | null = null
+  const take = (end: GameState, seconds: number, byGate: boolean, to: string, good: CommodityId | null = null, qty = 0) => {
     const rate = (end.credits - state.credits) / seconds
-    if (!best || rate > best.rate) best = { state: end, seconds, rate, gate: byGate }
+    if (!best || rate > best.rate) best = { state: end, seconds, rate, gate: byGate, to, good, qty }
   }
   for (const { id: to } of PLANETS) {
     if (to === state.planetId) continue
     for (const fly of gates ? [road, gate] : [road]) {
       const empty = fly(state, to)
-      if (empty) take(empty.state, empty.seconds, fly === gate)
+      if (empty) take(empty.state, empty.seconds, fly === gate, to)
       for (const { id: good } of COMMODITIES) {
         const listing = state.markets[state.planetId][good]
         if (state.markets[to][good].price <= listing.price) continue
-        const most = Math.min(holdCapacity(state.ship), listing.stock, Math.floor(state.credits / listing.price))
+        const most = Math.min(holdCapacity(state.ship), listing.stock, Math.floor(Math.max(0, state.credits - keep) / listing.price))
         // Half a load too: order impact can make a full hold the worse trade.
         for (let qty of [most, Math.floor(most / 2)]) {
           for (; qty > 0; qty--) {
             const bought = buyCommodity(state, good, qty)
             const flown = bought.error ? null : fly(bought.state, to)
             if (!flown) continue
-            take(sellCommodity(flown.state, good, qty).state, flown.seconds, fly === gate)
+            take(sellCommodity(flown.state, good, qty).state, flown.seconds, fly === gate, to, good, qty)
             break
           }
         }
       }
     }
   }
-  return best as { state: GameState; seconds: number; rate: number; gate: boolean } | null
+  return best as BestLeg | null
 }
 
-function outfit(state: GameState): GameState {
+/** Buys steps while the reserve and twice the price stay in hand, the hold first. */
+export function outfit(state: GameState): GameState {
   let s = state
   for (;;) {
     const part = cargoStep(s.ship) <= engineStep(s.ship) + 10 && cargoStep(s.ship) < 50 ? 'cargo' : 'engine'
