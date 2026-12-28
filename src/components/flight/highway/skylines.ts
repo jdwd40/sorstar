@@ -12,11 +12,11 @@ export const STRIP = { width: 2048, height: 256 }
 /** How much of the strip is below the horizon, where the ground fades into the haze. */
 export const FOOT = 0.16
 
-/** How often each thing is built, against the others. */
+/** A town: what is built in it, and how often each thing is against the others. */
 interface Town {
-  /** Of the most there is room for. */
+  /** How high its tallest reach, as a share of the strip. */
   tall: number
-  /** Metres of nothing between buildings, in strip pixels. */
+  /** Nothing between one building and the next, in pixels of the strip. */
   gap: number
   /** Share of the windows that are lit. */
   lit: number
