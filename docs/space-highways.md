@@ -5,7 +5,7 @@ A trip can be flown in real time along a highway instead of made in one jump. Th
 ## In a flight
 
 - **Travel.** With the highway on, routes are marked **highway** in the Travel tab. The booking screen shows flight time, arrival day, fuel, any shortfall and the effect on deliveries. Fuel is charged once, at launch. A trip takes one to ten minutes (Eden Prime to Ironreach Colony is 90 seconds).
-- **Road names.** Each of the 36 roads has a permanent name and route number, the same in both directions: Eden Prime to Ironreach Colony is **H-07 · Amber Run**. It shows on the booking screen, above the destination in flight and on the junction boards. Gate transit is not a road and has none.
+- **Road names.** Each of the 36 roads has a permanent name and route number, the same in both directions: Eden Prime to Ironreach Colony is **H-07 · Amber Run**. It shows on the booking screen, at the top of the cab in flight and on the junction boards. Gate transit is not a road and has none.
 - **Sit back.** The autopilot flies and docks by itself. Pause and resume whenever you like. A flight carries on through tab switches and reloads.
 - **Fly.** On the open road, take control with the arrow keys, WASD or the buttons: left and right change lane, faster and brake work while held. The approach, docking, losing focus and reloading hand control back to the autopilot.
 - **Space Patrol.** Flying by hand more than 5% over the limit within sight of a patrol starts a three-second warning. Slow down in time and it costs nothing. Otherwise you are pulled over and fined 5 to 25 credits. The autopilot never speeds.
@@ -21,12 +21,12 @@ All are kept in the browser, not in the save.
 | Setting | How to change it | Saved as |
 | --- | --- | --- |
 | Highway on or off | `?highway=on` or `?highway=off` on any page | `localStorage` `sorstar.highway` |
-| Simple or 3D view | **Simple view** / **3D view** button in flight | `localStorage` `sorstar.view` (`simple` or `3d`) |
+| Simple or 3D view | **Camera** button or **More** in flight | `localStorage` `sorstar.view` (`simple` or `3d`) |
 | 3D proved too slow | Set by the game; cleared by `?view=auto` | `sessionStorage` `sorstar.view.slow` |
-| Camera and less motion | **Chase** / **Forward**, **Less motion** | `localStorage` `sorstar.flightview` |
-| Big view (instruments folded) | **Big view** button | `localStorage` `sorstar.flightdeck` |
+| Camera and less motion | **Camera** button or **More**: Cockpit / Chase / Simple; **More**: Less motion | `localStorage` `sorstar.flightview` |
+| Big view (instruments folded) | **More**, **Big view** | `localStorage` `sorstar.flightdeck` |
 | Sound | Header mute button | `localStorage` `sorstar.sound` |
-| Engine volume | Slider under the flight controls | `localStorage` `sorstar.engine` |
+| Engine volume | Slider under **More** | `localStorage` `sorstar.engine` |
 
 Less motion follows the device's reduced-motion setting until it is pressed.
 
