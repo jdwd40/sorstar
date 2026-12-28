@@ -1,10 +1,12 @@
-import type { EncounterResult, GameState, Journey, PendingEncounter, Planet } from '../types/game'
+import type { EncounterResult, GameState, Journey, PendingEncounter, Planet, Rules } from '../types/game'
 import type { FineReceipt } from '../flight'
 import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import { advanceDay } from './marketService'
 import { settleContracts } from './contractService'
 import { chooseEncounter, encounterDaysFlown, rollEncounter } from './encounterService'
 import type { RepairReceipt } from './engineConditionService'
+import { fuelBill, tripPlan } from './fuelService'
+import { engineRating } from './shipService'
 import {
   bookTripFuel,
   quoteTripFuel,
@@ -18,18 +20,29 @@ import {
 const fuelInput = (state: GameState, destId: string): TripFuelInput => ({
   fromId: state.planetId,
   toId: destId,
-  engineLevel: state.ship.engineLevel,
+  engineLevel: engineRating(state.ship),
   stored: state.ship.propulsionUnits,
 })
 
 /** The fuel for a trip from here: what it takes, what is in the tank, what is due. */
-export function tripFuel(state: GameState, destId: string): TripFuelQuote {
+export function tripFuel(state: GameState, destId: string, rules: Rules = 'classic'): TripFuelQuote {
+  if (rules === 'chill' && PLANET_MAP[destId] && destId !== state.planetId) {
+    const plan = tripPlan(state, destId)
+    return {
+      required: plan.need,
+      fromTank: Math.min(plan.aboard, plan.need),
+      toBuy: plan.buy,
+      cashDue: plan.total,
+      standardCost: fuelBill(Math.ceil(plan.need), plan.price),
+      storedAfter: plan.arrival,
+    }
+  }
   return quoteTripFuel(fuelInput(state, destId))
 }
 
 /** Credits due to leave for a planet, after what is already in the tank. */
-export function travelCost(state: GameState, destId: string): number {
-  return tripFuel(state, destId).cashDue
+export function travelCost(state: GameState, destId: string, rules: Rules = 'classic'): number {
+  return tripFuel(state, destId, rules).cashDue
 }
 
 /**
@@ -40,12 +53,16 @@ export function flightReserve(
   state: GameState,
   trip: Pick<Journey, 'originPlanetId' | 'destinationPlanetId' | 'fuelPaid'>,
 ): number {
-  return Math.max(trip.fuelPaid, routeFuelUnits(trip.originPlanetId, trip.destinationPlanetId, state.ship.engineLevel))
+  return Math.max(trip.fuelPaid, routeFuelUnits(trip.originPlanetId, trip.destinationPlanetId, engineRating(state.ship)))
 }
 
 export const IN_FLIGHT = 'The ship is in flight. Wait until it docks.'
 
-export function canTravel(state: GameState, destId: string): { ok: boolean; reason?: string } {
+export function canTravel(
+  state: GameState,
+  destId: string,
+  rules: Rules = 'classic',
+): { ok: boolean; reason?: string } {
   const from = PLANET_MAP[state.planetId]
   const to = PLANET_MAP[destId]
   if (!from || !to) return { ok: false, reason: 'Unknown destination.' }
@@ -56,6 +73,10 @@ export function canTravel(state: GameState, destId: string): { ok: boolean; reas
     return { ok: false, reason: 'An encounter is still unresolved mid-jump.' }
   }
   if (state.journey) return { ok: false, reason: IN_FLIGHT }
+  if (rules === 'chill') {
+    const { refusal } = tripPlan(state, destId)
+    return refusal ? { ok: false, reason: refusal } : { ok: true }
+  }
   const cost = travelCost(state, destId)
   if (cost > state.credits) {
     return { ok: false, reason: `Not enough credits for fuel (${cost} cr).` }
@@ -72,6 +93,8 @@ export interface TravelResult {
   distanceLy?: number
   /** Credits paid for fuel at departure. */
   fuelCost?: number
+  /** Credits paid to a hypergate, instead of fuel. */
+  toll?: number
   /** Everything about the trip's fuel: used, from the tank, topped up, left. */
   fuel?: TripFuelSummary
   /** Garage work paid for on the way. */
@@ -110,6 +133,19 @@ export interface Departure {
 }
 
 /**
+ * Why the ship cannot set off at all, or null.
+ *
+ * Same guard as `canTravel`, in the service rather than only in the UI: a
+ * stale button must not be able to start a second flight out of a jump that
+ * has already burned its fuel.
+ */
+export function cannotLeave(state: GameState, destId: string): string | null {
+  if (!PLANET_MAP[state.planetId] || !PLANET_MAP[destId] || state.planetId === destId) return 'Invalid destination.'
+  if (state.pendingEncounter) return 'An encounter is still unresolved mid-jump.'
+  return state.journey ? IN_FLIGHT : null
+}
+
+/**
  * The bill for leaving, paid once: fuel, and one more trip on the count.
  *
  * Every way of setting off comes through here, so a ship that is already on its
@@ -117,14 +153,10 @@ export interface Departure {
  * charged twice.
  */
 export function depart(state: GameState, destId: string): Departure | { error: string } {
+  const blocked = cannotLeave(state, destId)
+  if (blocked) return { error: blocked }
   const from = PLANET_MAP[state.planetId]
   const to = PLANET_MAP[destId]
-  if (!from || !to || from.id === to.id) return { error: 'Invalid destination.' }
-  // Same guard as `canTravel`, in the service rather than only in the UI: a
-  // stale button must not be able to start a second flight out of a jump that
-  // has already burned its fuel.
-  if (state.pendingEncounter) return { error: 'An encounter is still unresolved mid-jump.' }
-  if (state.journey) return { error: IN_FLIGHT }
   const booked = bookTripFuel({ ...fuelInput(state, destId), credits: state.credits })
   if (!booked.ok) return { error: booked.reason }
   return {

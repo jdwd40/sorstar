@@ -64,6 +64,17 @@ export interface Ship {
   engineCondition: number
   /** Hard flying not yet rested off, in ms. Wear starts once it runs out of grace. */
   engineStrainMs: number
+  /**
+   * How far each part is built up, 0 to 50. `engineLevel` and `cargoLevel` are
+   * these divided by ten, rounded down, and are what an older build reads.
+   * Read with `engineStep` and `cargoStep`, change with `withStep`: `shipService`.
+   */
+  engineStep: number
+  cargoStep: number
+  /** The part of a unit in the tank beyond `propulsionUnits`, 0 to 1. See `fuelService`. */
+  fuelPart?: number
+  /** Units this hull's tank holds. Absent means the Starhopper's 60. */
+  tankUnits?: number
 }
 
 export interface Cargo {
@@ -298,6 +309,120 @@ export interface Journey {
   radio: RadioAnswer[]
   /** Patrols, fines and stops on this flight. */
   roadside: RoadsideState
+  /**
+   * What it was booked under; absent means `classic`. A copy for code that has
+   * only the journey. The save's word is `voyage`, which an older build cannot
+   * drop, and this is filled in from it on every load.
+   */
+  rules?: Rules
+}
+
+/**
+ * Which rules something was agreed under. `classic` is the game as it was
+ * before the expansion (#36); `chill` is the expansion.
+ */
+export type Rules = 'classic' | 'chill'
+
+/**
+ * What the expansion remembers about the flight under way, beside `journey` and
+ * not inside it: an older build puts a journey back together field by field and
+ * would drop anything it does not know, but passes the rest of a save on whole.
+ *
+ * Counts only while `tripId` is the journey's. Read the rules with `rulesOf`.
+ * Later features add optional fields here, each with a default in `cleanVoyage`.
+ */
+export interface Voyage {
+  tripId: string
+  rules: Rules
+  /** Credits the player has set aside for approved services on this trip. */
+  reserved?: number
+  /** Metered fuel. See `fuelService`. */
+  fuel?: VoyageFuel
+}
+
+/** A refuelling stop approved with the trip. */
+export interface FuelStop {
+  exitId: string
+  name: string
+  /** Whole units, the price of one, and the bill. */
+  units: number
+  price: number
+  cost: number
+  /** Pumped and paid for, or no longer needed. */
+  done?: boolean
+}
+
+/** Metered fuel on the flight under way. What is aboard is worked out from this: `readFuel`. */
+export interface VoyageFuel {
+  /** Units the whole road takes at cruise, fixed at departure. */
+  need: number
+  /** Everything put in the tank: aboard at departure, and bought since. */
+  filled: number
+  /** Metres' worth of fuel burned beyond cruise, by flying fast. */
+  effort: number
+  /** `ship.propulsionUnits` as last written, to notice fuel an older build has sold. */
+  spare: number
+  stops: FuelStop[]
+}
+
+export type LedgerKind =
+  /** Running costs and earnings. */
+  | 'service'
+  | 'equipment'
+  | 'travel'
+  | 'fine'
+  | 'wages'
+  /** Not earned: kept out of winning. */
+  | 'incident'
+  | 'claim'
+  | 'premium'
+  | 'loan'
+  | 'sale'
+
+/** One thing paid for or paid out, once. See `ledgerService`. */
+export interface LedgerEntry {
+  /** From `ledgerId`: the same event is always the same id. */
+  id: string
+  kind: LedgerKind
+  day: number
+  /** What reached the player. Negative is a charge. */
+  amount: number
+  /** One short line for a report. */
+  text: string
+  /** The trip it belongs to, if any. */
+  tripId?: string
+  /** Units of fuel bought, and the price of one. */
+  units?: number
+  price?: number
+}
+
+export interface Ledger {
+  /** The latest, oldest first. */
+  entries: LedgerEntry[]
+  /** Marks of older ones, so that none can happen again. */
+  settled: string[]
+  /** What claims, loans, sales and incidents have added to net worth between them. */
+  windfall: number
+}
+
+/** Money owed. Counts against net worth, so borrowing never makes a player richer. */
+export interface Debt {
+  /** From `ledgerId`. */
+  id: string
+  kind: 'loan' | 'bill'
+  /** Who to, for the player. */
+  lender: string
+  /** Credits still to pay, interest to date included. */
+  owed: number
+  /** The day it was taken on. */
+  day: number
+}
+
+/** Recent daily prices by planet and commodity, oldest first. See `priceHistoryService`. */
+export interface PriceHistory {
+  /** The day of the newest price. */
+  day: number
+  prices: Partial<Record<string, Partial<Record<CommodityId, number[]>>>>
 }
 
 export interface GameState {
@@ -317,6 +442,8 @@ export interface GameState {
   cargo: Cargo
   costBasis: Partial<Record<CommodityId, number>>
   markets: Markets
+  /** Absent until a day has passed. */
+  priceHistory?: PriceHistory
   /**
    * Market events currently running anywhere in the sector, newest span
    * included. Only active events are kept: each is dropped the day after it
@@ -346,6 +473,11 @@ export interface GameState {
    * docks. Kept beside the journey rather than in it: see `serviceStop`.
    */
   receipts: (FuelReceipt | RepairReceipt)[]
+  /** The expansion's part of the flight under way, or null. */
+  voyage: Voyage | null
+  /** Everything settled outside the market. */
+  ledger: Ledger
+  debts: Debt[]
   /** A port the player means to look at next. A note to self; it does nothing. */
   markedPlanetId: string | null
   stats: Stats

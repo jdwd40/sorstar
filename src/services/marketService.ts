@@ -7,10 +7,12 @@ import type {
   Markets,
   Planet,
 } from '../types/game'
-import { COMMODITY_MAP, PLANET_MAP, cargoCapacityAtLevel, dailyUpkeep } from '../data/gameData'
+import { COMMODITY_MAP, PLANET_MAP, dailyUpkeep } from '../data/gameData'
+import { holdCapacity } from './shipService'
 import { settleContracts } from './contractService'
 import { advanceMarketEvents, commodityEventScale } from './marketEventService'
 import { hashString } from '../utils/hash'
+import { recordPrices } from './priceHistoryService'
 
 /**
  * How far a market's daily re-pricing may sit either side of its structural
@@ -456,7 +458,7 @@ export function buyCommodity(
   if (!planet || !listing) return { state, error: 'No market here.' }
   if (!Number.isInteger(qty) || qty <= 0) return { state, error: 'Enter a quantity first.' }
 
-  const capacity = cargoCapacityAtLevel(state.ship.cargoLevel)
+  const capacity = holdCapacity(state.ship)
   const used = cargoUsed(state)
   const space = capacity - used
   if (qty > space) return { state, error: `Not enough cargo space (${space} free).` }
@@ -589,7 +591,8 @@ export function advanceDay(state: GameState): GameState {
     }
     nextMarkets[planetId] = nextRecord
   }
-  return { ...state, day, markets: nextMarkets, activeEvents: events }
+  const priceHistory = recordPrices(state.priceHistory, state.day, state.markets, nextMarkets)
+  return { ...state, day, markets: nextMarkets, activeEvents: events, priceHistory }
 }
 
 /**
@@ -643,5 +646,5 @@ export function cargoUsed(state: GameState): number {
 }
 
 export function cargoFree(state: GameState): number {
-  return Math.max(0, cargoCapacityAtLevel(state.ship.cargoLevel) - cargoUsed(state))
+  return Math.max(0, holdCapacity(state.ship) - cargoUsed(state))
 }

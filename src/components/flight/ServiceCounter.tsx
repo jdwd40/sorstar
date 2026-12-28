@@ -6,7 +6,7 @@ import { FUEL_PACK_UNITS, ORIGIN_UNIT_PRICE } from '../../services/propulsionSer
 import { fuelOffer, repairOffer } from '../../services/serviceStop'
 import type { StationService } from '../../services/stationService'
 import type { GameState } from '../../types/game'
-import { fmt, fmtMoney } from '../../utils/format'
+import { fmt, fmtMoney, fmtPrice } from '../../utils/format'
 import FuelLine from './FuelLine'
 
 /**
@@ -86,8 +86,10 @@ function FuelCounter({ stopId, game, answer }: ServiceCounterProps) {
   return (
     <div className="space-y-2">
       <p>
-        {fmt(offer.units)} units for {fmtMoney(offer.cost)}. A port charges {fmtMoney(FUEL_PACK_UNITS * ORIGIN_UNIT_PRICE)}.
-        It goes toward your next trip.
+        {fmt(offer.units)} units for {fmtMoney(offer.cost)}
+        {offer.price === undefined
+          ? `. A port charges ${fmtMoney(FUEL_PACK_UNITS * ORIGIN_UNIT_PRICE)}. It goes toward your next trip.`
+          : `, at ${fmtPrice(offer.price)} a unit. What this trip does not burn stays in the tank.`}
       </p>
       <FuelLine tank={offer.tank} to={PLANET_MAP[game.journey.destinationPlanetId].name} />
       <BuyButton

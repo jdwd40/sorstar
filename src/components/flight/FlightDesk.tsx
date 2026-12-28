@@ -1,8 +1,11 @@
+import { engineRating } from '../../services/shipService'
 import { useId, useMemo, useRef, useState } from 'react'
 import { PLANETS, PLANET_MAP, distanceBetween } from '../../data/gameData'
 import type { FlightReadout } from '../../flight'
 import { describeContract } from '../../services/contractService'
 import { conditionPercent, overtakingMultiplier } from '../../services/engineConditionService'
+import { planTrip } from '../../services/fuelService'
+import { journeyRoute } from '../../services/journeyService'
 import { flightManifest } from '../../services/manifestService'
 import { quoteTripFuel } from '../../services/propulsionService'
 import { hasPrepaidFuel, shipTank } from '../../services/serviceStop'
@@ -50,10 +53,18 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
 
   /** Credits due for a trip on from here, after what will still be in the tank. */
   const fuelOn = (planetId: string) =>
-    quoteTripFuel({
+    now.fuel
+      ? planTrip({
+          route: journeyRoute({ originPlanetId: to.id, destinationPlanetId: planetId }),
+          ship: game.ship,
+          aboard: Math.max(0, now.fuel.arrival),
+          credits: game.credits,
+          choice: 'enough',
+        }).total
+      : quoteTripFuel({
       fromId: to.id,
       toId: planetId,
-      engineLevel: game.ship.engineLevel,
+      engineLevel: engineRating(game.ship),
       stored: game.ship.propulsionUnits,
     }).cashDue
 
@@ -64,6 +75,12 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
         <p className="num text-sm text-amber-200">
           Engine at {conditionPercent(game.ship.engineCondition)}%. By hand it builds speed at{' '}
           {Math.floor(overtakingMultiplier(game.ship.engineCondition) * 100)}% of normal. Autopilot is not affected.
+        </p>
+      )}
+
+      {now.fuel?.saving && (
+        <p role="status" className="text-sm text-amber-200">
+          Held to cruise speed: no fuel to spare for going faster.
         </p>
       )}
 

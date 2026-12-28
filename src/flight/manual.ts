@@ -1,5 +1,7 @@
 import { CRUISE_SPEED, LANE_WIDTH, MAX_PACE, MIN_PACE } from './constants'
+import { UNLADEN } from './handling'
 import type { FlightInput, FlightReadout, FlightState } from './progress'
+import { fastLane, outerLane } from './road'
 import { segmentAt, standardMsAtDistance, type FlightRoute } from './route'
 import { COMFORT_BRAKING, HULL_WIDTH, SHIP_LENGTH, STANDSTILL_GAP, safeSpeed, type TrafficVehicle } from './traffic'
 
@@ -99,7 +101,7 @@ export interface Helm {
   edgeMs: number
 }
 
-type ShipNow = Pick<FlightReadout, 'distance' | 'speed' | 'lane' | 'lateral'>
+type ShipNow = Pick<FlightReadout, 'distance' | 'speed' | 'lane' | 'lateral' | 'handling'>
 
 /** Takes over at exactly the speed and lane the autopilot had. */
 export function takeHelm(ship: ShipNow, speedHold = true): Helm {
@@ -113,6 +115,19 @@ export function takeHelm(ship: ShipNow, speedHold = true): Helm {
 export function steer(helm: Helm, to: 'left' | 'right', laneCount: number): Helm {
   const lane = helm.lane + (to === 'left' ? -1 : 1)
   if (lane < 0 || lane >= laneCount) return { ...helm, edge: to, edgeMs: EDGE_NOTICE_MS }
+  return { ...helm, lane, edge: null, edgeMs: 0 }
+}
+
+/**
+ * The same press on any road: left and right mean the pilot's own left and
+ * right, whichever side the slow lanes are on, and the lanes on offer are the
+ * ones open where the ship is. Use this in place of `steer`.
+ */
+export function steerOn(helm: Helm, to: 'left' | 'right', route: FlightRoute, distance: number): Helm {
+  const { road } = route
+  // Lane numbers run outward, and outward is to the right only on the first roads.
+  const lane = helm.lane + (to === 'right' ? 1 : -1) * road.outward
+  if (lane < fastLane(road, distance) || lane > outerLane(road, distance)) return { ...helm, edge: to, edgeMs: EDGE_NOTICE_MS }
   return { ...helm, lane, edge: null, edgeMs: 0 }
 }
 
@@ -170,12 +185,13 @@ export function gapInLane(
   lane: number,
   centres: readonly number[],
 ): boolean {
+  const { braking } = ship.handling ?? UNLADEN
   return neighbours.every((v) => {
     if (!inLane(v, lane, centres)) return true
     const gap = gapTo(ship, v)
     if (gap < 0) return false
     return v.distance >= ship.distance
-      ? ship.speed <= safeSpeed(gap, v.speed, ASSIST_REACTION_S, ASSIST_BRAKING)
+      ? ship.speed <= safeSpeed(gap, v.speed, ASSIST_REACTION_S, ASSIST_BRAKING * braking)
       : v.speed <= safeSpeed(gap, ship.speed, YIELD_REACTION_S, COMFORT_BRAKING)
   })
 }
@@ -205,12 +221,15 @@ export function flyByHand(
 ): PilotStep {
   const seconds = Math.max(0, elapsedMs) / 1000
   const { laneCentres, speedLimit } = segmentAt(route, ship.distance)
+  const first = fastLane(route.road, ship.distance)
+  const outer = outerLane(route.road, ship.distance)
+  const { braking } = ship.handling ?? UNLADEN
 
   // Speed. Letting go always leaves the ship at the speed it has reached.
   let speed = helm.speed
   let asked: number
   if (pressing(held, 'slower')) {
-    speed = clamp(Math.min(speed, ship.speed) - PILOT_BRAKING * seconds, SLOWEST, FASTEST)
+    speed = clamp(Math.min(speed, ship.speed) - PILOT_BRAKING * braking * seconds, SLOWEST, FASTEST)
     asked = speed
   } else if (pressing(held, 'faster')) {
     speed = clamp(ship.speed, SLOWEST, FASTEST)
@@ -226,9 +245,9 @@ export function flyByHand(
 
   // Lane. One at a time, and only into a gap. A change can be called off while
   // the hull is still partly in the lane it is leaving.
-  const wanted = clamp(helm.lane, 0, laneCentres.length - 1)
+  const wanted = clamp(helm.lane, first, outer)
   const across = (lane: number) => Math.abs(ship.lateral - laneCentres[lane])
-  let lane = clamp(ship.lane, 0, laneCentres.length - 1)
+  let lane = clamp(ship.lane, first, outer)
   let signal: number | null = null
   if (wanted !== lane) {
     const next = lane + Math.sign(wanted - lane)
@@ -245,7 +264,7 @@ export function flyByHand(
     const ahead = laneCentres.some(
       (_, i) => (i === lane || across(i) < HULL_REACH) && inLane(v, i, laneCentres),
     )
-    if (ahead) cap = Math.min(cap, safeSpeed(gapTo(ship, v), v.speed, ASSIST_REACTION_S, ASSIST_BRAKING))
+    if (ahead) cap = Math.min(cap, safeSpeed(gapTo(ship, v), v.speed, ASSIST_REACTION_S, ASSIST_BRAKING * braking))
   }
 
   const input: FlightInput = { cruiseSpeed: asked, lane }

@@ -1,9 +1,10 @@
-import type { GameState, LogEntry } from '../types/game'
+import type { GameState, LogEntry, Rules } from '../types/game'
 import { GAME_TARGET_NET_WORTH, withLog } from '../data/gameData'
 import { shipIsOwned, type FlightInput, type FlightReadout, type Neighbours } from '../flight'
 import type { GameStore } from './gameStore'
 import { settleContracts } from './contractService'
-import { netWorth } from './gameService'
+import type { FuelChoice } from './fuelService'
+import { earnedWorth, netWorth } from './gameService'
 import { answerCall } from './radioService'
 import { buyFuel, repairEngine } from './serviceStop'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
@@ -49,7 +50,7 @@ function stampProgress(next: GameState): GameState {
   // starting credits clears the bar without ever trading. Require actual
   // realised profit from sales on top of the headline number.
   if (
-    nw >= GAME_TARGET_NET_WORTH &&
+    earnedWorth(next) >= GAME_TARGET_NET_WORTH &&
     stats.goodsSold > 0 &&
     stats.tradingProfit > 0 &&
     !stats.victory
@@ -255,12 +256,12 @@ export class GameSession {
     return info ? { ok: true, message, info } : { ok: true, message }
   }
 
-  /** Confirms a highway flight. The log line is written once, on arrival. */
-  bookJourney(destId: string): ActionResult {
+  /** Confirms a highway flight, on the rules it will finish under. The log line is written once, on arrival. */
+  bookJourney(destId: string, rules: Rules = 'classic', fuel?: FuelChoice): ActionResult {
     this.lastInput = {}
     this.lastNeighbours = undefined
     return this.act(
-      (state) => bookJourney(state, destId, this.now()),
+      (state) => bookJourney(state, destId, this.now(), rules, fuel),
       () => [],
       () => ({ message: 'Departure confirmed.' }),
     )

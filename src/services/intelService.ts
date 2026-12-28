@@ -1,5 +1,6 @@
-import type { CommodityId, GameState } from '../types/game'
-import { COMMODITY_MAP, PLANETS, PLANET_MAP, cargoCapacityAtLevel, distanceBetween } from '../data/gameData'
+import type { CommodityId, GameState, Rules } from '../types/game'
+import { COMMODITY_MAP, PLANETS, PLANET_MAP, distanceBetween } from '../data/gameData'
+import { holdCapacity } from './shipService'
 import { DAILY_PRICE_DRIFT, projectStock, quoteBuy, quoteSellForecast } from './marketService'
 import { commodityEventScale } from './marketEventService'
 import { tripFuel } from './travelService'
@@ -96,24 +97,24 @@ export function forecastSale(
  * commodity/planet pair, so cache by state identity: the panel re-renders far
  * more often than the game commits a new state.
  */
-const leadCache = new WeakMap<GameState, TradeLead[]>()
+const leadCache: Record<Rules, WeakMap<GameState, TradeLead[]>> = { classic: new WeakMap(), chill: new WeakMap() }
 
-export function getTradeLeads(state: GameState): TradeLead[] {
-  const cached = leadCache.get(state)
+export function getTradeLeads(state: GameState, rules: Rules = 'classic'): TradeLead[] {
+  const cached = leadCache[rules].get(state)
   if (cached) return cached
-  const leads = computeTradeLeads(state)
-  leadCache.set(state, leads)
+  const leads = computeTradeLeads(state, rules)
+  leadCache[rules].set(state, leads)
   return leads
 }
 
-function computeTradeLeads(state: GameState): TradeLead[] {
+function computeTradeLeads(state: GameState, rules: Rules): TradeLead[] {
   const currentPlanet = PLANET_MAP[state.planetId]
   if (!currentPlanet) return []
 
   const prices = state.markets[state.planetId]
   if (!prices) return []
 
-  const capacity = cargoCapacityAtLevel(state.ship.cargoLevel)
+  const capacity = holdCapacity(state.ship)
   const cargoUsed = Object.values(state.cargo).reduce((sum, q) => sum + q, 0)
   const freeSpace = Math.max(0, capacity - cargoUsed)
   const events = state.activeEvents
@@ -147,7 +148,7 @@ function computeTradeLeads(state: GameState): TradeLead[] {
       if (!sellListing) continue
 
       const days = distanceBetween(currentPlanet, planet)
-      const travel = tripFuel(state, planet.id)
+      const travel = tripFuel(state, planet.id, rules)
       // The run has to be executable: after paying for the cargo, the
       // remaining credits still have to cover the fuel for THIS destination that
       // is not already in the tank.

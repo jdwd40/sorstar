@@ -28,6 +28,18 @@ The loop: **Buy** a commodity at a planet where it's cheap → **Travel** to a p
 - Upgrades report the new total *and* what it changed: buying the 12 → 20 hold tier says `Cargo Hold Lv1 — 20 units (+8)`, not `(+20 units)`.
 - Saves are versioned (currently v7, adding `journey` and `revision` on top of the v6 `pendingEncounter` and the v5 contracts, contract stats, `tradingProfit` and `activeEvents` migrations) and validated/migrated on load. The localStorage key stays at `sorstar.save.v2` on purpose: it names the save, not the schema, so a version bump never strands a browser's progress. Persistence goes through a `GameStore` interface: **PocketBase** when `VITE_PB_URL` is set, `LocalStorageGameStore` when it is not. There is deliberately no default, so an unconfigured production build saves to localStorage rather than pointing every player's browser at their own machine.
 
+## Market terminal
+
+The market shows as cards or as a sortable table (**Cards** / **Terminal**, remembered in `sorstar.marketview`; cards by default on a narrow screen). Each order shows its total, the cash and bays it leaves, and on a sale the profit, before it is placed. **Trend** draws the prices each market has had over the last 14 days; they are recorded as days pass (`priceHistory` in the save), and a new game starts with only today.
+
+## Cash and cargo strip
+
+The header shows cash and free bays on every screen, in flight too (`1,200 cr · 12 bays free`, or `Full · 0 free`). Press it for bays used, prepaid fuel, engine condition, what the cargo sells for and net worth.
+
+## Hypergates
+
+Part of the expansion (`?expansion=on`). Two routes also have a commercial gate, both ways: Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), in each case plus 30 cr for every loaded bay. A crossing takes one game day and a few seconds on screen, burns no ship fuel, and is charged once, when you confirm. The booking screen sets it beside the highway: price, fuel, time, arrival day, cash left, deliveries and, with a Navigation Array, events and what your cargo should fetch. The highway still joins every pair of worlds, and with the expansion on it is the ordinary way to travel; the old instant jump is only for the switch off and for encounters already waiting in a save. The list and the tolls are in `src/services/gateService.ts`.
+
 ## Space highway pilot
 
 Player guide, settings, switching it on or off and rolling back: [docs/space-highways.md](docs/space-highways.md).
@@ -71,6 +83,16 @@ Headless browsers usually draw in software, so they get the road view too. To te
 Each world is one file in `highway/worlds/`, holding its place in the sky, what drifts beside the road and its port. `look.ts` lists the space that must stay clear, and `npm run verify` flies every lane through all nine ports. `stages.ts` holds the scenery for the stretches of a long road.
 
 Everything in the scene is placed by route distance through `roadPath.ts`. Other vehicles go in `HighwayScene.traffic`, positioned with `place`.
+
+How wide the road is, which side things stand and how high it runs come from `route.road` through `roadShape.ts`, for both views. On a keep-left road (`?expansion=on`) `roadMarks.ts` paints the arrows, `roadWorks.ts` builds tunnel mouths, crossing roads, slip roads and signs, and `RoadPlan.tsx` draws the simple view. Ports and roadside scenery are still built once, for the first road, and `reshape.ts` mirrors and fits them to the lanes there. `scripts/verify-road-drawing.ts` takes the largest hull past all of it on all 72 directions.
+
+## Hangar
+
+The **Ship** tab opens on the ship in its bay. Drag it, or use the arrow keys, to turn it; pinch, or press + and −, to zoom. **Cutaway** opens its sides to show the works and every bay of the hold, filled or empty. Pressing a part, on the ship or in the list under it, shows what is fitted, its condition and what it can do. **Preview next level** shows the next shape of that part without buying it.
+
+- `src/components/hangar/hulls.ts` describes the ship as plain data: its size, side profile and the places things are fitted. The hangar, the side view and the ship in flight are all built from it, so an upgrade shows in all three. Shapes change once a level, which is ten upgrade steps.
+- The 3D bay (`HangarView.tsx`, `hangarScene.ts`, `shipModel.ts`) is fetched when the Ship tab is opened. It stops drawing when it is out of sight, and with less motion it draws only when something changes.
+- `SideView.tsx` draws the same ship from the side when 3D is missing, too slow or lost, and while the ship is under way.
 
 ## PocketBase persistence
 

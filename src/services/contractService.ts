@@ -1,4 +1,4 @@
-import type { Contract, GameState } from '../types/game'
+import type { Contract, GameState, Rules } from '../types/game'
 import {
   COMMODITIES,
   COMMODITY_MAP,
@@ -16,11 +16,13 @@ import {
   MAX_AVAILABLE_CONTRACTS,
   PLANET_MAP,
   PLANETS,
-  cargoCapacityAtLevel,
   distanceBetween,
+  engineAtLevel,
   fuelCostBetween,
   withLog,
 } from '../data/gameData'
+import { fuelBill, portPrice } from './fuelService'
+import { engineRating, holdCapacity } from './shipService'
 import { hashString } from '../utils/hash'
 
 /**
@@ -88,13 +90,17 @@ export function describeContract(contract: Contract): ContractFlavour {
 export function contractRoute(
   contract: Contract,
   engineLevel: number,
+  rules: Rules = 'classic',
 ): { days: number; fuelCost: number } {
   const from = PLANET_MAP[contract.originPlanetId]
   const to = PLANET_MAP[contract.destinationPlanetId]
   if (!from || !to) return { days: 0, fuelCost: 0 }
   return {
     days: distanceBetween(from, to),
-    fuelCost: fuelCostBetween(contract.originPlanetId, contract.destinationPlanetId, engineLevel),
+    fuelCost:
+      rules === 'chill'
+        ? fuelBill(Math.ceil(distanceBetween(from, to) * engineAtLevel(engineLevel).fuelPerLy), portPrice(from.id))
+        : fuelCostBetween(contract.originPlanetId, contract.destinationPlanetId, engineLevel),
   }
 }
 
@@ -108,7 +114,7 @@ export function routeFromHere(
   if (!from || !to) return { days: 0, fuelCost: 0 }
   return {
     days: distanceBetween(from, to),
-    fuelCost: fuelCostBetween(state.planetId, contract.destinationPlanetId, state.ship.engineLevel),
+    fuelCost: fuelCostBetween(state.planetId, contract.destinationPlanetId, engineRating(state.ship)),
   }
 }
 
@@ -205,7 +211,7 @@ export function generateContract(
 
   // The load is a slice of the hold: never the whole thing, and never more than
   // the origin market can supply or the player could pay for today.
-  const capacity = cargoCapacityAtLevel(state.ship.cargoLevel)
+  const capacity = holdCapacity(state.ship)
   const share =
     CONTRACT_QTY_MIN_SHARE +
     fraction(`contract:share:${key}`) * (CONTRACT_QTY_MAX_SHARE - CONTRACT_QTY_MIN_SHARE)
@@ -237,7 +243,7 @@ export function generateContract(
   const premium =
     CONTRACT_PREMIUM_MIN +
     fraction(`contract:premium:${key}`) * (CONTRACT_PREMIUM_MAX - CONTRACT_PREMIUM_MIN)
-  const flightCost = fuelCostBetween(originPlanetId, destination.id, state.ship.engineLevel)
+  const flightCost = fuelCostBetween(originPlanetId, destination.id, engineRating(state.ship))
   const reward = Math.max(
     1,
     Math.round((estimatedPurchaseCost(state, draft) + flightCost) * (1 + premium)),

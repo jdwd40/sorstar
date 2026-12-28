@@ -1,10 +1,10 @@
 import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, Vector3 } from 'three'
 import {
   BERTH_OFFSET,
-  LANE_WIDTH,
   MERGE_LENGTH,
   SHOULDER_OFFSET,
   SLIP_LENGTH,
+  laneCentre,
   slipLateral,
   type FlightReadout,
   type FlightRoute,
@@ -12,6 +12,7 @@ import {
 } from '../../../flight'
 import type { Station } from '../../../services/stationService'
 import { Kit } from './kit'
+import { reshape } from './reshape'
 import type { Place } from './vehicles'
 
 /**
@@ -23,11 +24,15 @@ import type { Place } from './vehicles'
 /** Further off than this, a thing is lost in the haze. */
 const RANGE = 3200
 /** A patrol sits outside the shoulder it stops ships on, and its escort behind them. */
-export const POST_LATERAL = LANE_WIDTH + SHOULDER_OFFSET + 16
+const POST_OFFSET = SHOULDER_OFFSET + 16
 export const ESCORT_BEHIND = 70
-/** Where a visiting ship rests: the outer lane, and the berth's offset beyond it. */
-export const BERTH_CENTRE = LANE_WIDTH + BERTH_OFFSET
-export const SIGN_LATERAL = 68
+const SIGN_OFFSET = 38
+/** Laterals of the things beside the road: so far outside its slow lane, on whichever side that is. */
+export function roadsideLaterals({ road }: FlightRoute): { post: number; berth: number; sign: number } {
+  const beside = (offset: number) => laneCentre(road, road.slow) + road.outward * offset
+  // A visiting ship rests in the middle of the berth.
+  return { post: beside(POST_OFFSET), berth: beside(BERTH_OFFSET), sign: beside(SIGN_OFFSET) }
+}
 /** Lamps down each side of a slip road, this far apart, and this far out from its middle. */
 const LAMP_GAP = 50
 const LAMP_SIDE = 14
@@ -84,7 +89,7 @@ export function buildStation(kit: Kit, services: Station['services']): Group {
 }
 
 /** The board on a post at the roadside that announces a stop. */
-function signBoard(kit: Kit, name: string): Group {
+function signBoard(kit: Kit, name: string, side: string): Group {
   const texture = kit.draw(512, 160, (g) => {
     g.fillStyle = '#065f46'
     g.fillRect(0, 0, 512, 160)
@@ -94,7 +99,7 @@ function signBoard(kit: Kit, name: string): Group {
     g.fillStyle = '#ffffff'
     g.textAlign = 'center'
     g.font = '600 34px system-ui, sans-serif'
-    g.fillText('SERVICES  KEEP RIGHT', 256, 56)
+    g.fillText(`SERVICES  KEEP ${side}`, 256, 56)
     g.font = '800 56px system-ui, sans-serif'
     g.fillText(name.toUpperCase(), 256, 124, 470)
   })
@@ -119,20 +124,24 @@ export class Roadside {
 
   constructor(route: FlightRoute, patrols: readonly Patrol[], stations: readonly Station[]) {
     const { kit } = this
+    const { road } = route
+    const at = roadsideLaterals(route)
+    const mirrored = road.outward < 0
     const post = cruiser(kit)
-    for (const patrol of patrols) this.spot(post.clone(), patrol.distance, POST_LATERAL)
+    for (const patrol of patrols) this.spot(post.clone(), patrol.distance, at.post)
     this.escort = post.clone()
     this.group.add(this.escort)
 
     for (const station of stations) {
-      this.spot(signBoard(kit, station.name), station.exit.signDistance, SIGN_LATERAL)
-      this.spot(buildStation(kit, station.services), station.berthDistance, BERTH_CENTRE)
+      this.spot(signBoard(kit, station.name, mirrored ? 'LEFT' : 'RIGHT'), station.exit.signDistance, at.sign)
+      const stop = buildStation(kit, station.services)
+      this.spot(mirrored ? reshape(stop, (x) => -x) : stop, station.berthDistance, at.berth)
       const rest = station.berthDistance
       for (let d = rest - SLIP_LENGTH; d <= rest + MERGE_LENGTH; d += LAMP_GAP) {
         const centre = slipLateral(route, 'service', rest, d, d > rest)
         for (const side of [-LAMP_SIDE, LAMP_SIDE]) {
           // The inner row starts once the slip has drawn clear of the lane.
-          if (centre + side > LANE_WIDTH + 18) this.lampsAt.push({ distance: d, lateral: centre + side })
+          if ((centre + side - laneCentre(road, road.slow)) * road.outward > 18) this.lampsAt.push({ distance: d, lateral: centre + side })
         }
       }
     }

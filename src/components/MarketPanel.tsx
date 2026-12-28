@@ -1,12 +1,17 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { CommodityId, GameState, Planet } from '../types/game'
-import { COMMODITIES, PLANET_TYPE_META, cargoCapacityAtLevel } from '../data/gameData'
+import { COMMODITIES, PLANET_TYPE_META } from '../data/gameData'
+import { holdCapacity } from '../services/shipService'
 import { cargoFree, cargoUsed, priceDirection, quoteBuy, quoteSell } from '../services/marketService'
 import { commodityEventScale } from '../services/marketEventService'
 import { fmt, fmtMoney } from '../utils/format'
 import type { ActionResult } from '../context/GameContext'
 import MarketAlert, { EventMoveBadge } from './ui/MarketAlert'
 import { IconPlanetType } from './ui/Icons'
+import CargoMove from './market/CargoMove'
+import CommodityArt from './market/CommodityArt'
+import PriceTrend from './market/PriceTrend'
+import { priceSeries } from '../services/priceHistoryService'
 
 interface MarketPanelProps {
   game: GameState
@@ -48,6 +53,43 @@ const ARROW_COLOR: Record<'up' | 'down' | 'flat', string> = {
 // wrapper's 1rem padding counts against `left`, so -1rem pins it to the edge.
 const STICKY_CELL = 'sticky -left-4 z-10 bg-slate-900 pl-2 sm:static sm:bg-transparent'
 
+type View = 'cards' | 'table'
+const VIEW_KEY = 'sorstar.marketview'
+
+/** The remembered layout, or cards on a narrow screen and the table on a wide one. */
+function useView(): [View, (view: View) => void] {
+  const [view, setView] = useState<View>(() => {
+    try {
+      const saved = window.localStorage.getItem(VIEW_KEY)
+      if (saved === 'cards' || saved === 'table') return saved
+    } catch {
+      // Storage is blocked: the choice lasts as long as the page does.
+    }
+    return window.matchMedia('(max-width: 639px)').matches ? 'cards' : 'table'
+  })
+  return [
+    view,
+    (next) => {
+      setView(next)
+      try {
+        window.localStorage.setItem(VIEW_KEY, next)
+      } catch {
+        // Kept above for this page.
+      }
+    },
+  ]
+}
+
+const SORTS = {
+  market: 'Market order',
+  price: 'Price, low first',
+  value: 'Cheapest for this world',
+  change: 'Biggest fall first',
+  stock: 'Most stock',
+  held: 'Most held',
+} as const
+type Sort = keyof typeof SORTS
+
 /**
  * The market.
  *
@@ -61,9 +103,13 @@ const STICKY_CELL = 'sticky -left-4 z-10 bg-slate-900 pl-2 sm:static sm:bg-trans
 export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProps) {
   const [inputs, setInputs] = useState<Record<string, string>>({})
   const meta = PLANET_TYPE_META[planet.type]
-  const capacity = cargoCapacityAtLevel(game.ship.cargoLevel)
+  const capacity = holdCapacity(game.ship)
   const free = cargoFree(game)
   const used = cargoUsed(game)
+  const [view, setView] = useView()
+  const [sort, setSort] = useState<Sort>('market')
+  const [trend, setTrend] = useState<CommodityId | null>(null)
+  const [moves, setMoves] = useState<Partial<Record<CommodityId, { n: number; kind: 'buy' | 'sell'; qty: number }>>>({})
 
   const rows = useMemo(() => {
     return COMMODITIES.map((commodity) => {
@@ -82,7 +128,8 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
       const maxByCredits = (() => {
         if (!listing) return 0
         let lo = 0
-        let hi = Math.floor(game.credits / Math.max(1, listing.price))
+        // Never past what is in stock or fits aboard: a quote is filled unit by unit.
+        let hi = Math.max(0, Math.min(listing.stock, free, Math.floor(game.credits / Math.max(1, listing.price))))
         while (lo < hi) {
           const mid = Math.ceil((lo + hi) / 2)
           if (quoteBuy(planet, commodity, listing, mid, game.day, eventScale).cost <= game.credits) lo = mid
@@ -135,25 +182,110 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
         // just marks the row, coloured by the sign of the multiplier.
         eventPct: eventScale === 1 ? 0 : Math.round((eventScale - 1) * 100),
         eventScale,
+        series: priceSeries(game.priceHistory, game.day, planet.id, commodity.id, listing?.price ?? 0),
+        basis: game.costBasis[commodity.id],
       }
     })
   }, [game, planet, inputs, free])
+
+  // Ordered when asked and when the day or port changes, never by a trade: rows
+  // that moved under a finger would sell the wrong good.
+  const orderKey = `${sort}|${planet.id}|${game.day}`
+  const ordering = () => {
+    const rank = (row: (typeof rows)[number]): number => {
+      const price = row.listing?.price ?? 0
+      if (sort === 'price') return price
+      if (sort === 'value') return price / (row.commodity.basePrice * planet.priceMods[row.commodity.id])
+      if (sort === 'change') return (price - (row.listing?.prevPrice ?? price)) / Math.max(1, price)
+      if (sort === 'stock') return -(row.listing?.stock ?? 0)
+      if (sort === 'held') return -row.owned
+      return 0
+    }
+    return { key: orderKey, ids: [...rows].sort((a, b) => rank(a) - rank(b)).map((row) => row.commodity.id) }
+  }
+  const [order, setOrder] = useState(ordering)
+  if (order.key !== orderKey) setOrder(ordering())
+  const sorted = order.ids.flatMap((id) => rows.find((row) => row.commodity.id === id) ?? [])
 
   const setQty = (id: string, raw: string) => {
     setInputs((prev) => ({ ...prev, [id]: raw }))
   }
 
-  const handleBuy = (id: CommodityId, qty: number) => {
+  const trade = (kind: 'buy' | 'sell', id: CommodityId, qty: number) => {
     if (qty <= 0) return
-    const res = buy(id, qty)
-    if (res.ok) setQty(id, '1')
+    const res = (kind === 'buy' ? buy : sell)(id, qty)
+    if (!res.ok) return
+    setQty(id, '1')
+    setMoves((prev) => ({ ...prev, [id]: { n: (prev[id]?.n ?? 0) + 1, kind, qty } }))
+  }
+  const handleBuy = (id: CommodityId, qty: number) => trade('buy', id, qty)
+  const handleSell = (id: CommodityId, qty: number) => trade('sell', id, qty)
+
+  /** What an order leaves behind, or why it cannot be made. */
+  const buyPreview = (row: (typeof rows)[number]) =>
+    row.canBuy ? (
+      <>
+        <span className="block text-slate-200">{fmtMoney(row.buyCost)}</span>
+        {/* The average fill is only news when the order moves the price. */}
+        {row.qty > 1 && Math.round(row.buyUnit) !== row.listing?.price && (
+          <span className="block text-amber-300/80">avg {fmtMoney(row.buyUnit)}/u</span>
+        )}
+        <span className="block">leaves {fmtMoney(game.credits - row.buyCost)}</span>
+        <span className="block">{fmt(free - row.qty)} bays free</span>
+      </>
+    ) : (
+      <span className="block">
+        {row.qty <= 0
+          ? 'enter a quantity'
+          : (row.listing?.stock ?? 0) < row.qty
+            ? 'not enough stock'
+            : free < row.qty
+              ? free === 0
+                ? 'hold full'
+                : `only ${fmt(free)} bays`
+              : `${fmtMoney(row.buyCost - game.credits)} short`}
+      </span>
+    )
+
+  const sellPreview = (row: (typeof rows)[number]) => {
+    if (!row.canSell) return <span className="block">{row.owned === 0 ? 'none held' : `only ${fmt(row.owned)} held`}</span>
+    const profit = row.basis === undefined ? undefined : Math.round(row.sellValue - row.basis * row.qty)
+    return (
+      <>
+        <span className="block text-slate-200">{fmtMoney(row.sellValue)}</span>
+        {row.qty > 1 && Math.round(row.sellUnit) !== row.listing?.price && (
+          <span className="block text-amber-300/80">avg {fmtMoney(row.sellUnit)}/u</span>
+        )}
+        {profit !== undefined && (
+          <span className={`block ${profit >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+            {profit >= 0 ? `${fmtMoney(profit)} profit` : `${fmtMoney(-profit)} loss`}
+          </span>
+        )}
+        <span className="block">leaves {fmtMoney(game.credits + row.sellValue)}</span>
+        <span className="block">{fmt(free + row.qty)} bays free</span>
+      </>
+    )
   }
 
-  const handleSell = (id: CommodityId, qty: number) => {
-    if (qty <= 0) return
-    const res = sell(id, qty)
-    if (res.ok) setQty(id, '1')
-  }
+  const trendButton = (id: CommodityId) => (
+    <button
+      type="button"
+      onClick={() => setTrend(trend === id ? null : id)}
+      aria-expanded={trend === id}
+      aria-controls={`trend-${id}`}
+      className="min-h-11 rounded-md px-1 text-[11px] font-semibold text-indigo-300 underline underline-offset-2 hover:text-white"
+    >
+      {trend === id ? 'Hide trend' : 'Trend'}
+    </button>
+  )
+
+  const change = (row: (typeof rows)[number]) =>
+    row.listing && (
+      <span className={`num text-[11px] ${ARROW_COLOR[row.dir]}`}>
+        {ARROW[row.dir]} {Math.round(((row.listing.price - row.listing.prevPrice) / Math.max(1, row.listing.prevPrice)) * 100)}%
+        <span className="sr-only"> since yesterday</span>
+      </span>
+    )
 
   return (
     <div className="space-y-4">
@@ -183,6 +315,111 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
           </div>
         </div>
 
+        <div className="port-backdrop mb-3 h-6 rounded-md" aria-hidden="true" />
+
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex gap-1" role="group" aria-label="Market layout">
+            {(['cards', 'table'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setView(v)}
+                aria-pressed={view === v}
+                className={`min-h-11 rounded-lg px-3 text-xs font-semibold ${
+                  view === v ? 'bg-indigo-500/35 text-white' : 'bg-slate-800/60 text-slate-300 hover:text-white'
+                }`}
+              >
+                {v === 'cards' ? 'Cards' : 'Terminal'}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-xs text-slate-400">
+            Sort
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              className="min-h-11 rounded-lg border border-slate-600 bg-slate-900 px-2 text-sm text-white"
+            >
+              {Object.entries(SORTS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {view === 'cards' ? (
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {sorted.map((row) => {
+              const { commodity, listing, owned, inputStr, qty, maxBuy, eventScale } = row
+              return (
+                <li key={commodity.id} className="flex flex-col gap-2 rounded-xl border border-slate-700/60 bg-slate-900/70 p-3">
+                  <div className="relative flex items-center gap-3">
+                    <CargoMove move={moves[commodity.id]} />
+                    <CommodityArt id={commodity.id} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-white">{commodity.name}</span>
+                        {eventScale !== 1 && <EventMoveBadge scale={eventScale} title="A market event is moving this price" />}
+                      </div>
+                      <div className="num text-[11px] text-slate-400">
+                        {fmt(listing?.stock ?? 0)} in stock · <span className={owned ? 'font-bold text-cyan-200' : ''}>{fmt(owned)} held</span>
+                        {owned > 0 && row.basis !== undefined && ` at ${fmtMoney(row.basis)}`}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className={`num rounded px-1 font-bold ${PRICE_COLOR[row.band]}`}>{fmtMoney(listing?.price ?? 0)}</div>
+                      <div className="text-[10px] text-slate-400">
+                        {row.band !== 'fair' && `${row.band} `}
+                        {change(row)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      value={inputStr}
+                      onChange={(e) => setQty(commodity.id, e.target.value)}
+                      className="input-sm num min-h-11 w-20 text-right"
+                      aria-label={`Quantity of ${commodity.name}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setQty(commodity.id, String(maxBuy > 0 ? maxBuy : 1))}
+                      disabled={maxBuy <= 0}
+                      className="btn-ghost min-h-11 !px-3 text-xs"
+                    >
+                      Max
+                    </button>
+                    <span className="ml-auto">{trendButton(commodity.id)}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-center">
+                    <div>
+                      <button onClick={() => handleBuy(commodity.id, qty)} disabled={!row.canBuy} className="btn-primary min-h-11 w-full">
+                        Buy
+                      </button>
+                      <div className="num mt-1 min-h-[3.75rem] text-[11px] leading-[0.95rem] text-slate-400">{buyPreview(row)}</div>
+                    </div>
+                    <div>
+                      <button
+                        onClick={() => handleSell(commodity.id, qty)}
+                        disabled={!row.canSell}
+                        className={`min-h-11 w-full ${row.canSell ? 'btn-success' : 'btn-ghost'}`}
+                      >
+                        Sell
+                      </button>
+                      <div className="num mt-1 min-h-[3.75rem] text-[11px] leading-[0.95rem] text-slate-400">{sellPreview(row)}</div>
+                    </div>
+                  </div>
+                  {trend === commodity.id && <PriceTrend id={`trend-${commodity.id}`} name={commodity.name} series={row.series} />}
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
         <div className="table-wrap -mx-4 px-4 sm:mx-0 sm:px-0">
           <table className="w-full min-w-[36rem] text-sm">
             <thead>
@@ -197,28 +434,26 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
               </tr>
             </thead>
             <tbody>
-              {rows.map(
-                ({
+              {sorted.map((row) => {
+                const {
                   commodity,
                   listing,
                   owned,
                   qty,
                   inputStr,
                   maxBuy,
-                  buyCost,
-                  buyUnit,
                   canBuy,
                   canSell,
                   sellValue,
-                  sellUnit,
                   buyTooltip,
                   band,
                   dir,
                   eventPct,
                   eventScale,
-                }) => (
+                } = row
+                return (
+                  <Fragment key={commodity.id}>
                   <tr
-                    key={commodity.id}
                     className={`row row-hover ${
                       eventPct === 0 ? '' : eventScale > 1 ? 'bg-amber-500/[0.06]' : 'bg-emerald-500/[0.05]'
                     }`}
@@ -233,10 +468,9 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <span className="text-xl" aria-hidden="true">
-                          {commodity.icon}
-                        </span>
-                        <div>
+                        <CommodityArt id={commodity.id} className="h-7 w-7" />
+                        <div className="relative">
+                          <CargoMove move={moves[commodity.id]} />
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                             <span className="font-medium text-white">{commodity.name}</span>
                             {eventPct !== 0 && (
@@ -246,9 +480,7 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
                               />
                             )}
                           </div>
-                          <div className="hidden max-w-[16rem] text-xs text-slate-500 sm:block">
-                            {commodity.description}
-                          </div>
+                          {trendButton(commodity.id)}
                         </div>
                       </div>
                     </td>
@@ -334,13 +566,13 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
                         min={1}
                         value={inputStr}
                         onChange={(e) => setQty(commodity.id, e.target.value)}
-                        className="input-sm num w-16 text-right sm:w-20"
+                        className="input-sm num min-h-11 w-16 text-right sm:w-20"
                         aria-label={`Quantity of ${commodity.name}`}
                       />
                       <button
                         onClick={() => setQty(commodity.id, String(maxBuy > 0 ? maxBuy : 1))}
                         disabled={maxBuy <= 0}
-                        className="mt-0.5 block w-full text-[9px] uppercase tracking-wider text-slate-500 hover:text-indigo-300 disabled:text-slate-700"
+                        className="block min-h-11 w-full text-[10px] uppercase tracking-wider text-slate-500 hover:text-indigo-300 disabled:text-slate-700"
                         title="Fill in the most you can afford here, and the most this market has"
                       >
                         max
@@ -351,52 +583,38 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
                         onClick={() => handleBuy(commodity.id, qty)}
                         disabled={!canBuy}
                         title={buyTooltip}
-                        className="btn-primary btn-sm w-full"
+                        className="btn-primary btn-sm min-h-11 w-full"
                       >
                         Buy
                       </button>
-                      <div className="num mt-1 whitespace-nowrap text-[10px] text-slate-400">
-                        {canBuy ? (
-                          <>
-                            {fmtMoney(buyCost)}
-                            {/* The average fill is only news when the order moves the price. */}
-                            {qty > 1 && Math.round(buyUnit) !== listing?.price && (
-                              <span className="block text-amber-300/80">avg {fmtMoney(buyUnit)}/u</span>
-                            )}
-                          </>
-                        ) : (
-                          '—'
-                        )}
-                      </div>
+                      <div className="num mt-1 min-h-[3rem] whitespace-nowrap text-[10px] text-slate-400">{buyPreview(row)}</div>
                     </td>
                     <td className="td text-center">
                       <button
                         onClick={() => handleSell(commodity.id, qty)}
                         disabled={!canSell}
                         title={owned === 0 ? 'Nothing to sell' : `Sell ${qty} for ${fmtMoney(sellValue)}`}
-                        className={`btn-sm w-full ${canSell ? 'btn-success' : 'btn-ghost'}`}
+                        className={`btn-sm min-h-11 w-full ${canSell ? 'btn-success' : 'btn-ghost'}`}
                       >
                         Sell
                       </button>
-                      <div className="num mt-1 whitespace-nowrap text-[10px] text-slate-400">
-                        {canSell ? (
-                          <>
-                            {fmtMoney(sellValue)}
-                            {qty > 1 && Math.round(sellUnit) !== listing?.price && (
-                              <span className="block text-amber-300/80">avg {fmtMoney(sellUnit)}/u</span>
-                            )}
-                          </>
-                        ) : (
-                          '—'
-                        )}
-                      </div>
+                      <div className="num mt-1 min-h-[3rem] whitespace-nowrap text-[10px] text-slate-400">{sellPreview(row)}</div>
                     </td>
                   </tr>
-                ),
-              )}
+                  {trend === commodity.id && (
+                    <tr>
+                      <td className="td" colSpan={7}>
+                        <PriceTrend id={`trend-${commodity.id}`} name={commodity.name} series={row.series} />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
+                )
+              })}
             </tbody>
           </table>
         </div>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>
@@ -404,7 +622,7 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
             <span className="num text-slate-300">{fmt(capacity)}</span> bays used
             {free === 0 ? <span className="ml-1 font-semibold text-rose-300">— FULL</span> : null}
           </span>
-          <span className="sm:hidden">swipe the table →</span>
+          {view === 'table' && <span className="sm:hidden">swipe the table →</span>}
         </div>
 
         {game.credits <= 0 && (
