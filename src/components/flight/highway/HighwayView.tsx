@@ -57,6 +57,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
   useEffect(() => {
     sharpest.current = maxPixelRatio
     others.current?.setDetail(maxPixelRatio === Infinity)
+    scene.current?.setDetail(maxPixelRatio === Infinity)
     refit.current?.()
   }, [maxPixelRatio])
 
@@ -117,6 +118,8 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       const cars = (fleet = new Fleet(roadShape(route), route.rules === 'keep-left'))
       cars.setDetail(sharpest.current === Infinity)
       others.current = cars
+      made.setDetail(sharpest.current === Infinity)
+      made.onStrain = () => cars.setDetail(false)
       const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stationsOn(route), road.path))
       // The same conditions the traffic was given: both come from the journey's seed.
       const ahead = (hazards = new RoadHazards(route, road.path, routeConditions(route, seed)))
@@ -141,7 +144,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
         const others = picture ? picture.actors.map((actor) => actor.vehicle) : (traffic.current ?? [])
         cars.update([...others, ...yardsNear(route, now)], eye, place, blink)
         lights.update(now, picture, () => crashCones(route, crash!).event, place, blink)
-        sides.update(now, eye, place)
+        sides.update(now, eye, place, still.current)
         ahead.update(now.distance, now.elapsedMs, place, blink)
         lenses.update(now.distance, place)
       }

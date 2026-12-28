@@ -172,7 +172,9 @@ export class Fleet {
 
   /** Distant shapes go first on a slow device. Nobody leaves the road for it, and nobody's signals do. */
   setDetail(full: boolean): void {
-    if (this.models) this.models.detail = full ? DETAIL : LOW_DETAIL
+    if (!this.models) return
+    this.models.detail = full ? DETAIL : LOW_DETAIL
+    this.models.glow = full
   }
 
   /** What the designs came to last time, for the checks. */

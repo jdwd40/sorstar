@@ -2181,7 +2181,7 @@ verifyRoads(check)
 verifyVehicles(check)
 verifyConditions(check)
 verifyAutopilot(check)
-verifyInstruments(check)
+await verifyInstruments(check)
 verifyNetwork(check)
 
 // Collisions: contact, whose fault, and the record that holds the flight.
