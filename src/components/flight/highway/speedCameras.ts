@@ -3,7 +3,7 @@ import { laneCentre, sectionAt, type Camera, type FlightRoute } from '../../../f
 import { RADAR_OFFSET, boardAway, cameraBoards } from '../cameraSpots'
 import { Kit } from './kit'
 import type { RoadPath } from './roadPath'
-import { boardHeight, clearSpot, gantry } from './roadWorks'
+import { boardHeight, clearSpot, gantry, signSpots } from './roadWorks'
 import type { Place } from './vehicles'
 
 /**
@@ -28,7 +28,7 @@ export class SpeedCameras {
   constructor(route: FlightRoute, path: RoadPath, cameras: readonly Camera[]) {
     const { kit } = this
     const { road } = route
-    const taken = [...route.roadSigns.flatMap((sign) => [sign.distance, sign.appliesAt + 40, sign.appliesAt - 640]), ...cameras.map((c) => c.distance)]
+    const taken = [...signSpots(route), ...cameras.map((c) => c.distance)]
     for (const board of cameraBoards(route, cameras)) {
       const at = clearSpot(route, board.distance, taken)
       taken.push(at)

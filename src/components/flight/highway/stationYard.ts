@@ -100,11 +100,11 @@ export class StationYard {
     const { kit, outward, station } = this
     const parts = new Group()
     const structures = structuresAt(station)
-    const slab = kit.paint('#273244')
+    const slab = kit.paint('#3a4b63')
     const line = kit.light('#6ee7b7')
     const wide = YARD.out - NEAREST
     kit.add(parts, kit.box, slab, [outward * (NEAREST + wide / 2), GROUND - 1.5, 0], [wide, 3, YARD.along * 2])
-    kit.add(parts, kit.box, kit.paint('#1e293b'), [outward * -2, BERTH_DECK - 1, 0], [36, 2, 200])
+    kit.add(parts, kit.box, kit.paint('#34465f'), [outward * -2, BERTH_DECK - 1, 0], [36, 2, 200])
     for (let z = -80; z <= 80; z += 40) {
       for (const x of [-18, 14]) kit.add(parts, kit.box, line, [outward * x, BERTH_DECK + 0.4, z], [1.6, 0.8, 8])
     }

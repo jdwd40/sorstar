@@ -53,6 +53,17 @@ const LINGER = 1.12
 /** Lamps are drawn larger than life from here on, so that a brake or an indicator still shows half a mile away. */
 const LAMP_REACH = 320
 const LAMP_GROWTH = 2.6
+/**
+ * A vehicle some way ahead is drawn wider and taller than it is, by up to half,
+ * and never wider than its own lane: at the distance the autopilot keeps, a
+ * hauler would otherwise be a speck. Its length, its place and the gap to it
+ * are always the true ones, and close by so is its size.
+ */
+export const LARGER = { from: 70, to: 170, most: 1.5, room: 28 } as const
+export function enlarged(away: number, width: number): number {
+  const most = Math.max(1, Math.min(LARGER.most, LARGER.room / width))
+  return 1 + (most - 1) * Math.min(1, Math.max(0, (away - LARGER.from) / (LARGER.to - LARGER.from)))
+}
 /** The dark under a vehicle, just over the road's own markings. */
 const SHADE = KEEL - 0.12
 const SHADE_RANGE = 800
@@ -326,6 +337,13 @@ export class ModelFleet {
     if (away > HAZE) return true
     eye.copy(camera).applyMatrix4(this.inverse.copy(scratch.matrix).invert())
     if (Math.abs(eye.x) < width / 2 + 3 && eye.y > KEEL - 3 && eye.y < KEEL + height + 3 && Math.abs(eye.z) < length / 2 + 4) return false
+    if (way === 'on' && !vehicle.parked) {
+      const share = enlarged(away, width)
+      // From the road up, so that it still stands on it.
+      scratch.translateY(KEEL * (1 - share))
+      scratch.scale.set(share, share, 1)
+      scratch.updateMatrix()
+    }
 
     const drawn = this.units.get(i === 0 ? id : `${id}+`)!
     const paint = this.paints.get(vehicle.livery ?? '') ?? this.paints.get('highways')!

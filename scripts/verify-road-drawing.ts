@@ -4,13 +4,15 @@
  * ship clears every port, bridge, tunnel and sign on all 72 directions. Run as
  * part of `npm run verify`.
  */
-import { Box3, Group, InstancedMesh, Matrix4, Mesh, Object3D, Triangle, Vector3 } from 'three'
+import { Box3, Color, Group, InstancedMesh, Matrix4, Mesh, Object3D, Triangle, Vector3 } from 'three'
+import { NIGHT, moodOf } from '../src/components/flight/highway/horizon'
 import { Kit } from '../src/components/flight/highway/kit'
 import { buildPort } from '../src/components/flight/highway/ports'
 import { arrowsOn } from '../src/components/flight/highway/roadMarks'
 import { createRoadPath } from '../src/components/flight/highway/roadPath'
-import { RoadSections } from '../src/components/flight/highway/roadSections'
-import { roadWorks } from '../src/components/flight/highway/roadWorks'
+import { RoadSections, SURFACE } from '../src/components/flight/highway/roadSections'
+import { roadWorks, routeBoardSpots } from '../src/components/flight/highway/roadWorks'
+import { townsWithSkylines } from '../src/components/flight/highway/skylines'
 import { stageScenery } from '../src/components/flight/highway/stages'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
 import {
@@ -226,6 +228,41 @@ export function verifyRoadDrawing(check: Check): void {
     shoulder += blocked(laid(route, 1100), [rest - HALF, rest + HALF], [LOW, HIGH], 100, -100)
   }
   check(stops > 5 && shoulder === 0, `road drawing: nothing stands on the hard shoulder where ships are told to stop (${stops} roads, ${shoulder} blocked)`)
+
+  // --- The road itself, the towns beside it and the boards that name it ---------------
+  const shine = (tone: string | Color) => {
+    const { r, g, b } = new Color(tone)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+  }
+  const [plate, line, dark] = [shine(SURFACE.plate), shine('#dbeafe'), shine(NIGHT)]
+  check(
+    plate / dark > 1.5 && line / plate > 7 && shine('#ff3b30') / plate > 2.5 && shine('#ffb020') / plate > 4.5,
+    `road drawing: the road is lighter than space, and its markings, brakes and hazards stand out from it (${(plate / dark).toFixed(1)}, ${(line / plate).toFixed(1)})`,
+  )
+  let moods = 0
+  let jumps = 0
+  let unnamed = 0
+  let crowded = 0
+  let names = 0
+  for (const route of routes) {
+    const mood = moodOf(route, createRoadPath(route).shape)
+    const [start, middle, end] = [mood(0), mood(route.length / 2), mood(route.length)]
+    if (start.from < 0.99 || end.to < 0.99 || end.light < 0.99 || middle.light >= end.light || middle.to >= end.to || end.from > 0.01) moods++
+    for (let s = 0; s < route.length; s += 25) {
+      const [a, b] = [mood(s), mood(s + 25)]
+      if (Math.abs(a.light - b.light) > 0.02 || Math.abs(a.to - b.to) > 0.02 || Math.abs(a.from - b.from) > 0.02) jumps++
+    }
+    const spots = routeBoardSpots(route)
+    names += spots.length
+    if (spots.length === 0) unnamed++
+    const others = [...route.roadSigns.map((sign) => sign.distance), ...route.signs.map((sign) => sign.distance)]
+    if (spots.some((at, i) => (i > 0 && at - spots[i - 1] < 2400) || others.some((other) => Math.abs(other - at) < 400))) crowded++
+  }
+  check(
+    moods === 0 && jumps === 0 && PLANETS.every(({ id }) => townsWithSkylines.includes(id)),
+    `road drawing: every world has a skyline that grows toward its port, and nothing on the horizon jumps (${moods}, ${jumps})`,
+  )
+  check(unnamed === 0 && crowded === 0, `road drawing: ${names} boards name the road, on every route and clear of every other sign (${unnamed}, ${crowded})`)
 
   const first = planFlight('eden', 'ironreach')
   check(
