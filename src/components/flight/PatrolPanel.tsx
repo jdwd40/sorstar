@@ -1,50 +1,17 @@
 import type { ReactNode } from 'react'
-import type { CameraSign, FlightReadout, FlightRoute, RoadsideReadout } from '../../flight'
+import type { CameraSign, FlightReadout, RoadsideReadout } from '../../flight'
 import { issuer, measured } from '../../services/patrolService'
 import { fmt, fmtMoney } from '../../utils/format'
+import { IconCheck, IconWarning } from '../ui/Icons'
+import { patrolLine, type PatrolLine, type RoadNotice } from './cockpit/safety'
 
 interface PatrolPanelProps {
-  route: FlightRoute
   /** Signs for the fixed cameras on this journey. */
   cameras?: readonly CameraSign[]
   now: FlightReadout
   paused: boolean
-}
-
-/** Metres in steps, so a figure that is only roughly known does not flicker. */
-const fmtAhead = (metres: number): string =>
-  metres < 1000 ? `${Math.ceil(metres / 50) * 50} m` : `${(metres / 1000).toFixed(1)} km`
-
-interface Sign {
-  text: string
-  /** The same without the figures that change as the ship moves. */
-  said: string
-  tone: 'plain' | 'notice' | 'warning'
-}
-
-/** The one thing the road has to say now: a patrol first, then a change of limit. */
-function signFor(route: FlightRoute, now: FlightReadout, roadside: RoadsideReadout, signs: readonly CameraSign[]): Sign {
-  const { patrolAhead } = roadside
-  const camera = signs.find((s) => now.distance >= s.distance && now.distance < s.cameraAt)
-  const cameraIn = camera && `camera in ${fmtAhead(camera.cameraAt - now.distance)}`
-  if (patrolAhead) {
-    const { patrol, distanceAhead } = patrolAhead
-    const watching = now.distance >= patrol.from
-    return {
-      text: `${watching ? 'Patrol watching this stretch' : `Patrol ahead in ${fmtAhead(distanceAhead)}`}${cameraIn ? `, ${cameraIn}` : ''}`,
-      said: `${watching ? 'Patrol watching' : 'Patrol ahead'}${camera ? ', and a speed camera' : ''}. The limit is ${now.speedLimit}.`,
-      tone: 'notice',
-    }
-  }
-  if (camera) return { text: `Speed ${cameraIn}`, said: `Speed camera ahead. The limit is ${now.speedLimit}.`, tone: 'notice' }
-  const limit = route.signs.find(
-    (sign) => sign.kind === 'limit' && now.distance >= sign.distance && now.distance < sign.appliesAt,
-  )
-  if (limit?.kind === 'limit') {
-    const change = `Limit ${limit.speedLimit < now.speedLimit ? 'drops' : 'rises'} to ${fmt(limit.speedLimit)} m/s`
-    return { text: `${change} in ${fmtAhead(limit.appliesAt - now.distance)}`, said: `${change} ahead.`, tone: 'notice' }
-  }
-  return { text: 'No patrol in sight', said: '', tone: 'plain' }
+  /** The one other thing to act on, under the patrol. */
+  notice: RoadNotice | null
 }
 
 const OFFENCE_TEXT = { clearance: 'Passing too close', weaving: 'Weaving through traffic', 'passed-left': 'Overtaking on the left' }
@@ -76,7 +43,8 @@ function PullOver({ roadside, paused }: { roadside: RoadsideReadout; paused: boo
       className="space-y-2 rounded-lg border border-sky-300/50 bg-sky-950/80 p-3 text-sm text-slate-100"
     >
       <h2 id="patrol-title" className="font-bold text-white">
-        Space Patrol: pulled over{caught && (caught.kind && caught.kind !== 'speed' ? '' : ' for speeding')}
+        Space Patrol: {stage === 'lining-up' || stage === 'leaving' ? 'pull over' : 'pulled over'}
+        {caught && (caught.kind && caught.kind !== 'speed' ? '' : ' for speeding')}
       </h2>
       {caught && (
         <dl className="space-y-0.5">
@@ -112,22 +80,35 @@ function announcement(roadside: RoadsideReadout): string {
   return (stage && STAGE_TEXT[stage]) ?? ''
 }
 
+/** Which colours the strip takes: what needs action first. */
+const tone = (patrol: PatrolLine, notice: RoadNotice | null): string =>
+  notice && notice.kind !== 'limit'
+    ? 'border-amber-400/70 bg-amber-950/80 text-amber-100'
+    : patrol.state !== 'quiet' || patrol.camera
+      ? 'border-sky-300/50 bg-sky-950/80 text-sky-100'
+      : 'border-slate-600/60 text-slate-200'
+
 /**
- * The road's side of the instruments: what the signs say, whether a patrol is
- * watching, and what happens if it has seen enough.
+ * The driver's glance: the patrol and any signed camera on the top line, the one
+ * other thing to act on under it.
  *
  * The strip is always there and always one height, so nothing moves under a
  * thumb when a patrol comes into view. The taller card only replaces it once the
  * patrol has the ship and the controls under it are gone.
  */
-export default function PatrolPanel({ route, now, paused, cameras = [] }: PatrolPanelProps) {
+export default function PatrolPanel({ now, paused, cameras = [], notice }: PatrolPanelProps) {
   const { roadside } = now
   if (!roadside || now.docked) return null
   const pulledOver = roadside.owner === 'patrol' && roadside.owned
   const { warning } = roadside
-  const sign = signFor(route, now, roadside, cameras)
+  const patrol = patrolLine(now, cameras)
   const posted = roadside.receipts.filter((r) => r.at === 'camera' || r.at === 'radar').slice(-1)[0]
   const paid = roadside.receipts.reduce((sum, r) => sum + r.charged, 0)
+  const under =
+    notice?.text ??
+    (patrol.state === 'quiet' && !patrol.camera && paid > 0
+      ? `Fined ${fmtMoney(paid)} on this trip${posted ? `: ${issuer(posted).toLowerCase()} read ${measured(posted)}` : ''}`
+      : '')
 
   return (
     <div>
@@ -137,42 +118,35 @@ export default function PatrolPanel({ route, now, paused, cameras = [] }: Patrol
           : warning && `Patrol is timing you. Slow to ${warning.speedLimit}.`}
       </p>
       <p role="status" className="sr-only">
-        {pulledOver ? announcement(roadside) : warning ? '' : sign.said}
+        {pulledOver ? announcement(roadside) : warning ? '' : patrol.said}
+      </p>
+      <p role="status" className="sr-only">
+        {pulledOver ? '' : (notice?.said ?? '')}
       </p>
 
       {pulledOver ? (
         <PullOver roadside={roadside} paused={paused} />
-      ) : (
+      ) : warning ? (
         <div
           aria-hidden="true"
-          className={`flex min-h-11 items-center justify-between gap-3 border-y px-3 py-0.5 text-sm ${
-            warning
-              ? 'border-amber-200 bg-amber-300 font-bold text-slate-950'
-              : sign.tone === 'notice'
-                ? 'border-sky-300/50 bg-sky-950/80 font-semibold text-sky-100'
-                : 'border-slate-600/60 text-slate-300'
-          }`}
+          className="flex min-h-11 items-center justify-between gap-3 border-y border-amber-200 bg-amber-300 px-3 py-0.5 text-sm font-bold text-slate-950"
         >
-          <span className="min-w-0">
-            {warning ? `Patrol is timing you. Slow to ${fmt(warning.speedLimit)}` : sign.text}
-            {!warning && sign.tone === 'plain' && paid > 0 && (
-              <span className="num block text-xs">
-                Fined {fmtMoney(paid)} on this trip{posted && `: ${issuer(posted).toLowerCase()} read ${measured(posted)}`}
-              </span>
-            )}
+          <span className="flex min-w-0 items-center gap-2">
+            <IconWarning className="h-4 w-4 shrink-0" />
+            Patrol is timing you. Slow to {fmt(warning.speedLimit)}
           </span>
-          <span className="num shrink-0 text-right">
-            {warning ? (
-              <span className="text-lg">{(warning.remainingMs / 1000).toFixed(1)} s</span>
-            ) : (
-              <>
-                <span className="block font-semibold text-white">
-                  {fmt(paused ? 0 : Math.round(now.speed))} / {fmt(now.speedLimit)}
-                </span>
-                <span className="block text-[11px] font-normal">speed / limit m/s</span>
-              </>
-            )}
-          </span>
+          <span className="num shrink-0 text-lg">{(warning.remainingMs / 1000).toFixed(1)} s</span>
+        </div>
+      ) : (
+        <div aria-hidden="true" className={`flex min-h-11 flex-col justify-center border-y px-3 py-0.5 ${tone(patrol, notice)}`}>
+          <p className="num flex items-center justify-between gap-3 text-sm font-semibold leading-5">
+            <span className="flex min-w-0 items-center gap-1.5">
+              {patrol.state === 'quiet' ? <IconCheck className="h-4 w-4 shrink-0" /> : <IconWarning className="h-4 w-4 shrink-0" />}
+              {patrol.text}
+            </span>
+            {patrol.camera && <span className="shrink-0">{patrol.camera}</span>}
+          </p>
+          {under && <p className="num text-xs leading-4">{under}</p>}
         </div>
       )}
     </div>

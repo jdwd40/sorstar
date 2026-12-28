@@ -1,5 +1,5 @@
 import { CRUISE_SPEED, type FlightReadout } from '../../flight'
-import { fuelOutlook } from '../../services/fuelRescueService'
+import { outlookNow } from './cockpit/safety'
 import type { FuelStop, GameState } from '../../types/game'
 import { fmt, fmtMoney } from '../../utils/format'
 
@@ -13,13 +13,7 @@ interface FuelWarningProps {
 
 /** Says when the fuel will not last, what slowing down would do, and what a stop would cost. Quiet otherwise. */
 export default function FuelWarning({ game, now, approve }: FuelWarningProps) {
-  // The save in hand is a little behind the ship; the figures are for where it is now.
-  const { journey } = game
-  if (!journey || now.roadside?.owned) return null
-  const at = { ...game, journey: { ...journey, flight: { ...journey.flight, distance: now.distance, speed: now.speed, lane: now.lane } } }
-  const fuel = game.voyage?.fuel
-  const seen = fuel && now.fuel ? { ...at, voyage: { ...game.voyage!, fuel: { ...fuel, effort: now.fuel.effort, coasted: now.fuel.coasted } } } : at
-  const outlook = fuelOutlook(seen, now.speed / CRUISE_SPEED)
+  const outlook = outlookNow(game, now)
   if (!outlook?.warning) return null
   const { stop } = outlook
   return (

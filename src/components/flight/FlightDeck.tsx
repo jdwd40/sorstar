@@ -31,7 +31,6 @@ import FlightStage from './FlightStage'
 import { AutopilotSwitch, HelmButtons, HelmNote, HelmSettings } from './ManualControls'
 import { cameraSigns } from '../../flight'
 import { journeyEnforcement } from '../../services/patrolService'
-import RoadAhead from './RoadAhead'
 import { useHelm, type HelmControls } from './useHelm'
 import { useEngineSound } from './useEngineSound'
 
@@ -264,10 +263,8 @@ export default function FlightDeck({
           road={<RoadLabel fromId={journey.originPlanetId} toId={journey.destinationPlanetId} />}
         />
 
-        {/* Over the top of the picture, so nothing under it moves when a warning comes and goes. */}
         <div className="cab-windscreen relative">
           <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} view={view} />
-          {route.rules === 'keep-left' && <RoadAhead now={now} conditions={conditions} />}
         </div>
 
         {!recovery && <SafetyStrip route={route} now={now} conditions={conditions} paused={paused} cameras={cameras} />}
