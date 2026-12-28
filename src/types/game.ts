@@ -71,6 +71,10 @@ export interface Ship {
    */
   engineStep: number
   cargoStep: number
+  /** The part of a unit in the tank beyond `propulsionUnits`, 0 to 1. See `fuelService`. */
+  fuelPart?: number
+  /** Units this hull's tank holds. Absent means the Starhopper's 60. */
+  tankUnits?: number
 }
 
 export interface Cargo {
@@ -332,6 +336,33 @@ export interface Voyage {
   rules: Rules
   /** Credits the player has set aside for approved services on this trip. */
   reserved?: number
+  /** Metered fuel. See `fuelService`. */
+  fuel?: VoyageFuel
+}
+
+/** A refuelling stop approved with the trip. */
+export interface FuelStop {
+  exitId: string
+  name: string
+  /** Whole units, the price of one, and the bill. */
+  units: number
+  price: number
+  cost: number
+  /** Pumped and paid for, or no longer needed. */
+  done?: boolean
+}
+
+/** Metered fuel on the flight under way. What is aboard is worked out from this: `readFuel`. */
+export interface VoyageFuel {
+  /** Units the whole road takes at cruise, fixed at departure. */
+  need: number
+  /** Everything put in the tank: aboard at departure, and bought since. */
+  filled: number
+  /** Metres' worth of fuel burned beyond cruise, by flying fast. */
+  effort: number
+  /** `ship.propulsionUnits` as last written, to notice fuel an older build has sold. */
+  spare: number
+  stops: FuelStop[]
 }
 
 export type LedgerKind =
@@ -360,6 +391,9 @@ export interface LedgerEntry {
   text: string
   /** The trip it belongs to, if any. */
   tripId?: string
+  /** Units of fuel bought, and the price of one. */
+  units?: number
+  price?: number
 }
 
 export interface Ledger {
