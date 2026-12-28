@@ -34,7 +34,7 @@ import { buildPort } from './ports'
 import { createRoadPath, type RoadPath, type RoadPoint } from './roadPath'
 import { LAMP_GAP, RoadSections } from './roadSections'
 import { smooth } from './roadShape'
-import { boardHeight, gantry as keepLeftGantry, roadWorks } from './roadWorks'
+import { boardHeight, gantry as keepLeftGantry, roadWorks, routeBoards, BOARD_ROOM } from './roadWorks'
 import { stageScenery } from './stages'
 import type { Way } from './vehicles'
 import { newStrain, strained, type Strain } from '../viewChoice'
@@ -104,6 +104,7 @@ export class HighwayScene {
   private readonly fog = new FogExp2(SPACE, 0.00085)
   private readonly ship: ShipModel
   private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number; scenery: boolean }[] = []
+  private readonly names: { distance: number; model: Object3D }[] = []
   private thin = false
   private strain: Strain = newStrain()
   /** Called once, if the frames are too slow for all of the detail. */
@@ -192,6 +193,19 @@ export class HighwayScene {
     this.stars = this.buildStars()
     this.dust = this.buildDust()
     scene.add(this.stars, this.dust)
+  }
+
+  /** Hangs the boards that name the road, clear of `others`. Once, before `prepare`. */
+  nameRoad(others: readonly number[]): void {
+    for (const { distance, model, range } of routeBoards(this.kit, this.route, this.path, others)) {
+      this.landmark(distance, model, range)
+      this.names.push({ distance, model })
+    }
+  }
+
+  /** Takes down the ones beside `others`: the boards of a crash, which go up during the flight. */
+  clearNames(others: readonly number[]): void {
+    for (const { distance, model } of this.names) if (others.some((other) => Math.abs(other - distance) < BOARD_ROOM)) model.removeFromParent()
   }
 
   private landmark(distance: number, model: Object3D, range: number, lateral = 0, scenery = false): void {

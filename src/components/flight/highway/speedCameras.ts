@@ -3,7 +3,7 @@ import { laneCentre, sectionAt, type Camera, type FlightRoute } from '../../../f
 import { RADAR_OFFSET, boardAway, cameraBoards } from '../cameraSpots'
 import { Kit } from './kit'
 import type { RoadPath } from './roadPath'
-import { boardHeight, clearSpot, gantry, signSpots } from './roadWorks'
+import { boardHeight, boardPlaces, gantry, signSpots } from './roadWorks'
 import type { Place } from './vehicles'
 
 /**
@@ -20,6 +20,10 @@ interface Thing {
   model: Object3D
 }
 
+/** The boards that warn of these cameras, and where each of them stands. */
+export const cameraBoardPlaces = (route: FlightRoute, cameras: readonly Camera[]) =>
+  boardPlaces(route, cameraBoards(route, cameras), [...signSpots(route), ...cameras.map((camera) => camera.distance)])
+
 export class SpeedCameras {
   readonly group = new Group()
   readonly things: Thing[] = []
@@ -28,10 +32,7 @@ export class SpeedCameras {
   constructor(route: FlightRoute, path: RoadPath, cameras: readonly Camera[]) {
     const { kit } = this
     const { road } = route
-    const taken = [...signSpots(route), ...cameras.map((c) => c.distance)]
-    for (const board of cameraBoards(route, cameras)) {
-      const at = clearSpot(route, board.distance, taken)
-      taken.push(at)
+    for (const { board, at } of cameraBoardPlaces(route, cameras)) {
       const model = gantry(kit, path, at)
       const [left, right] = path.edges(at)
       const face = this.face(boardAway(board, at), board.limit)

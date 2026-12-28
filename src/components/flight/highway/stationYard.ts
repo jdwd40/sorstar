@@ -14,7 +14,7 @@ import {
 } from '../yard'
 import { sequence, type Kit } from './kit'
 import type { RoadPath } from './roadPath'
-import { boardHeight, clearSpot, gantry, signSpots } from './roadWorks'
+import { boardHeight, boardPlaces, gantry, signSpots } from './roadWorks'
 import type { Place } from './vehicles'
 
 /**
@@ -46,6 +46,9 @@ export interface YardPart {
   lateral: number
 }
 
+/** The boards on the way to a stop, and where each of them stands. */
+export const approachPlaces = (route: FlightRoute, station: Station) => boardPlaces(route, approachSigns(route, station), signSpots(route))
+
 export class StationYard {
   readonly parts: YardPart[] = []
   readonly crew = new Group()
@@ -64,10 +67,7 @@ export class StationYard {
     const signs = approachSigns(route, station)
     this.parts.push({ model: this.build(signs[0]?.price ?? null), distance: station.berthDistance, lateral: this.lateral })
     if (path) {
-      const taken = signSpots(route)
-      for (const sign of signs) {
-        const at = clearSpot(route, sign.distance, taken)
-        taken.push(at)
+      for (const { board: sign, at } of approachPlaces(route, station)) {
         const model = gantry(kit, path, at)
         const [left, right] = path.edges(at)
         const face = this.board(sign)

@@ -3,7 +3,7 @@ import { eventsNow, laneCentre, shutLanes, type FlightRoute, type RoadEvent, typ
 import { boardsOf, conesOf, mergeSide, type Cone, type HazardBoard } from '../hazards'
 import { Kit } from './kit'
 import type { RoadPath } from './roadPath'
-import { boardHeight, clearSpot, gantry, signSpots } from './roadWorks'
+import { boardHeight, boardPlaces, gantry, signSpots } from './roadWorks'
 import type { Place } from './vehicles'
 
 /**
@@ -22,6 +22,10 @@ interface Thing {
   model: Object3D
 }
 
+/** The boards of these events, and where each of them stands. */
+export const hazardBoards = (route: FlightRoute, events: readonly RoadEvent[]) =>
+  boardPlaces(route, events.flatMap((event) => boardsOf(route, event).map((board) => ({ ...board, event }))), signSpots(route))
+
 export class RoadHazards {
   readonly group = new Group()
   private readonly kit = new Kit()
@@ -34,18 +38,15 @@ export class RoadHazards {
   constructor(route: FlightRoute, path: RoadPath, private readonly conditions: Pick<RouteConditions, 'events'>) {
     const { kit } = this
     const { road } = route
-    const taken = signSpots(route)
+    for (const { board, at } of hazardBoards(route, conditions.events)) {
+      const model = gantry(kit, path, at)
+      const [left, right] = path.edges(at)
+      const face = this.face(board)
+      face.position.set((left + right) / 2, boardHeight(route, at), 1.7)
+      model.add(face)
+      this.add(board.event, at, 0, model)
+    }
     for (const event of conditions.events) {
-      for (const board of boardsOf(route, event)) {
-        const at = clearSpot(route, board.distance, taken)
-        taken.push(at)
-        const model = gantry(kit, path, at)
-        const [left, right] = path.edges(at)
-        const face = this.face(board)
-        face.position.set((left + right) / 2, boardHeight(route, at), 1.7)
-        model.add(face)
-        this.add(event, at, 0, model)
-      }
       this.rows.push({ event, cones: conesOf(route, event) })
       const side = mergeSide(event)
       for (const lane of side ? shutLanes(road, event) : []) {

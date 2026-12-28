@@ -11,7 +11,9 @@ import { buildPort } from '../src/components/flight/highway/ports'
 import { arrowsOn } from '../src/components/flight/highway/roadMarks'
 import { createRoadPath } from '../src/components/flight/highway/roadPath'
 import { RoadSections, SURFACE } from '../src/components/flight/highway/roadSections'
-import { roadWorks, routeBoardSpots } from '../src/components/flight/highway/roadWorks'
+import { hazardBoards } from '../src/components/flight/highway/roadHazards'
+import { roadWorks, routeBoards, routeBoardSpots } from '../src/components/flight/highway/roadWorks'
+import { safetyBoards } from '../src/components/flight/highway/safetyBoards'
 import { townsWithSkylines } from '../src/components/flight/highway/skylines'
 import { stageScenery } from '../src/components/flight/highway/stages'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
@@ -24,9 +26,12 @@ import {
   opposingCentre,
   outerLane,
   planFlight,
+  routeConditions,
   worldLanes,
   type FlightRoute,
 } from '../src/flight'
+import { journeyEnforcement } from '../src/services/patrolService'
+import { stationsOn } from '../src/services/stationService'
 
 type Check = (cond: boolean, label: string) => void
 
@@ -149,7 +154,7 @@ export function verifyRoadDrawing(check: Check): void {
       laneCentre(road, outerLane(road, s)) - HALF,
       laneCentre(road, fastLane(road, s)) + HALF,
     ]
-    for (const { distance, model } of roadWorks(kit, route, path)) {
+    for (const { distance, model } of [...roadWorks(kit, route, path), ...routeBoards(kit, route, path, [])]) {
       const crossing = road.crossings.find((c) => c.distance === distance)
       const mouth = road.sections.some((s) => s.tunnel && (s.start === distance || s.end === distance))
       if (crossing) bridges++
@@ -244,6 +249,8 @@ export function verifyRoadDrawing(check: Check): void {
   let unnamed = 0
   let crowded = 0
   let names = 0
+  let warnings = 0
+  let moved = 0
   for (const route of routes) {
     const mood = moodOf(route, createRoadPath(route).shape)
     const [start, middle, end] = [mood(0), mood(route.length / 2), mood(route.length)]
@@ -252,17 +259,29 @@ export function verifyRoadDrawing(check: Check): void {
       const [a, b] = [mood(s), mood(s + 25)]
       if (Math.abs(a.light - b.light) > 0.02 || Math.abs(a.to - b.to) > 0.02 || Math.abs(a.from - b.from) > 0.02) jumps++
     }
-    const spots = routeBoardSpots(route)
-    names += spots.length
-    if (spots.length === 0) unnamed++
-    const others = [...route.roadSigns.map((sign) => sign.distance), ...route.signs.map((sign) => sign.distance)]
-    if (spots.some((at, i) => (i > 0 && at - spots[i - 1] < 2400) || others.some((other) => Math.abs(other - at) < 400))) crowded++
+    const stations = stationsOn(route)
+    for (let seed = 1; seed <= 60; seed++) {
+      const { events } = routeConditions(route, seed)
+      const safety = safetyBoards(route, { events, cameras: journeyEnforcement(route, { seed }).cameras, stations })
+      const spots = routeBoardSpots(route, safety)
+      names += spots.length
+      if (spots.length === 0) unnamed++
+      const others = [...route.roadSigns, ...route.signs].map((sign) => sign.distance).concat(safety)
+      if (spots.some((at, i) => (i > 0 && at - spots[i - 1] < 2400) || others.some((other) => Math.abs(other - at) < 400))) crowded++
+      // The last board before the works says how far off they are, so it stands where it was planned.
+      for (const event of events) {
+        warnings++
+        const last = hazardBoards(route, events).filter(({ board }) => board.event === event && board.distance < event.start).at(-1)!
+        if (last.at !== last.board.distance) moved++
+      }
+    }
   }
   check(
     moods === 0 && jumps === 0 && PLANETS.every(({ id }) => townsWithSkylines.includes(id)),
     `road drawing: every world has a skyline that grows toward its port, and nothing on the horizon jumps (${moods}, ${jumps})`,
   )
-  check(unnamed === 0 && crowded === 0, `road drawing: ${names} boards name the road, on every route and clear of every other sign (${unnamed}, ${crowded})`)
+  check(unnamed === 0 && crowded === 0, `road drawing: ${names} boards name the road over 60 flights of every route, clear of every other sign (${unnamed}, ${crowded})`)
+  check(warnings > 1000 && moved === 0, `road drawing: the last board before each of ${warnings} hazards stands just as far off as it says (${moved} moved)`)
 
   const first = planFlight('eden', 'ironreach')
   check(

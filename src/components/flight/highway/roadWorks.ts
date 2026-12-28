@@ -328,7 +328,7 @@ function boards(kit: Kit, route: FlightRoute, path: RoadPath): RoadWork[] {
     }
   }
   route.roadSigns.forEach(show)
-  return [...found, ...routeBoards(kit, route, path)]
+  return found
 }
 
 /** From one route board to the next, and on a frontier road, where little is put up. */
@@ -341,11 +341,13 @@ const ROUTE_BOARD_ROOM = 420
 
 /**
  * Where the boards that only say which road this is stand: at even distances,
- * wherever there is nothing else to read, no exit and no bridge.
+ * wherever there is nothing else to read, no exit and no bridge. They come last,
+ * after `others`: no board that tells the pilot something ever moves for one.
  */
-export function routeBoardSpots(route: FlightRoute): number[] {
+export function routeBoardSpots(route: FlightRoute, others: readonly number[]): number[] {
+  if (route.rules !== 'keep-left') return []
   const { sections, crossings } = route.road
-  const taken = [...signPlaces(route), ...route.signs.map((sign) => sign.distance)]
+  const taken = [...signSpots(route), ...route.signs.map((sign) => sign.distance), ...others]
   const free = (at: number) => {
     const { tunnel, slip } = sectionAt(route.road, at)
     return (
@@ -368,7 +370,9 @@ export function routeBoardSpots(route: FlightRoute): number[] {
 }
 
 /** The road's number, where it goes and an arrow, on one wide board over the lanes. All of them share one picture. */
-function routeBoards(kit: Kit, route: FlightRoute, path: RoadPath): RoadWork[] {
+export function routeBoards(kit: Kit, route: FlightRoute, path: RoadPath, others: readonly number[]): RoadWork[] {
+  const spots = routeBoardSpots(route, others)
+  if (spots.length === 0) return []
   const { code } = highwayFor(route.fromId, route.toId)
   // As the mock-up has it: the place, without what kind of place it is.
   const place = PLANET_MAP[route.toId].name.split(' ')[0].toUpperCase()
@@ -399,7 +403,7 @@ function routeBoards(kit: Kit, route: FlightRoute, path: RoadPath): RoadWork[] {
   })
   const face = kit.own(new PlaneGeometry(1, 1))
   const paint = kit.own(new MeshBasicMaterial({ map }))
-  return routeBoardSpots(route).map((distance) => {
+  return spots.map((distance) => {
     const model = gantry(kit, path, distance)
     const [left, right] = path.edges(distance)
     const wide = Math.min(76, right - left + 16)
@@ -413,12 +417,25 @@ function routeBoards(kit: Kit, route: FlightRoute, path: RoadPath): RoadWork[] {
   })
 }
 
+/** Two boards nearer than this could not both be read. */
+export const BOARD_ROOM = 170
+
+/** Where each of these boards can stand, in turn, clear of the ones before it and of `taken`. */
+export function boardPlaces<T extends { distance: number }>(route: FlightRoute, boards: readonly T[], taken: readonly number[]): { board: T; at: number }[] {
+  const busy = [...taken]
+  return boards.map((board) => {
+    const at = clearSpot(route, board.distance, busy)
+    busy.push(at)
+    return { board, at }
+  })
+}
+
 /** Where a gantry can stand: as asked, or a little sooner if another board, a bridge or a tunnel's mouth is there. */
 export function clearSpot(route: FlightRoute, wanted: number, taken: readonly number[]): number {
   const { sections, crossings } = route.road
   const busy = (at: number) =>
-    taken.some((other) => Math.abs(other - at) < 170) ||
-    route.signs.some((sign) => sign.distance > 0 && Math.abs(sign.distance - at) < 170) ||
+    taken.some((other) => Math.abs(other - at) < BOARD_ROOM) ||
+    route.signs.some((sign) => sign.distance > 0 && Math.abs(sign.distance - at) < BOARD_ROOM) ||
     crossings.some((crossing) => Math.abs(crossing.distance - at) < crossing.width / 2 + 60) ||
     sections.some((s) => s.tunnel && (Math.abs(s.start - at) < 70 || Math.abs(s.end - at) < 70))
   let at = wanted
@@ -427,9 +444,7 @@ export function clearSpot(route: FlightRoute, wanted: number, taken: readonly nu
 }
 
 /** Where the boards for the road's own lanes and exits stand, for anything else that wants a gantry. */
-export const signSpots = (route: FlightRoute): number[] => [...signPlaces(route), ...routeBoardSpots(route)]
-
-const signPlaces = (route: FlightRoute): number[] =>
+export const signSpots = (route: FlightRoute): number[] =>
   route.roadSigns.flatMap((sign) => [sign.distance, sign.appliesAt + 40, sign.appliesAt - 640])
 
 /** The middle of a board: over the road, or tucked under a tunnel's roof. Its foot is never under 26 m. */
