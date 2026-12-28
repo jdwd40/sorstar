@@ -2,6 +2,7 @@ import type { ComponentType, RefObject } from 'react'
 import type { FlightReadout, FlightRoute, TrafficVehicle } from '../../flight'
 import type { Journey } from '../../types/game'
 import type { ShipLook } from '../hangar/hulls'
+import type { CameraMode } from './highway/scene'
 
 /** What a view of the flight is given. It draws; it never moves the ship. */
 export interface FlightViewProps {
@@ -16,6 +17,12 @@ export interface FlightViewProps {
    * `readout`. `distance` is on the same axis as `readout.distance`.
    */
   traffic: RefObject<TrafficVehicle[]>
+  /** Where it is watched from: the driver's seat, or behind the ship. */
+  camera: CameraMode
+  /** Less movement in the picture. */
+  calm: boolean
+  /** Look straight ahead again each time this changes. */
+  resets: number
   /** Call if the view cannot carry on, e.g. a lost WebGL context. The road view takes over. */
   onFail: () => void
   /** Call after drawing each frame, with its time, so a view too slow to fly on can be noticed. */
@@ -24,9 +31,9 @@ export interface FlightViewProps {
   maxPixelRatio?: number
 }
 
-/** The frame a view is drawn in. Taller when the instruments are folded away. */
+/** The windscreen a view is drawn in. Its height is the cab's to give: see `--stage-h`. */
 export const STAGE_BOX =
-  'sector-chart relative h-[var(--stage-h)] overflow-hidden rounded-xl border border-indigo-400/20 outline-none'
+  'sector-chart relative h-[var(--stage-h)] overflow-hidden outline-none'
 
 /**
  * Where the 3D view comes in. Loaded when a flight is shown and not before, so
