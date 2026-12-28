@@ -599,7 +599,8 @@ export function verifyRoads(check: Check): void {
     )
     const patrols = placePatrols(r, 5)
     const beat = patrols[0]
-    const fined = beat ? flyRoadside(r, 5, { speedFor: [beat.from, beat.to] }) : null
+    // Up to speed before the patrol can see it, whatever is on the road ahead: what it does unseen is nobody's business.
+    const fined = beat ? flyRoadside(r, 5, { speedFor: [beat.from - 1500, beat.to] }) : null
     check(
       !!fined && fined.docked && fined.fines === 1 && fined.rested && fined.restClear && fined.restLateral < laneCentre(r.road, r.road.slow) - 15 && fined.hits === 0,
       `roads: a patrol pull-over on a keep-left road: onto the left shoulder with the hull clear, one fine, and on to dock (${fined?.stages.join(' ')})`,

@@ -4,7 +4,9 @@ import {
   HighwayDirector,
   askOfTraffic,
   isManoeuvreStop,
+  liveEtaMs,
   readFlight,
+  routeConditions,
   type FlightInput,
   type FlightReadout,
   type ManoeuvreStage,
@@ -21,6 +23,7 @@ import EngineVolume from './EngineVolume'
 import FlightStage from './FlightStage'
 import ManualControls from './ManualControls'
 import PatrolPanel from './PatrolPanel'
+import RoadAhead from './RoadAhead'
 import { useHelm, type HelmControls } from './useHelm'
 import { useEngineSound } from './useEngineSound'
 
@@ -155,6 +158,7 @@ export default function FlightDeck({
     () => shipLook({ cargoLevel, engineLevel, navLevel, shielding, reserveUnits }),
     [cargoLevel, engineLevel, navLevel, shielding, reserveUnits],
   )
+  const conditions = useMemo(() => routeConditions(route, journey.seed), [route, journey.seed])
   const helm = useHelm(journey, tick, setManual)
   const [now, live, traffic] = useFlight(journey, helm)
   const [soundOn, setSoundOn] = useSoundEnabled()
@@ -201,6 +205,9 @@ export default function FlightDeck({
         : PHASE_LABEL[now.phase]
   const percent = Math.round(now.progress * 100)
   const limitAhead = now.upcomingLimit
+  // The flight model's own figure, and whatever is still in the way.
+  const eta = liveEtaMs(now, conditions)
+  const held = Math.round((eta - now.remainingMs) / 1000)
 
   return (
     <section
@@ -226,7 +233,11 @@ export default function FlightDeck({
         </span>
       </div>
 
-      <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} />
+      {/* Over the top of the picture, so nothing under it moves when a warning comes and goes. */}
+      <div className="relative">
+        <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} />
+        {route.rules === 'keep-left' && <RoadAhead now={now} conditions={conditions} />}
+      </div>
 
       <div>
         <div
@@ -287,15 +298,15 @@ export default function FlightDeck({
 
       {bare ? (
         <p className="num text-center text-sm font-semibold text-white">
-          {fmtClock(now.remainingMs)} to dock · {fmt(paused ? 0 : Math.round(now.speed))} m/s · limit{' '}
+          {fmtClock(eta)} to dock · {fmt(paused ? 0 : Math.round(now.speed))} m/s · limit{' '}
           {fmt(now.speedLimit)}
         </p>
       ) : (
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Instrument
             label="Docks in"
-            value={fmtClock(now.remainingMs)}
-            hint={`on Day ${fmt(journey.departureDay + journey.gameDays)}`}
+            value={fmtClock(eta)}
+            hint={`on Day ${fmt(journey.departureDay + journey.gameDays)}${held > 0 ? `, ${held} s delay` : ''}`}
           />
           <Instrument
             label="Speed"
