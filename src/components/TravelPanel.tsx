@@ -1,6 +1,7 @@
+import { engineSpec } from '../services/shipService'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState, Planet } from '../types/game'
-import { PLANET_MAP, PLANETS, distanceBetween, fuelCostAtLevel } from '../data/gameData'
+import { PLANET_MAP, PLANETS, distanceBetween } from '../data/gameData'
 import { canTravel, travelCost, tripFuel } from '../services/travelService'
 import { getTradeLeads } from '../services/intelService'
 import {
@@ -42,7 +43,7 @@ type Phase = 'idle' | 'charging' | 'jumping'
 
 export default function TravelPanel({ game, travel, bookJourney, onArrival }: TravelPanelProps) {
   const current = PLANET_MAP[game.planetId]
-  const fuelPerLy = fuelCostAtLevel(game.ship.engineLevel)
+  const fuelPerLy = engineSpec(game.ship).fuelPerLy
   const [confirmDest, setConfirmDest] = useState<Planet | null>(null)
   const [phase, setPhase] = useState<Phase>('idle')
   const [jumpTo, setJumpTo] = useState<Planet | null>(null)

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { useGame } from '../context/GameContext'
 import Starfield from './Starfield'
 import AuthModal from './AuthModal'
-import { PLANET_MAP, cargoCapacityAtLevel } from '../data/gameData'
+import { PLANET_MAP } from '../data/gameData'
+import { holdCapacity } from '../services/shipService'
 import { cargoUsed } from '../services/marketService'
 import { fmt, fmtMoney } from '../utils/format'
 import { useSoundEnabled } from '../utils/useSoundEnabled'
@@ -203,7 +204,7 @@ function HeadHud() {
 
   const planet = PLANET_MAP[game.planetId]
   const bound = game.journey ? PLANET_MAP[game.journey.destinationPlanetId] : undefined
-  const capacity = cargoCapacityAtLevel(game.ship.cargoLevel)
+  const capacity = holdCapacity(game.ship)
   const used = cargoUsed(game)
 
   return (

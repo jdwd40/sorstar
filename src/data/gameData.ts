@@ -12,7 +12,7 @@ import type {
 } from '../types/game'
 
 export const GAME_TARGET_NET_WORTH = 100_000
-export const GAME_VERSION = 7
+export const GAME_VERSION = 8
 export const STARTING_CREDITS = 1200
 export const STARTING_PLANET = 'eden'
 // Deliberately still "v2": the key names the *save*, not the schema, and
@@ -417,8 +417,24 @@ export function cargoCapacityAtLevel(level: number): number {
   return tier ? tier.capacity : CARGO_UPGRADES[0].capacity
 }
 
+/**
+ * An engine tier, or one part way between two: level 1.3 is three tenths of the
+ * way from the first to the second. See `engineRating` in `shipService`.
+ */
 export function engineAtLevel(level: number): EngineTier {
-  return ENGINE_UPGRADES.find((t) => t.level === level) ?? ENGINE_UPGRADES[0]
+  const low = ENGINE_UPGRADES[Math.floor(level)]
+  const high = ENGINE_UPGRADES[Math.floor(level) + 1]
+  if (!low) return ENGINE_UPGRADES[0]
+  if (low.level === level) return low
+  if (!high) return ENGINE_UPGRADES[0]
+  const mix = (a: number, b: number) => Math.round((a + (b - a) * (level - low.level)) * 1000) / 1000
+  return {
+    level,
+    cost: low.cost,
+    fuelPerLy: mix(low.fuelPerLy, high.fuelPerLy),
+    acceleration: mix(low.acceleration, high.acceleration),
+    topSpeed: mix(low.topSpeed, high.topSpeed),
+  }
 }
 
 export function fuelCostAtLevel(level: number): number {
@@ -489,6 +505,8 @@ export const STARTING_SHIP = {
   cargoLevel: 0,
   engineLevel: 0,
   navLevel: 0,
+  engineStep: 0,
+  cargoStep: 0,
   propulsionUnits: 0,
   engineCondition: 100,
   engineStrainMs: 0,
