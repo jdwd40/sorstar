@@ -12,6 +12,7 @@ import { holdCapacity } from './shipService'
 import { settleContracts } from './contractService'
 import { advanceMarketEvents, commodityEventScale } from './marketEventService'
 import { hashString } from '../utils/hash'
+import { recordPrices } from './priceHistoryService'
 
 /**
  * How far a market's daily re-pricing may sit either side of its structural
@@ -590,7 +591,8 @@ export function advanceDay(state: GameState): GameState {
     }
     nextMarkets[planetId] = nextRecord
   }
-  return { ...state, day, markets: nextMarkets, activeEvents: events }
+  const priceHistory = recordPrices(state.priceHistory, state.day, state.markets, nextMarkets)
+  return { ...state, day, markets: nextMarkets, activeEvents: events, priceHistory }
 }
 
 /**

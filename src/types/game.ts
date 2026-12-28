@@ -418,6 +418,13 @@ export interface Debt {
   day: number
 }
 
+/** Recent daily prices by planet and commodity, oldest first. See `priceHistoryService`. */
+export interface PriceHistory {
+  /** The day of the newest price. */
+  day: number
+  prices: Partial<Record<string, Partial<Record<CommodityId, number[]>>>>
+}
+
 export interface GameState {
   version: number
   /**
@@ -435,6 +442,8 @@ export interface GameState {
   cargo: Cargo
   costBasis: Partial<Record<CommodityId, number>>
   markets: Markets
+  /** Absent until a day has passed. */
+  priceHistory?: PriceHistory
   /**
    * Market events currently running anywhere in the sector, newest span
    * included. Only active events are kept: each is dropped the day after it
