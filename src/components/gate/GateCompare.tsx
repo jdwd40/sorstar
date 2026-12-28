@@ -1,7 +1,7 @@
 import type { GameState, Planet } from '../../types/game'
 import { COMMODITY_MAP } from '../../data/gameData'
 import { activeContracts } from '../../services/contractService'
-import { GATE_DAYS, type GateQuote } from '../../services/gateService'
+import { GATE_DAYS, TOLL_PER_BAY, type GateQuote } from '../../services/gateService'
 import { forecastSale } from '../../services/intelService'
 import { describeEventMoves, eventDefinition, sectorEvents } from '../../services/marketEventService'
 import { fmt, fmtClock, fmtMoney, fmtUnits } from '../../utils/format'
@@ -83,6 +83,12 @@ export default function GateCompare({ game, dest, gate, highway, way, choose }: 
           ))}
         </tbody>
       </table>
+      <p className="num mt-1 text-xs text-slate-300">
+        Toll: {fmtMoney(gate.base)} for the passage
+        {gate.bays > 0
+          ? ` and ${fmt(gate.bays)} loaded ${gate.bays === 1 ? 'bay' : 'bays'} at ${fmtMoney(TOLL_PER_BAY)}, ${fmtMoney(gate.bays * TOLL_PER_BAY)}.`
+          : `, and ${fmtMoney(TOLL_PER_BAY)} for each loaded bay.`}
+      </p>
       {events.map((event) => (
         <p key={event.id} className="mt-2 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
           {nav

@@ -22,7 +22,7 @@ import SectorMap, { type SectorRoute } from './ui/SectorMap'
 import { fliesHighway } from './flight/pilot'
 import BookingModal from './flight/BookingModal'
 import GateTransit from './gate/GateTransit'
-import { gateBetween } from '../services/gateService'
+import { gateBetween, gateToll } from '../services/gateService'
 import PlanetVisual from './ui/PlanetVisual'
 import GameBadge from './ui/GameBadge'
 import { StatTile } from './ui/StatusChip'
@@ -88,11 +88,12 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
     const map = new Map<string, SectorRoute>()
     map.set(current.id, { ly: 0, cost: 0, blocked: null })
     for (const { planet, cost, ly, check } of destinations) {
-      const toll = rulesNow === 'chill' ? gateBetween(current.id, planet.id)?.toll : undefined
+      const gate = rulesNow === 'chill' ? gateBetween(current.id, planet.id) : null
+      const toll = gate ? gateToll(game, gate) : undefined
       map.set(planet.id, { ly, cost, toll, blocked: check.ok ? null : (check.reason ?? null) })
     }
     return map
-  }, [destinations, current])
+  }, [destinations, current, game])
 
   const intel = useMemo(() => {
     if (game.ship.navLevel < 1) return []

@@ -16,12 +16,18 @@ import { arrive, cannotLeave, type TravelResult } from './travelService'
 export interface Gate {
   ends: readonly [string, string]
   /** Credits a crossing, either way. It buys the passage: no propulsion fuel is burned. */
-  toll: number
+  base: number
 }
 
+/**
+ * And so much for every bay loaded, contract cargo included. A flat toll made
+ * going back and forth with a big hold the quickest money in the game.
+ */
+export const TOLL_PER_BAY = 30
+
 export const GATES: readonly Gate[] = [
-  { ends: ['nextera', 'telos'], toll: 350 },
-  { ends: ['straton', 'aurelia'], toll: 180 },
+  { ends: ['nextera', 'telos'], base: 150 },
+  { ends: ['straton', 'aurelia'], base: 100 },
 ]
 
 /** Game days a crossing takes, however far apart the ends are. */
@@ -30,10 +36,18 @@ export const GATE_DAYS = 1
 export const gateBetween = (fromId: string, toId: string): Gate | null =>
   GATES.find(({ ends: [a, b] }) => (a === fromId && b === toId) || (a === toId && b === fromId)) ?? null
 
+export const loadedBays = (state: Pick<GameState, 'cargo'>): number => Object.values(state.cargo).reduce((sum, n) => sum + n, 0)
+
+/** The toll for this ship as it is loaded now. */
+export const gateToll = (state: Pick<GameState, 'cargo'>, gate: Gate): number => gate.base + TOLL_PER_BAY * loadedBays(state)
+
 export interface GateQuote {
   /** Names this crossing. Paying asks for it, so an old screen cannot pay for a later one. */
   id: string
   toll: number
+  /** What the toll is made of: `base`, and `TOLL_PER_BAY` for each of `bays`. */
+  base: number
+  bays: number
   arriveDay: number
   /** Cash left after the toll. Below zero is what is missing. */
   left: number
@@ -44,16 +58,20 @@ export interface GateQuote {
 export function quoteGate(state: GameState, destId: string): GateQuote | null {
   const gate = gateBetween(state.planetId, destId)
   if (!gate) return null
-  const left = state.credits - gate.toll
+  const toll = gateToll(state, gate)
+  const bays = loadedBays(state)
+  const left = state.credits - toll
   // Never sell a crossing that would leave the player with nothing to trade and no way to leave again.
-  const wayOut = Object.values(state.cargo).some((n) => n > 0) ? 0 : cheapestWayOut(destId, state.ship, tankOf(state.ship))
+  const wayOut = bays > 0 ? 0 : cheapestWayOut(destId, state.ship, tankOf(state.ship))
   let refusal = cannotLeave(state, destId)
-  if (!refusal && left < 0) refusal = `Not enough credits for the toll (${gate.toll} cr).`
+  if (!refusal && left < 0) refusal = `Not enough credits for the toll (${toll} cr).`
   else if (!refusal && left < wayOut)
     refusal = `That would leave you ${left} cr, with an empty hold, and leaving ${PLANET_MAP[destId].name} takes ${wayOut} cr of fuel.`
   return {
     id: `gate@${state.planetId}>${destId}#${state.stats.tripsMade}`,
-    toll: gate.toll,
+    toll,
+    base: gate.base,
+    bays,
     arriveDay: state.day + GATE_DAYS,
     left,
     refusal,
