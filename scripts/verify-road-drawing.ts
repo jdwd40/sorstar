@@ -14,6 +14,7 @@ import { RoadSections, SURFACE } from '../src/components/flight/highway/roadSect
 import { hazardBoards } from '../src/components/flight/highway/roadHazards'
 import { roadWorks, routeBoards, routeBoardSpots } from '../src/components/flight/highway/roadWorks'
 import { safetyBoards } from '../src/components/flight/highway/safetyBoards'
+import { approachPlaces } from '../src/components/flight/highway/stationYard'
 import { townsWithSkylines } from '../src/components/flight/highway/skylines'
 import { stageScenery } from '../src/components/flight/highway/stages'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
@@ -250,7 +251,9 @@ export function verifyRoadDrawing(check: Check): void {
   let crowded = 0
   let names = 0
   let warnings = 0
+  let early = 0
   let moved = 0
+  let furthest = 0
   for (const route of routes) {
     const mood = moodOf(route, createRoadPath(route).shape)
     const [start, middle, end] = [mood(0), mood(route.length / 2), mood(route.length)]
@@ -260,6 +263,7 @@ export function verifyRoadDrawing(check: Check): void {
       if (Math.abs(a.light - b.light) > 0.02 || Math.abs(a.to - b.to) > 0.02 || Math.abs(a.from - b.from) > 0.02) jumps++
     }
     const stations = stationsOn(route)
+    for (const station of stations) for (const { board, at } of approachPlaces(route, station)) furthest = Math.max(furthest, board.distance - at)
     for (let seed = 1; seed <= 60; seed++) {
       const { events } = routeConditions(route, seed)
       const safety = safetyBoards(route, { events, cameras: journeyEnforcement(route, { seed }).cameras, stations })
@@ -271,7 +275,8 @@ export function verifyRoadDrawing(check: Check): void {
       // The last board before the works says how far off they are, so it stands where it was planned.
       for (const event of events) {
         warnings++
-        const last = hazardBoards(route, events).filter(({ board }) => board.event === event && board.distance < event.start).at(-1)!
+        const [first, last] = hazardBoards(route, events).filter(({ board }) => board.event === event)
+        if (first.at !== first.board.distance) early++
         if (last.at !== last.board.distance) moved++
       }
     }
@@ -281,7 +286,10 @@ export function verifyRoadDrawing(check: Check): void {
     `road drawing: every world has a skyline that grows toward its port, and nothing on the horizon jumps (${moods}, ${jumps})`,
   )
   check(unnamed === 0 && crowded === 0, `road drawing: ${names} boards name the road over 60 flights of every route, clear of every other sign (${unnamed}, ${crowded})`)
-  check(warnings > 1000 && moved === 0, `road drawing: the last board before each of ${warnings} hazards stands just as far off as it says (${moved} moved)`)
+  check(
+    warnings > 1000 && moved === 0 && early / warnings < 0.05 && furthest <= 180,
+    `road drawing: no board that only names the road moves another: the last one before each of ${warnings} hazards stands as far off as it says (${moved} moved; ${early} first warnings; stops by up to ${furthest} m)`,
+  )
 
   const first = planFlight('eden', 'ironreach')
   check(
