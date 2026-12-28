@@ -168,7 +168,9 @@ export function verifyHardship(check: Check): void {
   const job = quoteJob(hired)!
   const worked = must(workJob(hired, job, 'chill'))
   check(workJob(worked, job, 'chill').error !== undefined, 'hardship: one tap, one job')
-  check(workJob(hired, job, 'classic').error !== undefined, 'hardship: no new company work under the classic rules')
+  const able = { ...hired, credits: 5_000 }
+  check(workJob(able, quoteJob(able)!, 'classic').error !== undefined, 'hardship: no new company work under the classic rules for a pilot who can fly')
+  check(!stranded(hired) || !workJob(hired, job, 'classic').error, 'hardship: but one a bill has left stuck is taken on')
   const failed = must(workJob(hired, job, 'chill', false))
   check(debtTotal(failed) === 600 && failed.credits === hired.credits && failed.day === hired.day + job.days && quoteJob(failed)!.id !== job.id, 'hardship: a failed delivery pays nothing and adds nothing')
 

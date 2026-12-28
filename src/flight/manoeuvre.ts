@@ -838,6 +838,8 @@ export function advanceRoadside(
         : { ...input.autopilot, paused: false }
     if (!w.manual && m?.owner === 'fuel' && m.stage === 'lining-up') ask.speedCap = Math.min(ask.speedCap ?? Infinity, GLIDE_SPEED)
     ask.handling = handling
+    // Handed a ship going faster than it cruises, the keep-left autopilot lets the speed fall away. Braking is for what is ahead.
+    if (!w.manual && route.rules !== 'v7') ask.easeDown = true
     ask.effortLimit = w.manual && input.mayRunDry ? undefined : input.effortLimit
     if (!w.manual && ask.cruiseSpeed !== undefined) ask.cruiseSpeed = Math.min(CRUISE_LIMIT, ask.cruiseSpeed)
     if (i > 0 || (ask.releaseStopId !== undefined && isManoeuvreStop(ask.releaseStopId))) ask.releaseStopId = undefined

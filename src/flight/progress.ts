@@ -5,6 +5,7 @@ import {
   MAX_CATCH_UP_MS,
   MAX_PACE,
   MIN_PACE,
+  PACE_EASE_PER_SECOND,
   PACE_GAIN_PER_SECOND,
   PACE_SHED_PER_SECOND,
   STOP_BRAKING,
@@ -81,6 +82,13 @@ export interface FlightInput {
   lane?: number
   /** How quickly pace builds, per second. Left out, the standard ship's. */
   paceGain?: number
+  /**
+   * Come down to the speed asked for gently, at `PACE_EASE_PER_SECOND`, where
+   * nothing but that speed asks for less. A `speedCap` is still braked for in
+   * full. The keep-left autopilot asks for this, so taking the ship back from
+   * a pilot at speed is not a jolt.
+   */
+  easeDown?: boolean
   /** What the load leaves of acceleration, braking and sliding. Left out, all of it. */
   handling?: Handling
   /**
@@ -233,6 +241,7 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   const standardSpeed = standardSpeedAtMs(route, s.standardMs)
 
   let target = wantedPace(input, before.maxPace)
+  const uncapped = target
   if (input.speedCap !== undefined && Number.isFinite(input.speedCap) && standardSpeed > 0) {
     target = Math.min(target, Math.max(0, input.speedCap) / standardSpeed)
   }
@@ -246,7 +255,7 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   s.pace =
     s.pace < target
       ? Math.min(target, s.pace + (input.paceGain ?? PACE_GAIN_PER_SECOND) * acceleration * dt)
-      : Math.max(target, s.pace - shed * dt)
+      : Math.max(target, s.pace - (input.easeDown && target === uncapped && s.pace > 1 ? Math.min(shed, PACE_EASE_PER_SECOND) : shed) * dt)
 
   // The ship moves along the standard profile at `pace` times its rate, so it
   // slows where the profile slows and stops where the profile stops. Flying
