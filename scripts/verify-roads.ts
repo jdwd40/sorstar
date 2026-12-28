@@ -84,6 +84,8 @@ interface Flown {
   /** Oncoming vehicles drawn inside a tunnel, where a wall divides the carriageways. */
   seenInTunnel: number
   peakLive: number
+  /** Frames on which two vehicles in sight had the same id. */
+  sharedIds: number
   stillMs: number
   lanes: Set<number>
 }
@@ -110,6 +112,7 @@ function fly(
     oncomingClear: Infinity,
     seenInTunnel: 0,
     peakLive: 0,
+    sharedIds: 0,
     stillMs: 0,
     lanes: new Set(),
   }
@@ -125,6 +128,7 @@ function fly(
     out.stillMs = Math.max(out.stillMs, still)
     const vehicles = director.follow(now)
     out.peakLive = Math.max(out.peakLive, director.traffic!.live.length)
+    if (new Set(vehicles.map((v) => v.id)).size !== vehicles.length) out.sharedIds++
     for (const v of vehicles) {
       const across = Math.abs(v.lateral - now.lateral) < (hull.width + HULL_WIDTH) / 2
       const along = Math.abs(v.distance - now.distance) < (v.length + hull.length) / 2
@@ -153,7 +157,7 @@ function fly(
 }
 
 const clean = (f: Flown): boolean =>
-  f.docked && f.hits === 0 && f.nudges === 0 && f.overLimit === 0 && f.shipOffLane === 0 && f.trafficOffLane === 0
+  f.docked && f.sharedIds === 0 && f.hits === 0 && f.nudges === 0 && f.overLimit === 0 && f.shipOffLane === 0 && f.trafficOffLane === 0
 
 /** Flies to a stop and away again with the roadside in charge, the way a journey does. */
 function flyRoadside(
@@ -423,7 +427,7 @@ export function verifyRoads(check: Check): void {
     })
     check(
       ok === 72,
-      `roads: all 72 keep-left directions dock hands-free at 5 fps with no contact, nothing shoved, no speeding and nobody in a lane that is not there (${ok}/72${bad.length ? `; not ${bad.slice(0, 4).join(', ')}` : ''})`,
+      `roads: all 72 keep-left directions dock hands-free at 5 fps with no contact, nothing shoved, no speeding, no two vehicles sharing an id and nobody in a lane that is not there (${ok}/72${bad.length ? `; not ${bad.slice(0, 4).join(', ')}` : ''})`,
     )
     check(
       worst <= 6 && worstShare <= 0.05 && still <= 2000,
