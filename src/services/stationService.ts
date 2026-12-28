@@ -128,5 +128,10 @@ const nextPlanned = (state: GameState): string | null => state.voyage?.fuel?.sto
 export const cancelStation = (state: GameState): Change =>
   planToStay(state, state.journey?.roadside.request ?? nextPlanned(state), false) ?? change(state, ({ roadside }) => cancelExit(roadside))
 
-/** Leaves the berth, for nothing. The ship goes as soon as there is a gap. */
-export const leaveStation = (state: GameState): Change => change(state, ({ roadside }) => leaveBerth(roadside))
+/** Leaves the berth, for nothing. The ship goes as soon as there is a gap. Asking to stay was for this stop, not the next. */
+export function leaveStation(state: GameState): Change {
+  const left = change(state, ({ roadside }) => leaveBerth(roadside))
+  const { voyage } = left.state
+  if (left.error || !voyage?.fuel?.stay) return left
+  return { state: { ...left.state, voyage: { ...voyage, fuel: { ...voyage.fuel, stay: false } } } }
+}
