@@ -318,7 +318,7 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
         <div className="port-backdrop mb-3 h-6 rounded-md" aria-hidden="true" />
 
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1" role="group" aria-label="Market layout">
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Market layout">
             {(['cards', 'table'] as const).map((v) => (
               <button
                 key={v}
@@ -354,11 +354,11 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
             {sorted.map((row) => {
               const { commodity, listing, owned, inputStr, qty, maxBuy, eventScale } = row
               return (
-                <li key={commodity.id} className="flex flex-col gap-2 rounded-xl border border-slate-700/60 bg-slate-900/70 p-3">
-                  <div className="relative flex items-center gap-3">
+                <li key={commodity.id} className="flex min-w-0 flex-col gap-2 rounded-xl border border-slate-700/60 bg-slate-900/70 p-3">
+                  <div className="relative flex flex-wrap items-center gap-3">
                     <CargoMove move={moves[commodity.id]} />
                     <CommodityArt id={commodity.id} />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-[5rem] flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-white">{commodity.name}</span>
                         {eventScale !== 1 && <EventMoveBadge scale={eventScale} title="A market event is moving this price" />}
@@ -372,7 +372,7 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
                         </span>
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="ml-auto text-right">
                       <div className={`num rounded px-1 font-bold ${PRICE_COLOR[row.band]}`}>{fmtMoney(listing?.price ?? 0)}</div>
                       <div className="text-[10px] text-slate-400">
                         {row.band !== 'fair' && `${row.band} `}
@@ -380,7 +380,7 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="number"
                       inputMode="numeric"
@@ -424,7 +424,7 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
             })}
           </ul>
         ) : (
-        <div className="table-wrap -mx-4 px-4 sm:mx-0 sm:px-0">
+        <div className="table-wrap relative -mx-4 px-4 sm:mx-0 sm:px-0">
           <table className="w-full min-w-[36rem] text-sm">
             <thead>
               <tr className="table-head">

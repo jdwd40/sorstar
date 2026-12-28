@@ -215,7 +215,7 @@ export default function HangarBay({ game, preview }: { game: GameState; preview?
             <button
               onClick={() => setPicked(picked === part ? null : part)}
               aria-pressed={picked === part}
-              className={`flex min-h-11 w-full items-baseline justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm ${
+              className={`flex min-h-11 w-full flex-wrap items-baseline justify-between sm:flex-nowrap gap-2 rounded-lg border px-3 py-2 text-left text-sm ${
                 picked === part
                   ? 'border-yellow-300/70 bg-yellow-300/10 text-white'
                   : 'border-slate-700 bg-slate-900/40 text-slate-200 hover:bg-slate-800/70'

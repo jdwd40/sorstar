@@ -137,12 +137,12 @@ function UpgradeCard({
 
   return (
     <div className="card space-y-3 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-[12rem] items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-400/30 bg-indigo-500/10 text-indigo-200 shadow-[0_0_18px_-8px_rgba(129,140,248,0.9)]">
             <Icon className="h-5 w-5" />
           </span>
-          <div>
+          <div className="min-w-0">
             <h3 className="font-bold text-white">{meta.name}</h3>
             <p className="text-xs text-slate-400">{meta.description}</p>
           </div>
@@ -228,10 +228,11 @@ export default function ShipPanel({ game, travelUpgrade, resetGame, outfit, trad
     <div className="space-y-4">
       <section className="card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <IconShip className="h-8 w-8 text-indigo-300" />
-            <div>
-              <h2 className="flex flex-wrap items-baseline gap-2 text-xl font-bold text-white">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <IconShip className="h-8 w-[1.4375rem] shrink-0 text-indigo-300 sm:w-8" />
+            <div className="min-w-0 flex-[1_1_8rem] break-words">
+              {/* The size stops growing before a ship's name is wider than a phone. */}
+              <h2 className="flex flex-wrap items-baseline gap-2 text-[length:min(1.25rem,9vw)] font-bold leading-[1.4] text-white">
                 {game.ship.name}
                 <span className="text-sm font-normal text-slate-400">{game.ship.className}</span>
               </h2>

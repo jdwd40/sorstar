@@ -456,25 +456,25 @@ export default function GamePage() {
             always worth having: let the day turn. Credits, cargo and the day
             live in the sticky header, so they are not repeated here. */}
         {!game.journey && (
-          <section className="card relative overflow-hidden p-4">
+          <section className="card relative overflow-hidden p-[16px]">
             <div
               className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full"
               style={{ background: `radial-gradient(circle, ${planetStyle(planet).rim}33, transparent 68%)` }}
               aria-hidden="true"
             />
-            <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4">
+            <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-[12px] gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4">
               <PlanetVisual
                 planet={planet}
                 size="lg"
                 highlight="current"
                 label={planet.name}
-                className="m-5 sm:row-span-2"
+                className="m-[20px] sm:row-span-2"
               />
               <div className="min-w-0 self-end">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-300/80">
                   Docked at
                 </div>
-                <h1 className="text-2xl font-black leading-tight tracking-wide text-white">{planet.name}</h1>
+                <h1 className="break-words text-[length:min(1.5rem,10vw)] font-black leading-tight tracking-wide text-white">{planet.name}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <GameBadge tone="info" title={`${planet.type} world`}>
                     <IconPlanetType type={planet.type} className="h-3 w-3" />
@@ -498,7 +498,7 @@ export default function GamePage() {
                 {planet.description}
                 <span className="num text-slate-500"> · pop {planet.population.toLocaleString()}</span>
               </p>
-              <div className="col-span-2 flex items-center gap-2 sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end">
+              <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end">
                 {expansionOn && (
                   <button onClick={() => setTab('ship')} className="btn-ghost btn-sm flex-1 py-2 sm:flex-none">
                     Outfit ship
