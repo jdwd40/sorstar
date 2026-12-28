@@ -10,6 +10,7 @@ import type {
 import { COMMODITY_MAP, PLANET_MAP, dailyUpkeep } from '../data/gameData'
 import { holdCapacity } from './shipService'
 import { settleContracts } from './contractService'
+import { billPremiums } from './insuranceService'
 import { advanceMarketEvents, commodityEventScale } from './marketEventService'
 import { hashString } from '../utils/hash'
 import { recordPrices } from './priceHistoryService'
@@ -562,7 +563,7 @@ export function sellCommodity(
   }
 }
 
-export function advanceDay(state: GameState): GameState {
+export function advanceDay(state: GameState, port = state.pendingEncounter?.destinationPlanetId ?? state.planetId): GameState {
   const day = state.day + 1
   // Events turn over before prices are recomputed, so a market is priced
   // against the events running on the day the player is actually looking at:
@@ -592,7 +593,8 @@ export function advanceDay(state: GameState): GameState {
     nextMarkets[planetId] = nextRecord
   }
   const priceHistory = recordPrices(state.priceHistory, state.day, state.markets, nextMarkets)
-  return { ...state, day, markets: nextMarkets, activeEvents: events, priceHistory }
+  // Premiums fall due by the day, however the day came to move.
+  return billPremiums({ ...state, day, markets: nextMarkets, activeEvents: events, priceHistory }, port)
 }
 
 /**
@@ -618,7 +620,7 @@ export function waitDay(state: GameState): { state: GameState; charged: number }
     // than in a component, so `settleContracts` is reachable by the verify
     // script. Waiting and jumping are the only two ways the day moves, so this
     // and `travel` are the only two places a deadline can pass.
-    state: settleContracts({ ...advanceDay(state), credits: state.credits - charged }),
+    state: settleContracts(advanceDay({ ...state, credits: state.credits - charged })),
     charged,
   }
 }

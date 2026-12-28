@@ -63,6 +63,7 @@ import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
 import { verifyBalance } from './verify-balance'
 import { verifyGates } from './verify-gates'
+import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
@@ -2177,6 +2178,7 @@ verifyServices(check)
 await verifyFuelWiring(check)
 await verifyGarage(check)
 verifyView(check)
+verifyInsurance(check)
 verifyHangar(check)
 verifyGates(check)
 verifyBalance(check)

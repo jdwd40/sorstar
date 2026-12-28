@@ -8,6 +8,7 @@ import { travel as travelService, resolveEncounter as resolveEncounterService, t
 import { crossGate as crossGateService } from '../services/gateService'
 import { describeEncounter } from '../services/encounterService'
 import { rulesNow } from '../utils/expansion'
+import { buyPolicy, cancelPolicy, type Quote } from '../services/insuranceService'
 import type { FuelChoice } from '../services/fuelService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
@@ -48,6 +49,9 @@ interface GameContextValue {
   /** Pays a hypergate toll and crosses. `quoteId` is the one the button was drawn with. */
   crossGate: (destId: string, quoteId: string) => ActionResult
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
+  /** Buys the insurance quote the player confirmed, or stops it renewing. */
+  buyInsurance: (confirmed: Quote) => ActionResult
+  cancelInsurance: () => ActionResult
   acceptContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
@@ -361,6 +365,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  // The service writes its own log lines.
+  const buyInsurance = useCallback(
+    (confirmed: Quote): ActionResult =>
+      session.act((state) => buyPolicy(state, confirmed, rulesNow), () => [], () => ({ message: 'Policy bought.' })),
+    [session],
+  )
+  const cancelInsurance = useCallback(
+    (): ActionResult => session.act(cancelPolicy, () => [], () => ({ message: 'Renewal cancelled.' })),
+    [session],
+  )
+
   const acceptContract = useCallback(
     (contractId: string): ActionResult =>
       session.act(
@@ -460,6 +475,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       resolveEncounter,
       crossGate,
       travelUpgrade,
+      buyInsurance,
+      cancelInsurance,
       acceptContract,
       deliverContract,
       bookJourney,
@@ -502,6 +519,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       resolveEncounter,
       crossGate,
       travelUpgrade,
+      buyInsurance,
+      cancelInsurance,
       acceptContract,
       deliverContract,
       bookJourney,
