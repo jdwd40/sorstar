@@ -104,16 +104,16 @@ export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
       ? paused
         ? 'Resume to take the ship.'
         : oneKey
-          ? 'Press any arrow to take the ship: Right pulls out to pass.'
+          ? 'Any arrow takes the ship. Right pulls out to pass.'
           : 'Switch it off to steer and overtake.'
       : owned
         ? now.roadside?.stage === 'to-port'
           ? 'The patrol has the ship until it docks.'
-          : 'You can take over once the ship is back on the highway.'
+          : 'Yours to take once back on the highway.'
         : now.phase === 'departure' || now.phase === 'merge'
-          ? 'You can take over once the ship is on the open highway.'
+          ? 'Yours to take once on the open highway.'
           : now.holdingStopId
-            ? 'You can take over once the ship is moving again.'
+            ? 'Yours to take once moving again.'
             : 'It flies the approach and docks.'
   } else if (status.waiting || status.edge) note = said
   else if (warning) note = warning
@@ -124,7 +124,7 @@ export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
   const urgent = over > 0 || (manual && warning !== '' && !status.waiting && !status.edge)
   return (
     <div
-      className={`flex min-h-9 items-center justify-center px-2 text-center text-xs leading-tight sm:min-h-6 sm:text-sm ${
+      className={`flex h-8 items-center justify-center px-2 text-center text-xs leading-tight sm:h-6 sm:text-sm ${
         over > 0 ? 'bg-rose-600/90 font-bold text-white' : urgent ? 'font-bold text-amber-300' : 'text-slate-200'
       }`}
     >
