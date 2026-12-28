@@ -1,7 +1,7 @@
 import { engineRating } from '../../services/shipService'
 import { useId, useMemo, useRef, useState } from 'react'
 import { PLANETS, PLANET_MAP, distanceBetween } from '../../data/gameData'
-import type { FlightReadout } from '../../flight'
+import { liveEtaMs, routeConditions, type FlightReadout } from '../../flight'
 import { describeContract } from '../../services/contractService'
 import { conditionPercent, overtakingMultiplier } from '../../services/engineConditionService'
 import { planTrip } from '../../services/fuelService'
@@ -36,7 +36,8 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
   const id = useId()
   const manifest = useMemo(() => (open ? flightManifest(game) : null), [open, game])
   const journey = game.journey
-  if (!journey) return null
+  const conditions = useMemo(() => (journey ? routeConditions(journeyRoute(journey), journey.seed) : null), [journey])
+  if (!journey || !conditions) return null
 
   const atMs = journey.scheduledMs - now.standardRemainingMs
   const to = PLANET_MAP[journey.destinationPlanetId]
@@ -113,7 +114,7 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
               <dd className="text-right font-semibold text-white">{to.name}</dd>
               <dt className="text-slate-300">Docks in</dt>
               <dd className="num text-right font-semibold text-white">
-                {fmtClock(now.remainingMs)}, Day {fmt(manifest.arriveDay)}
+                {fmtClock(liveEtaMs(now, conditions))}, Day {fmt(manifest.arriveDay)}
               </dd>
               <dt className="text-slate-300">Fuel paid</dt>
               <dd className="num text-right font-semibold text-white">{fmtMoney(journey.fuelPaid)}</dd>

@@ -1,0 +1,403 @@
+import { BoxGeometry, BufferAttribute, ConeGeometry, CylinderGeometry, SphereGeometry, type BufferGeometry } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { VEHICLE_MODELS, type UnitSize, type VehicleModelId } from '../../../flight'
+import { tint } from './kit'
+
+/**
+ * The shape of every vehicle in `VEHICLE_MODELS`, one per rigid part, exactly
+ * the size the flight model says that part is. Nose to -z.
+ *
+ * Each is welded into four layers: `hull` and `stripe` take the owner's two
+ * colours, `fixed` keeps its own and `lamp` is lit. So any carrier's vehicle of
+ * one design is the same few draw calls.
+ */
+export type Layer = 'hull' | 'stripe' | 'fixed' | 'lamp'
+export const LAYERS: readonly Layer[] = ['hull', 'stripe', 'fixed', 'lamp']
+
+/** Where the owner's name goes: a flat panel down each side, and one across the stern. All from the part's middle. */
+export interface NamePanel {
+  side: { y: number; z: number; height: number; length: number }
+  stern: { y: number; height: number; width: number }
+}
+
+export interface UnitShape {
+  size: UnitSize
+  layers: Partial<Record<Layer, BufferGeometry>>
+  panel: NamePanel
+}
+
+/** The underside of everything on the road, in metres from the ship's own line. The road itself is at -4.2. */
+export const KEEL = -3.6
+
+const DARK = '#1e293b'
+const STEEL = '#64748b'
+const GLASS = '#0b1b33'
+const WINDOW = '#fef3c7'
+const HEAD = '#f8fafc'
+const TAIL = '#b91c1c'
+/** Each builder's engines burn their own colour: a maker's mark that shows from behind. */
+const EXHAUST: Record<string, string> = {
+  Pell: '#7dd3fc',
+  Aurel: '#fcd9a0',
+  Nexa: '#5eead4',
+  Kestrel: '#93c5fd',
+  Halden: '#67e8f9',
+  Korr: '#fb923c',
+  Verdan: '#86efac',
+  Vorg: '#f87171',
+}
+
+type At = [x: number, y: number, z: number]
+
+/** Collects parts. Heights are measured up from the keel. */
+class Builder {
+  private readonly pieces: Record<Layer, BufferGeometry[]> = { hull: [], stripe: [], fixed: [], lamp: [] }
+
+  private put(layer: Layer, geometry: BufferGeometry, [x, y, z]: At, color: string): void {
+    const piece = geometry.index ? geometry.toNonIndexed() : geometry
+    if (piece !== geometry) geometry.dispose()
+    piece.translate(x, y + KEEL, z)
+    piece.deleteAttribute('uv')
+    const tone = tint(color)
+    const colors = new Float32Array(piece.getAttribute('position').count * 3)
+    for (let i = 0; i < colors.length; i++) colors[i] = tone[i % 3]
+    piece.setAttribute('color', new BufferAttribute(colors, 3))
+    this.pieces[layer].push(piece)
+  }
+
+  /** A box, `at` being the middle of its foot. `nose` draws its front end in to that share of its width and height. */
+  box(layer: Layer, at: At, [w, h, l]: [number, number, number], color = '#ffffff', nose = 1): this {
+    const geometry = new BoxGeometry(w, h, l)
+    if (nose !== 1) {
+      const points = geometry.getAttribute('position')
+      for (let i = 0; i < points.count; i++) {
+        if (points.getZ(i) > 0) continue
+        points.setX(i, points.getX(i) * nose)
+        if (points.getY(i) > 0) points.setY(i, h * (nose - 0.5))
+      }
+      geometry.computeVertexNormals()
+    }
+    this.put(layer, geometry, [at[0], at[1] + h / 2, at[2]], color)
+    return this
+  }
+
+  /** A round tank lying along the road, `at` being its middle. */
+  tube(layer: Layer, at: At, radius: number, length: number, color = '#ffffff', tall = radius): this {
+    const geometry = new CylinderGeometry(1, 1, length, 14).rotateX(Math.PI / 2).scale(radius, tall, 1)
+    this.put(layer, geometry, at, color)
+    return this
+  }
+
+  /** A pointed nose. */
+  point(layer: Layer, at: At, radius: number, length: number, color = '#ffffff', tall = radius): this {
+    this.put(layer, new ConeGeometry(1, length, 12).rotateX(-Math.PI / 2).scale(radius, tall, 1), at, color)
+    return this
+  }
+
+  ball(layer: Layer, at: At, radius: number, color = '#ffffff', long = radius): this {
+    this.put(layer, new SphereGeometry(1, 12, 8).scale(radius, radius, long), at, color)
+    return this
+  }
+
+  build(size: UnitSize, panel: NamePanel): UnitShape {
+    const layers: UnitShape['layers'] = {}
+    for (const layer of LAYERS) {
+      const pieces = this.pieces[layer]
+      if (pieces.length === 0) continue
+      const merged = mergeGeometries(pieces)
+      pieces.forEach((piece) => piece.dispose())
+      if (merged) layers[layer] = merged
+    }
+    return { size, layers, panel }
+  }
+}
+
+/** Tail lamps and engines across a stern. */
+function stern(b: Builder, { width: w, height: h, length: l }: UnitSize, maker: string | null): void {
+  const lamp = Math.min(2, w * 0.14)
+  for (const x of [-1, 1]) {
+    b.box('lamp', [x * (w / 2 - lamp / 2 - 0.2), h * 0.22, l / 2 - 0.08], [lamp, Math.max(0.6, h * 0.08), 0.3], TAIL)
+    if (maker) b.box('lamp', [x * w * 0.18, h * 0.08, l / 2 - 0.08], [w * 0.2, h * 0.11, 0.3], EXHAUST[maker] ?? '#67e8f9')
+  }
+}
+
+const headlamps = (b: Builder, { width: w, height: h, length: l }: UnitSize): void => {
+  for (const x of [-1, 1]) b.box('lamp', [x * w * 0.3, h * 0.18, -l / 2 + 0.15], [w * 0.16, h * 0.09, 0.3], HEAD)
+}
+
+/** The front of anything that hauls: a chassis, a cab with a raked screen, and lamps. Returns where the load can begin. */
+function cab(b: Builder, size: UnitSize, long: number, tall = 0.9): number {
+  const { width: w, height: h, length: l } = size
+  const z = -l / 2 + long / 2
+  b.box('hull', [0, h * 0.12, z], [w * 0.92, h * tall - h * 0.12, long], '#ffffff', 0.86)
+  b.box('fixed', [0, h * (tall - 0.36), z - long * 0.36], [w * 0.8, h * 0.2, long * 0.29], GLASS)
+  b.box('stripe', [0, h * 0.24, z + long * 0.12], [w * 0.95, h * 0.1, long * 0.7])
+  headlamps(b, size)
+  return -l / 2 + long + 1
+}
+
+const chassis = (b: Builder, { width: w, height: h, length: l }: UnitSize): void => {
+  b.box('fixed', [0, 0, 0], [w * 0.6, h * 0.16, l - 0.6], DARK)
+}
+
+/** The bar a trailer is drawn by, reaching to the part ahead. */
+const drawbar = (b: Builder, { length: l }: UnitSize, hitch: number): void => {
+  b.box('fixed', [0, 1.2, -l / 2 - hitch / 2], [1.4, 1, hitch + 0.6], STEEL)
+}
+
+const sidePanel = (size: UnitSize, y: number, height: number, z = 0, length = size.length * 0.6): NamePanel => ({
+  side: { y: size.height * y + KEEL, z, height: size.height * height, length },
+  stern: { y: size.height * 0.62 + KEEL, height: size.height * 0.24, width: size.width * 0.8 },
+})
+
+type Design = (b: Builder, size: UnitSize) => NamePanel
+
+/** A trailer body, or the load of a rigid truck between two points along it. */
+const loads = {
+  ore(b: Builder, { width: w, height: h }: UnitSize, from: number, to: number, bays: number): void {
+    const bay = (to - from) / bays
+    for (let i = 0; i < bays; i++) {
+      const z = from + bay * (i + 0.5)
+      b.box('hull', [0, h * 0.16, z], [w, h * 0.62, bay - 1.2])
+      b.box('stripe', [0, h * 0.68, z], [w, h * 0.08, bay - 1.1])
+      b.ball('fixed', [0, h * 0.76, z], h * 0.24, i % 2 ? '#7c4a2d' : '#8f6b4f', bay * 0.38)
+    }
+  },
+  containers(b: Builder, { width: w, height: h }: UnitSize, from: number, to: number, bays: number): void {
+    const bay = (to - from) / bays
+    const paint = ['#0e7490', '#b45309', '#475569', '#4d7c0f']
+    for (let i = 0; i < bays; i++) {
+      const z = from + bay * (i + 0.5)
+      b.box(i === 0 ? 'hull' : 'fixed', [0, h * 0.16, z], [w, h * 0.42, bay - 0.8], paint[i % 4])
+      b.box(i === 0 ? 'fixed' : 'hull', [0, h * 0.59, z], [w, h * 0.41, bay - 0.8], paint[(i + 2) % 4])
+    }
+  },
+  box(b: Builder, { width: w, height: h }: UnitSize, from: number, to: number): void {
+    b.box('hull', [0, h * 0.14, (from + to) / 2], [w, h * 0.86, to - from])
+    b.box('stripe', [0, h * 0.2, (from + to) / 2], [w + 0.16, h * 0.1, to - from - 1])
+  },
+  tank(b: Builder, { width: w, height: h }: UnitSize, from: number, to: number, bays: number): void {
+    const bay = (to - from) / bays
+    const r = h * 0.42
+    for (let i = 0; i < bays; i++) {
+      const z = from + bay * (i + 0.5)
+      b.tube('hull', [0, h * 0.58, z], w / 2, bay - 3, '#ffffff', r)
+      b.tube('stripe', [0, h * 0.58, z], w / 2 + 0.06, 1.8, '#ffffff', r + 0.06)
+      b.tube('fixed', [0, h * 0.58, z], w * 0.4, bay - 1, STEEL, r * 0.8)
+    }
+  },
+} as const
+
+const hauler =
+  (load: (b: Builder, size: UnitSize, from: number, to: number) => void, cabLong = 14, panel = [0.5, 0.26]): Design =>
+  (b, size) => {
+    chassis(b, size)
+    const from = cab(b, size, cabLong)
+    const to = size.length / 2 - 0.5
+    load(b, size, from, to)
+    return sidePanel(size, panel[0], panel[1], (from + to) / 2, (to - from) * 0.7)
+  }
+
+/** The powered unit of a road train: all cab, with its engines showing behind. */
+const tractor: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  chassis(b, size)
+  const from = cab(b, size, l * 0.62, 1)
+  b.box('fixed', [0, h * 0.14, (from + l / 2) / 2], [w, h * 0.3, l / 2 - from], STEEL)
+  for (const x of [-1, 1]) b.tube('fixed', [x * w * 0.36, h * 0.6, l * 0.26], w * 0.08, l * 0.3, DARK)
+  return sidePanel(size, 0.5, 0.2, -l * 0.18, l * 0.5)
+}
+
+const bus =
+  (round: boolean): Design =>
+  (b, size) => {
+    const { width: w, height: h, length: l } = size
+    if (round) {
+      const nose = Math.min(16, l * 0.2)
+      b.tube('hull', [0, h / 2, nose / 2], w / 2, l - nose, '#ffffff', h / 2)
+      b.point('hull', [0, h / 2, -l / 2 + nose / 2], w / 2, nose, '#ffffff', h / 2)
+      b.box('stripe', [0, h * 0.86, l * 0.4], [w * 0.06, h * 0.14, l * 0.16])
+    } else {
+      b.box('hull', [0, 0, l * 0.06], [w, h * 0.94, l * 0.88])
+      b.box('hull', [0, 0, -l * 0.44], [w, h * 0.94, l * 0.12], '#ffffff', 0.82)
+      b.box('fixed', [0, h * 0.5, -l * 0.46], [w * 0.8, h * 0.24, l * 0.06], GLASS)
+      b.box('fixed', [0, h * 0.94, l * 0.1], [w * 0.5, h * 0.06, l * 0.4], STEEL)
+    }
+    const long = l * (round ? 0.6 : 0.74)
+    const panes = Math.max(4, Math.round(long / 6))
+    for (let i = 0; i < panes; i++) {
+      b.box('lamp', [0, h * 0.56, l * 0.08 + ((i + 0.5) / panes - 0.5) * long], [w + 0.1, h * 0.15, (long / panes) * 0.66], WINDOW)
+    }
+    b.box('stripe', [0, h * 0.4, l * 0.08], [w + 0.08, h * 0.08, long])
+    if (!round) headlamps(b, size)
+    return sidePanel(size, 0.24, 0.18, l * 0.08, long * 0.8)
+  }
+
+/** Car-sized: a low body, a cabin and a tail. `sharp` is how far its nose is drawn in. */
+const car =
+  (sharp: number, cabin: number, fins: boolean): Design =>
+  (b, size) => {
+    const { width: w, height: h, length: l } = size
+    b.box('hull', [0, 0, -l * 0.26], [w * 0.86, h * 0.56, l * 0.48], '#ffffff', sharp)
+    b.box('hull', [0, 0, l * 0.23], [w * 0.86, h * 0.56, l * 0.5])
+    b.box('fixed', [0, h * 0.5, l * 0.08], [w * 0.64, h * (fins ? 0.34 : 0.46), l * cabin], GLASS, 0.72)
+    b.box('stripe', [0, h * 0.12, l * 0.2], [w, h * 0.16, l * 0.34])
+    if (fins) for (const x of [-1, 1]) b.box('stripe', [x * w * 0.4, h * 0.5, l * 0.38], [w * 0.05, h * 0.5, l * 0.2])
+    else b.box('hull', [0, h * 0.9, l * 0.12], [w * 0.5, h * 0.1, l * cabin * 0.6])
+    headlamps(b, size)
+    return sidePanel(size, 0.34, 0.2, l * 0.2, l * 0.4)
+  }
+
+const slab: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  chassis(b, size)
+  // Angled plates, a hatch every so often and a turret: nothing else looks like it.
+  b.box('hull', [0, h * 0.1, -l * 0.4], [w, h * 0.7, l * 0.2], '#ffffff', 0.6)
+  b.box('hull', [0, h * 0.1, l * 0.1], [w, h * 0.7, l * 0.8])
+  b.box('stripe', [0, h * 0.66, l * 0.1], [w * 0.8, h * 0.18, l * 0.72])
+  for (const z of [-0.2, 0.05, 0.3]) b.box('fixed', [0, h * 0.2, z * l], [w + 0.1, h * 0.4, l * 0.05], '#2f362b')
+  b.tube('fixed', [0, h * 0.88, -l * 0.12], w * 0.05, l * 0.24, '#2f362b')
+  b.box('fixed', [0, h * 0.82, 0], [w * 0.4, h * 0.18, l * 0.1], '#39422f')
+  headlamps(b, size)
+  return sidePanel(size, 0.42, 0.2, l * 0.18, l * 0.18)
+}
+
+const DESIGNS: Record<VehicleModelId, Design> = {
+  runabout: car(0.7, 0.42, false),
+  coupe: car(0.5, 0.36, true),
+  shuttle: (b, size) => {
+    const { width: w, height: h, length: l } = size
+    b.box('hull', [0, 0, l * 0.1], [w, h * 0.92, l * 0.78])
+    b.box('hull', [0, 0, -l * 0.39], [w, h * 0.92, l * 0.2], '#ffffff', 0.72)
+    b.box('fixed', [0, h * 0.5, -l * 0.36], [w * 0.82, h * 0.28, l * 0.14], GLASS)
+    for (const z of [-0.12, 0.1, 0.32]) b.box('lamp', [0, h * 0.52, z * l], [w + 0.08, h * 0.2, l * 0.14], WINDOW)
+    b.box('stripe', [0, h * 0.92, l * 0.12], [w * 0.6, h * 0.08, l * 0.5])
+    headlamps(b, size)
+    return sidePanel(size, 0.26, 0.22, l * 0.1, l * 0.6)
+  },
+  courier: (b, size) => {
+    const { width: w, height: h, length: l } = size
+    b.point('hull', [0, h * 0.4, -l * 0.3], w * 0.3, l * 0.4, '#ffffff', h * 0.34)
+    b.box('hull', [0, h * 0.08, l * 0.16], [w * 0.6, h * 0.64, l * 0.56])
+    b.box('stripe', [0, h * 0.3, l * 0.28], [w, h * 0.08, l * 0.3])
+    b.box('stripe', [0, h * 0.7, l * 0.36], [w * 0.05, h * 0.3, l * 0.2])
+    b.box('fixed', [0, h * 0.56, -l * 0.2], [w * 0.3, h * 0.22, l * 0.14], GLASS)
+    return sidePanel(size, 0.52, 0.24, l * 0.16, l * 0.5)
+  },
+  'patrol-cruiser': car(0.55, 0.34, true),
+  van: (b, size) => {
+    const { width: w, height: h, length: l } = size
+    b.box('hull', [0, 0, l * 0.12], [w, h, l * 0.76])
+    b.box('hull', [0, 0, -l * 0.38], [w, h * 0.86, l * 0.24], '#ffffff', 0.72)
+    b.box('fixed', [0, h * 0.46, -l * 0.36], [w * 0.84, h * 0.26, l * 0.18], GLASS)
+    b.box('stripe', [0, h * 0.16, l * 0.12], [w + 0.1, h * 0.14, l * 0.74])
+    headlamps(b, size)
+    return sidePanel(size, 0.6, 0.28, l * 0.14, l * 0.64)
+  },
+  'box-hauler': hauler(loads.box, 14, [0.62, 0.28]),
+  reefer: hauler((b, size, from, to) => {
+    const { width: w, height: h } = size
+    loads.box(b, size, from, to)
+    // Ribs and a cooler on the front wall.
+    for (let z = from + 6; z < to - 2; z += 8) b.box('stripe', [0, h * 0.32, z], [w + 0.1, h * 0.06, 5])
+    b.box('fixed', [0, h * 0.5, from - 1], [w * 0.6, h * 0.36, 2], '#cbd5e1')
+  }, 14, [0.66, 0.24]),
+  'container-rig': tractor,
+  flatbed: hauler((b, size, from, to) => {
+    const { width: w, height: h } = size
+    const long = to - from
+    b.box('hull', [0, h * 0.16, (from + to) / 2], [w, h * 0.14, long])
+    b.box('stripe', [0, h * 0.18, (from + to) / 2], [w + 0.1, h * 0.06, long])
+    // Two machines, chained down.
+    for (const [at, tone] of [[0.24, '#ca8a04'], [0.7, '#0f766e']] as const) {
+      const z = from + long * at
+      b.box('fixed', [0, h * 0.3, z], [w * 0.62, h * 0.4, long * 0.22], tone)
+      b.box('fixed', [w * 0.1, h * 0.7, z - long * 0.04], [w * 0.3, h * 0.28, long * 0.1], tone)
+      b.box('fixed', [0, h * 0.3, z], [w * 0.8, h * 0.14, long * 0.26], DARK)
+    }
+  }, 13, [0.21, 0.13]),
+  'rescue-tender': hauler((b, size, from, to) => {
+    const { width: w, height: h } = size
+    const long = to - from
+    b.box('hull', [0, h * 0.14, (from + to) / 2], [w, h * 0.66, long])
+    b.box('stripe', [0, h * 0.34, (from + to) / 2], [w + 0.1, h * 0.16, long])
+    b.box('fixed', [0, h * 0.86, (from + to) / 2], [w * 0.2, h * 0.08, long * 0.9], '#cbd5e1')
+    b.box('fixed', [0, h * 0.8, to - 3], [w * 0.4, h * 0.1, 4], STEEL)
+  }, 11, [0.64, 0.2]),
+  'convoy-carrier': hauler((b, size, from, to) => {
+    const { width: w, height: h } = size
+    b.box('hull', [0, h * 0.14, (from + to) / 2], [w, h * 0.4, to - from])
+    const bows = 6
+    const bay = (to - from) / bows
+    for (let i = 0; i < bows; i++) b.box('stripe', [0, h * 0.54, from + bay * (i + 0.5)], [w * 0.92, h * (i % 2 ? 0.4 : 0.46), bay])
+  }, 13, [0.34, 0.2]),
+  'bulk-carrier': hauler((b, size, from, to) => loads.ore(b, size, from, to, 4), 17, [0.44, 0.3]),
+  'ore-train': tractor,
+  'ore-double': tractor,
+  tanker: hauler((b, size, from, to) => loads.tank(b, size, from, to, 3), 16, [0.58, 0.26]),
+  'gas-train': tractor,
+  'oversize-load': hauler((b, size, from, to) => {
+    const { width: w, height: h } = size
+    const long = to - from
+    b.box('fixed', [0, h * 0.1, (from + to) / 2], [w * 0.8, h * 0.12, long], STEEL)
+    // One great drum, wider than its trailer, and a striped board to say so.
+    b.tube('fixed', [0, h * 0.6, (from + to) / 2], w / 2, long * 0.62, '#a8a29e', h * 0.4)
+    for (const z of [0.24, 0.5, 0.76]) b.tube('stripe', [0, h * 0.6, from + long * z], w / 2, 3, '#ffffff', h * 0.4)
+    for (let i = 0; i < 6; i++) b.box('fixed', [(i - 2.5) * (w / 6), h * 0.14, to - 0.4], [w / 6, h * 0.16, 0.8], i % 2 ? DARK : '#fbbf24')
+  }, 16, [0.6, 0.2]),
+  'maintenance-rig': hauler((b, size, from, to) => {
+    const { width: w, height: h } = size
+    const long = to - from
+    b.box('hull', [0, h * 0.14, (from + to) / 2], [w, h * 0.34, long])
+    for (let i = 0; i < 6; i++) b.box('fixed', [(i - 2.5) * (w / 6), h * 0.2, to - 0.1], [w / 6, h * 0.24, 0.6], i % 2 ? '#111827' : '#fde047')
+    // A crane laid down for the road.
+    b.box('fixed', [0, h * 0.48, from + 4], [w * 0.34, h * 0.4, 5], DARK)
+    b.box('stripe', [0, h * 0.8, (from + to) / 2], [w * 0.14, h * 0.14, long * 0.86])
+  }, 13, [0.34, 0.2]),
+  'armoured-transport': slab,
+  liner: bus(true),
+  coach: bus(false),
+  'commuter-bus': bus(false),
+  yacht: (b, size) => {
+    const { width: w, height: h, length: l } = size
+    b.point('hull', [0, h * 0.34, -l * 0.26], w * 0.42, l * 0.48, '#ffffff', h * 0.32)
+    b.tube('hull', [0, h * 0.34, l * 0.22], w * 0.42, l * 0.52, '#ffffff', h * 0.32)
+    b.box('fixed', [0, h * 0.54, -l * 0.02], [w * 0.44, h * 0.2, l * 0.34], GLASS, 0.6)
+    b.box('stripe', [0, h * 0.3, l * 0.16], [w, h * 0.06, l * 0.34], '#ffffff', 0.7)
+    b.box('stripe', [0, h * 0.62, l * 0.38], [w * 0.05, h * 0.38, l * 0.16])
+    b.box('lamp', [0, h * 0.36, 0], [w * 0.86, h * 0.05, l * 0.3], '#fde68a')
+    return sidePanel(size, 0.44, 0.16, l * 0.24, l * 0.3)
+  },
+  tug: (b, size) => {
+    const { width: w, height: h, length: l } = size
+    b.box('hull', [0, 0, l * 0.06], [w * 0.9, h * 0.6, l * 0.84])
+    b.box('fixed', [0, h * 0.1, -l / 2 + 1.5], [w, h * 0.4, 3], '#0f172a')
+    b.box('hull', [0, h * 0.6, -l * 0.08], [w * 0.5, h * 0.4, l * 0.3])
+    b.box('fixed', [0, h * 0.7, -l * 0.1], [w * 0.52, h * 0.16, l * 0.28], GLASS)
+    b.box('stripe', [0, h * 0.34, l * 0.06], [w * 0.92, h * 0.12, l * 0.8])
+    for (const x of [-1, 1]) b.tube('fixed', [x * w * 0.36, h * 0.6, l * 0.28], w * 0.12, l * 0.3, STEEL)
+    return sidePanel(size, 0.2, 0.2, l * 0.1, l * 0.5)
+  },
+  'pilot-boat': car(0.6, 0.5, false),
+}
+
+/** One part of a design: 0 is what drives it, 1 and on what it pulls. Trailers of one design are all alike. */
+export function buildUnit(id: VehicleModelId, trailer: boolean): UnitShape {
+  const { body, trailers, hitch, cargo, maker } = VEHICLE_MODELS[id]
+  const size = trailer ? trailers[0] : body
+  const b = new Builder()
+  let panel: NamePanel
+  if (trailer) {
+    const [from, to] = [-size.length / 2 + 0.3, size.length / 2 - 0.4]
+    chassis(b, size)
+    drawbar(b, size, hitch)
+    if (cargo === 'ore') loads.ore(b, size, from, to, 2)
+    else if (cargo === 'gas') loads.tank(b, size, from, to, 1)
+    else loads.containers(b, size, from, to, 3)
+    panel = sidePanel(size, cargo === 'gas' ? 0.58 : 0.46, 0.26, 0, size.length * 0.7)
+  } else {
+    panel = DESIGNS[id](b, size)
+  }
+  stern(b, size, trailer ? null : maker)
+  return b.build(size, panel)
+}
