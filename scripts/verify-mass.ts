@@ -120,6 +120,8 @@ function load(h: Highway): void {
   h.state = {
     ...h.state,
     cargo: { ...h.state.cargo, metals: 12 },
+    // Fuel to fly hard on.
+    ship: { ...h.state.ship, propulsionUnits: 60 },
   }
   if (journey.rules !== 'chill') throw new Error('the flight is not on the new rules')
   if (flightHandling(h.state).braking > 0.8) throw new Error('the load is not felt')

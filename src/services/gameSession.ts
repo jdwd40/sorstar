@@ -3,6 +3,7 @@ import { GAME_TARGET_NET_WORTH, withLog } from '../data/gameData'
 import { shipIsOwned, type FlightInput, type FlightReadout, type Neighbours } from '../flight'
 import type { GameStore } from './gameStore'
 import { settleContracts } from './contractService'
+import type { FuelChoice } from './fuelService'
 import { earnedWorth, netWorth } from './gameService'
 import { answerCall } from './radioService'
 import { buyFuel, repairEngine } from './serviceStop'
@@ -256,11 +257,11 @@ export class GameSession {
   }
 
   /** Confirms a highway flight, on the rules it will finish under. The log line is written once, on arrival. */
-  bookJourney(destId: string, rules: Rules = 'classic'): ActionResult {
+  bookJourney(destId: string, rules: Rules = 'classic', fuel?: FuelChoice): ActionResult {
     this.lastInput = {}
     this.lastNeighbours = undefined
     return this.act(
-      (state) => bookJourney(state, destId, this.now(), rules),
+      (state) => bookJourney(state, destId, this.now(), rules, fuel),
       () => [],
       () => ({ message: 'Departure confirmed.' }),
     )

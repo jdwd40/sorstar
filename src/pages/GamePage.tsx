@@ -27,6 +27,7 @@ import { contractDests } from '../services/contractService'
 import { cargoSaleValue, goalProgress, netWorth } from '../services/gameService'
 import { fmt, fmtMoney, fmtPct } from '../utils/format'
 import { sound } from '../utils/sound'
+import type { FuelChoice } from '../services/fuelService'
 import type { ActionResult } from '../context/GameContext'
 import type { TravelResult } from '../services/travelService'
 import type { CommodityId, GameState } from '../types/game'
@@ -308,9 +309,9 @@ export default function GamePage() {
     return res
   }
 
-  const launch = (destId: string): ActionResult => {
+  const launch = (destId: string, fuel?: FuelChoice): ActionResult => {
     // No warp burst: on the highway the engine is what is heard.
-    return runFlight(bookJourney(destId))
+    return runFlight(bookJourney(destId, fuel))
   }
 
   const showArrival = (info: TravelResult) => setArrival({ info })
@@ -365,6 +366,7 @@ export default function GamePage() {
           <FlightDeck
             key={game.journey.id}
             journey={game.journey}
+            ship={game.ship}
             tick={tickJourney}
             setPaused={(paused) => runFlight(setJourneyPaused(paused))}
             setManual={(manual) => runFlight(setManualControl(manual))}
@@ -461,9 +463,9 @@ export default function GamePage() {
               </div>
             </div>
 
-            <div className="relative mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-              <div className="stat-tile text-left">
-                <div className="flex items-baseline justify-between gap-2 text-[10px] uppercase tracking-wide text-slate-400">
+            <div className="relative mt-3 flex flex-wrap gap-2">
+              <div className="stat-tile flex-1 text-left">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-[10px] uppercase tracking-wide text-slate-400">
                   <span>Net worth</span>
                   <span className={`whitespace-nowrap ${progress >= 1 ? 'font-bold text-emerald-300' : 'num'}`}>
                     {progress >= 1 ? (

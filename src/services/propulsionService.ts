@@ -37,8 +37,8 @@ const wholeWithin = (v: unknown, high: number): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(high, Math.floor(v)) : undefined
 
 /** Prepaid units read from a save. Missing, as in every older save, means none. */
-export function cleanStoredUnits(raw: unknown): number {
-  return wholeWithin(raw, TANK_CAPACITY) ?? 0
+export function cleanStoredUnits(raw: unknown, capacity = TANK_CAPACITY): number {
+  return wholeWithin(raw, capacity) ?? 0
 }
 
 /**
@@ -187,6 +187,8 @@ export interface FuelPackOffer {
   id: string
   units: number
   cost: number
+  /** Credits a unit, where that is what the depot charges. */
+  price?: number
   tank: TankReading
   /** Prepaid units after buying. */
   storedAfter: number
@@ -274,6 +276,8 @@ export interface TripFuelSummary {
   cashSpent: number
   /** Prepaid units aboard on arrival. */
   carriedForward: number
+  /** Only on metered trips: aboard before buying, bought at the port, and burned for speed. */
+  metered?: { start: number; boughtAtPort: number; extra: number }
 }
 
 /** The fuel lines of the arrival report. */

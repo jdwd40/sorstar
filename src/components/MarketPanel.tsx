@@ -83,7 +83,8 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
       const maxByCredits = (() => {
         if (!listing) return 0
         let lo = 0
-        let hi = Math.floor(game.credits / Math.max(1, listing.price))
+        // Never past what is in stock or fits aboard: a quote is filled unit by unit.
+        let hi = Math.max(0, Math.min(listing.stock, free, Math.floor(game.credits / Math.max(1, listing.price))))
         while (lo < hi) {
           const mid = Math.ceil((lo + hi) / 2)
           if (quoteBuy(planet, commodity, listing, mid, game.day, eventScale).cost <= game.credits) lo = mid

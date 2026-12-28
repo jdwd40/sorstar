@@ -23,7 +23,7 @@ const deviceCalm = () => window.matchMedia('(prefers-reduced-motion: reduce)').m
  * Loaded on demand and only ever in flight: everything that imports three.js is
  * behind this file.
  */
-export default function HighwayView({ journey, route, readout, traffic, onFail, onFrame, maxPixelRatio = Infinity }: FlightViewProps) {
+export default function HighwayView({ journey, route, look, readout, traffic, onFail, onFrame, maxPixelRatio = Infinity }: FlightViewProps) {
   const box = useRef<HTMLDivElement>(null)
   const scene = useRef<HighwayScene | null>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
@@ -94,7 +94,7 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
       }
     }
     try {
-      made = new HighwayScene(canvas, route)
+      made = new HighwayScene(canvas, route, look)
       scene.current = made
       const road = made
       const others = (fleet = new Fleet())
@@ -136,7 +136,7 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
       refit.current = null
       canvas.remove()
     }
-  }, [route, readout, traffic, seed])
+  }, [route, look, readout, traffic, seed])
 
   // After the scene is made, and again whenever a setting changes.
   useEffect(() => {
@@ -175,7 +175,7 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
     <button
       onClick={() => change({ camera: mode })}
       aria-pressed={prefs.camera === mode}
-      className={`min-h-10 flex-1 rounded-lg px-2 text-xs font-semibold ${
+      className={`min-h-11 flex-1 rounded-lg px-2 text-xs font-semibold ${
         prefs.camera === mode ? 'bg-indigo-500/40 text-white' : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700/70'
       }`}
     >
@@ -205,14 +205,14 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
         {cameraButton('forward', 'Forward')}
         <button
           onClick={() => scene.current?.resetCamera()}
-          className="min-h-10 flex-1 rounded-lg bg-slate-800/70 px-2 text-xs font-semibold text-slate-200 hover:bg-slate-700/70"
+          className="min-h-11 flex-1 rounded-lg bg-slate-800/70 px-2 text-xs font-semibold text-slate-200 hover:bg-slate-700/70"
         >
           Reset view
         </button>
         <button
           onClick={() => change({ calm: !calm })}
           aria-pressed={calm}
-          className={`min-h-10 flex-1 rounded-lg px-2 text-xs font-semibold ${
+          className={`min-h-11 flex-1 rounded-lg px-2 text-xs font-semibold ${
             calm ? 'bg-indigo-500/40 text-white' : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700/70'
           }`}
         >
