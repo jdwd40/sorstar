@@ -25,6 +25,7 @@ import { cleanFuelPart, tankCapacity } from './fuelService'
 import { cleanLedger } from './ledgerService'
 import { cleanInsurance } from './insuranceService'
 import { cleanHardship } from './hardshipService'
+import { cleanPriceHistory } from './priceHistoryService'
 import { cargoStep, engineStep, withStep } from './shipService'
 import { cleanCondition, cleanRepairs, cleanStrainMs } from './engineConditionService'
 import { cleanReceipts, cleanStoredUnits } from './propulsionService'
@@ -313,6 +314,7 @@ export function migrate(raw: GameState): GameState {
     ],
     voyage: cleanVoyage(state.voyage, journey?.id ?? null),
     ledger: cleanLedger(state.ledger),
+    priceHistory: cleanPriceHistory(state.priceHistory),
     debts: cleanDebts(state.debts),
     ...(state.insurance === undefined ? {} : { insurance: cleanInsurance(state.insurance) }),
     ...(state.hardship === undefined ? {} : { hardship: cleanHardship(state.hardship) }),
