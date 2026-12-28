@@ -7,6 +7,7 @@ import { Box3, InstancedMesh, Matrix4, Object3D, Vector3 } from 'three'
 import { Roadside, buildStation, roadsideLaterals } from '../src/components/flight/highway/roadside'
 import { roadShape } from '../src/components/flight/highway/roadShape'
 import { Kit } from '../src/components/flight/highway/kit'
+import { createRoadPath } from '../src/components/flight/highway/roadPath'
 import { stationsOn } from '../src/services/stationService'
 import { FLEET_CAPACITY, Fleet, VEHICLE_SIZE, type Place } from '../src/components/flight/highway/vehicles'
 import {
@@ -144,7 +145,7 @@ function verifyRoadside(check: Check, place: Place, placed: { distance: number; 
   )
   const stations = stationsOn(route)
   const patrols = placePatrols(route, 3)
-  const side = new Roadside(route, patrols, stations)
+  const side = new Roadside(route, patrols, stations, createRoadPath(route))
   const start = readFlight(route, createFlight(route))
   const far = new Vector3(0, 500, 0)
 
@@ -152,7 +153,8 @@ function verifyRoadside(check: Check, place: Place, placed: { distance: number; 
   side.update({ ...start, distance: stations[0].berthDistance }, far, place)
   check(
     placed.some((p) => p.distance === stations[0].berthDistance && p.lateral === beside.berth) &&
-      placed.some((p) => p.distance === stations[0].exit.signDistance),
+      // A keep-left road's boards give way to its other gantries, never by much and never past the exit.
+      placed.some((p) => p.distance <= stations[0].exit.signDistance && p.distance > stations[0].exit.signDistance - (rules === 'v7' ? 1 : 600)),
     `${on}: the service stop and its sign stand where the rules have them`,
   )
   side.update({ ...start, distance: patrols[0]?.distance ?? 0 }, far, place)

@@ -1,14 +1,30 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import type { FlightReadout, FlightRoute, RoadCrossing, RoadSign, TrafficVehicle } from '../../flight'
+import {
+  eventsNow,
+  type FlightReadout,
+  type FlightRoute,
+  type RoadCrossing,
+  type RoadEvent,
+  type RoadSign,
+  type RouteConditions,
+  type TrafficVehicle,
+} from '../../flight'
 import { PLANET_MAP } from '../../data/gameData'
+import { blinkAt } from './blink'
+import { HAZARD_LIGHTS, NOSE, crashCones, crashPicture, type CrashPicture } from './recoveryScene'
+import { boardsOf, conesOf, type Cone, type HazardBoard } from './hazards'
 import { arrowsOn } from './highway/roadMarks'
 import { SHOULDER_WIDTH, roadShape, type RoadShape } from './highway/roadShape'
+import { stationsOn } from '../../services/stationService'
+import { drawVehicle, drawYard, type PlanView } from './vehiclePlan'
+import { yardsNear } from './yard'
 
 interface RoadPlanProps {
   route: FlightRoute
   readout: RefObject<FlightReadout>
   traffic: RefObject<TrafficVehicle[]>
-  /** `under` is the road and anything beneath it. `over` is what passes above the ship. */
+  conditions: Pick<RouteConditions, 'events'>
+  /** `under` is the road, everyone on it and anything beneath it. `over` is what passes above the ship. */
   layer: 'under' | 'over'
   /** Pixels per metre along the road and across it, shared with the road view. */
   roadScale: number
@@ -23,7 +39,7 @@ const DASH = 40
 const EDGE: Record<string, string> = { frontier: '#c08a3e', trunk: '#67e8f9', narrowing: '#fbbf24', tunnel: '#fde68a' }
 
 /** Everything one frame needs: where things are, and what shape the road is. */
-interface Frame {
+interface Frame extends PlanView {
   g: CanvasRenderingContext2D
   width: number
   height: number
@@ -39,11 +55,15 @@ interface Frame {
  * road the other way, tunnels, crossings and the boards over it. The same
  * sections, arrows and signs as the 3D view, so the two never disagree.
  */
-export default function RoadPlan({ route, readout, traffic, layer, roadScale, laneScale }: RoadPlanProps) {
+export default function RoadPlan({ route, readout, traffic, conditions, layer, roadScale, laneScale }: RoadPlanProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     const shape = roadShape(route)
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const stations = stationsOn(route)
+    const hazards = conditions.events.map((event) => ({ event, cones: conesOf(route, event), boards: boardsOf(route, event) }))
+    let coned: ReturnType<typeof crashCones> | null = null
     let frame = 0
     const draw = () => {
       frame = requestAnimationFrame(draw)
@@ -68,23 +88,47 @@ export default function RoadPlan({ route, readout, traffic, layer, roadScale, la
         x: (distance) => width * SHIP_AT + (distance - now.distance) * roadScale,
         y: (lateral) => height / 2 + lateral * laneScale,
         shape,
+        roadScale,
+        laneScale,
+        oncoming: shape.oncoming,
+        blink: blinkAt(now.elapsedMs + (now.crash?.ms ?? 0), still),
       }
+      const standing = eventsNow(conditions.events, now.elapsedMs)
       const near = route.road.crossings.filter((c) => c.distance + c.width > view.from && c.distance - c.width < view.to)
       const crossing = (kind: RoadCrossing['kind']) => {
-        for (const c of near) if (c.kind === kind) drawCrossing(view, c, traffic.current ?? [], roadScale, laneScale)
+        for (const c of near) if (c.kind === kind) drawCrossing(view, c, traffic.current ?? [])
       }
       if (layer === 'over') {
         crossing('over')
         for (const sign of route.roadSigns) if (sign.distance > view.from - 200 && sign.distance < view.to + 200) drawSign(view, sign)
+        for (const { event, boards } of hazards) if (standing.includes(event)) drawBoards(view, boards)
         return
       }
       crossing('under')
       drawRoads(view)
       drawMarks(view, route, roadScale, laneScale)
+      for (const { event, cones } of hazards) if (standing.includes(event)) drawHazard(view, event, cones)
+      const picture = now.crash ? crashPicture(route, now.crash, traffic.current ?? [], still) : null
+      if (now.crash && picture?.coned) {
+        coned ??= crashCones(route, now.crash)
+        drawHazard(view, coned.event, coned.cones)
+      }
+      const stops = stations.filter((s) => s.berthDistance > view.from - 300 && s.berthDistance < view.to + 300)
+      for (const stop of stops) drawYard(view, route, stop, now.elapsedMs, false)
+      const others = picture ? picture.actors.filter((actor) => actor.away < 1) : (traffic.current ?? []).map((vehicle) => ({ vehicle, away: 0 }))
+      const parked = stops.length > 0 ? yardsNear(route, now).map((vehicle) => ({ vehicle, away: 0 })) : []
+      for (const { vehicle: v, away } of [...others, ...parked]) {
+        if (v.across || v.distance + v.length < view.from || v.distance - v.length > view.to) continue
+        g.globalAlpha = (v.opposing ? 0.6 : 1) * (1 - away)
+        drawVehicle(view, v)
+      }
+      g.globalAlpha = 1
+      if (picture) drawTow(view, picture, now)
+      for (const stop of stops) drawYard(view, route, stop, now.elapsedMs, true)
     }
     draw()
     return () => cancelAnimationFrame(frame)
-  }, [route, readout, traffic, layer, roadScale, laneScale])
+  }, [route, readout, traffic, conditions, layer, roadScale, laneScale])
 
   // Twice as tall as the view, so that following the ship across the road never runs off its edge.
   return <canvas ref={canvas} className="absolute inset-x-0 -top-1/2 h-[200%] w-full" />
@@ -187,16 +231,8 @@ function drawMarks({ g, x, y, from, to, shape }: Frame, route: FlightRoute, road
   }
 }
 
-const VEHICLE_TONE: Record<TrafficVehicle['kind'], string> = {
-  bulk: '#f59e0b',
-  freighter: '#94a3b8',
-  liner: '#f8fafc',
-  courier: '#67e8f9',
-  tug: '#86efac',
-}
-
-function drawCrossing(view: Frame, crossing: RoadCrossing, traffic: TrafficVehicle[], roadScale: number, laneScale: number): void {
-  const { g, height, x, y } = view
+function drawCrossing(view: Frame, crossing: RoadCrossing, traffic: TrafficVehicle[]): void {
+  const { g, height, x, roadScale } = view
   const { distance, width, lanes, kind } = crossing
   const left = x(distance - width / 2)
   const wide = width * roadScale
@@ -214,12 +250,83 @@ function drawCrossing(view: Frame, crossing: RoadCrossing, traffic: TrafficVehic
   }
   for (const v of traffic) {
     if (!v.across || Math.abs(v.distance - distance) > width / 2) continue
-    const long = v.length * laneScale
     g.globalAlpha = kind === 'over' ? 1 : 0.55
-    g.fillStyle = VEHICLE_TONE[v.kind]
-    g.fillRect(x(v.distance) - 5, y(v.lateral) - long / 2, 10, long)
+    drawVehicle(view, v)
   }
   g.globalAlpha = 1
+}
+
+/** The ship's own hazard lights, and the line to the recovery ship. */
+function drawTow({ g, x, y, blink }: Frame, { towedBy, coned }: CrashPicture, now: FlightReadout): void {
+  if (towedBy) {
+    g.strokeStyle = '#67e8f9'
+    g.lineWidth = 2
+    g.beginPath()
+    g.moveTo(x(now.distance + NOSE), y(now.lateral))
+    g.lineTo(x(towedBy.distance - towedBy.length / 2), y(towedBy.lateral))
+    g.stroke()
+  }
+  if (!coned || !blink) return
+  g.fillStyle = '#fbbf24'
+  for (const [along, across] of HAZARD_LIGHTS) g.fillRect(x(now.distance + along * 1.6) - 3, y(now.lateral + across * 1.4) - 3, 6, 6)
+}
+
+/** Cones along a shut lane, and the lane itself hatched off. */
+function drawHazard({ g, x, y, from, to, blink }: Frame, event: RoadEvent, cones: readonly Cone[]): void {
+  if (cones.length === 0 || event.end < from || event.start > to) return
+  const laterals = cones.map((cone) => cone.lateral)
+  const [top, foot] = [y(Math.min(...laterals)), y(Math.max(...laterals))]
+  const [a, b] = [x(Math.max(from - 40, event.start)), x(Math.min(to + 40, event.end))]
+  g.save()
+  g.beginPath()
+  g.rect(a, top, b - a, foot - top)
+  g.clip()
+  g.fillStyle = 'rgba(251, 191, 36, 0.10)'
+  g.fillRect(a, top, b - a, foot - top)
+  g.strokeStyle = 'rgba(251, 191, 36, 0.3)'
+  g.lineWidth = 2
+  g.beginPath()
+  // Fixed to the road, so the hatching goes by with it.
+  for (let d = Math.floor((from - 80) / 30) * 30; d < to + 80; d += 30) {
+    g.moveTo(x(d), foot)
+    g.lineTo(x(d) + (foot - top), top)
+  }
+  g.stroke()
+  g.restore()
+  cones.forEach(({ distance, lateral }, i) => {
+    if (distance < from - 10 || distance > to + 10) return
+    g.fillStyle = '#f97316'
+    g.beginPath()
+    g.arc(x(distance), y(lateral), 3, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = i % 2 === 0 && (i % 4 === 0) === blink ? '#fef08a' : '#f8fafc'
+    g.beginPath()
+    g.arc(x(distance), y(lateral), 1.3, 0, Math.PI * 2)
+    g.fill()
+  })
+}
+
+function drawBoards({ g, x, y, from, to, shape }: Frame, boards: readonly HazardBoard[]): void {
+  for (const { distance, title, note } of boards) {
+    if (distance < from - 200 || distance > to + 200) continue
+    g.font = '800 11px system-ui, sans-serif'
+    const wide = Math.max(g.measureText(title).width, g.measureText(note).width) + 16
+    const px = x(distance)
+    // Outside the slow lane: lane and exit signs hang on the other side.
+    const top = y(shape.own(distance)[0] - shape.shoulder(distance)) - 38
+    g.fillStyle = '#111827'
+    g.strokeStyle = '#fbbf24'
+    g.lineWidth = 1.5
+    g.beginPath()
+    g.rect(px - wide / 2, top, wide, 32)
+    g.fill()
+    g.stroke()
+    g.fillStyle = '#fbbf24'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(title, px, top + 10)
+    g.fillText(note, px, top + 23)
+  }
 }
 
 const signText = (sign: RoadSign): string => {

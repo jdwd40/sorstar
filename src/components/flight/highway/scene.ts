@@ -74,7 +74,7 @@ export class HighwayScene {
   private readonly scene = new Scene()
   private readonly camera = new PerspectiveCamera(58, 1, 0.5, 45_000)
   private readonly kit = new Kit()
-  private readonly path: RoadPath
+  readonly path: RoadPath
   private readonly sections: RoadSections
   private readonly ship: ShipModel
   private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number }[] = []
