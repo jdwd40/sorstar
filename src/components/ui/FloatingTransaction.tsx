@@ -118,7 +118,7 @@ export default function FloatingTransactions({
   if (items.length === 0) return null
   return (
     <div
-      className="pointer-events-none fixed left-1/2 top-28 z-50 flex -translate-x-1/2 flex-col items-center gap-2 sm:top-20"
+      className="pointer-events-none fixed left-1/2 top-28 z-30 flex -translate-x-1/2 flex-col items-center gap-2 sm:top-20"
     >
       {items.map((item) => (
         <FloatingTransaction key={item.id} feedback={item} onExpire={onExpire} />

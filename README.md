@@ -28,6 +28,10 @@ The loop: **Buy** a commodity at a planet where it's cheap → **Travel** to a p
 - Upgrades report the new total *and* what it changed: buying the 12 → 20 hold tier says `Cargo Hold Lv1 — 20 units (+8)`, not `(+20 units)`.
 - Saves are versioned (currently v7, adding `journey` and `revision` on top of the v6 `pendingEncounter` and the v5 contracts, contract stats, `tradingProfit` and `activeEvents` migrations) and validated/migrated on load. The localStorage key stays at `sorstar.save.v2` on purpose: it names the save, not the schema, so a version bump never strands a browser's progress. Persistence goes through a `GameStore` interface: **PocketBase** when `VITE_PB_URL` is set, `LocalStorageGameStore` when it is not. There is deliberately no default, so an unconfigured production build saves to localStorage rather than pointing every player's browser at their own machine.
 
+## Cash and cargo strip
+
+The header shows cash and free bays on every screen, in flight too (`1,200 cr · 12 bays free`, or `Full · 0 free`). Press it for bays used, prepaid fuel, engine condition, what the cargo sells for and net worth.
+
 ## Space highway pilot
 
 Player guide, settings, switching it on or off and rolling back: [docs/space-highways.md](docs/space-highways.md).
