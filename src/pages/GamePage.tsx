@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { expansionOn } from '../utils/expansion'
 import { useNavigate } from 'react-router-dom'
 import { useGame } from '../context/GameContext'
 import { IconPlanetType } from '../components/ui/Icons'
@@ -187,6 +188,7 @@ export default function GamePage() {
     dismissJourneyArrival,
     resolveEncounter,
     travelUpgrade,
+    outfit,
     acceptContract,
     deliverContract,
     resetGame,
@@ -443,6 +445,11 @@ export default function GamePage() {
                 <span className="num text-slate-500"> · pop {planet.population.toLocaleString()}</span>
               </p>
               <div className="col-span-2 flex items-center gap-2 sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end">
+                {expansionOn && (
+                  <button onClick={() => setTab('ship')} className="btn-ghost btn-sm flex-1 py-2 sm:flex-none">
+                    Outfit ship
+                  </button>
+                )}
                 <button
                   onClick={() => runAction(() => waitDay(), 'wait')}
                   title={
@@ -576,6 +583,7 @@ export default function GamePage() {
             <ShipPanel
               game={game}
               travelUpgrade={(type, toStep) => runAction(() => travelUpgrade(type, toStep), 'upgrade')}
+              outfit={(offer) => runAction(() => outfit(offer), 'upgrade')}
               resetGame={handleNewGame}
             />
           )}

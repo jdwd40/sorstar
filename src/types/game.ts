@@ -52,6 +52,8 @@ export type Markets = Record<string, Record<CommodityId, MarketListing>>
 
 export type ShipUpgradeType = 'cargo' | 'engine' | 'nav'
 
+export type EngineMake = 'kestrel' | 'orlov'
+
 export interface Ship {
   name: string
   className: string
@@ -75,6 +77,16 @@ export interface Ship {
   fuelPart?: number
   /** Units this hull's tank holds. Absent means the Starhopper's 60. */
   tankUnits?: number
+  /** Whose engine is fitted. Absent means the yard's own. See `outfittingService`. */
+  engineMake?: EngineMake
+  /** Computers above the Navigation Array, 0 to 2. */
+  navTier?: number
+  /** Cargo shielding, 0 to 2. `shieldedShare` says what it saves in a crash. */
+  shielding?: number
+  /** Units in the emergency reserve, apart from the tank. Absent means none is fitted. */
+  reserveUnits?: number
+  /** Outfitting jobs done, which keeps their receipts apart. */
+  refits?: number
 }
 
 export interface Cargo {

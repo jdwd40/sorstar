@@ -107,7 +107,16 @@ export default function SideView({ look, bays, picked, onPick, cutaway, style, l
           })}
         </g>
 
+        {fitted(look, 'shield')
+          .slice(0, 1)
+          .map(({ at: [, y, z], size: [, h, w] }) => (
+            <rect key={z} x={z - w / 2} y={y - h / 2} width={w} height={h} fill="#6366f1" fillOpacity="0.45" />
+          ))}
+
         <g {...part('engine')}>
+          {fitted(look, 'reserve').map(({ at: [, y, z], size: [, h, w] }) => (
+            <rect key={z} x={z - w / 2} y={y - h / 2} width={w} height={h} rx="0.6" fill="#fbbf24" />
+          ))}
           {fitted(look, 'booster')
             .slice(0, 1)
             .map(({ at: [, y, z] }) => (

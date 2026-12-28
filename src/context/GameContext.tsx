@@ -8,6 +8,7 @@ import { travel as travelService, resolveEncounter as resolveEncounterService, t
 import { describeEncounter } from '../services/encounterService'
 import { rulesNow } from '../utils/expansion'
 import type { FuelChoice } from '../services/fuelService'
+import { confirmOutfit, type OutfitOffer } from '../services/outfittingService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
 import {
@@ -45,6 +46,8 @@ interface GameContextValue {
   travel: (destId: string) => ActionResult
   resolveEncounter: (choiceId: string) => ActionResult
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
+  /** Fits or removes what the player was shown. See `outfittingService`. */
+  outfit: (offer: OutfitOffer) => ActionResult
   acceptContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
@@ -345,6 +348,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const outfit = useCallback(
+    (offer: OutfitOffer): ActionResult =>
+      session.act((state) => confirmOutfit(state, offer, rulesNow), () => [], () => ({ message: offer.title })),
+    [session],
+  )
+
   const acceptContract = useCallback(
     (contractId: string): ActionResult =>
       session.act(
@@ -442,6 +451,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       travel,
       resolveEncounter,
       travelUpgrade,
+      outfit,
       acceptContract,
       deliverContract,
       bookJourney,
@@ -483,6 +493,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       travel,
       resolveEncounter,
       travelUpgrade,
+      outfit,
       acceptContract,
       deliverContract,
       bookJourney,

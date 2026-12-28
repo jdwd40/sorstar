@@ -142,7 +142,7 @@ function Instrument({ label, value, hint }: { label: string; value: ReactNode; h
  */
 export default function FlightDeck({
   journey,
-  ship: { cargoLevel, engineLevel, navLevel },
+  ship: { cargoLevel, engineLevel, navLevel, shielding, reserveUnits },
   tick,
   setPaused,
   setManual,
@@ -151,7 +151,10 @@ export default function FlightDeck({
   children,
 }: FlightDeckProps) {
   const route = journeyRoute(journey)
-  const look = useMemo(() => shipLook({ cargoLevel, engineLevel, navLevel }), [cargoLevel, engineLevel, navLevel])
+  const look = useMemo(
+    () => shipLook({ cargoLevel, engineLevel, navLevel, shielding, reserveUnits }),
+    [cargoLevel, engineLevel, navLevel, shielding, reserveUnits],
+  )
   const helm = useHelm(journey, tick, setManual)
   const [now, live, traffic] = useFlight(journey, helm)
   const [soundOn, setSoundOn] = useSoundEnabled()
