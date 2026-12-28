@@ -27,13 +27,14 @@ import { crossingAt, heightAt, highwayFor, laneCentre, type FlightReadout, type 
 import type { ShipLook } from '../../hangar/hulls'
 import { buildShip, type ShipModel } from '../../hangar/shipModel'
 import { planetStyle } from '../../ui/planetStyle'
+import { Horizon, ORDER } from './horizon'
 import { Kit, sequence } from './kit'
 import { LIFE_RANGE, type PortLife } from './portLife'
 import { buildPort } from './ports'
 import { createRoadPath, type RoadPath, type RoadPoint } from './roadPath'
 import { LAMP_GAP, RoadSections } from './roadSections'
 import { smooth } from './roadShape'
-import { boardHeight, gantry as keepLeftGantry, roadWorks } from './roadWorks'
+import { boardHeight, gantry as keepLeftGantry, roadWorks, routeBoards, BOARD_ROOM } from './roadWorks'
 import { stageScenery } from './stages'
 import type { Way } from './vehicles'
 import { newStrain, strained, type Strain } from '../viewChoice'
@@ -53,8 +54,21 @@ const SKY = 1.1
 const TUNNEL_LIGHT = 0.3
 const LAMP = 2200
 
-/** A world further off than this is drawn this far off, and as much smaller: the same to look at, and in range. */
-const WORLD_RANGE = 30_000
+/**
+ * Every world is drawn this far off, and as much larger or smaller: the same to
+ * look at, always in range, and always behind the towns along the horizon.
+ */
+const WORLD_RANGE = 32_000
+const STAR_RANGE = 40_000
+
+/**
+ * The lens. From the cab it is tighter than from outside, so that what is ahead
+ * can be made out at the distance the autopilot keeps, but on a narrow screen
+ * it still takes in the lanes on either hand.
+ */
+const CHASE_LENS = 58
+const CAB_LENS = 46
+const CAB_ACROSS = 56
 
 /**
  * Scenery is first drawn this much later on a device that struggles, and the
@@ -82,12 +96,15 @@ export class HighwayScene {
 
   private readonly renderer: WebGLRenderer
   private readonly scene = new Scene()
-  private readonly camera = new PerspectiveCamera(58, 1, 0.5, 45_000)
+  private readonly camera = new PerspectiveCamera(CHASE_LENS, 1, 0.5, 45_000)
   private readonly kit = new Kit()
   readonly path: RoadPath
   private readonly sections: RoadSections
+  private readonly horizon: Horizon
+  private readonly fog = new FogExp2(SPACE, 0.00085)
   private readonly ship: ShipModel
   private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number; scenery: boolean }[] = []
+  private readonly names: { distance: number; model: Object3D }[] = []
   private thin = false
   private strain: Strain = newStrain()
   /** Called once, if the frames are too slow for all of the detail. */
@@ -123,7 +140,9 @@ export class HighwayScene {
     this.centre = this.path.at(0)
 
     scene.background = new Color(SPACE)
-    scene.fog = new FogExp2(SPACE, 0.00085)
+    scene.fog = this.fog
+    this.horizon = new Horizon(kit, route, this.path.shape)
+    scene.add(this.horizon.group)
     this.sun.position.set(-0.7, 0.6, 0.55)
     scene.add(this.sky, this.sun)
     this.lamp = route.road.sections.some((section) => section.tunnel) ? new PointLight('#fde68a', 0, 220) : null
@@ -147,6 +166,10 @@ export class HighwayScene {
     ] as const) {
       this.worlds.push({ distance, lateral: slip, world: port.world, hangs: port.hangs })
       this.lives.push({ distance, life: port.life })
+      // Part by part: an order given to a group would come before every order outside it.
+      port.world.traverse((part) => {
+        if (part instanceof Mesh) part.renderOrder = ORDER.world
+      })
       scene.add(port.world)
     }
 
@@ -170,6 +193,19 @@ export class HighwayScene {
     this.stars = this.buildStars()
     this.dust = this.buildDust()
     scene.add(this.stars, this.dust)
+  }
+
+  /** Hangs the boards that name the road, clear of `others`. Once, before `prepare`. */
+  nameRoad(others: readonly number[]): void {
+    for (const { distance, model, range } of routeBoards(this.kit, this.route, this.path, others)) {
+      this.landmark(distance, model, range)
+      this.names.push({ distance, model })
+    }
+  }
+
+  /** Takes down the ones beside `others`: the boards of a crash, which go up during the flight. */
+  clearNames(others: readonly number[]): void {
+    for (const { distance, model } of this.names) if (others.some((other) => Math.abs(other - distance) < BOARD_ROOM)) model.removeFromParent()
   }
 
   private landmark(distance: number, model: Object3D, range: number, lateral = 0, scenery = false): void {
@@ -261,7 +297,7 @@ export class HighwayScene {
       const up = random() * 2 - 1
       const round = random() * Math.PI * 2
       const flat = Math.sqrt(1 - up * up)
-      direction.set(flat * Math.cos(round), up, flat * Math.sin(round)).multiplyScalar(30_000)
+      direction.set(flat * Math.cos(round), up, flat * Math.sin(round)).multiplyScalar(STAR_RANGE)
       direction.toArray(at, i)
     }
     const geometry = this.kit.own(new BufferGeometry())
@@ -344,12 +380,20 @@ export class HighwayScene {
     this.renderer.setPixelRatio(Math.min(pixelRatio, MAX_PIXEL_RATIO))
     this.renderer.setSize(width, height, false)
     this.camera.aspect = width / height
-    this.camera.updateProjectionMatrix()
+    this.fitLens()
     this.stale = true
+  }
+
+  private fitLens(): void {
+    const { camera } = this
+    const across = (Math.atan(Math.tan((CAB_ACROSS * Math.PI) / 360) / camera.aspect) * 360) / Math.PI
+    camera.fov = this.mode === 'forward' ? Math.min(CHASE_LENS, Math.max(CAB_LENS, across)) : CHASE_LENS
+    camera.updateProjectionMatrix()
   }
 
   setCamera(mode: CameraMode): void {
     this.mode = mode
+    this.fitLens()
     this.resetCamera()
   }
 
@@ -414,9 +458,9 @@ export class HighwayScene {
     for (const { distance, lateral, world, hangs } of this.worlds) {
       this.place(world, distance, lateral, 0)
       world.position.add(this.aside.copy(hangs).applyQuaternion(world.quaternion))
-      const nearer = Math.min(1, WORLD_RANGE / world.position.length())
-      world.position.multiplyScalar(nearer)
-      world.scale.setScalar(nearer)
+      const drawnAt = WORLD_RANGE / world.position.length()
+      world.position.multiplyScalar(drawnAt)
+      world.scale.setScalar(drawnAt)
     }
     for (const { distance, life } of this.lives) {
       life.group.visible = Math.abs(distance - now.distance) < LIFE_RANGE
@@ -430,6 +474,8 @@ export class HighwayScene {
     if (this.dust.visible) this.blowDust(now.distance)
     this.aim(now)
     this.stars.position.copy(this.camera.position)
+    this.horizon.update(now.distance, this.camera.position)
+    this.fog.color.copy(this.horizon.haze)
     this.beforeRender?.(this.camera.position)
     this.renderer.render(this.scene, this.camera)
   }
