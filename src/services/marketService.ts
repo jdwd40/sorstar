@@ -14,6 +14,7 @@ import { billPremiums } from './insuranceService'
 import { billLoans } from './hardshipService'
 import { advanceMarketEvents, commodityEventScale } from './marketEventService'
 import { hashString } from '../utils/hash'
+import { recordPrices } from './priceHistoryService'
 
 /**
  * How far a market's daily re-pricing may sit either side of its structural
@@ -592,8 +593,9 @@ export function advanceDay(state: GameState, port = state.pendingEncounter?.dest
     }
     nextMarkets[planetId] = nextRecord
   }
+  const priceHistory = recordPrices(state.priceHistory, state.day, state.markets, nextMarkets)
   // Premiums fall due by the day, however the day came to move.
-  return billLoans(billPremiums({ ...state, day, markets: nextMarkets, activeEvents: events }, port), port)
+  return billLoans(billPremiums({ ...state, day, markets: nextMarkets, activeEvents: events, priceHistory }, port), port)
 }
 
 /**
