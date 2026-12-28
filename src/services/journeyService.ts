@@ -1,4 +1,4 @@
-import type { GameState, Journey, RadioAnswer, Ship } from '../types/game'
+import type { GameState, Journey, RadioAnswer, Rules, Ship, Voyage } from '../types/game'
 import { PLANET_MAP, engineAtLevel } from '../data/gameData'
 import {
   CRUISE_LIMIT,
@@ -73,6 +73,7 @@ export function bookJourney(
   state: GameState,
   destId: string,
   now: number,
+  rules: Rules = 'classic',
 ): { state: GameState; error?: string } {
   const departure = depart(state, destId)
   if ('error' in departure) return { state, error: departure.error }
@@ -83,6 +84,7 @@ export function bookJourney(
     state: {
       ...departure.state,
       receipts: [],
+      voyage: rules === 'classic' ? null : { tripId: id, rules },
       journey: {
         id,
         seed: hashString(id),
@@ -99,6 +101,7 @@ export function bookJourney(
         paused: false,
         radio: [],
         roadside: createRoadside(),
+        ...(rules === 'classic' ? {} : { rules }),
       },
     },
   }
@@ -119,6 +122,18 @@ function wornBy(ship: Ship, load: number, elapsedMs: number): Ship {
   )
   if (condition === ship.engineCondition && strainMs === ship.engineStrainMs) return ship
   return { ...ship, engineCondition: condition, engineStrainMs: strainMs }
+}
+
+/** The rules the flight under way was booked under, and finishes on. Without one, or on an older save, the old ones. */
+export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journey?.rules ?? 'classic'
+
+/** What a save says about this trip. A record of any other is over and done with. */
+export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
+  if (!journeyId || !raw || typeof raw !== 'object') return null
+  const { tripId, rules, reserved } = raw as Partial<Record<keyof Voyage, unknown>>
+  if (tripId !== journeyId || rules !== 'chill') return null
+  const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
+  return { tripId, rules, ...(planned === undefined ? {} : { reserved: planned }) }
 }
 
 export interface JourneySync {
@@ -207,7 +222,7 @@ export function syncJourney(
     const to = PLANET_MAP[journey.destinationPlanetId]
     const daysLeft = journey.departureDay + journey.gameDays - state.day
     // A fine taken on docking belongs to the day the ship docked, like the arrival.
-    const settled = logFines(arrive({ ...paid, journey: null, receipts: [] }, to.id, daysLeft), fines)
+    const settled = logFines(arrive({ ...paid, journey: null, receipts: [], voyage: null }, to.id, daysLeft), fines)
     return {
       state: settled,
       events: step.events,
@@ -303,12 +318,13 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
   const from = saved.originPlanetId
   if (typeof from === 'string' && PLANET_MAP[from] && from !== origin) return null
 
-  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination })
   const departureDay = whole(saved.departureDay, 0, state.day) ?? state.day
   const id =
     typeof saved.id === 'string' && saved.id
       ? saved.id
       : journeyId(origin, destination, departureDay, Math.max(0, (state.stats.tripsMade || 0) - 1))
+  const rules = cleanVoyage(state.voyage, id)?.rules
+  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination })
   const { flight, roadside } = restoreRoadside(
     route,
     restoreFlight(route, saved.flight, saved.roadLength),
@@ -330,5 +346,6 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     paused: saved.paused === true,
     radio: cleanRadio(saved.radio),
     roadside,
+    ...(rules ? { rules } : {}),
   }
 }
