@@ -79,15 +79,15 @@ export async function verifyCockpitFlight(check: Check): Promise<void> {
     second = await flyCockpitReference()
   } finally {
     console.error = quiet
-    Reflect.deleteProperty(globalThis, 'window')
   }
   const off = differences(first, REFERENCE)
   check(off.length === 0, `cockpit: the reference flight reads as recorded${off.length ? ` (${off.join('; ')})` : ''}`)
   check(differences(second, first).length === 0, 'cockpit: a second run gives the same values')
 
-  // The comparison has to notice the mistakes a new cockpit could make.
+  // The comparison has to notice the mistakes a new cockpit could make. Bent from
+  // the record itself, so a real difference fails only the line above.
   const bent = (change: (f: CockpitFlight) => void): string[] => {
-    const copy = JSON.parse(JSON.stringify(first)) as CockpitFlight
+    const copy = JSON.parse(JSON.stringify(REFERENCE)) as CockpitFlight
     change(copy)
     return differences(copy, REFERENCE)
   }

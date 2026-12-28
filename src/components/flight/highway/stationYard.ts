@@ -14,7 +14,7 @@ import {
 } from '../yard'
 import { sequence, type Kit } from './kit'
 import type { RoadPath } from './roadPath'
-import { boardHeight, clearSpot, gantry, signSpots } from './roadWorks'
+import { boardHeight, boardPlaces, gantry, signSpots } from './roadWorks'
 import type { Place } from './vehicles'
 
 /**
@@ -46,6 +46,9 @@ export interface YardPart {
   lateral: number
 }
 
+/** The boards on the way to a stop, and where each of them stands. */
+export const approachPlaces = (route: FlightRoute, station: Station) => boardPlaces(route, approachSigns(route, station), signSpots(route))
+
 export class StationYard {
   readonly parts: YardPart[] = []
   readonly crew = new Group()
@@ -64,10 +67,7 @@ export class StationYard {
     const signs = approachSigns(route, station)
     this.parts.push({ model: this.build(signs[0]?.price ?? null), distance: station.berthDistance, lateral: this.lateral })
     if (path) {
-      const taken = signSpots(route)
-      for (const sign of signs) {
-        const at = clearSpot(route, sign.distance, taken)
-        taken.push(at)
+      for (const { board: sign, at } of approachPlaces(route, station)) {
         const model = gantry(kit, path, at)
         const [left, right] = path.edges(at)
         const face = this.board(sign)
@@ -100,11 +100,11 @@ export class StationYard {
     const { kit, outward, station } = this
     const parts = new Group()
     const structures = structuresAt(station)
-    const slab = kit.paint('#273244')
+    const slab = kit.paint('#3a4b63')
     const line = kit.light('#6ee7b7')
     const wide = YARD.out - NEAREST
     kit.add(parts, kit.box, slab, [outward * (NEAREST + wide / 2), GROUND - 1.5, 0], [wide, 3, YARD.along * 2])
-    kit.add(parts, kit.box, kit.paint('#1e293b'), [outward * -2, BERTH_DECK - 1, 0], [36, 2, 200])
+    kit.add(parts, kit.box, kit.paint('#34465f'), [outward * -2, BERTH_DECK - 1, 0], [36, 2, 200])
     for (let z = -80; z <= 80; z += 40) {
       for (const x of [-18, 14]) kit.add(parts, kit.box, line, [outward * x, BERTH_DECK + 0.4, z], [1.6, 0.8, 8])
     }

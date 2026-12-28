@@ -15,7 +15,7 @@ export default function ShallowDesk({ now, journey, eta, held, cargo, capacity, 
     <div className={`min-w-0 rounded border px-1.5 ${warn ? 'border-amber-300' : 'border-[#334155]'} bg-[#0b1220]`}>
       <dt className="truncate text-[10px] font-semibold uppercase leading-[0.875rem] text-slate-300">{label}</dt>
       <dd>
-        <span className="num block truncate text-lg font-black leading-5 text-white">{value}</span>
+        <span className={`num block truncate font-black leading-5 text-white ${value.length > 12 ? 'text-[11px]' : 'text-lg'}`}>{value}</span>
         <span className={`num block truncate text-[11px] leading-[0.875rem] ${warn ? 'font-bold text-amber-200' : 'text-slate-200'}`}>{note}</span>
       </dd>
     </div>

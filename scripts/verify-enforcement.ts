@@ -22,7 +22,7 @@ import {
   type RoadsideInput,
   type RoadsideState,
 } from '../src/flight'
-import { CAMERA_TOLERANCE, breach, cameraSigns, follow, placeCameras, type DriveTrack, type Seen } from '../src/flight/enforcement'
+import { CAMERA_TOLERANCE, QUEUE_SHARE, breach, cameraSigns, follow, placeCameras, type DriveTrack, type Seen } from '../src/flight/enforcement'
 import { sectionAt } from '../src/flight/road'
 import { patrolLine, roadNotice } from '../src/components/flight/cockpit/safety'
 import { measured } from '../src/services/patrolService'
@@ -125,6 +125,28 @@ export function verifyEnforcement(check: Check): void {
   const busy = seen({ elapsedMs: 46_000, neighbours: [haul(slow - 2, 80, 300)] })
   check(breach(route, track!, busy)?.kind === 'weaving' && breach(route, track!, { ...busy, neighbours: [] }) === null, 'enforcement: three lane changes in traffic is weaving, on an empty road it is not')
   check(follow(track, seen({ lane: slow - 1, elapsedMs: 80_000 }), route.road).changes.length === 0, 'enforcement: and it is forgotten after a while')
+  // Standing or crawling in a queue, changing lanes is not weaving: there is nothing to weave through.
+  const crawl = limit * QUEUE_SHARE - 1
+  const jam = [haul(slow - 1, 60, 0), haul(slow, 70, 0)]
+  let queued: DriveTrack | undefined
+  for (const [i, lane] of [slow, slow - 1, slow, slow - 1].entries()) queued = follow(queued, seen({ lane, speed: 0, elapsedMs: 40_000 + i * 2_000, neighbours: jam }), route.road)
+  let crawled: DriveTrack | undefined
+  for (const [i, lane] of [slow, slow - 1, slow, slow - 1].entries()) crawled = follow(crawled, seen({ lane, speed: crawl, elapsedMs: 40_000 + i * 2_000, neighbours: jam }), route.road)
+  check(
+    breach(route, queued!, seen({ elapsedMs: 46_000, speed: 0, neighbours: jam })) === null &&
+      breach(route, crawled!, seen({ elapsedMs: 46_000, speed: crawl, neighbours: jam })) === null &&
+      // Nor once the queue moves off: what was done while it stood is not held against the pilot.
+      breach(route, queued!, seen({ elapsedMs: 47_000, speed: 300, neighbours: [haul(slow - 2, 80, 300)] })) === null &&
+      // And a ship that weaved at speed and then stands in the queue is not fined standing still.
+      breach(route, track!, seen({ elapsedMs: 46_000, speed: 0, neighbours: jam })) === null,
+    `enforcement: pressing left and right while standing in a queue, or crawling under ${Math.round(QUEUE_SHARE * 100)}% of the limit, is not weaving`,
+  )
+  let brisk: DriveTrack | undefined
+  for (const [i, lane] of [slow, slow - 1, slow, slow - 1].entries()) brisk = follow(brisk, seen({ lane, speed: limit * QUEUE_SHARE, elapsedMs: 40_000 + i * 2_000 }), route.road)
+  check(
+    breach(route, brisk!, seen({ elapsedMs: 46_000, speed: limit * QUEUE_SHARE, neighbours: [haul(slow - 2, 80, 300)] }))?.kind === 'weaving',
+    'enforcement: at that speed or faster it still is',
+  )
 
   // Making way, and leaving a lane that ends.
   const inFast: DriveTrack = { lane: slow - 1, changes: [], leftAt: null, seenMs: 49_900 }
@@ -196,9 +218,12 @@ function verifySafetyStrip(check: Check): void {
   const sign = route.signs.find((s) => s.kind === 'limit')!
   const change = roadNotice(route, read(shipAt(sign.distance + 1, 250), []), [], null)
   check(change?.kind === 'limit' && /^Limit (drops|rises) to /.test(change.text), 'safety strip: a change of limit is announced from its sign')
-  const jam: RoadEvent = { id: 'jam', kind: 'closure', label: 'Road works', start: sign.distance + 500, end: sign.distance + 900, warnAt: sign.distance - 100, shut: [1, 0], clearsAtMs: null, delayS: 0 }
-  const shut = roadNotice(route, read(shipAt(sign.distance + 1, 250), []), [jam], 'take-stop')
-  check(shut?.kind === 'hazard' && shut.text.startsWith('Move right: left lane closed'), 'safety strip: something in the way outranks fuel and the limit')
+  const jam: RoadEvent = { id: 'jam', kind: 'closure', label: 'Road works', start: sign.distance + 1_000, end: sign.distance + 1_400, warnAt: sign.distance - 100, shut: [1, 0], clearsAtMs: null, delayS: 0 }
+  const from = (distance: number, fuel: 'take-stop' | null) => roadNotice(route, read(shipAt(distance, 250), []), [jam], fuel)
+  const near = from(jam.start - 500, 'take-stop')
+  check(near?.kind === 'hazard' && near.text.startsWith('Move right: left lane closed'), 'safety strip: a lane to move out of now comes before fuel')
+  check(from(jam.start - 800, 'take-stop')?.kind === 'fuel' && from(jam.start + 100, 'take-stop')?.kind === 'fuel', 'safety strip: otherwise a fuel shortage comes before road works')
+  check(from(jam.start - 800, null)?.kind === 'hazard' && from(jam.start + 100, null)?.kind === 'hazard', 'safety strip: with fuel enough, road works show')
   check(roadNotice(route, read(shipAt(sign.distance + 1, 250), []), [], 'take-stop')?.kind === 'fuel', 'safety strip: then fuel, before the limit')
 }
 

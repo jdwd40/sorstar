@@ -5,6 +5,8 @@ import { VIEW_LABEL, type FlightView, type FlightViewName } from './useFlightVie
 
 interface MoreMenuProps {
   view: FlightView
+  /** The camera is held outside the ship for now. */
+  outside: boolean
   bare: boolean
   setBare: (bare: boolean) => void
   soundOn: boolean
@@ -15,7 +17,7 @@ interface MoreMenuProps {
 const VIEWS: readonly FlightViewName[] = ['cockpit', 'chase', 'simple']
 
 /** Everything about the cab that is set once and left: the camera, the sound, the size of the glass. */
-export default function MoreMenu({ view, bare, setBare, soundOn, setSoundOn, children }: MoreMenuProps) {
+export default function MoreMenu({ view, outside, bare, setBare, soundOn, setSoundOn, children }: MoreMenuProps) {
   const toggle = (label: string, on: boolean, press: () => void, disabled = false) => (
     <button
       type="button"
@@ -36,6 +38,7 @@ export default function MoreMenu({ view, bare, setBare, soundOn, setSoundOn, chi
       <div role="group" aria-label="View" className="grid grid-cols-3 gap-1.5">
         {VIEWS.map((name) => toggle(VIEW_LABEL[name], view.view === name, () => view.pick(name)))}
       </div>
+      {outside && view.view !== 'simple' && <p className="text-xs text-slate-300">Seen from outside until the ship is recovered.</p>}
       <div className="grid grid-cols-2 gap-1.5">
         <button
           type="button"

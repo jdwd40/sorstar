@@ -347,7 +347,8 @@ export default function FlightDeck({
               {paused ? <IconPlay className="h-4 w-4" /> : <IconPause className="h-4 w-4" />}
               {paused ? 'Resume' : 'Pause'}
             </button>
-            <button
+            {/* After a collision the picture is from outside whatever the camera, so there is nothing to change. */}
+            {!recovery && <button
               type="button"
               onClick={() => view.pick(NEXT_VIEW[view.view])}
               title={`Change to ${VIEW_LABEL[NEXT_VIEW[view.view]]}`}
@@ -355,7 +356,7 @@ export default function FlightDeck({
             >
               <span className="block text-[11px] font-normal leading-tight text-slate-300">Camera</span>
               <span className="block leading-tight">{VIEW_LABEL[view.view]}</span>
-            </button>
+            </button>}
             {!recovery && !visiting && nextStop && (
               <CabSheet
                 id="cab-services"
@@ -366,7 +367,7 @@ export default function FlightDeck({
                 {services?.(now)}
               </CabSheet>
             )}
-            <MoreMenu view={view} bare={bare} setBare={setBare} soundOn={soundOn} setSoundOn={setSoundOn}>
+            <MoreMenu view={view} outside={Boolean(recovery)} bare={bare} setBare={setBare} soundOn={soundOn} setSoundOn={setSoundOn}>
               <HelmSettings helm={helm} />
             </MoreMenu>
             {!call && !pulledOver && <HelmButtons {...helmProps} />}

@@ -29,6 +29,13 @@ const AHEAD = 6
 const BEHIND = 5
 const COUNT = AHEAD + BEHIND + 1
 
+/**
+ * The road itself: plates of slate with dark gaps between them, so that lanes
+ * can be told apart from the sky and from each other at a glance. Darker in a
+ * tunnel, where the lamps are what lights it.
+ */
+export const SURFACE = { gap: '#152236', plate: '#253a54', boredGap: '#111b2b', boredPlate: '#1b2a3f', other: '#282f40' }
+
 /** Steps along the road in one section. A keep-left road changes width often, and needs them closer. */
 const RIBBON_STEPS = 16
 const KEEP_LEFT_STEPS = 40
@@ -134,33 +141,54 @@ export class RoadSections {
       const tone = tint(color)
       return () => tone
     }
-    const road = (edges: Strip['edges'], height: number, edge: Strip['color']): Strip[] => [
-      { color: plain('#0c1130'), edges, height },
+    const keepLeft = route.rules === 'keep-left'
+    const [slab, bored] = [tint(SURFACE.gap), tint(SURFACE.boredGap)]
+    const inTunnel = (s: number) => keepLeft && shape.section(s).tunnel
+    const road = (edges: Strip['edges'], height: number, edge: Strip['color'], base: Strip['color']): Strip[] => [
+      { color: base, edges, height },
       { color: edge, edges: (s) => [edges(s)[0] - 1.2, edges(s)[0]], height: height + 0.1 },
       { color: edge, edges: (s) => [edges(s)[1], edges(s)[1] + 1.2], height: height + 0.1 },
     ]
-    const keepLeft = route.rules === 'keep-left'
     this.steps = keepLeft ? KEEP_LEFT_STEPS : RIBBON_STEPS
     const usual = tint('#818cf8')
     const edgeTones = new Map(Object.entries(EDGE_TONES).map(([feature, tone]) => [feature, tint(tone)]))
     this.strips = [
-      ...road(shape.own, -4, keepLeft ? (s) => edgeTones.get(shape.section(s).feature) ?? usual : plain('#818cf8')),
-      ...road(shape.other, shape.otherHeight - 4, plain('#be7a5a')),
+      ...road(shape.own, -4, keepLeft ? (s) => edgeTones.get(shape.section(s).feature) ?? usual : plain('#818cf8'), (s) => (inTunnel(s) ? bored : slab)),
+      ...road(shape.other, shape.otherHeight - 4, plain('#be7a5a'), plain(SURFACE.other)),
     ]
+    // A plate for each lane, a shade lighter than the gaps between them, which run to where the road goes.
+    const [plate, boredPlate] = [tint(SURFACE.plate), tint(SURFACE.boredPlate)]
+    const middles = keepLeft
+      ? // From one beyond the slip lane, where a berth has room beside it.
+        Array.from({ length: Math.max(...route.road.sections.map((s) => s.lanes)) + 2 }, (_, i) => laneCentre(route.road, route.road.slip + 1 - i))
+      : [-30, 0, 30, 60]
+    for (const middle of middles) {
+      for (const [from, to] of [[-13.2, -4.6], [-4.2, 4.2], [4.6, 13.2]]) {
+        this.strips.push({
+          color: (s) => (inTunnel(s) ? boredPlate : plate),
+          edges: (s) => {
+            const [left, right] = shape.own(s)
+            const within = (x: number) => Math.min(right, Math.max(left, x))
+            return [within(middle + from), within(middle + to)]
+          },
+          height: -3.98,
+        })
+      }
+    }
     if (keepLeft) {
       // Hard shoulders, on the left of either direction.
       this.strips.push(
-        { color: plain('#1b2142'), edges: (s) => [shape.own(s)[0] - 1.2 - shape.shoulder(s), shape.own(s)[0] - 1.2], height: -4 },
+        { color: plain('#2d3e53'), edges: (s) => [shape.own(s)[0] - 1.2 - shape.shoulder(s), shape.own(s)[0] - 1.2], height: -4 },
         {
-          color: plain('#2a1d2c'),
+          color: plain('#34343f'),
           edges: (s) => [shape.other(s)[1] + 1.2, shape.other(s)[1] + 1.2 + shape.shoulder(s)],
           height: shape.otherHeight - 4,
         },
       )
       // Guard rails, with a line of light along the top of each.
-      const steel = plain('#26344f')
+      const steel = plain('#3a4c69')
       const dimmed = new Map([...edgeTones].map(([feature, tone]) => [feature, tone.map((c) => c * 0.55) as [number, number, number]]))
-      const quiet = tint('#3b5f86')
+      const quiet = tint('#5b9cc0')
       const line: Strip['color'] = (s) => dimmed.get(shape.section(s).feature) ?? quiet
       for (const [at, [foot, top]] of [
         [this.kerb, KERB],
@@ -338,11 +366,11 @@ export class RoadSections {
       const [left, right] = path.edges(s)
       if (keepLeft && shape.section(s).tunnel) {
         // The light each lamp throws on the road, brightest under it.
-        addBox(s, (left + right) / 2, -3.96, [right - left, 0.08, 17], '#151c44')
-        addBox(s, (left + right) / 2, -3.94, [(right - left) * 0.86, 0.08, 9], '#1b2351')
-      } else addBox(s, (left + right) / 2, -3.95, [right - left, 0.1, 1.4], '#1f2756')
-      for (const line of shape.lines(s)) addBox(s, line, -3.8, [0.7, 0.1, 14], '#a5b4fc')
-      for (const line of shape.otherLines(s)) addBox(s, line, otherHeight - 3.8, [0.7, 0.1, 14], '#8a6456')
+        addBox(s, (left + right) / 2, -3.96, [right - left, 0.08, 17], '#26384f')
+        addBox(s, (left + right) / 2, -3.94, [(right - left) * 0.86, 0.08, 9], '#30475f')
+      } else addBox(s, (left + right) / 2, -3.95, [right - left, 0.1, 1], '#3a5272')
+      for (const line of shape.lines(s)) addBox(s, line, -3.8, [0.9, 0.1, 16], '#dbeafe')
+      for (const line of shape.otherLines(s)) addBox(s, line, otherHeight - 3.8, [0.7, 0.1, 14], '#c08f78')
     }
     if (keepLeft) this.build(start, addBox)
 
@@ -431,8 +459,8 @@ export class RoadSections {
         const [left, right] = shape.own(s)
         const [from, to] = shape.other(s)
         const verge = shape.shoulder(s)
-        addBox(s + 6, (left - verge + right) / 2, -3.92, [right - left + verge, 0.08, 12.2], deep ? '#060918' : '#090d22')
-        addBox(s + 6, (from + to + verge) / 2, shape.otherHeight - 3.92, [to - from + verge, 0.08, 12.2], deep ? '#060918' : '#090d22')
+        addBox(s + 6, (left - verge + right) / 2, -3.92, [right - left + verge, 0.08, 12.2], deep ? '#15233a' : '#1d2f47')
+        addBox(s + 6, (from + to + verge) / 2, shape.otherHeight - 3.92, [to - from + verge, 0.08, 12.2], deep ? '#15233a' : '#1d2f47')
       }
     }
     for (let s = start; s < start + SECTION; s += DASH_GAP) {
