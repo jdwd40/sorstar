@@ -1,6 +1,6 @@
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import type { FlightReadout, FlightRoute } from '../../flight'
-import { canFlyManually, overLimit, type PilotAction } from '../../flight/manual'
+import { mayTakeHelm, overLimit, type PilotAction } from '../../flight/manual'
 import { fmt } from '../../utils/format'
 import { IDLE_CHOICES, type HelmControls, type IdleChoice } from './useHelm'
 
@@ -67,7 +67,7 @@ const Caption = ({ children }: { children: ReactNode }) => (
 export default function ManualControls({ helm, route, now, paused }: ManualControlsProps) {
   const { manual, status } = helm
   const owned = now.roadside?.owned === true
-  const open = !owned && !now.docked && now.holdingStopId === null && canFlyManually(route, now.distance)
+  const open = mayTakeHelm(route, now, false)
   const over = owned ? 0 : Math.round(overLimit(now))
 
   // What the pilot should know before the next press. Nothing here stops the press.

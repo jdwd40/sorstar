@@ -67,6 +67,46 @@ export const PILOT_KEYS: Readonly<Record<string, PilotAction>> = {
   ArrowRight: 'right',
 }
 
+/** A key press as the helm needs to know it. */
+export interface KeyPress {
+  /** `KeyboardEvent.code`. */
+  code: string
+  /** The key is auto-repeating: it has been down a while. */
+  repeat: boolean
+  /** Ctrl, Alt or the command key is down with it. */
+  modified: boolean
+  /** The focus is in a form field, a slider, a menu or a dialog that uses these keys itself. */
+  typing: boolean
+  /** The focus is on a button or link, which Space presses. */
+  onButton: boolean
+}
+
+/** What a key does at the helm. `swallow` keeps the page from scrolling with it. */
+export type KeyMeaning =
+  | { kind: 'none' }
+  /** A held key repeating: nothing more happens, and the page still does not scroll. */
+  | { kind: 'held' }
+  | { kind: 'give-back' }
+  /** `take`: the autopilot has the ship, and this press takes it first. */
+  | { kind: 'press'; action: PilotAction; take: boolean }
+
+/**
+ * One key, one meaning (#50). Any arrow or WASD key flies the ship, taking it
+ * from the autopilot first where a pilot may have it. Space gives it back. A
+ * key held down is one press however long it is held. Keys a form field, menu
+ * or focused button wants are left alone.
+ */
+export function helmKey(key: KeyPress, manual: boolean, canTake: boolean): KeyMeaning {
+  if (key.modified || key.typing) return { kind: 'none' }
+  if (key.code === 'Space') {
+    if (!manual || key.onButton) return { kind: 'none' }
+    return key.repeat ? { kind: 'held' } : { kind: 'give-back' }
+  }
+  const action = PILOT_KEYS[key.code]
+  if (!action || (!manual && !canTake)) return { kind: 'none' }
+  return key.repeat ? { kind: 'held' } : { kind: 'press', action, take: !manual }
+}
+
 /**
  * What is being held down, by what: a key, a finger, a focused button. Letting
  * go of one never lets go of another. An empty map is hands off.
@@ -147,6 +187,21 @@ const openRoad = (route: FlightRoute): { start: number; end: number } => {
 export function canFlyManually(route: FlightRoute, distance: number): boolean {
   const open = openRoad(route)
   return distance >= open.start && distance < open.end
+}
+
+/**
+ * Whether a press may take the ship from the autopilot now (#50). Not while
+ * paused, docked or waiting at a stop, and never from a manoeuvre that owns the
+ * ship: a visit to a berth, a tow, a pull-over for the patrol. So no stray key
+ * cancels any of those.
+ */
+export function mayTakeHelm(
+  route: FlightRoute,
+  now: Pick<FlightReadout, 'distance' | 'docked' | 'holdingStopId' | 'roadside'>,
+  paused: boolean,
+): boolean {
+  if (paused || now.docked || now.holdingStopId !== null || now.roadside?.owned === true) return false
+  return canFlyManually(route, now.distance)
 }
 
 /**
@@ -326,7 +381,8 @@ export function flyByHand(
 
   // Either side: somebody alongside, or about to be.
   const beside = (to: 1 | -1): boolean => {
-    const next = lane + to
+    // From the lane the hull is in, not the one just asked for.
+    const next = ship.lane + to
     if (next < first || next > outer) return false
     return neighbours.some((v) => {
       if (!inLane(v, next, laneCentres)) return false

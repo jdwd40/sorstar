@@ -9,9 +9,10 @@ import {
 } from '../../flight'
 import {
   NOTHING_HELD,
-  PILOT_KEYS,
   canFlyManually,
   flyByHand,
+  helmKey,
+  mayTakeHelm,
   press,
   release,
   steerOn,
@@ -201,9 +202,7 @@ export function useHelm(
   // Docking, a visit to a berth and a pull-over are not the pilot's to interrupt, by key or by accident.
   const canTake = useCallback((): boolean => {
     const { journey } = latest.current
-    const now = last.current
-    if (!now || journey.paused || now.docked || now.holdingStopId !== null || now.roadside?.owned === true) return false
-    return canFlyManually(journeyRoute(journey), now.distance)
+    return last.current !== null && mayTakeHelm(journeyRoute(journey), last.current, journey.paused)
   }, [])
 
   const take = useCallback((): boolean => {
@@ -263,24 +262,25 @@ export function useHelm(
 
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
-      // Space gives the ship back, unless a button has the keyboard and wants it.
-      if (e.code === 'Space') {
-        if (!helm.current || pressable(e.target)) return
-        e.preventDefault()
-        if (!e.repeat) handBack.current()
-        return
-      }
-      const action = PILOT_KEYS[e.code]
-      if (!action) return
-      // With the autopilot flying, an arrow takes the ship only where a pilot may have it.
-      // Anywhere else the key is left to the page.
-      if (!helm.current && !canTake()) return
-      // The arrows fly the ship now, rather than scrolling the page or turning the view.
+      const meaning = helmKey(
+        {
+          code: e.code,
+          repeat: e.repeat,
+          modified: e.ctrlKey || e.metaKey || e.altKey,
+          typing: typing(e.target),
+          onButton: pressable(e.target),
+        },
+        helm.current !== null,
+        canTake(),
+      )
+      if (meaning.kind === 'none') return
+      // The key flies the ship now, rather than scrolling the page or turning the view.
       e.preventDefault()
-      e.stopPropagation()
-      // A held key is one press: one lane, however long it is down.
-      if (!e.repeat) down(e.code, action)
+      if (meaning.kind === 'give-back') handBack.current()
+      else {
+        e.stopPropagation()
+        if (meaning.kind === 'press') down(e.code, meaning.action)
+      }
     }
     const onUp = (e: KeyboardEvent) => up(e.code)
     const drop = () => {
