@@ -10,6 +10,7 @@ import {
   STOP_BRAKING,
   TICK_MS,
 } from './constants'
+import { UNLADEN, type Handling } from './handling'
 import type { RoadsideReadout } from './manoeuvre'
 import {
   distanceAtStandardMs,
@@ -77,6 +78,8 @@ export interface FlightInput {
   lane?: number
   /** How quickly pace builds, per second. Left out, the standard ship's. */
   paceGain?: number
+  /** What the load leaves of acceleration, braking and sliding. Left out, all of it. */
+  handling?: Handling
   /** An explicit pause. No time passes at all. */
   paused?: boolean
   /** Lets the ship leave the named stop. Naming one stop never clears another. */
@@ -125,6 +128,8 @@ export interface FlightReadout {
   height: number
   holdingStopId: string | null
   docked: boolean
+  /** How the ship handles with the load it has. Left out, as if empty. */
+  handling?: Handling
   /** Patrols and stops. Filled in when the flight is read as part of a journey. */
   roadside?: RoadsideReadout
 }
@@ -184,6 +189,7 @@ function wantedPace(input: FlightInput, maxPace: number): number {
 /** One tick. Mutates the working copy advanceFlight made. */
 function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: FlightEvent[]): void {
   const dt = TICK_MS / 1000
+  const { acceleration, braking, slide: sliding } = input.handling ?? UNLADEN
   const before = segmentAt(route, s.distance)
   const standardSpeed = standardSpeedAtMs(route, s.standardMs)
 
@@ -193,8 +199,8 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   }
   s.pace =
     s.pace < target
-      ? Math.min(target, s.pace + (input.paceGain ?? PACE_GAIN_PER_SECOND) * dt)
-      : Math.max(target, s.pace - PACE_SHED_PER_SECOND * dt)
+      ? Math.min(target, s.pace + (input.paceGain ?? PACE_GAIN_PER_SECOND) * acceleration * dt)
+      : Math.max(target, s.pace - PACE_SHED_PER_SECOND * braking * dt)
 
   // The ship moves along the standard profile at `pace` times its rate, so it
   // slows where the profile slows and stops where the profile stops. Flying
@@ -204,7 +210,7 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   let reached = false
   if (stop) {
     const gap = stop.distance - s.distance
-    const allowed = Math.sqrt(2 * STOP_BRAKING * Math.max(0, gap))
+    const allowed = Math.sqrt(2 * STOP_BRAKING * braking * Math.max(0, gap))
     if (standardSpeed > 0 && s.pace * standardSpeed > allowed) {
       stepMs = (allowed / standardSpeed) * TICK_MS
     }
@@ -236,7 +242,7 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
     s.lane = clamp(asked ?? after.defaultLane, 0, after.laneCentres.length - 1)
   }
   const centre = after.laneCentres[s.lane]
-  const slide = LATERAL_SPEED * dt
+  const slide = LATERAL_SPEED * sliding * dt
   s.lateral = Math.abs(centre - s.lateral) <= slide ? centre : s.lateral + Math.sign(centre - s.lateral) * slide
 
   if (s.standardMs >= route.scheduledMs) {

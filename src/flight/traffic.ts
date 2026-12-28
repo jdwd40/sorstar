@@ -172,6 +172,8 @@ export interface ShipBody {
   lateral: number
   /** A lane it has asked to enter and is waiting for. Traffic there makes room. */
   signal: number | null
+  /** Share of an empty ship's braking it has. Left out, all of it. */
+  braking?: number
   /** True while the ship is off the road altogether, at a pull-over or a berth. Traffic ignores its hull. */
   clear?: boolean
   /** Its hull, when not the standard one. */
@@ -554,13 +556,19 @@ const shipHull = (ship: ShipBody) => ({ distance: ship.distance, length: ship.le
  */
 export function canEnter(traffic: Traffic, ship: ShipBody, mover: TrafficVehicle | null, lane: number): boolean {
   const me = mover ?? shipHull(ship)
-  const fits = (other: { distance: number; length: number; speed: number }, reaction: number): boolean => {
+  const braking = COMFORT_BRAKING * (mover ? 1 : (ship.braking ?? 1))
+  // `behind` is the braking of whoever would be left following: a loaded ship stops in more road than a vehicle does.
+  const fits = (
+    other: { distance: number; length: number; speed: number },
+    reaction: number,
+    behind = COMFORT_BRAKING,
+  ): boolean => {
     if (other.distance >= me.distance) {
       const gap = rear(other) - front(me) - STANDSTILL_GAP
-      return gap >= 0 && me.speed <= safeSpeed(gap, other.speed, reaction)
+      return gap >= 0 && me.speed <= safeSpeed(gap, other.speed, reaction, braking)
     }
     const gap = rear(me) - front(other) - STANDSTILL_GAP
-    return gap >= 0 && other.speed <= safeSpeed(gap, me.speed, reaction)
+    return gap >= 0 && other.speed <= safeSpeed(gap, me.speed, reaction, behind)
   }
   const reaction = mover ? VEHICLE_KINDS[mover.kind].headway : SHIP_REACTION + traffic.lagMs / 1000
   for (const other of traffic.live) {
@@ -568,7 +576,7 @@ export function canEnter(traffic: Traffic, ship: ShipBody, mover: TrafficVehicle
     if (!fits(other, reaction)) return false
   }
   if (mover && (shipLanes(ship, traffic.road).includes(lane) || ship.signal === lane)) {
-    if (!fits(shipHull(ship), reaction)) return false
+    if (!fits(shipHull(ship), reaction, COMFORT_BRAKING * (ship.braking ?? 1))) return false
   }
   return true
 }
@@ -938,6 +946,7 @@ const bodyOf = (
   signal,
   clear,
   ...(hull ? { length: hull.length, width: hull.width } : {}),
+  braking: readout.handling?.braking,
 })
 
 /**
@@ -1030,6 +1039,7 @@ export function autopilot(
   const { slow, slip } = road
   const settled = Math.abs(readout.lateral - laneCentre(road, lane)) < 1
   const reaction = SHIP_REACTION + Math.min(250, traffic.lagMs) / 1000
+  const braking = COMFORT_BRAKING * (ship.braking ?? 1)
   const toApproach = m.approachStart - readout.distance
 
   const cruiseSpeed =
@@ -1103,12 +1113,12 @@ export function autopilot(
   if (signal !== null && required && !lanes.includes(signal)) lanes.push(signal)
   for (const inLane of lanes) {
     const lead = ahead(inLane)
-    if (lead) cap = Math.min(cap, safeSpeed(lead.gap - STANDSTILL_GAP, lead.speed, reaction))
+    if (lead) cap = Math.min(cap, safeSpeed(lead.gap - STANDSTILL_GAP, lead.speed, reaction, braking))
   }
   // The slip runs out where the open road begins.
   if (lane === slip && go === slip && readout.distance < m.cruiseStart) {
     const run = m.cruiseStart - front(shipHull(ship)) - STANDSTILL_GAP
-    cap = Math.min(cap, safeSpeed(run, 0, reaction, 2 * COMFORT_BRAKING))
+    cap = Math.min(cap, safeSpeed(run, 0, reaction, 2 * braking))
   }
   // So does a lane where the road narrows, for a ship that has not yet found its gap.
   if (go < slow) {

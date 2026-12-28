@@ -1,3 +1,4 @@
+import { engineRating } from '../../services/shipService'
 import { useId, useMemo, useRef, useState } from 'react'
 import { PLANETS, PLANET_MAP, distanceBetween } from '../../data/gameData'
 import type { FlightReadout } from '../../flight'
@@ -53,7 +54,7 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
     quoteTripFuel({
       fromId: to.id,
       toId: planetId,
-      engineLevel: game.ship.engineLevel,
+      engineLevel: engineRating(game.ship),
       stored: game.ship.propulsionUnits,
     }).cashDue
 

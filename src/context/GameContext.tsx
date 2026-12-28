@@ -6,7 +6,8 @@ import { createGameStore, type AuthUser, type SessionLostReason } from '../servi
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
 import { travel as travelService, resolveEncounter as resolveEncounterService, type TravelResult } from '../services/travelService'
 import { describeEncounter } from '../services/encounterService'
-import { buyUpgrade, describeUpgrade } from '../services/playerService'
+import { rulesNow } from '../utils/expansion'
+import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
 import {
   acceptContract as acceptContractService,
@@ -42,7 +43,7 @@ interface GameContextValue {
   waitDay: () => ActionResult
   travel: (destId: string) => ActionResult
   resolveEncounter: (choiceId: string) => ActionResult
-  travelUpgrade: (type: ShipUpgradeType) => ActionResult
+  travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
   acceptContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
@@ -333,9 +334,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
   )
 
   const travelUpgrade = useCallback(
-    (type: ShipUpgradeType): ActionResult =>
+    (type: ShipUpgradeType, toStep?: number): ActionResult =>
       session.act(
-        (state) => buyUpgrade(state, type),
+        (state) =>
+          toStep === undefined || type === 'nav' ? buyUpgrade(state, type) : buyStep(state, type, toStep),
         (_before, _after, r) => ({ icon: '🧰', text: describeUpgrade(r) }),
         (_after, r) => ({ message: describeUpgrade(r) }),
       ),
@@ -392,7 +394,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
-  const bookJourney = useCallback((destId: string) => session.bookJourney(destId), [session])
+  const bookJourney = useCallback((destId: string) => session.bookJourney(destId, rulesNow), [session])
   const tickJourney = useCallback(
     (input?: FlightInput, neighbours?: Neighbours) => session.tick(input, neighbours),
     [session],

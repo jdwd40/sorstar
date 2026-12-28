@@ -103,7 +103,11 @@ export interface RouteStage {
 
 /** One direction of one journey. Plain data: safe to store, send or compare. */
 export interface FlightRoute {
-  /** `from>to` under the first rules, `from>to+left` on a keep-left road. */
+  /**
+   * `from>to`, whatever the road's rules: the two roads between a pair are the same length on the same
+   * timetable, so a flight's distance means the same place on either, and a build that knows only the
+   * first roads can carry a keep-left flight on. `rules` says which road this is.
+   */
   id: string
   /** The rules this road was built under. A journey keeps them from departure to dock. */
   rules: RoadRules
@@ -353,7 +357,7 @@ export function planFlight(
     for (const exit of exits) exit.lane = road.slow
   }
   const route: FlightRoute = {
-    id: rules === 'keep-left' ? `${from.id}>${to.id}+left` : `${from.id}>${to.id}`,
+    id: `${from.id}>${to.id}`,
     rules,
     road,
     fromId: from.id,

@@ -1,5 +1,5 @@
-import type { GameState, Journey, RadioAnswer, Ship } from '../types/game'
-import { PLANET_MAP, engineAtLevel } from '../data/gameData'
+import type { GameState, Journey, RadioAnswer, Rules, Ship, Voyage } from '../types/game'
+import { PLANET_MAP } from '../data/gameData'
 import {
   CRUISE_LIMIT,
   MAX_PACE,
@@ -11,6 +11,7 @@ import {
   createRoadside,
   isManoeuvreStop,
   planFlight,
+  type RoadRules,
   readFlight,
   readRoadside,
   restoreFlight,
@@ -25,7 +26,9 @@ import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { engineLoad, paceGain, wearEngine } from './engineConditionService'
 import { journeyPatrols, logFines } from './patrolService'
+import { flightHandling } from './massService'
 import { summariseTripFuel } from './propulsionService'
+import { engineRating, engineSpec } from './shipService'
 import { arrive, depart, flightReserve, type TravelResult } from './travelService'
 
 /**
@@ -49,12 +52,19 @@ const MAX_GAME_DAYS = 60
 
 const routes = new Map<string, FlightRoute>()
 
-/** The road a journey is on. Rebuilt from the endpoints, never saved. */
-export function journeyRoute(journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'>): FlightRoute {
-  const key = `${journey.originPlanetId}>${journey.destinationPlanetId}`
+/**
+ * The road a journey is on. Rebuilt from the endpoints and the rules it was
+ * booked under, never saved: a flight under the old rules keeps the first road
+ * to its dock, and one under the expansion's flies a keep-left road.
+ */
+export function journeyRoute(
+  journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'> & { rules?: Rules },
+): FlightRoute {
+  const road: RoadRules = journey.rules === 'chill' ? 'keep-left' : 'v7'
+  const key = `${journey.originPlanetId}>${journey.destinationPlanetId}@${road}`
   let route = routes.get(key)
   if (!route) {
-    const plan = planFlight(journey.originPlanetId, journey.destinationPlanetId)
+    const plan = planFlight(journey.originPlanetId, journey.destinationPlanetId, road)
     if (!plan.ok) throw new Error(plan.reason)
     route = plan.route
     routes.set(key, route)
@@ -73,16 +83,18 @@ export function bookJourney(
   state: GameState,
   destId: string,
   now: number,
+  rules: Rules = 'classic',
 ): { state: GameState; error?: string } {
   const departure = depart(state, destId)
   if ('error' in departure) return { state, error: departure.error }
   const { from, to, days, cost } = departure
-  const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id })
+  const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules })
   const id = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
   return {
     state: {
       ...departure.state,
       receipts: [],
+      voyage: rules === 'classic' ? null : { tripId: id, rules },
       journey: {
         id,
         seed: hashString(id),
@@ -99,6 +111,7 @@ export function bookJourney(
         paused: false,
         radio: [],
         roadside: createRoadside(),
+        ...(rules === 'classic' ? {} : { rules }),
       },
     },
   }
@@ -106,7 +119,7 @@ export function bookJourney(
 
 /** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
 function throughWorn(input: FlightInput, ship: Ship, pace: number): FlightInput {
-  const asked = throughEngine(input, engineAtLevel(ship.engineLevel))
+  const asked = throughEngine(input, engineSpec(ship))
   return { ...asked, paceGain: paceGain(asked.paceGain!, pace, ship.engineCondition) }
 }
 
@@ -119,6 +132,19 @@ function wornBy(ship: Ship, load: number, elapsedMs: number): Ship {
   )
   if (condition === ship.engineCondition && strainMs === ship.engineStrainMs) return ship
   return { ...ship, engineCondition: condition, engineStrainMs: strainMs }
+}
+
+/** The rules the flight under way was booked under, and finishes on. Without one, or on an older save, the old ones. */
+export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journey?.rules ?? 'classic'
+
+/** What a save says about this trip. A record of any other is over and done with. */
+export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
+  if (!journeyId || !raw || typeof raw !== 'object') return null
+  // Fields this build does not know are a later one's, and are handed on.
+  const { tripId, rules, reserved, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  if (tripId !== journeyId || rules !== 'chill') return null
+  const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
+  return { ...later, tripId, rules, ...(planned === undefined ? {} : { reserved: planned }) }
 }
 
 export interface JourneySync {
@@ -179,6 +205,7 @@ export function syncJourney(
       }
     : {}
   const patrols = journeyPatrols(route, journey)
+  const handling = flightHandling(state)
   const step = advanceRoadside(route, patrols, journey.flight, journey.roadside, elapsed, {
     control: manual ? 'manual' : 'autopilot',
     paused: journey.paused,
@@ -186,14 +213,16 @@ export function syncJourney(
     pilot: pilot && { ...pilot, releaseStopId: undefined },
     autopilot,
     neighbours: watched ? neighbours : undefined,
+    handling,
     wallet: {
       credits: state.credits,
-      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, state.ship.engineLevel, state.ship.propulsionUnits),
+      fuelReserve: cheapestFuelOut(journey.destinationPlanetId, engineRating(state.ship), state.ship.propulsionUnits),
     },
   })
   const byHand = step.control === 'manual'
   const readout = readFlight(route, step.flight, (byHand && pilot) || autopilot)
   if (byHand) readout.remainingMs = timeLeftByHand(route, step.flight)
+  readout.handling = handling
   readout.roadside = readRoadside(route, patrols, step.flight, step.roadside)
   const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
   const load = manual && byHand ? engineLoad(step.flight.pace, MAX_PACE.cruise) : 0
@@ -207,7 +236,7 @@ export function syncJourney(
     const to = PLANET_MAP[journey.destinationPlanetId]
     const daysLeft = journey.departureDay + journey.gameDays - state.day
     // A fine taken on docking belongs to the day the ship docked, like the arrival.
-    const settled = logFines(arrive({ ...paid, journey: null, receipts: [] }, to.id, daysLeft), fines)
+    const settled = logFines(arrive({ ...paid, journey: null, receipts: [], voyage: null }, to.id, daysLeft), fines)
     return {
       state: settled,
       events: step.events,
@@ -303,12 +332,13 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
   const from = saved.originPlanetId
   if (typeof from === 'string' && PLANET_MAP[from] && from !== origin) return null
 
-  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination })
   const departureDay = whole(saved.departureDay, 0, state.day) ?? state.day
   const id =
     typeof saved.id === 'string' && saved.id
       ? saved.id
       : journeyId(origin, destination, departureDay, Math.max(0, (state.stats.tripsMade || 0) - 1))
+  const rules = cleanVoyage(state.voyage, id)?.rules
+  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination, rules })
   const { flight, roadside } = restoreRoadside(
     route,
     restoreFlight(route, saved.flight, saved.roadLength),
@@ -330,5 +360,6 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     paused: saved.paused === true,
     radio: cleanRadio(saved.radio),
     roadside,
+    ...(rules ? { rules } : {}),
   }
 }

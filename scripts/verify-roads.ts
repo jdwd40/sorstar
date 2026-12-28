@@ -39,6 +39,7 @@ import {
   readFlight,
   readRoadside,
   requestExit,
+  restoreFlight,
   roomToStop,
   sameLevel,
   sectionAt,
@@ -53,8 +54,12 @@ import {
   type TrafficVehicle,
 } from '../src/flight'
 import { steerOn, takeHelm } from '../src/flight/manual'
+import { createNewGame } from '../src/services/gameService'
+import { bookJourney, cleanJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 
 type Check = (condition: boolean, label: string) => void
+
+const NOW = 1_700_000_000_000
 
 const road = (from: string, to: string): FlightRoute => {
   const plan = planFlight(from, to, 'keep-left')
@@ -270,18 +275,43 @@ export function verifyRoads(check: Check): void {
         same++
       }
     }
-    const kept = road('eden', 'ironreach')
+    check(same === 72, `roads: the first rules still give the first road (${same}/72 unchanged: three lanes, slips to the right, no levels)`)
+
+    // A journey flies the road of the rules it was booked under, through a save and back.
+    const start = createNewGame()
+    const classic = bookJourney(start, 'ironreach', NOW).state
+    const chill = bookJourney(start, 'ironreach', NOW, 'chill').state
+    let flying = chill
+    for (let ms = 100; ms <= 40_000; ms += 100) flying = syncJourney(flying, NOW + ms, {}).state
+    const reloaded = cleanJourney(JSON.parse(JSON.stringify(flying.journey)), flying)
+    const there = flying.journey!.flight
     check(
-      same === 72 && kept.id === 'eden>ironreach+left' && kept.rules === 'keep-left',
-      `roads: a journey booked under the first rules keeps the first road (${same}/72 unchanged: three lanes, slips to the right, no levels); a keep-left road has its own id (${kept.id})`,
+      journeyRoute(classic.journey!).rules === 'v7' &&
+        journeyRoute(chill.journey!).rules === 'keep-left' &&
+        there.distance > 3000 &&
+        !!reloaded &&
+        journeyRoute(reloaded).rules === 'keep-left' &&
+        JSON.stringify(reloaded.flight) === JSON.stringify(there),
+      `roads: a flight booked under the old rules keeps the first road and one under the new rules a keep-left road, the same after a reload ${Math.round(there.distance)} m along`,
     )
-    // A flight under way is tied to its road by that id, so its progress cannot be read against the other road.
+    // The two roads are the same length on the same timetable, so a flight carried from one to the
+    // other (a build that knows only the first roads, a flight booked before these roads) keeps its place.
+    const kept = road('eden', 'ironreach')
     const v7 = planFlight('eden', 'ironreach')
     const flown = v7.ok ? advanceFlight(v7.route, createFlight(v7.route), 30_000, {}).state : null
-    const wrongRoad = flown ? advanceRoadside(kept, [], flown, createRoadside(), 1000, { control: 'autopilot', wallet: { credits: 0, fuelReserve: 0 } }) : null
+    const carried = flown ? restoreFlight(kept, JSON.parse(JSON.stringify(flown)), v7.ok ? v7.route.length : 0) : null
+    const back = carried && v7.ok ? restoreFlight(v7.route, JSON.parse(JSON.stringify(carried)), kept.length) : null
+    let timetable = 0
+    for (const r of roads) {
+      const first = planFlight(r.fromId, r.toId)
+      if (first.ok && first.route.length === r.length && first.route.scheduledMs === r.scheduledMs && JSON.stringify(first.route.profile) === JSON.stringify(r.profile) && first.route.id === r.id) timetable++
+    }
     check(
-      !!flown && !!wrongRoad && wrongRoad.simulatedMs === 0 && wrongRoad.flight.distance === flown.distance,
-      `roads: a first-rules flight ${Math.round(flown?.distance ?? 0)} m along is left exactly where it is when offered a keep-left road`,
+      !!flown && !!carried && !!back && timetable === 72 &&
+        carried.distance === flown.distance && carried.standardMs === flown.standardMs && carried.elapsedMs === flown.elapsedMs &&
+        back.distance === flown.distance && back.standardMs === flown.standardMs &&
+        laneOpen(kept.road, readFlight(kept, carried).lane, carried.distance),
+      `roads: both roads between a pair keep one length and one timetable (${timetable}/72), so a first-road flight ${Math.round(flown?.distance ?? 0)} m along keeps its place and its time on the keep-left road, and back`,
     )
   }
 
