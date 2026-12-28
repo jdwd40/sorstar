@@ -124,7 +124,7 @@ export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
   const urgent = over > 0 || (manual && warning !== '' && !status.waiting && !status.edge)
   return (
     <div
-      className={`flex h-8 items-center justify-center px-2 text-center text-xs leading-tight sm:h-6 sm:text-sm ${
+      className={`cab-note flex h-8 items-center justify-center px-2 text-center text-xs leading-tight sm:h-6 sm:text-sm ${
         over > 0 ? 'bg-rose-600/90 font-bold text-white' : urgent ? 'font-bold text-amber-300' : 'text-slate-200'
       }`}
     >
@@ -158,14 +158,14 @@ export function AutopilotSwitch({ helm, route, now, paused }: ManualControlsProp
       disabled={!manual && (!mayTakeHelm(route, now, false) || paused)}
       onClick={() => (manual ? helm.giveBack() : helm.take())}
       title={manual && oneKey ? 'Space gives it back' : undefined}
-      className={`${manual ? 'btn-primary' : 'btn-ghost'} flex min-h-12 items-center justify-between gap-2 !px-3 text-sm`}
+      className={`${manual ? 'btn-primary' : 'btn-ghost'} flex min-h-12 flex-wrap items-center justify-center gap-x-2 !px-1 text-sm leading-tight sm:justify-between sm:!px-3`}
     >
       Autopilot
-      <span className="flex items-center gap-1.5">
+      <span className="flex items-center gap-1.5 text-[11px] sm:text-sm">
         {manual ? 'Off' : 'On'}
         <span
           aria-hidden="true"
-          className={`flex h-5 w-9 items-center rounded-full p-0.5 ${
+          className={`cab-switch hidden h-5 w-9 items-center rounded-full p-0.5 sm:flex ${
             manual ? 'justify-start bg-slate-900/60' : 'justify-end bg-cyan-500/80'
           }`}
         >

@@ -198,7 +198,7 @@ export default function Layout({ children }: LayoutProps) {
       <Starfield />
       <div ref={head} className="sticky top-0 z-40">
         <SyncWarnings />
-        <header className="border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md">
+        <header className={`border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md ${game?.journey ? 'flight-head' : ''}`}>
           <div
             className={`mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 ${
               game?.journey ? 'min-h-11 py-1' : 'min-h-14 py-2'
@@ -223,7 +223,7 @@ export default function Layout({ children }: LayoutProps) {
         </header>
       </div>
 
-      <main className={`flex-grow w-full max-w-6xl mx-auto ${game?.journey ? 'px-2 py-2 sm:px-4' : 'px-4 py-6'}`}>{children}</main>
+      <main className={`flex-grow w-full max-w-6xl mx-auto ${game?.journey ? 'flight-main px-2 py-2 sm:px-4' : 'px-4 py-6'}`}>{children}</main>
 
       <footer className="border-t border-slate-800/80 py-4 text-center text-xs text-slate-500">
         Sorstar · a small space trading sim

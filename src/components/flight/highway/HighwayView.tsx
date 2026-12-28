@@ -22,6 +22,9 @@ const TURN: Record<string, [number, number]> = {
   ArrowDown: [0, -0.08],
 }
 
+/** Far enough round after a collision for the ship not to hide the other one. */
+const ASIDE = [0.7, 0.4] as const
+
 /**
  * The 3D view of a flight. Its camera controls stand with the rest of the cab's.
  *
@@ -133,7 +136,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
           // From behind the ship the other one hides everything. The player can still look round.
           looked = true
           road.resetCamera()
-          road.turnView(0.7, 0.4)
+          road.turnView(...ASIDE)
         }
         // The flight's clock stands still after a collision; the time since does not.
         const blink = blinkAt(now.elapsedMs + (crash?.ms ?? 0), still.current)
@@ -185,7 +188,8 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
   // After the scene is made, and again whenever a setting changes.
   useEffect(() => {
     scene.current?.setCamera(camera)
-  }, [camera, route])
+    if (readout.current?.crash) scene.current?.turnView(...ASIDE)
+  }, [camera, route, readout])
   useEffect(() => {
     scene.current?.resetCamera()
   }, [resets])
