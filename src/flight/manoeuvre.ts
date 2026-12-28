@@ -96,6 +96,7 @@ export const CROSSING_YIELD_AFTER_MS = 2_000
 export const PACING_REACH = 200
 export const PACING_EASE = 0.88
 export const PACING_FLOOR = 150
+export const PACING_BESIDE_FLOOR = 120
 /** After this long the ship stops humouring the next lane and gets on with the trip in its own. */
 export const PACING_MAX_MS = 15_000
 /** The longest a ship waits for a gap. Past it, it goes: no trip can be stuck here. */
@@ -402,7 +403,8 @@ function pacing(flight: FlightState, lane: number, neighbours: readonly LaneNeig
   }
   if (!lead) return null
   const beside = lead.distance - flight.distance < roomFor(lead)
-  return Math.max(PACING_FLOOR, beside ? lead.speed * PACING_EASE : lead.speed)
+  // Beside the slowest hauler on the road the floor has to be under its speed, or the two fly level until the exit has gone by.
+  return beside ? Math.max(PACING_BESIDE_FLOOR, lead.speed * PACING_EASE) : Math.max(PACING_FLOOR, lead.speed)
 }
 
 /** Flies a copy of the ship ahead on autopilot and notes where it goes. */
