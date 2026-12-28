@@ -38,7 +38,11 @@ export const DIVERSION_M = 1_500
 /** A ship this close behind and gaining by this much is being made way for. */
 export const YIELD_BEHIND_M = 200
 export const YIELD_CLOSING = 5
-/** Traffic slower than this share of the limit is a queue: the left may run past it. */
+/**
+ * Traffic slower than this share of the limit is a queue: the left may run past
+ * it. A ship that slow is in one, or standing in it, and changing lanes there is
+ * not weaving.
+ */
 export const QUEUE_SHARE = 0.6
 export const FLAT_FINE: Readonly<Record<Exclude<OffenceKind, 'speed'>, number>> = { clearance: 15, weaving: 10, 'passed-left': 10 }
 
@@ -125,6 +129,9 @@ export interface Breach {
   gap?: number
 }
 
+/** Standing or crawling: under the speed at which traffic counts as a queue. */
+const queueing = (now: Pick<Seen, 'speed' | 'speedLimit'>): boolean => now.speed < now.speedLimit * QUEUE_SHARE
+
 export function follow(track: DriveTrack | undefined, now: Seen, road: Road): DriveTrack {
   const fresh = track && now.elapsedMs - (track.seenMs ?? now.elapsedMs) < STALE_MS ? track : undefined
   const before = fresh ?? { lane: now.lane, changes: [], leftAt: null }
@@ -140,7 +147,8 @@ export function follow(track: DriveTrack | undefined, now: Seen, road: Road): Dr
   // Keep-left: the lane id rises towards the slow side, which is the pilot's left.
   return {
     lane: now.lane,
-    changes: now.manual ? [...changes, now.elapsedMs] : [],
+    // A change made in a queue is not one to count: it is forgotten with the rest when the queue moves off.
+    changes: now.manual ? (queueing(now) ? changes : [...changes, now.elapsedMs]) : [],
     leftAt: now.manual && now.lane > before.lane ? now.elapsedMs : before.leftAt,
     seenMs: now.elapsedMs,
   }
@@ -168,7 +176,7 @@ export function breach(route: FlightRoute, track: DriveTrack, now: Seen): Breach
       return { kind: 'passed-left' }
     }
   }
-  if (track.changes.length >= WEAVE_CHANGES && near.some((n) => Math.abs(n.distance - now.distance) < WEAVE_TRAFFIC_M)) {
+  if (!queueing(now) && track.changes.length >= WEAVE_CHANGES && near.some((n) => Math.abs(n.distance - now.distance) < WEAVE_TRAFFIC_M)) {
     return { kind: 'weaving' }
   }
   return null
