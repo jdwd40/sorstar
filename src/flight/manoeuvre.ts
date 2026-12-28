@@ -630,10 +630,11 @@ function judge(
     speedLimit,
     lane,
     lateral,
-    neighbours: watcher ? nearby(input, w.flight, tick) : [],
+    // Also at a lane change, watched or not, to tell whether the pilot was making way.
+    neighbours: watcher || lane !== w.patrol.track?.lane ? nearby(input, w.flight, tick) : [],
     excused: input.excused ?? [],
   }
-  const track = follow(w.patrol.track, seen)
+  const track = follow(w.patrol.track, seen, route.road)
   if (track !== w.patrol.track) w.patrol = { ...w.patrol, track }
   if (!w.manual || w.patrol.offence || w.patrol.cooldownMs > 0) return
   const record = (kind: OffenceKind, observer: Observer, by: string, gap?: number): void => {

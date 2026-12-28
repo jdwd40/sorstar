@@ -117,10 +117,29 @@ export function verifyEnforcement(check: Check): void {
   check(breach(route, still, close)?.kind === 'clearance' && breach(route, still, close)!.gap === 3 && breach(route, still, roomy) === null, 'enforcement: passing 3 m off is too close, a lane apart is not')
   check(breach(route, still, { ...close, neighbours: [haul(slow - 1, 70, 220, 110)] })?.kind === 'clearance' && breach(route, still, { ...close, neighbours: [haul(slow - 1, 90, 220, 110)] }) === null, 'enforcement: a trailer counts as far as it reaches')
   let track: DriveTrack | undefined
-  for (const [i, lane] of [slow, slow - 1, slow, slow - 1].entries()) track = follow(track, seen({ lane, elapsedMs: 40_000 + i * 2_000 }))
+  for (const [i, lane] of [slow, slow - 1, slow, slow - 1].entries()) track = follow(track, seen({ lane, elapsedMs: 40_000 + i * 2_000 }), route.road)
   const busy = seen({ elapsedMs: 46_000, neighbours: [haul(slow - 2, 80, 300)] })
   check(breach(route, track!, busy)?.kind === 'weaving' && breach(route, track!, { ...busy, neighbours: [] }) === null, 'enforcement: three lane changes in traffic is weaving, on an empty road it is not')
-  check(follow(track, seen({ lane: slow - 1, elapsedMs: 80_000 })).changes.length === 0, 'enforcement: and it is forgotten after a while')
+  check(follow(track, seen({ lane: slow - 1, elapsedMs: 80_000 }), route.road).changes.length === 0, 'enforcement: and it is forgotten after a while')
+
+  // Making way, and leaving a lane that ends.
+  const inFast: DriveTrack = { lane: slow - 1, changes: [], leftAt: null, seenMs: 49_900 }
+  const behind = haul(slow - 1, -80, 330)
+  const made = follow(inFast, seen({ neighbours: [behind] }), route.road)
+  check(made.leftAt === null && made.changes.length === 0, 'enforcement: moving left to let a faster ship by is yielding, and counts towards nothing')
+  check(breach(route, made, seen({ neighbours: [haul(slow - 1, -1)] })) === null, 'enforcement: and getting past on the left after it is excused')
+  check(follow(inFast, seen({ neighbours: [haul(slow - 1, -80, 250)] }), route.road).leftAt === 50_000, 'enforcement: moving left with nobody coming up is not')
+  // A road with fewer lanes further on: the fast lane there has to be left.
+  const narrow = ['telos', 'drax', 'straton', 'vorgon', 'korbant', 'aurelia', 'nextera'].map((to) => plan(to).road)
+    .flatMap((road) => road.sections.slice(1).map((next, i) => ({ road, next, wide: road.sections[i] })))
+    .find(({ wide, next }) => next.lanes < wide.lanes)
+  check(narrow !== undefined, 'enforcement: some road here has a lane that ends')
+  if (narrow) {
+    const goes = narrow.road.slow - (narrow.wide.lanes - 1)
+    const leave = seen({ distance: narrow.next.start - 300, lane: goes + 1 })
+    const moved = follow({ lane: goes, changes: [], leftAt: null, seenMs: 49_900 }, leave, narrow.road)
+    check(moved.leftAt === null && moved.changes.length === 0, 'enforcement: leaving a lane that is about to end is a mandatory diversion')
+  }
 
   // Through the flight: out to the left, past a hauler, in front of a patrol.
   const ahead: LaneNeighbour[] = [{ lane: slow - 1, distance: at + 250, speed: 180, length: 60 }]

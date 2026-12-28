@@ -9,7 +9,7 @@
  * Pure: the same road and seed give the same cameras.
  */
 import { hashString } from '../utils/hash'
-import { laneCentre, sectionAt, sightLine } from './road'
+import { laneCentre, laneOpenBetween, sectionAt, sightLine, type Road } from './road'
 import type { FlightRoute } from './route'
 
 export type OffenceKind = 'speed' | 'clearance' | 'weaving' | 'passed-left'
@@ -33,6 +33,11 @@ export const WEAVE_TRAFFIC_M = 150
 const STALE_MS = 2_500
 /** Moving left this recently before getting past is passing on the left on purpose. */
 export const LEFT_MOVE_MS = 20_000
+/** A lane that ends or is shut this soon has to be left: a mandatory diversion. */
+export const DIVERSION_M = 1_500
+/** A ship this close behind and gaining by this much is being made way for. */
+export const YIELD_BEHIND_M = 200
+export const YIELD_CLOSING = 5
 /** Traffic slower than this share of the limit is a queue: the left may run past it. */
 export const QUEUE_SHARE = 0.6
 export const FLAT_FINE: Readonly<Record<Exclude<OffenceKind, 'speed'>, number>> = { clearance: 15, weaving: 10, 'passed-left': 10 }
@@ -120,11 +125,18 @@ export interface Breach {
   gap?: number
 }
 
-export function follow(track: DriveTrack | undefined, now: Seen): DriveTrack {
+export function follow(track: DriveTrack | undefined, now: Seen, road: Road): DriveTrack {
   const fresh = track && now.elapsedMs - (track.seenMs ?? now.elapsedMs) < STALE_MS ? track : undefined
   const before = fresh ?? { lane: now.lane, changes: [], leftAt: null }
   const changes = before.changes.filter((at) => now.elapsedMs - at < WEAVE_WINDOW_MS)
   if (now.lane === before.lane) return { ...before, changes, seenMs: now.elapsedMs }
+  // A change the road or the traffic asked for counts towards nothing: the lane
+  // left behind is about to end or shut, or the pilot moved left out of the way.
+  const diverted = !laneOpenBetween(road, before.lane, now.distance, now.distance + DIVERSION_M)
+  const yielded =
+    now.lane > before.lane &&
+    now.neighbours.some((n) => n.lane === before.lane && n.distance < now.distance && now.distance - n.distance < YIELD_BEHIND_M && n.speed > now.speed + YIELD_CLOSING)
+  if (diverted || yielded) return { lane: now.lane, changes, leftAt: null, seenMs: now.elapsedMs }
   // Keep-left: the lane id rises towards the slow side, which is the pilot's left.
   return {
     lane: now.lane,
