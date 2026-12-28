@@ -90,12 +90,12 @@ export default function InsurancePanel({ game, buyInsurance, cancelInsurance }: 
           </label>
           <ul className="grid gap-2 sm:grid-cols-2">
             {offers.map(({ insurer, offer }) => (
-              <li key={`${insurer.id}-${offer.cover}`} className="space-y-1 rounded-lg border border-indigo-400/20 p-3 text-xs text-slate-300">
+              <li key={`${insurer.id}-${offer.cover}`} className="min-w-0 space-y-1 break-words rounded-lg border border-indigo-400/20 p-3 text-xs text-slate-300 max-[19.9em]:p-[8px]">
                 <p className="text-sm font-semibold text-white">
                   {insurer.name}: {COVER_NAME[offer.cover]}
                 </p>
                 <p>{insurer.blurb}</p>
-                <dl className="num grid grid-cols-2 gap-x-2">
+                <dl className="num grid grid-cols-2 gap-x-2 max-[19.9em]:grid-cols-1">
                   <dt>Every {PERIOD_DAYS} days</dt>
                   <dd className="text-right text-white">{fmtMoney(offer.premium)}</dd>
                   <dt>Excess</dt>
