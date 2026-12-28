@@ -878,7 +878,8 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
         // Its lane has to be there, and a tunnel's dividing wall hides it altogether.
         if (lane >= section.lanes || section.tunnel) continue
         out.push({
-          id: 100_000 * (lane * 2 + pick + 1) + k,
+          // The first roads keep the ids they had; a wider road needs more room than they left.
+          id: road.rules === 'v7' ? 100_000 * (lane * 2 + pick + 1) + k : 3_000_000 + 100_000 * (lane * 2 + pick) + k,
           kind,
           distance,
           lateral: opposingCentre(road, distance, lane),
@@ -894,7 +895,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
     }
   }
   // Traffic on a road that crosses this one, on its own level: over the ship's head or under its keel.
-  for (const crossing of road.crossings) {
+  for (const [nth, crossing] of road.crossings.entries()) {
     if (crossing.distance < from - crossing.width || crossing.distance > to + crossing.width) continue
     for (let lane = 0; lane < crossing.lanes; lane++) {
       const way = lane < crossing.lanes / 2 ? 1 : -1
@@ -906,7 +907,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
       for (let k = first; k <= last; k++) {
         if (roll(traffic.seed, 40 + lane, k) >= chance) continue
         out.push({
-          id: 800_000 + lane * 10_000 + (((k % 10_000) + 10_000) % 10_000),
+          id: 800_000 + 10_000_000 * nth + lane * 10_000 + (((k % 10_000) + 10_000) % 10_000),
           kind,
           distance: along,
           lateral: way * (k * CROSSING_SPACING - v * seconds),
