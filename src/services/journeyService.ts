@@ -12,6 +12,7 @@ import {
   createRoadside,
   isManoeuvreStop,
   planFlight,
+  type RoadRules,
   readFlight,
   readRoadside,
   restoreFlight,
@@ -71,14 +72,19 @@ const MAX_GAME_DAYS = 60
 
 const routes = new Map<string, FlightRoute>()
 
-/** The road a journey is on. Rebuilt from the endpoints, never saved. */
+/**
+ * The road a journey is on. Rebuilt from the endpoints and the rules it was
+ * booked under, never saved: a flight under the old rules keeps the first road
+ * to its dock, and one under the expansion's flies a keep-left road.
+ */
 export function journeyRoute(
-  journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId' | 'rules'>,
+  journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'> & { rules?: Rules },
 ): FlightRoute {
-  const key = `${journey.originPlanetId}>${journey.destinationPlanetId}`
+  const road: RoadRules = journey.rules === 'chill' ? 'keep-left' : 'v7'
+  const key = `${journey.originPlanetId}>${journey.destinationPlanetId}@${road}`
   let route = routes.get(key)
   if (!route) {
-    const plan = planFlight(journey.originPlanetId, journey.destinationPlanetId)
+    const plan = planFlight(journey.originPlanetId, journey.destinationPlanetId, road)
     if (!plan.ok) throw new Error(plan.reason)
     route = plan.route
     routes.set(key, route)
@@ -103,7 +109,7 @@ export function bookJourney(
   const departure = rules === 'chill' ? departMetered(state, destId, fuel) : depart(state, destId)
   if ('error' in departure) return { state, error: departure.error }
   const { from, to, days, cost } = departure
-  const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id })
+  const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules })
   const id = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
   return {
     state: {
@@ -150,7 +156,7 @@ function departMetered(state: GameState, destId: string, choice?: FuelChoice): R
     withFuel(
       { ...s, voyage: { tripId, rules: 'chill' }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
       fuel,
-      journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id }),
+      journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules: 'chill' }),
       0,
     )
   const paid =
@@ -461,7 +467,7 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
       ? saved.id
       : journeyId(origin, destination, departureDay, Math.max(0, (state.stats.tripsMade || 0) - 1))
   const rules = cleanVoyage(state.voyage, id)?.rules
-  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination })
+  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination, rules })
   const { flight, roadside } = restoreRoadside(
     route,
     restoreFlight(route, saved.flight, saved.roadLength),

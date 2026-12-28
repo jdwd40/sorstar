@@ -2,6 +2,7 @@ import { PLANETS } from '../data/gameData'
 import { quoteTripFuel } from '../services/propulsionService'
 import { hashString } from '../utils/hash'
 import { TICK_MS } from './constants'
+import { canStopBetween, heightAt, sectionAt, sightLine } from './road'
 import type { FlightRoute } from './route'
 
 /**
@@ -41,9 +42,12 @@ export const OFFENCE_COOLDOWN_MS = 30_000
 export interface Patrol {
   id: string
   distance: number
-  /** The stretch of road it can see. */
+  /** The stretch of road it can see. It never reaches into a tunnel or onto another level. */
   from: number
   to: number
+  /** The deck it stands beside and its height above the road's datum, on a road that has levels. */
+  level?: number
+  height?: number
 }
 
 export interface Offence {
@@ -96,6 +100,9 @@ export function createPatrolState(): PatrolState {
   return { watches: [], offence: null, offences: 0, cooldownMs: 0, mustComply: false, receipts: [] }
 }
 
+/** How much shoulder a patrol ship takes up, each way from where it stands. */
+const PATROL_BERTH = 150
+
 /**
  * The patrols on one journey. The same seed and road always give the same
  * ones, so there is nothing to save and nothing a reload can reroll. Each sees
@@ -125,12 +132,26 @@ export function placePatrols(route: FlightRoute, seed: number): Patrol[] {
     if (!beat && hashString(`${key}:here`) % 100 >= PATROL_CHANCE_PERCENT) continue
     const along = (hashString(`${key}:where`) % 1000) / 1000
     const { start, length } = beat ?? { start: roomFrom(i), length: room }
-    const distance = start + along * length
+    let distance = start + along * length
+    if (route.rules !== 'v7') {
+      // It needs a hard shoulder to stand on: the nearest place in its stretch that has one.
+      const stands = (d: number): boolean => canStopBetween(route.road, d - PATROL_BERTH, d + PATROL_BERTH)
+      for (let step = 0; step <= 40 && !stands(distance); step++) {
+        const reach = Math.ceil(step / 2) * 250 * (step % 2 ? 1 : -1)
+        const tried = Math.min(start + length, Math.max(start, start + along * length + reach))
+        if (stands(tried)) distance = tried
+      }
+      if (!stands(distance)) continue
+    }
+    const [seenFrom, seenTo] = route.rules === 'v7' ? [0, route.length] : sightLine(route.road, distance)
     patrols.push({
       id: `patrol-${i + 1}`,
       distance,
-      from: Math.max(open.startDistance, distance - PATROL_RANGE),
-      to: Math.min(open.endDistance, distance + PATROL_RANGE),
+      from: Math.max(open.startDistance, seenFrom, distance - PATROL_RANGE),
+      to: Math.min(open.endDistance, seenTo, distance + PATROL_RANGE),
+      ...(route.rules === 'v7'
+        ? {}
+        : { level: sectionAt(route.road, distance).level, height: heightAt(route.road, distance) }),
     })
   }
   return patrols

@@ -55,7 +55,7 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, engageAu
   const fuelOn = (planetId: string) =>
     now.fuel
       ? planTrip({
-          route: journeyRoute({ originPlanetId: to.id, destinationPlanetId: planetId }),
+          route: journeyRoute({ originPlanetId: to.id, destinationPlanetId: planetId, rules: journey.rules }),
           ship: game.ship,
           aboard: Math.max(0, now.fuel.arrival),
           credits: game.credits,

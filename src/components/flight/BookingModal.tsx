@@ -29,7 +29,7 @@ const Hint = ({ children }: { children: ReactNode }) => <span className="text-[1
  * it costs nothing.
  */
 export default function BookingModal({ game, dest, onCancel, onLaunch }: BookingModalProps) {
-  const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id })
+  const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id, rules: rulesNow })
   const trip = tripFuel(game, dest.id)
   // On the new rules the player says how much to take. Until they do, the plan does.
   const [choice, setChoice] = useState<FuelChoice>()

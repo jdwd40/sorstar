@@ -190,7 +190,7 @@ function planFor({ route, ship, aboard, credits }: PlanInput, choice: FuelChoice
 /** The fuel for a trip from where the ship is docked. */
 export const tripPlan = (state: GameState, destId: string, choice?: FuelChoice): TripPlan =>
   planTrip({
-    route: journeyRoute({ originPlanetId: state.planetId, destinationPlanetId: destId }),
+    route: journeyRoute({ originPlanetId: state.planetId, destinationPlanetId: destId, rules: 'chill' }),
     ship: state.ship,
     aboard: tankOf(state.ship),
     credits: state.credits,

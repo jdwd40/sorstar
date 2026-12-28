@@ -40,6 +40,7 @@ import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
+import { verifyRoads } from './verify-roads'
 import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
 import { verifyHold } from './verify-hold'
@@ -2146,6 +2147,7 @@ await verifySound(check)
 
 // Highway traffic and the autopilot that flies through it (src/flight/traffic.ts).
 verifyTraffic(check)
+verifyRoads(check)
 verifyNetwork(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
