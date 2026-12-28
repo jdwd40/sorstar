@@ -195,6 +195,7 @@ export default function GamePage() {
     buyInsurance,
     cancelInsurance,
     applyRemedy,
+    tradeShip,
     acceptContract,
     deliverContract,
     resetGame,
@@ -592,6 +593,7 @@ export default function GamePage() {
               game={game}
               travelUpgrade={(type, toStep) => runAction(() => travelUpgrade(type, toStep), 'upgrade')}
               outfit={(offer) => runAction(() => outfit(offer), 'upgrade')}
+              tradeShip={(offer) => runAction(() => tradeShip(offer), 'upgrade')}
               resetGame={handleNewGame}
             />
           )}

@@ -70,6 +70,7 @@ import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
 import { verifyOutfitting } from './verify-outfitting'
 import { verifyHardship } from './verify-hardship'
+import { verifyShipyard } from './verify-shipyard'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2192,6 +2193,7 @@ verifyOutfitting(check)
 verifyHardship(check)
 verifyGates(check)
 verifyBalance(check)
+verifyShipyard(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)
