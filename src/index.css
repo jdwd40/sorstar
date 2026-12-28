@@ -725,7 +725,7 @@ input[type='number'] {
   }
   .flight-deck-bare {
     --share: 0.64;
-    --rest: 0rem;
+    --rest: 8rem;
   }
   .cab {
     position: relative;
