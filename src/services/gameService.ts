@@ -52,6 +52,9 @@ export function createNewGame(version = GAME_VERSION): GameState {
     pendingEncounter: null,
     journey: null,
     receipts: [],
+    voyage: null,
+    ledger: { entries: [], settled: [], windfall: 0 },
+    debts: [],
     markedPlanetId: null,
     stats: {
       tradingProfit: 0,
@@ -111,13 +114,57 @@ function cargoEquity(state: GameState): number {
   return total
 }
 
-export function netWorth(state: GameState): number {
-  return state.credits + cargoEquity(state) + state.stats.upgradesInvested
+/** Where the money is. The parts add up to `netWorth`. */
+export interface BalanceSheet {
+  /** Credits in hand, whatever they are meant for. */
+  cash: number
+  /** Of those, set aside for services approved on this trip. */
+  reserved: number
+  /** What is free to spend. */
+  available: number
+  /** Goods in the hold, at what they cost. */
+  cargo: number
+  /** The ship and its fittings, at what was paid. */
+  equipment: number
+  debt: number
+  netWorth: number
 }
 
-export function goalProgress(state: GameState): number {
-  return Math.min(1, netWorth(state) / GAME_TARGET_NET_WORTH)
+export function balanceSheet(state: GameState): BalanceSheet {
+  const cash = state.credits
+  const planned = state.voyage?.tripId === state.journey?.id ? (state.voyage?.reserved ?? 0) : 0
+  const reserved = Math.max(0, Math.min(cash, planned))
+  const cargo = cargoEquity(state)
+  const equipment = state.stats.upgradesInvested
+  const debt = state.debts.reduce((sum, d) => sum + d.owed, 0)
+  return {
+    cash,
+    reserved,
+    available: cash - reserved,
+    cargo,
+    equipment,
+    debt,
+    netWorth: cash + cargo + equipment - debt,
+  }
 }
+
+export const netWorth = (state: GameState): number => balanceSheet(state).netWorth
+
+/**
+ * Net worth less whatever was not earned: a claim paid out, a ship sold for
+ * more than it cost. What the goal is measured on.
+ */
+export const earnedWorth = (state: GameState): number => netWorth(state) - Math.max(0, state.ledger.windfall)
+
+export function goalProgress(state: GameState): number {
+  return Math.min(1, Math.max(0, earnedWorth(state) / GAME_TARGET_NET_WORTH))
+}
+
+/**
+ * Whether the save holds something of the expansion's that the player must be
+ * able to reach with the switch off. Claims and policies join this as they land.
+ */
+export const hasOpenBusiness = (state: GameState): boolean => state.debts.length > 0
 
 export interface CarriedGood {
   commodity: Commodity
