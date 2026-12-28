@@ -67,7 +67,7 @@ const SETTLE_MS = 600
  */
 function useFlight(
   journey: Journey,
-  { tick, yieldLane }: Pick<HelmControls, 'tick' | 'yieldLane'>,
+  { tick, yieldLane, seeRoad }: Pick<HelmControls, 'tick' | 'yieldLane' | 'seeRoad'>,
 ): [FlightReadout, RefObject<FlightReadout>, RefObject<TrafficVehicle[]>] {
   const [shown, setShown] = useState(() => readFlight(journeyRoute(journey), journey.flight))
   const live = useRef(shown)
@@ -82,6 +82,8 @@ function useFlight(
     let drawnAt = 0
     const next = (at: number) => {
       frame = requestAnimationFrame(next)
+      // A pilot is kept out of lanes that are shut today, not only those the plan never had.
+      seeRoad(director.traffic?.road)
       const now = tick(director.input(), traffic.current)
       if (!now) return
       live.current = now
@@ -93,7 +95,7 @@ function useFlight(
     }
     frame = requestAnimationFrame(next)
     return () => cancelAnimationFrame(frame)
-  }, [tick, yieldLane, id, seed, originPlanetId, destinationPlanetId, rules])
+  }, [tick, yieldLane, seeRoad, id, seed, originPlanetId, destinationPlanetId, rules])
   return [shown, live, traffic]
 }
 
@@ -311,7 +313,7 @@ export default function FlightDeck({
           <Instrument
             label="Control"
             value={journey.control === 'manual' ? 'Manual' : 'Autopilot'}
-            hint={journey.control === 'manual' ? 'you have the ship' : 'docks by itself'}
+            hint={journey.control === 'manual' ? 'you have the ship' : 'any arrow takes it'}
           />
         </dl>
       )}

@@ -163,7 +163,9 @@ function verifyBusy(check: Check): void {
         if (byHand && !h.helm && !journey.roadside.manoeuvre && canFlyManually(h.road, h.flight.distance)) h.control('manual')
         if (h.helm) {
           h.held = press(NOTHING_HELD, 'KeyW', 'faster')
-          if (n % 40 === 0) h.helm = steerOn(h.helm, 'right', h.road, h.flight.distance)
+          // Where the fast lane is about to end even this pilot moves back in (#50): the lane end is a wall now, not a shove.
+          if (h.pilot?.laneEnds != null) h.helm = steerOn(h.helm, 'left', h.road, h.flight.distance)
+          else if (n % 40 === 0) h.helm = steerOn(h.helm, 'right', h.road, h.flight.distance)
         }
         h.step(100)
         if (h.state.journey?.roadside.manoeuvre?.stage === 'waiting') waited++
