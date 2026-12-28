@@ -48,6 +48,8 @@ Part of the expansion. Ports with a road of 6 light years or more also offer up 
 
 Player guide, settings, switching it on or off and rolling back: [docs/space-highways.md](docs/space-highways.md).
 
+Everything the expansion adds, how to switch it on for everyone and how to roll back: [docs/chill-trader.md](docs/chill-trader.md).
+
 Any trip between two worlds can be a real-time highway flight instead of a jump. It is off by default while it is being tested:
 
 - Open any page with `?highway=on` to switch it on, e.g. `http://localhost:5173/sorstar/?highway=on`. The choice is remembered in that browser (`sorstar.highway` in localStorage).
