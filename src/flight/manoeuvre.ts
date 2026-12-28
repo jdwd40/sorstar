@@ -31,6 +31,7 @@ import {
   type FlightStop,
 } from './progress'
 import { FIRST_ROAD, canStopBetween, laneCentre, outerLane, type Road } from './road'
+import { reachesLane, type VehicleUnit } from './vehicles'
 import { defaultLaneAt, segmentAt, standardMsAtDistance, type FlightRoute, type RouteExit } from './route'
 
 /**
@@ -95,6 +96,7 @@ export const CROSSING_YIELD_AFTER_MS = 2_000
 export const PACING_REACH = 200
 export const PACING_EASE = 0.88
 export const PACING_FLOOR = 150
+export const PACING_BESIDE_FLOOR = 120
 /** After this long the ship stops humouring the next lane and gets on with the trip in its own. */
 export const PACING_MAX_MS = 15_000
 /** The longest a ship waits for a gap. Past it, it goes: no trip can be stuck here. */
@@ -297,6 +299,8 @@ export interface RoadVehicle {
   speed: number
   length: number
   opposing: boolean
+  width?: number
+  units?: readonly VehicleUnit[]
 }
 
 /** Two hulls share a lane while a centre is nearer than this to the lane's. */
@@ -308,12 +312,18 @@ const HULL_REACH = 22
  */
 export function laneNeighbours(vehicles: readonly RoadVehicle[], road: Road = FIRST_ROAD): LaneNeighbour[] {
   const out: LaneNeighbour[] = []
-  for (const { lane, lateral, distance, speed, length, opposing } of vehicles) {
+  for (const vehicle of vehicles) {
+    const { lane, lateral, distance, speed, length, opposing } = vehicle
     if (opposing || lane === null) continue
     const centre = laneCentre(road, lane)
     out.push({ lane, distance, speed, length })
-    const other = lane + Math.sign(lateral - centre) * road.outward
-    if (other !== lane && Math.abs(lateral - laneCentre(road, other)) < HULL_REACH) {
+    // Whichever part is furthest out of line says which other lane it is in: a trailer still following counts.
+    const outOfLine = (vehicle.units ?? []).reduce(
+      (worst, unit) => (Math.abs(unit.lateral - centre) > Math.abs(worst - centre) ? unit.lateral : worst),
+      lateral,
+    )
+    const other = lane + Math.sign(outOfLine - centre) * road.outward
+    if (other !== lane && reachesLane(vehicle, laneCentre(road, other), HULL_REACH)) {
       out.push({ lane: other, distance, speed, length })
     }
   }
@@ -393,7 +403,8 @@ function pacing(flight: FlightState, lane: number, neighbours: readonly LaneNeig
   }
   if (!lead) return null
   const beside = lead.distance - flight.distance < roomFor(lead)
-  return Math.max(PACING_FLOOR, beside ? lead.speed * PACING_EASE : lead.speed)
+  // Beside the slowest hauler on the road the floor has to be under its speed, or the two fly level until the exit has gone by.
+  return beside ? Math.max(PACING_BESIDE_FLOOR, lead.speed * PACING_EASE) : Math.max(PACING_FLOOR, lead.speed)
 }
 
 /** Flies a copy of the ship ahead on autopilot and notes where it goes. */
@@ -908,8 +919,9 @@ export function readRoadside(
 export function askOfTraffic(
   { roadside }: { roadside?: RoadsideReadout },
   lane?: number | null,
-): { yieldLane?: number | null; hullClear?: boolean } {
-  if (!roadside?.owned || roadside.stage === 'to-port') return { yieldLane: lane }
+): { yieldLane?: number | null; hullClear?: boolean; manual?: boolean } {
+  // A lane given here is a pilot's: only a pilot has one to give.
+  if (!roadside?.owned || roadside.stage === 'to-port') return { yieldLane: lane, manual: lane !== undefined }
   return { yieldLane: roadside.yieldLane, hullClear: roadside.hullClear }
 }
 
