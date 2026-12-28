@@ -515,8 +515,9 @@ input[type='number'] {
   .cab-buttons {
     grid-template-columns: 1.5fr 0.9fr 0.9fr 0.9fr 0.8fr 4fr;
   }
+  /* Its own column, whether or not there is a Services button before it. */
   .cab-helm {
-    grid-column: auto;
+    grid-column: 6;
   }
   .cab-sheet {
     width: 21rem;
