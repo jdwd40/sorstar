@@ -1,11 +1,14 @@
-import type { ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { GameState, Planet } from '../../types/game'
 import { COMMODITY_MAP, PLANET_MAP } from '../../data/gameData'
 import { activeContracts, describeContract } from '../../services/contractService'
 import { journeyRoute } from '../../services/journeyService'
+import { tripPlan, type FuelChoice } from '../../services/fuelService'
 import { tripFuel } from '../../services/travelService'
+import { rulesNow } from '../../utils/expansion'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 import Modal from '../Modal'
+import FuelPlan from './FuelPlan'
 import PlanetVisual from '../ui/PlanetVisual'
 import { StatTile } from '../ui/StatusChip'
 import { IconBlocked, IconTravel } from '../ui/Icons'
@@ -14,7 +17,7 @@ interface BookingModalProps {
   game: GameState
   dest: Planet
   onCancel: () => void
-  onLaunch: () => void
+  onLaunch: (fuel?: FuelChoice) => void
 }
 
 /** Small print that has to be read before paying, so brighter than a tile's usual hint. */
@@ -28,8 +31,15 @@ const Hint = ({ children }: { children: ReactNode }) => <span className="text-[1
 export default function BookingModal({ game, dest, onCancel, onLaunch }: BookingModalProps) {
   const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id })
   const trip = tripFuel(game, dest.id)
-  const fuel = trip.cashDue
+  // On the new rules the player says how much to take. Until they do, the plan does.
+  const [choice, setChoice] = useState<FuelChoice>()
+  const plan = useMemo(
+    () => (rulesNow === 'chill' ? tripPlan(game, dest.id, choice) : null),
+    [game, dest.id, choice],
+  )
+  const fuel = plan ? plan.total : trip.cashDue
   const short = Math.max(0, fuel - game.credits)
+  const blocked = short > 0 || Boolean(plan?.refusal)
   const arriveDay = game.day + route.distanceLy
 
   const deliveries = activeContracts(game).map((contract) => {
@@ -67,7 +77,9 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
         />
       </div>
 
-      {trip.fromTank > 0 && (
+      {plan && <FuelPlan plan={plan} port={PLANET_MAP[game.planetId].name} to={dest.name} choose={setChoice} />}
+
+      {!plan && trip.fromTank > 0 && (
         <p className="num mb-4 text-sm text-slate-200">
           The trip burns {fmt(trip.required)} units. {fmt(trip.fromTank)} come from your tank, so you pay for{' '}
           {fmt(trip.toBuy)}. {fmt(trip.storedAfter)} left over.
@@ -112,14 +124,20 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
         </div>
       )}
 
+      {plan?.refusal && short === 0 && (
+        <p id="booking-short" role="alert" className="mb-4 rounded-lg border border-rose-700/50 bg-rose-950/60 p-3 text-sm text-rose-100">
+          {plan.refusal}
+        </p>
+      )}
+
       <div className="flex gap-3">
         <button onClick={onCancel} className="btn-ghost min-h-11 flex-1">
           Cancel
         </button>
         <button
-          onClick={onLaunch}
-          disabled={short > 0}
-          aria-describedby={short > 0 ? 'booking-short' : undefined}
+          onClick={() => onLaunch(plan?.choice)}
+          disabled={blocked}
+          aria-describedby={blocked ? 'booking-short' : undefined}
           className="btn-primary flex min-h-11 flex-1 items-center justify-center gap-2"
         >
           <IconTravel className="h-4 w-4" />

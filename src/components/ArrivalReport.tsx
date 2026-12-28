@@ -5,7 +5,8 @@ import { carriedGoods } from '../services/gameService'
 import { getTradeLeads } from '../services/intelService'
 import { activeContracts } from '../services/contractService'
 import { measured } from '../services/patrolService'
-import { fmt, fmtMoney } from '../utils/format'
+import { fmt, fmtMoney, fmtUnits } from '../utils/format'
+import { rulesNow } from '../utils/expansion'
 import Modal from './Modal'
 import PlanetVisual from './ui/PlanetVisual'
 import { planetStyle } from './ui/planetStyle'
@@ -45,7 +46,7 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
   const dest = PLANET_MAP[info.toId ?? game.planetId]
   const goods = useMemo(() => carriedGoods(game), [game])
   const leads = useMemo(
-    () => (game.ship.navLevel >= 1 ? getTradeLeads(game).slice(0, 3) : []),
+    () => (game.ship.navLevel >= 1 ? getTradeLeads(game, rulesNow).slice(0, 3) : []),
     [game],
   )
   const holdValue = goods.reduce((sum, good) => sum + good.sellsFor, 0)
@@ -88,11 +89,32 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
           value={`${fmt(info.days ?? info.distanceLy ?? 0)} d`}
           hint={`${fmt(info.distanceLy ?? 0)} ly`}
         />
-        <StatTile label="Fuel" value={fmtMoney(info.fuelCost ?? 0)} tone="text-amber-200" />
+        <StatTile label="Fuel" value={fmtMoney(fuel?.metered ? fuel.cashSpent : (info.fuelCost ?? 0))} tone="text-amber-200" />
         <StatTile label="Day" value={fmt(info.arriveDay ?? game.day)} />
       </div>
 
-      {fuel && (fuel.fromTank > 0 || fuel.depotUnits > 0) && (
+      {fuel?.metered && (
+        <dl className="num mb-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm text-slate-200">
+          <dt>In the tank before buying</dt>
+          <dd className="text-right">{fmtUnits(fuel.metered.start)} units</dd>
+          <dt>Bought at the port, {fmtMoney(fuel.paidAtDeparture)}</dt>
+          <dd className="text-right">{fmt(fuel.metered.boughtAtPort)} units</dd>
+          {fuel.depotUnits > 0 && (
+            <>
+              <dt>Bought on the way, {fmtMoney(fuel.depotCost)}</dt>
+              <dd className="text-right">{fmt(fuel.depotUnits)} units</dd>
+            </>
+          )}
+          <dt>
+            Burned{fuel.metered.extra >= 0.1 && `, ${fmtUnits(fuel.metered.extra)} of it for speed`}
+          </dt>
+          <dd className="text-right">{fmtUnits(fuel.used)} units</dd>
+          <dt className="font-semibold text-white">Left in the tank</dt>
+          <dd className="text-right font-semibold text-white">{fmtUnits(fuel.carriedForward)} units</dd>
+        </dl>
+      )}
+
+      {fuel && !fuel.metered && (fuel.fromTank > 0 || fuel.depotUnits > 0) && (
         <dl className="num mb-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm text-slate-200">
           <dt>Fuel used, {fmt(fuel.used)} units at port price</dt>
           <dd className="text-right">{fmtMoney(fuel.usedCost)}</dd>

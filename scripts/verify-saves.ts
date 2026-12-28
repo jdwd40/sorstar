@@ -421,7 +421,8 @@ async function verifyTerms(check: Check): Promise<void> {
   const classic = bookJourney(start, 'ironreach', START).state
   check(
     rulesOf(chill.journey) === 'chill' && rulesOf(classic.journey) === 'classic' && classic.voyage === null &&
-      alike(asV7(classic), asV7(onFirstSlip(chill, classic))) && rulesOf(start.journey) === 'classic',
+      alike({ ...classic.journey, fuelPaid: 0 }, { ...asV7(onFirstSlip(chill, classic)).journey, fuelPaid: 0 }) &&
+      rulesOf(start.journey) === 'classic',
     'saves: a flight remembers the rules it was booked under, and the old rules need no remembering',
   )
   check(

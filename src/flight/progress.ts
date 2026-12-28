@@ -62,6 +62,8 @@ export interface FlightState {
   /** The stop the ship is resting at, if any. */
   holdingStopId: string | null
   docked: boolean
+  /** Metres' worth of fuel burned beyond cruise. Counted on a flight that starts with a number here. */
+  effort?: number
 }
 
 /** What the pilot, the autopilot or the traffic asks for this step. */
@@ -80,6 +82,11 @@ export interface FlightInput {
   paceGain?: number
   /** What the load leaves of acceleration, braking and sliding. Left out, all of it. */
   handling?: Handling
+  /**
+   * How high `effort` may go. Near it the ship eases back to cruise, so what
+   * fuel is left is always enough. Left out, nothing holds the ship back.
+   */
+  effortLimit?: number
   /** An explicit pause. No time passes at all. */
   paused?: boolean
   /** Lets the ship leave the named stop. Naming one stop never clears another. */
@@ -130,8 +137,27 @@ export interface FlightReadout {
   docked: boolean
   /** How the ship handles with the load it has. Left out, as if empty. */
   handling?: Handling
+  /** Metered fuel, on a flight that has it. Filled in as the roadside is. */
+  fuel?: FuelGauge
   /** Patrols and stops. Filled in when the flight is read as part of a journey. */
   roadside?: RoadsideReadout
+}
+
+/** Metered fuel, in units, fractions and all. See `readFuel`. */
+export interface FuelGauge {
+  aboard: number
+  /** To the dock from here, at cruise. */
+  needed: number
+  /** Left on docking, at cruise from here on. */
+  arrival: number
+  slack: number
+  burned: number
+  extra: number
+  range: number
+  capacity: number
+  room: number
+  /** The pilot is held to cruise so that the ship can still reach port. */
+  saving: boolean
 }
 
 /** A ship at the departure berth, about to leave. */
@@ -186,6 +212,13 @@ function wantedPace(input: FlightInput, maxPace: number): number {
   return clamp(input.cruiseSpeed / CRUISE_SPEED, Math.min(MIN_PACE, maxPace), maxPace)
 }
 
+/** Fuel a metre takes at this pace, as a multiple of cruise. Going slower saves nothing. */
+export const burnAt = (pace: number): number => Math.max(1, pace) ** 2
+
+/** Effort still to be spent easing back to cruise from this pace, at worst. */
+const effortToEase = (pace: number, shedPerSecond: number): number =>
+  pace <= 1 ? 0 : (CRUISE_SPEED * (pace * pace - 1) ** 2) / (4 * shedPerSecond)
+
 /** One tick. Mutates the working copy advanceFlight made. */
 function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: FlightEvent[]): void {
   const dt = TICK_MS / 1000
@@ -197,15 +230,23 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   if (input.speedCap !== undefined && Number.isFinite(input.speedCap) && standardSpeed > 0) {
     target = Math.min(target, Math.max(0, input.speedCap) / standardSpeed)
   }
+  const shed = PACE_SHED_PER_SECOND * braking
+  if (input.effortLimit !== undefined && target > 1) {
+    // Allowing for this tick and the next, at the pace it could reach by then.
+    const soon = Math.max(1, s.pace) + 2 * (input.paceGain ?? PACE_GAIN_PER_SECOND) * dt
+    const left = input.effortLimit - (s.effort ?? 0) - 2 * (burnAt(soon) - 1) * soon * CRUISE_SPEED * dt
+    if (left <= effortToEase(soon, shed)) target = 1
+  }
   s.pace =
     s.pace < target
       ? Math.min(target, s.pace + (input.paceGain ?? PACE_GAIN_PER_SECOND) * acceleration * dt)
-      : Math.max(target, s.pace - PACE_SHED_PER_SECOND * braking * dt)
+      : Math.max(target, s.pace - shed * dt)
 
   // The ship moves along the standard profile at `pace` times its rate, so it
   // slows where the profile slows and stops where the profile stops. Flying
   // faster shortens the trip; it cannot carry the ship past the port.
   let stepMs = s.pace * TICK_MS
+  const wasAt = s.distance
   const stop = s.stops.find((candidate) => !candidate.cleared)
   let reached = false
   if (stop) {
@@ -228,6 +269,9 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
     s.standardMs = Math.min(route.scheduledMs, s.standardMs + stepMs)
     s.distance = distanceAtStandardMs(route, s.standardMs)
     s.speed = (stepMs / TICK_MS) * standardSpeedAtMs(route, s.standardMs)
+  }
+  if (s.effort !== undefined) {
+    s.effort += (s.distance - wasAt) * (burnAt(stepMs / TICK_MS) - 1)
   }
 
   const after = segmentAt(route, s.distance)

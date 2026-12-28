@@ -44,10 +44,13 @@ import { verifyRoads } from './verify-roads'
 import { verifyVehicles } from './verify-vehicles'
 import { verifyNetwork } from './verify-network'
 import { verifyHighway } from './verify-highway'
+import { verifyHold } from './verify-hold'
 import { verifyRoadUsers } from './verify-road-users'
+import { verifyRoadDrawing } from './verify-road-drawing'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
+import { verifyMetered } from './verify-metered'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
 import { verifySound } from './verify-sound'
@@ -58,6 +61,7 @@ import { verifyStations } from './verify-stations'
 import { verifyStops } from './verify-stops'
 import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
+import { verifyHangar } from './verify-hangar'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2127,6 +2131,7 @@ verifyHighway(check)
 
 // Other vehicles in the 3D view.
 verifyRoadUsers(check)
+verifyRoadDrawing(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
@@ -2136,6 +2141,7 @@ await verifySaves(check)
 
 // What a load weighs, what that does to the ship, and buying by the step.
 await verifyMass(check)
+verifyMetered(check)
 
 // The same flight with a pilot at the controls.
 verifyManual(check)
@@ -2152,6 +2158,9 @@ verifyNetwork(check)
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)
 
+// Cash and free bays in the header.
+verifyHold(check)
+
 // Patrols, pull-overs and stops: the rules, then the same in the game. The long
 // version of the rules (`npm run verify -- --long`) tries every route and more traffic.
 const long = process.argv.includes('--long')
@@ -2164,6 +2173,7 @@ verifyServices(check)
 await verifyFuelWiring(check)
 await verifyGarage(check)
 verifyView(check)
+verifyHangar(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

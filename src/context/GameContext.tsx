@@ -7,6 +7,7 @@ import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } 
 import { travel as travelService, resolveEncounter as resolveEncounterService, type TravelResult } from '../services/travelService'
 import { describeEncounter } from '../services/encounterService'
 import { rulesNow } from '../utils/expansion'
+import type { FuelChoice } from '../services/fuelService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
 import {
@@ -52,7 +53,7 @@ interface GameContextValue {
    * `tickJourney` every frame and reads the answer. The flight goes on without
    * a view, and across pages.
    */
-  bookJourney: (destId: string) => ActionResult
+  bookJourney: (destId: string, fuel?: FuelChoice) => ActionResult
   tickJourney: (input?: FlightInput, neighbours?: Neighbours) => FlightReadout | null
   setJourneyPaused: (paused: boolean) => ActionResult
   setManualControl: (manual: boolean) => ActionResult
@@ -394,7 +395,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
-  const bookJourney = useCallback((destId: string) => session.bookJourney(destId, rulesNow), [session])
+  const bookJourney = useCallback(
+    (destId: string, fuel?: FuelChoice) => session.bookJourney(destId, rulesNow, fuel),
+    [session],
+  )
   const tickJourney = useCallback(
     (input?: FlightInput, neighbours?: Neighbours) => session.tick(input, neighbours),
     [session],
