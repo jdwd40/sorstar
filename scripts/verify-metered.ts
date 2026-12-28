@@ -3,7 +3,7 @@
  * Run as part of `npm run verify`.
  */
 import { PLANETS } from '../src/data/gameData'
-import type { FlightInput } from '../src/flight'
+import { advanceRoadside, createFlight, createRoadside, type FlightInput } from '../src/flight'
 import {
   DEPOT_SHARE,
   depotPrice,
@@ -193,6 +193,22 @@ function verifySpeed(check: Check): void {
   check(
     still && hidden.arrival !== undefined && hidden.arrival !== null && near(hidden.arrival.fuel!.used, cruise.arrival.fuel!.used),
     'fuel: a paused ship burns nothing, and one flown with the page hidden burns the same as one watched',
+  )
+
+  // Flown straight, without the game around it: the hold on speed is a rule that can be let go of.
+  const road = journeyRoute({ originPlanetId: 'eden', destinationPlanetId: 'telos' })
+  const effortBy = (control: 'manual' | 'autopilot', mayRunDry: boolean) =>
+    advanceRoadside(road, [], { ...createFlight(road), effort: 0 }, createRoadside(), 200_000, {
+      control,
+      pilot: FAST,
+      autopilot: FAST,
+      effortLimit: 1_000,
+      mayRunDry,
+      wallet: { credits: 0, fuelReserve: 0 },
+    }).flight.effort!
+  check(
+    effortBy('manual', false) <= 1_000 && effortBy('manual', true) > 5_000 && effortBy('autopilot', true) <= 1_000,
+    'fuel: a pilot can be let fly the tank dry, and the autopilot never is',
   )
 
   const tight = fly(book(game, 'telos', 'enough'), { byHand: true })

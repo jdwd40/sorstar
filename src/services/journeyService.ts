@@ -60,6 +60,9 @@ import { arrive, cannotLeave, depart, flightReserve, type TravelResult } from '.
  */
 export const MANUAL_GAP_MS = 2_000
 
+/** Whether a pilot may burn what the ship needs to reach port. Not until there is help for a dry tank (#51). */
+const PILOT_MAY_RUN_DRY = false
+
 /** Spare fuel below which a pilot is told the ship is saving it. */
 const SAVING_UNITS = 0.25
 
@@ -318,6 +321,7 @@ export function syncJourney(
     neighbours: watched ? neighbours : undefined,
     handling,
     effortLimit: fuel ? effortLimit(fuel, route, journey.flight.distance) : undefined,
+    mayRunDry: PILOT_MAY_RUN_DRY,
     wallet:
       fuel && gauge
         ? {
@@ -344,7 +348,7 @@ export function syncJourney(
     ship: wornBy(state.ship, load, step.simulatedMs),
   }
   const after = used && readFuel(used, route, state.ship, flight.distance)
-  if (after) readout.fuel = { ...after, saving: byHand && after.slack < SAVING_UNITS }
+  if (after) readout.fuel = { ...after, saving: byHand && !PILOT_MAY_RUN_DRY && after.slack < SAVING_UNITS }
 
   if (step.flight.docked) {
     const to = PLANET_MAP[journey.destinationPlanetId]

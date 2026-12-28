@@ -163,6 +163,8 @@ export interface RoadsideInput {
   handling?: Handling
   /** See `FlightInput.effortLimit`. */
   effortLimit?: number
+  /** Lets a pilot fly past `effortLimit`. The autopilot never does. */
+  mayRunDry?: boolean
   wallet: Wallet
 }
 
@@ -683,7 +685,7 @@ export function advanceRoadside(
         ? { speedCap: input.autopilot?.speedCap }
         : { ...input.autopilot, paused: false }
     ask.handling = handling
-    ask.effortLimit = input.effortLimit
+    ask.effortLimit = w.manual && input.mayRunDry ? undefined : input.effortLimit
     if (!w.manual && ask.cruiseSpeed !== undefined) ask.cruiseSpeed = Math.min(CRUISE_LIMIT, ask.cruiseSpeed)
     if (i > 0 || (ask.releaseStopId !== undefined && isManoeuvreStop(ask.releaseStopId))) ask.releaseStopId = undefined
 

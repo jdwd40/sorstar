@@ -60,7 +60,7 @@ export interface FlightState {
   /** The stop the ship is resting at, if any. */
   holdingStopId: string | null
   docked: boolean
-  /** Metres' worth of fuel burned beyond cruise. Only while it is being metered. */
+  /** Metres' worth of fuel burned beyond cruise. Counted on a flight that starts with a number here. */
   effort?: number
 }
 
@@ -81,8 +81,8 @@ export interface FlightInput {
   /** What the load leaves of acceleration, braking and sliding. Left out, all of it. */
   handling?: Handling
   /**
-   * Meters fuel: how high `effort` may go. Near it the ship eases back to
-   * cruise, so what is left is always enough. Left out, nothing is metered.
+   * How high `effort` may go. Near it the ship eases back to cruise, so what
+   * fuel is left is always enough. Left out, nothing holds the ship back.
    */
   effortLimit?: number
   /** An explicit pause. No time passes at all. */
@@ -265,8 +265,8 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
     s.distance = distanceAtStandardMs(route, s.standardMs)
     s.speed = (stepMs / TICK_MS) * standardSpeedAtMs(route, s.standardMs)
   }
-  if (input.effortLimit !== undefined) {
-    s.effort = (s.effort ?? 0) + (s.distance - wasAt) * (burnAt(stepMs / TICK_MS) - 1)
+  if (s.effort !== undefined) {
+    s.effort += (s.distance - wasAt) * (burnAt(stepMs / TICK_MS) - 1)
   }
 
   const after = segmentAt(route, s.distance)
