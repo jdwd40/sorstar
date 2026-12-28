@@ -22,7 +22,7 @@ import {
   type RoadsideInput,
   type RoadsideState,
 } from '../src/flight'
-import { CAMERA_TOLERANCE, breach, cameraSigns, follow, placeCameras, type DriveTrack, type Seen } from '../src/flight/enforcement'
+import { CAMERA_TOLERANCE, QUEUE_SHARE, breach, cameraSigns, follow, placeCameras, type DriveTrack, type Seen } from '../src/flight/enforcement'
 import { sectionAt } from '../src/flight/road'
 import { patrolLine, roadNotice } from '../src/components/flight/cockpit/safety'
 import { measured } from '../src/services/patrolService'
@@ -125,6 +125,28 @@ export function verifyEnforcement(check: Check): void {
   const busy = seen({ elapsedMs: 46_000, neighbours: [haul(slow - 2, 80, 300)] })
   check(breach(route, track!, busy)?.kind === 'weaving' && breach(route, track!, { ...busy, neighbours: [] }) === null, 'enforcement: three lane changes in traffic is weaving, on an empty road it is not')
   check(follow(track, seen({ lane: slow - 1, elapsedMs: 80_000 }), route.road).changes.length === 0, 'enforcement: and it is forgotten after a while')
+  // Standing or crawling in a queue, changing lanes is not weaving: there is nothing to weave through.
+  const crawl = limit * QUEUE_SHARE - 1
+  const jam = [haul(slow - 1, 60, 0), haul(slow, 70, 0)]
+  let queued: DriveTrack | undefined
+  for (const [i, lane] of [slow, slow - 1, slow, slow - 1].entries()) queued = follow(queued, seen({ lane, speed: 0, elapsedMs: 40_000 + i * 2_000, neighbours: jam }), route.road)
+  let crawled: DriveTrack | undefined
+  for (const [i, lane] of [slow, slow - 1, slow, slow - 1].entries()) crawled = follow(crawled, seen({ lane, speed: crawl, elapsedMs: 40_000 + i * 2_000, neighbours: jam }), route.road)
+  check(
+    breach(route, queued!, seen({ elapsedMs: 46_000, speed: 0, neighbours: jam })) === null &&
+      breach(route, crawled!, seen({ elapsedMs: 46_000, speed: crawl, neighbours: jam })) === null &&
+      // Nor once the queue moves off: what was done while it stood is not held against the pilot.
+      breach(route, queued!, seen({ elapsedMs: 47_000, speed: 300, neighbours: [haul(slow - 2, 80, 300)] })) === null &&
+      // And a ship that weaved at speed and then stands in the queue is not fined standing still.
+      breach(route, track!, seen({ elapsedMs: 46_000, speed: 0, neighbours: jam })) === null,
+    `enforcement: pressing left and right while standing in a queue, or crawling under ${Math.round(QUEUE_SHARE * 100)}% of the limit, is not weaving`,
+  )
+  let brisk: DriveTrack | undefined
+  for (const [i, lane] of [slow, slow - 1, slow, slow - 1].entries()) brisk = follow(brisk, seen({ lane, speed: limit * QUEUE_SHARE, elapsedMs: 40_000 + i * 2_000 }), route.road)
+  check(
+    breach(route, brisk!, seen({ elapsedMs: 46_000, speed: limit * QUEUE_SHARE, neighbours: [haul(slow - 2, 80, 300)] }))?.kind === 'weaving',
+    'enforcement: at that speed or faster it still is',
+  )
 
   // Making way, and leaving a lane that ends.
   const inFast: DriveTrack = { lane: slow - 1, changes: [], leftAt: null, seenMs: 49_900 }
