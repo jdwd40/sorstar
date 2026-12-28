@@ -1,18 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useGame } from '../context/GameContext'
 import Starfield from './Starfield'
 import AuthModal from './AuthModal'
+import HoldStrip from './HoldStrip'
 import { PLANET_MAP } from '../data/gameData'
-import { holdCapacity } from '../services/shipService'
-import { cargoUsed } from '../services/marketService'
-import { fmt, fmtMoney } from '../utils/format'
+import { fmt } from '../utils/format'
 import { useSoundEnabled } from '../utils/useSoundEnabled'
 import PlanetVisual from './ui/PlanetVisual'
 import StatusChip from './ui/StatusChip'
 import {
-  IconCargo,
-  IconCredits,
   IconDay,
   IconMuted,
   IconSound,
@@ -148,51 +145,8 @@ function AccountControl() {
 }
 
 /**
- * Credits, with the last change drifting up off the chip.
- *
- * Every way credits move - a trade, a delivery, upkeep, an encounter, an
- * upgrade - shows here, so the HUD answers "what did that just cost me" without
- * each action needing its own toast.
- */
-function CreditsChip({ credits }: { credits: number }) {
-  const prev = useRef(credits)
-  const [delta, setDelta] = useState<{ id: number; amount: number } | null>(null)
-
-  useEffect(() => {
-    const amount = credits - prev.current
-    prev.current = credits
-    if (amount !== 0) setDelta((d) => ({ id: (d?.id ?? 0) + 1, amount }))
-  }, [credits])
-
-  return (
-    <span className="relative">
-      <StatusChip
-        label="Credits"
-        value={fmtMoney(credits)}
-        tone="text-emerald-300"
-        icon={<IconCredits className="h-3.5 w-3.5" />}
-        labelClassName="hidden md:inline"
-        title={`${fmtMoney(credits)} credits`}
-      />
-      {delta && (
-        <span
-          key={delta.id}
-          className={`credit-float num pointer-events-none absolute right-1 top-full mt-2 whitespace-nowrap text-[11px] font-bold ${
-            delta.amount > 0 ? 'text-emerald-300' : 'text-rose-300'
-          }`}
-          aria-hidden="true"
-        >
-          {delta.amount > 0 ? '+' : '-'}
-          {fmtMoney(Math.abs(delta.amount))}
-        </span>
-      )}
-    </span>
-  )
-}
-
-/**
  * The readouts worth seeing on every screen, in the order they matter while
- * playing: where the ship is, what it is worth, how full it is, and how far in.
+ * playing: where the ship is, how far in, what there is to spend and how much room.
  *
  * This used to be three spans of text that vanished under 640px, so on a phone -
  * the only screen where you would want them - the only way to see your credits
@@ -204,9 +158,6 @@ function HeadHud() {
 
   const planet = PLANET_MAP[game.planetId]
   const bound = game.journey ? PLANET_MAP[game.journey.destinationPlanetId] : undefined
-  const capacity = holdCapacity(game.ship)
-  const used = cargoUsed(game)
-
   return (
     <div className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto">
       <StatusChip
@@ -222,22 +173,7 @@ function HeadHud() {
         labelClassName="hidden md:inline"
         title={`Day ${fmt(game.day)}`}
       />
-      <CreditsChip credits={game.credits} />
-      <StatusChip
-        label="Cargo"
-        value={`${fmt(used)}/${fmt(capacity)}`}
-        meter={capacity > 0 ? used / capacity : 0}
-        meterTone={
-          used >= capacity
-            ? 'from-amber-400 to-rose-400'
-            : used / capacity > 0.75
-              ? 'from-amber-400 to-yellow-300'
-              : 'from-cyan-400 to-indigo-400'
-        }
-        icon={<IconCargo className="h-3.5 w-3.5" />}
-        labelClassName="hidden lg:inline"
-        title={`${fmt(used)} of ${fmt(capacity)} cargo bays used`}
-      />
+      <HoldStrip game={game} />
     </div>
   )
 }

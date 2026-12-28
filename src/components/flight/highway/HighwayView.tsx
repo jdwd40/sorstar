@@ -175,7 +175,7 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
     <button
       onClick={() => change({ camera: mode })}
       aria-pressed={prefs.camera === mode}
-      className={`min-h-10 flex-1 rounded-lg px-2 text-xs font-semibold ${
+      className={`min-h-11 flex-1 rounded-lg px-2 text-xs font-semibold ${
         prefs.camera === mode ? 'bg-indigo-500/40 text-white' : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700/70'
       }`}
     >
@@ -205,14 +205,14 @@ export default function HighwayView({ journey, route, readout, traffic, onFail, 
         {cameraButton('forward', 'Forward')}
         <button
           onClick={() => scene.current?.resetCamera()}
-          className="min-h-10 flex-1 rounded-lg bg-slate-800/70 px-2 text-xs font-semibold text-slate-200 hover:bg-slate-700/70"
+          className="min-h-11 flex-1 rounded-lg bg-slate-800/70 px-2 text-xs font-semibold text-slate-200 hover:bg-slate-700/70"
         >
           Reset view
         </button>
         <button
           onClick={() => change({ calm: !calm })}
           aria-pressed={calm}
-          className={`min-h-10 flex-1 rounded-lg px-2 text-xs font-semibold ${
+          className={`min-h-11 flex-1 rounded-lg px-2 text-xs font-semibold ${
             calm ? 'bg-indigo-500/40 text-white' : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700/70'
           }`}
         >
