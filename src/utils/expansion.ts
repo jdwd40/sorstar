@@ -3,9 +3,9 @@ import type { Rules } from '../types/game'
 /**
  * The switch for the Chill Trader expansion (#36).
  *
- * Off unless a player turns it on with `?expansion=on` on any page; the choice
- * is remembered in this browser until `?expansion=off`. On also means the
- * highway is on.
+ * On unless a player turns it off with `?expansion=off` on any page; the choice
+ * is remembered in this browser until `?expansion=on`. On also means the
+ * highway is on. With no window, as in the scripts, it is off.
  *
  * It decides what is *offered* from now on, and only the interface reads it. A
  * service is handed the rules it should follow, and a flight finishes on the
@@ -19,11 +19,11 @@ function readSwitch(): boolean {
   const asked = new URLSearchParams(window.location?.search ?? '').get('expansion')
   try {
     if (asked === 'on' || asked === 'off') window.localStorage.setItem(EXPANSION_KEY, asked)
-    else return window.localStorage.getItem(EXPANSION_KEY) === 'on'
+    else return window.localStorage.getItem(EXPANSION_KEY) !== 'off'
   } catch {
     // Storage is blocked: the switch lasts as long as the page does.
   }
-  return asked === 'on'
+  return asked !== 'off'
 }
 
 // Read once, on load, before the router drops the query string.

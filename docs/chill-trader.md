@@ -1,17 +1,17 @@
 # Chill Trader: player guide and release notes
 
-The expansion (issue #36) is **off by default**. This page says what it adds, how to turn it on and off, and what still needs checking before it is turned on for everyone.
+The expansion (issue #36) is **on by default**. This page says what it adds, how to turn it on and off, and what still needs checking before the default ships.
 
 ## The switch
 
-- Open any page with `?expansion=on` to switch it on in that browser, and `?expansion=off` to switch it off. It is remembered as `sorstar.expansion` in localStorage.
-- On also switches the space highway on (see [space-highways.md](space-highways.md)).
+- The expansion is on by default. Open any page with `?expansion=off` to switch it off in that browser, and `?expansion=on` to switch it back on. It is remembered as `sorstar.expansion` in localStorage.
+- On also switches the space highway on (see [space-highways.md](space-highways.md)), so `?highway=off` alone no longer turns the highway off. Use `?expansion=off`; a browser that also chose `?highway=on` keeps the highway until `?highway=off`.
 - It decides what is offered from then on. A flight already booked finishes on the rules it was booked under, and a debt, claim or repair already in a save stays reachable with the switch off.
 - Settings for views, sound and controls are listed in [space-highways.md](space-highways.md#settings).
 
 ## What is in it
 
-The cash and cargo strip, the market's cards, terminal and trends, and the 3D hangar are on for everyone already. The rest needs the switch.
+The cash and cargo strip, the market's cards, terminal and trends, and the 3D hangar are on for everyone already. The rest comes with the switch.
 
 | Feature | How to use it |
 | --- | --- |
@@ -61,13 +61,9 @@ These happen only when you fly by hand. The autopilot is never fined and does no
   - **Your emergency reserve:** if one is fitted and not used up. It holds 8 units, which may not be enough to get there.
 - The trip goes on and you still dock on the day you were due. What you cannot pay is billed at port.
 
-## Turning it on for everyone
+## On for everyone
 
-Not to be done until the checks below are accepted by the operator.
-
-1. In `src/utils/expansion.ts`, make `readSwitch` answer on unless the query or the stored value is `off`.
-2. Ship it as its own pull request. A merge to `main` deploys, through the existing workflow.
-3. Browsers that chose `?expansion=off` stay off.
+The default is in `readSwitch`, in `src/utils/expansion.ts`: on unless the query or the stored value is `off`. A merge to `main` deploys, through the existing workflow, so the change that made it the default is not to be merged until the operator has accepted the checks below.
 
 ## Rolling back
 

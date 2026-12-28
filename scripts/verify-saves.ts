@@ -463,11 +463,13 @@ async function verifySwitch(check: Check): Promise<void> {
     return ((await import(`../src/utils/expansion.ts?visit=${n}`)) as { rulesNow: string }).rulesNow
   }
   const seen = []
-  for (const [n, search] of ['', '?expansion=on', '', '?highway=off', '?expansion=off', '', '?expansion=maybe'].entries()) {
+  for (const [n, search] of ['', '?expansion=off', '', '?highway=off', '?expansion=on', '', '?expansion=maybe'].entries()) {
     seen.push(await visit(search, n))
   }
+  // Checks that run after this one assume the expansion is off.
+  items.set('sorstar.expansion', 'off')
   check(
-    same(seen, ['classic', 'chill', 'chill', 'chill', 'classic', 'classic', 'classic']),
-    'saves: the expansion is off until asked for, remembered, and off again on request',
+    same(seen, ['chill', 'classic', 'classic', 'classic', 'chill', 'chill', 'chill']),
+    'saves: the expansion is on until turned off, remembered, and on again on request',
   )
 }

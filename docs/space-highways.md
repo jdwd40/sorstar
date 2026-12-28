@@ -38,7 +38,7 @@ Until you choose a view, a browser without graphics acceleration starts on the s
 
 **For one browser:** open any page with `?highway=on` or `?highway=off`. The choice is remembered and beats the default.
 
-**For everyone:** the default is in `src/components/flight/pilot.ts`, and is **off** today. The branch `issue-16-switch-on` turns it on; `?highway=off` still wins there. To ship it, merge it through a pull request, with the operator's yes (a merge to `main` deploys). To turn the default off again, revert that commit the same way. Browsers that opened `?highway=on` keep it on.
+**For everyone:** the expansion switch (`src/utils/expansion.ts`) is on by default and brings the highway with it; `?expansion=off` turns both off unless that browser also chose `?highway=on`. To turn the default off again, revert that change by pull request.
 
 The switch is read once, when a page loads. A tab that is already open keeps what it had until it is reloaded.
 

@@ -38,7 +38,7 @@ The header shows cash and free bays on every screen, in flight too (`1,200 cr ·
 
 ## Hypergates
 
-Part of the expansion (`?expansion=on`). Two routes also have a commercial gate, both ways: Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), in each case plus 30 cr for every loaded bay. A crossing takes one game day and a few seconds on screen, burns no ship fuel, and is charged once, when you confirm. The booking screen sets it beside the highway: price, fuel, time, arrival day, cash left, deliveries and, with a Navigation Array, events and what your cargo should fetch. The highway still joins every pair of worlds, and with the expansion on it is the ordinary way to travel; the old instant jump is only for the switch off and for encounters already waiting in a save. The list and the tolls are in `src/services/gateService.ts`.
+Part of the expansion, which is on unless a browser has chosen `?expansion=off`. Two routes also have a commercial gate, both ways: Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), in each case plus 30 cr for every loaded bay. A crossing takes one game day and a few seconds on screen, burns no ship fuel, and is charged once, when you confirm. The booking screen sets it beside the highway: price, fuel, time, arrival day, cash left, deliveries and, with a Navigation Array, events and what your cargo should fetch. The highway still joins every pair of worlds, and with the expansion on it is the ordinary way to travel; the old instant jump is only for the switch off and for encounters already waiting in a save. The list and the tolls are in `src/services/gateService.ts`.
 
 ## Long-haul jobs
 
@@ -48,9 +48,9 @@ Part of the expansion. Ports with a road of 6 light years or more also offer up 
 
 Player guide, settings, switching it on or off and rolling back: [docs/space-highways.md](docs/space-highways.md).
 
-Everything the expansion adds, how to switch it on for everyone and how to roll back: [docs/chill-trader.md](docs/chill-trader.md).
+Everything the expansion adds, the switch and how to roll back: [docs/chill-trader.md](docs/chill-trader.md).
 
-Any trip between two worlds can be a real-time highway flight instead of a jump. It is off by default while it is being tested:
+Any trip between two worlds can be a real-time highway flight instead of a jump. It is on as part of the expansion. `?expansion=off` turns the expansion off, and the highway then follows its own switch:
 
 - Open any page with `?highway=on` to switch it on, e.g. `http://localhost:5173/sorstar/?highway=on`. The choice is remembered in that browser (`sorstar.highway` in localStorage).
 - `?highway=off` switches it off again. A flight already under way still finishes.
