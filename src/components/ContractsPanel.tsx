@@ -5,6 +5,9 @@ import { COMMODITY_MAP, MAX_ACTIVE_CONTRACTS, PLANET_MAP } from '../data/gameDat
 import {
   activeContracts,
   availableContracts,
+  isLongHaul,
+  longHaulOffers,
+  longHaulPremium,
   contractRoute,
   describeContract,
   routeFromHere,
@@ -158,6 +161,12 @@ function ContractCard({
 
       <LoadMeter have={aboard} need={contract.quantity} name={commodityName(contract.commodityId)} />
 
+      {isLongHaul(contract) && (
+        <div className="num text-xs text-cyan-200">
+          Long haul: the fee includes {fmtMoney(longHaulPremium(contract))} for the time on the road. One at a time, and not by hypergate.
+        </div>
+      )}
+
       <div className="text-xs italic text-slate-500">“{description}”</div>
 
       {children}
@@ -170,7 +179,7 @@ export default function ContractsPanel({
   acceptContract,
   deliverContract,
 }: ContractsPanelProps) {
-  const offers = availableContracts(game)
+  const offers = [...availableContracts(game), ...(rulesNow === 'chill' ? longHaulOffers(game) : [])]
   const active = activeContracts(game)
   const atCap = active.length >= MAX_ACTIVE_CONTRACTS
 

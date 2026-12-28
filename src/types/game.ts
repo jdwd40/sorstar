@@ -54,6 +54,7 @@ export type Markets = Record<string, Record<CommodityId, MarketListing>>
 export type ShipUpgradeType = 'cargo' | 'engine' | 'nav'
 
 export type EngineMake = 'kestrel' | 'orlov'
+export type HullId = 'starhopper' | 'kite' | 'atlas'
 
 export interface Ship {
   name: string
@@ -88,6 +89,10 @@ export interface Ship {
   reserveUnits?: number
   /** Outfitting jobs done, which keeps their receipts apart. */
   refits?: number
+  /** Which ship this is. Absent means the Starhopper. See `shipyardService`. */
+  hull?: HullId
+  /** What of the hull's price counts towards net worth: never more than was paid. */
+  hullPaid?: number
 }
 
 export interface Cargo {

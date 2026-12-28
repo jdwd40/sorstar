@@ -180,6 +180,7 @@ export default function GamePage() {
     sell,
     waitDay,
     travel,
+    crossGate,
     bookJourney,
     tickJourney,
     driveJourney,
@@ -203,6 +204,7 @@ export default function GamePage() {
     buyInsurance,
     cancelInsurance,
     applyRemedy,
+    tradeShip,
     acceptContract,
     deliverContract,
     resetGame,
@@ -599,6 +601,7 @@ export default function GamePage() {
             <TravelPanel
               game={game}
               travel={(id) => runAction(() => travel(id))}
+              crossGate={(id, quoteId) => runAction(() => crossGate(id, quoteId))}
               bookJourney={launch}
               onArrival={showArrival}
             />
@@ -615,6 +618,7 @@ export default function GamePage() {
               game={game}
               travelUpgrade={(type, toStep) => runAction(() => travelUpgrade(type, toStep), 'upgrade')}
               outfit={(offer) => runAction(() => outfit(offer), 'upgrade')}
+              tradeShip={(offer) => runAction(() => tradeShip(offer), 'upgrade')}
               resetGame={handleNewGame}
             />
           )}

@@ -7,6 +7,8 @@ import { bookJourney, journeyRoute } from '../../services/journeyService'
 import { tripPlan, type FuelChoice } from '../../services/fuelService'
 import { PLANNED_STOP_MS } from '../../services/pumpService'
 import { tripFuel } from '../../services/travelService'
+import { quoteGate } from '../../services/gateService'
+import GateCompare, { type Way } from '../gate/GateCompare'
 import { rulesNow } from '../../utils/expansion'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
 import Modal from '../Modal'
@@ -21,6 +23,8 @@ interface BookingModalProps {
   dest: Planet
   onCancel: () => void
   onLaunch: (fuel?: FuelChoice) => void
+  /** Pays the toll of the quoted hypergate crossing instead. */
+  onGate: (quoteId: string) => void
 }
 
 /** Small print that has to be read before paying, so brighter than a tile's usual hint. */
@@ -40,7 +44,7 @@ function roadAhead(game: GameState, destId: string) {
  * days, fuel, and what the arrival day does to each delivery promised. Closing
  * it costs nothing.
  */
-export default function BookingModal({ game, dest, onCancel, onLaunch }: BookingModalProps) {
+export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }: BookingModalProps) {
   const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id, rules: rulesNow })
   const trip = tripFuel(game, dest.id)
   // On the new rules the player says how much to take. Until they do, the plan does.
@@ -52,8 +56,11 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
   const conditions = useMemo(() => (rulesNow === 'chill' ? roadAhead(game, dest.id) : null), [game, dest.id])
   const fuel = plan ? plan.total : trip.cashDue
   const short = Math.max(0, fuel - game.credits)
-  const blocked = short > 0 || Boolean(plan?.refusal)
-  const arriveDay = game.day + route.distanceLy
+  const gate = rulesNow === 'chill' ? quoteGate(game, dest.id) : null
+  const [way, setWay] = useState<Way>('highway')
+  const byGate = gate && way === 'gate' ? gate : null
+  const blocked = byGate ? Boolean(byGate.refusal) : short > 0 || Boolean(plan?.refusal)
+  const arriveDay = byGate ? byGate.arriveDay : game.day + route.distanceLy
 
   const deliveries = activeContracts(game).map((contract) => {
     const missing = Math.max(0, contract.quantity - (game.cargo[contract.commodityId] ?? 0))
@@ -73,13 +80,26 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
         <PlanetVisual planet={dest} size="lg" label={dest.name} className="mr-3 shrink-0" />
         <div>
           <h2 id="booking-title" className="text-xl font-bold text-white">
-            Fly the highway to {dest.name}?
+            {byGate ? 'Take the hypergate' : 'Fly the highway'} to {dest.name}?
           </h2>
-          <p className="text-sm text-slate-300">Autopilot flies and docks. You can look away at any time.</p>
+          <p className="text-sm text-slate-300">
+            {byGate ? 'A toll, a short crossing, and you are there.' : 'Autopilot flies and docks. You can look away at any time.'}
+          </p>
         </div>
       </div>
 
-      <div className="mb-4 grid grid-cols-3 gap-2">
+      {gate && (
+        <GateCompare
+          game={game}
+          dest={dest}
+          gate={gate}
+          highway={{ cost: fuel, units: plan?.need ?? trip.required, ms: route.scheduledMs + (plan?.stops.length ?? 0) * PLANNED_STOP_MS, arriveDay: game.day + route.distanceLy }}
+          way={way}
+          choose={setWay}
+        />
+      )}
+
+      <div className={gate ? 'hidden' : 'mb-4 grid grid-cols-3 gap-2'}>
         <StatTile label="Flight time" value={fmtClock(route.scheduledMs + (plan?.stops.length ?? 0) * PLANNED_STOP_MS)} hint={<Hint>real minutes</Hint>} />
         <StatTile label="Arrives" value={`Day ${fmt(arriveDay)}`} hint={<Hint>{fmt(route.distanceLy)} days on</Hint>} />
         <StatTile
@@ -90,11 +110,11 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
         />
       </div>
 
-      {conditions && <RoadConditionsLine conditions={conditions} />}
+      {!byGate && conditions && <RoadConditionsLine conditions={conditions} />}
 
-      {plan && <FuelPlan plan={plan} port={PLANET_MAP[game.planetId].name} to={dest.name} choose={setChoice} />}
+      {!byGate && plan && <FuelPlan plan={plan} port={PLANET_MAP[game.planetId].name} to={dest.name} choose={setChoice} />}
 
-      {!plan && trip.fromTank > 0 && (
+      {!byGate && !plan && trip.fromTank > 0 && (
         <p className="num mb-4 text-sm text-slate-200">
           The trip burns {fmt(trip.required)} units. {fmt(trip.fromTank)} come from your tank, so you pay for{' '}
           {fmt(trip.toBuy)}. {fmt(trip.storedAfter)} left over.
@@ -125,7 +145,13 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
         </div>
       )}
 
-      {short > 0 && (
+      {byGate?.refusal && (
+        <p id="booking-short" role="alert" className="mb-4 rounded-lg border border-rose-700/50 bg-rose-950/60 p-3 text-sm text-rose-100">
+          {byGate.refusal}
+        </p>
+      )}
+
+      {!byGate && short > 0 && (
         <div
           id="booking-short"
           role="alert"
@@ -139,7 +165,7 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
         </div>
       )}
 
-      {plan?.refusal && short === 0 && (
+      {!byGate && plan?.refusal && short === 0 && (
         <p id="booking-short" role="alert" className="mb-4 rounded-lg border border-rose-700/50 bg-rose-950/60 p-3 text-sm text-rose-100">
           {plan.refusal}
         </p>
@@ -150,13 +176,13 @@ export default function BookingModal({ game, dest, onCancel, onLaunch }: Booking
           Cancel
         </button>
         <button
-          onClick={() => onLaunch(plan?.choice)}
+          onClick={() => (byGate ? onGate(byGate.id) : onLaunch(plan?.choice))}
           disabled={blocked}
           aria-describedby={blocked ? 'booking-short' : undefined}
           className="btn-primary flex min-h-11 flex-1 items-center justify-center gap-2"
         >
           <IconTravel className="h-4 w-4" />
-          Launch
+          <span className="whitespace-nowrap">{byGate ? `Pay ${fmtMoney(byGate.toll)}` : 'Launch'}</span>
         </button>
       </div>
     </Modal>

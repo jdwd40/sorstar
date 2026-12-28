@@ -28,7 +28,7 @@ import { cleanHardship } from './hardshipService'
 import { cleanRecoveries } from './recoveryService'
 import { cleanPriceHistory } from './priceHistoryService'
 import { RESERVE_CAPACITY } from './outfittingService'
-import { ENGINE_MAKES } from './shipService'
+import { ENGINE_MAKES, HULL_SPECS } from './shipService'
 import { cargoStep, engineStep, withStep } from './shipService'
 import { cleanCondition, cleanRepairs, cleanStrainMs } from './engineConditionService'
 import { cleanReceipts, cleanStoredUnits } from './propulsionService'
@@ -350,6 +350,8 @@ function cleanOutfit(ship: GameState['ship']): Partial<GameState['ship']> {
     ...(ship.navTier === undefined ? {} : { navTier: within(ship.navTier, 2) }),
     ...(ship.shielding === undefined ? {} : { shielding: within(ship.shielding, 2) }),
     ...(ship.reserveUnits === undefined ? {} : { reserveUnits: within(ship.reserveUnits, RESERVE_CAPACITY) }),
+    ...(ship.hull === undefined ? {} : { hull: ship.hull in HULL_SPECS ? ship.hull : undefined }),
+    ...(ship.hullPaid === undefined ? {} : { hullPaid: within(ship.hullPaid, Number.MAX_SAFE_INTEGER) }),
     ...(ship.refits === undefined ? {} : { refits: within(ship.refits, Number.MAX_SAFE_INTEGER) }),
   }
 }
