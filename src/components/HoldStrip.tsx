@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { COMMODITIES, PLANET_MAP } from '../data/gameData'
 import { balanceSheet, cargoSaleValue } from '../services/gameService'
 import { commodityEventScale } from '../services/marketEventService'
+import { loadedShip } from '../services/massService'
 import { cargoUsed, quoteBuy } from '../services/marketService'
 import { TANK_CAPACITY } from '../services/propulsionService'
 import { holdCapacity } from '../services/shipService'
 import type { GameState } from '../types/game'
+import { expansionOn } from '../utils/expansion'
 import { fmt, fmtMoney } from '../utils/format'
 import { holdSummary } from '../utils/hold'
 import { IconCargo, IconCredits } from './ui/Icons'
@@ -91,6 +93,7 @@ export default function HoldStrip({ game }: { game: GameState }) {
     [`Cargo sells for at ${port}`, fmtMoney(cargoSaleValue(game))],
     ['Net worth', fmtMoney(money.netWorth)],
   ]
+  if (expansionOn) details.push(['Loaded mass', `${loadedShip(game).total.toFixed(1)} t`])
   if (money.reserved > 0) details.push(['Cash held for this trip', fmtMoney(money.reserved)])
   if (money.debt > 0) details.push(['Owed', fmtMoney(money.debt)])
 
