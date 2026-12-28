@@ -383,19 +383,291 @@ input[type='number'] {
   animation: credit-float 1.6s ease-out forwards;
 }
 
-/* How tall the picture is. Folding the instruments gives their room to it. */
+/* The cab. It fills the screen under the header, and the windscreen takes a
+   fixed share of that: nothing said on the desk below can move or shrink it.
+   Small viewport units, so a phone's address bar cannot either. */
 .flight-deck {
-  --stage-h: 10rem;
+  --cab-h: max(30rem, calc(100vh - var(--page-head, 3.5rem) - 1rem));
+  --cab-h: max(30rem, calc(100svh - var(--page-head, 3.5rem) - 1rem - env(safe-area-inset-bottom, 0px)));
+  --share: 0.455;
+  --stage-h: calc(var(--cab-h) * var(--share));
+  scroll-margin-top: calc(var(--page-head, 3.5rem) + 0.5rem);
 }
 .flight-deck-bare {
-  --stage-h: 19rem;
+  --share: 0.62;
+}
+.flight-deck-call {
+  --share: 0.34;
+}
+.cab {
+  display: flex;
+  min-height: var(--cab-h);
+  flex-direction: column;
+  border: 1px solid #334155;
+  border-radius: 0.75rem;
+  background: linear-gradient(180deg, #131c2b, #0b1220 60%);
+  box-shadow: 0 18px 40px -26px #000;
+}
+.cab-rail {
+  border-bottom: 1px solid #334155;
+}
+/* The top of the dash: a lip of light where it meets the glass. */
+.cab-desk {
+  flex: 1;
+  padding: 0.25rem 0.375rem;
+}
+.cab-controls {
+  padding: 0 0.375rem 0.375rem;
+}
+.cab-buttons {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+  gap: 0.375rem;
+}
+.cab-helm {
+  grid-column: 1 / -1;
+}
+/* Something needs an answer: the cab keeps to the screen and the desk scrolls
+   inside it, with the way out held at its foot. */
+.flight-deck-call .cab {
+  height: var(--cab-h);
+}
+.flight-deck-call .cab-desk {
+  min-height: 0;
+  overflow-y: auto;
+}
+.flight-deck-call .cab-exit {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+.flight-deck-call .cab-buttons {
+  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+}
+.cab-sheet {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  z-index: 30;
+  margin-bottom: 0.375rem;
+  width: 100%;
+  max-height: 60vh;
+  overflow-y: auto;
+  border: 1px solid #64748b;
+  border-radius: 0.75rem;
+  background: #020617;
+  padding: 0.75rem;
+  box-shadow: 0 18px 40px -10px #000;
+}
+/* A short line of text to tap: the finger's share of it is bigger than the ink. */
+.cockpit-more {
+  position: relative;
+}
+.cockpit-more::after {
+  position: absolute;
+  inset: -1rem -0.25rem -0.875rem;
+  content: '';
+}
+/* Pillars and hood, over the edges of the picture only. */
+.cab-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cab-pillar {
+  position: absolute;
+  inset-block: 0;
+  width: clamp(1rem, 5%, 3.5rem);
+  background: linear-gradient(180deg, #33435a, #1b2536 30% 80%, #131c2b);
+  clip-path: polygon(0 0, 55% 0, 25% 14%, 18% 78%, 100% 100%, 0 100%);
+}
+.cab-pillar-left {
+  left: 0;
+}
+.cab-pillar-right {
+  right: 0;
+  transform: scaleX(-1);
+}
+.cab-hood {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.875rem;
+  background: linear-gradient(180deg, #67e8f9 0 1px, #3b4a61 1px, #131c2b 40%);
+  clip-path: polygon(0 70%, 30% 55%, 36% 0, 64% 0, 70% 55%, 100% 70%, 100% 100%, 0 100%);
+}
+@media (min-height: 800px) {
+  .flight-deck:not(.flight-deck-bare, .flight-deck-call) {
+    --share: 0.49;
+  }
 }
 @media (min-width: 640px) {
-  .flight-deck {
-    --stage-h: 18rem;
+  .flight-deck:not(.flight-deck-bare, .flight-deck-call) {
+    --share: 0.575;
   }
   .flight-deck-bare {
-    --stage-h: min(30rem, 62vh);
+    --share: 0.74;
+  }
+  .flight-deck-call {
+    --share: 0.42;
+  }
+  .cab-buttons {
+    grid-template-columns: 1.5fr 0.9fr 0.9fr 0.9fr 0.8fr 4fr;
+  }
+  .cab-helm {
+    grid-column: auto;
+  }
+  .cab-sheet {
+    width: 21rem;
+  }
+}
+/* Wide and short, as a phone on its side: thumbs at the edges, road between
+   them. `useShortScreen` asks the same question. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .flight-head {
+    display: none;
+  }
+  .flight-main {
+    padding-block: 0.25rem;
+  }
+  .flight-deck {
+    --cab-h: max(18rem, calc(100vh - var(--page-head, 0px) - 0.5rem));
+    --cab-h: max(18rem, calc(100svh - var(--page-head, 0px) - 0.5rem - env(safe-area-inset-bottom, 0px)));
+  }
+  .flight-deck:not(.flight-deck-bare, .flight-deck-call) {
+    --share: 0.55;
+  }
+  .flight-deck-bare {
+    --share: 0.64;
+  }
+  .cab {
+    position: relative;
+    display: grid;
+    grid-template-columns: 3.5rem 3.5rem minmax(0, 1fr) 3.5rem 3.5rem;
+    grid-template-rows: auto 3rem 3rem minmax(0, 1fr) auto auto;
+    column-gap: 0.25rem;
+  }
+  .cab-rail {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  .cab-windscreen {
+    grid-area: 2 / 3 / 5 / 4;
+  }
+  .cab-strip {
+    grid-area: 5 / 3 / 6 / 4;
+  }
+  .cab-desk {
+    grid-area: 6 / 3 / 7 / 4;
+    padding: 0.25rem 0;
+  }
+  .cab-controls,
+  .cab-buttons,
+  .cab-helm {
+    display: contents;
+  }
+  .cab-buttons > :nth-child(1) {
+    grid-area: 2 / 1 / 3 / 3;
+    margin: 0.25rem 0 0 0.25rem;
+  }
+  .cab-buttons > :nth-child(2) {
+    grid-area: 3 / 1 / 4 / 3;
+    margin: 0.25rem 0 0 0.25rem;
+  }
+  .cab-buttons > .cab-camera,
+  .cab-buttons .cab-switch {
+    display: none;
+  }
+  .cab-sheet-root {
+    grid-area: 2 / 4 / 3 / 6;
+    margin: 0.25rem 0.25rem 0 0;
+  }
+  .cab-sheet-root:nth-last-child(2) {
+    grid-area: 3 / 4 / 4 / 6;
+  }
+  .cab-buttons > * > button,
+  .cab-buttons > button {
+    min-height: 2.75rem;
+  }
+  .cab-helm > button {
+    grid-row: 4 / 7;
+    align-self: end;
+    height: min(100% - 0.75rem, 8rem);
+    margin-bottom: 0.25rem;
+  }
+  .cab-helm > :nth-child(1) {
+    grid-column: 1;
+    margin-left: 0.25rem;
+  }
+  .cab-helm > :nth-child(2) {
+    grid-column: 2;
+  }
+  .cab-helm > :nth-child(3) {
+    grid-column: 4;
+  }
+  .cab-helm > :nth-child(4) {
+    grid-column: 5;
+    margin-right: 0.25rem;
+  }
+  .cab-note {
+    grid-area: 4 / 3 / 5 / 4;
+    align-self: end;
+    justify-self: center;
+    z-index: 10;
+    border-radius: 0.375rem;
+    background-color: rgba(2, 6, 23, 0.8);
+  }
+  .cab-note.bg-rose-600\/90 {
+    background-color: #be123c;
+  }
+  .cab-sheet {
+    bottom: 0.25rem;
+    right: 7.5rem;
+    margin: 0;
+    max-height: calc(100% - 0.5rem);
+  }
+  /* Road on the left, the question on the right. */
+  .flight-deck-call {
+    --share: 0.55;
+  }
+  .flight-deck-call .cab {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 5.2fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  .flight-deck-call .cab-windscreen {
+    grid-area: 2 / 1 / 3 / 5;
+  }
+  .flight-deck-call .cab-strip {
+    grid-area: 3 / 1 / 4 / 5;
+  }
+  .flight-deck-call .cab-desk {
+    grid-area: 2 / 5 / 5 / 6;
+  }
+  /* The patrol's own panel is in the strip. */
+  .flight-deck-stopped .cab-strip {
+    grid-area: 2 / 5 / 5 / 6;
+    overflow-y: auto;
+  }
+  .flight-deck-stopped .cab-desk {
+    grid-area: 3 / 1 / 4 / 5;
+  }
+  .flight-deck-call .cab-controls {
+    display: block;
+    grid-area: 4 / 1 / 5 / 5;
+    padding-left: 0.25rem;
+  }
+  .flight-deck-call .cab-buttons {
+    display: grid;
+  }
+  .flight-deck-call .cab-buttons > * {
+    grid-area: auto;
+    margin: 0;
+  }
+  .flight-deck-call .cab-sheet {
+    right: auto;
+    left: 0;
+    bottom: 100%;
+    max-height: 60vh;
   }
 }
 

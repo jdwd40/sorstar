@@ -15,6 +15,7 @@ import { stageScenery } from '../src/components/flight/highway/stages'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
 import {
   LARGEST_HULL,
+  SHOULDER_OFFSET,
   fastLane,
   laneCentre,
   laneOpen,
@@ -115,11 +116,18 @@ export function verifyRoadDrawing(check: Check): void {
     const through: [number, number] = [slip - HALF, slip * lanes + HALF]
     const far = slip * lanes + 15 + 60
     for (const arriving of [true, false]) {
-      const model = buildPort(kit, PLANET_MAP[id], arriving, lanes).model
+      const { model, life } = buildPort(kit, PLANET_MAP[id], arriving, lanes)
       let hits = blocked(model, through, [LOW, 24], 1300, -1300)
       hits += blocked(model, [far + 1, far + 30 * lanes - 1], [5, 30], 1300, -1300)
       hits += blocked(model, [-HALF, HALF], [LOW, HIGH], arriving ? 1300 : 45, arriving ? -45 : -1300)
       if (arriving) hits += blocked(model, [-30 - HALF, -30 + HALF], [LOW, HIGH], 400, -61)
+      // And whatever its cranes and carts are doing.
+      for (let ms = 0; ms < 40_000; ms += 1700) {
+        life.update(ms, false)
+        hits += blocked(life.group, through, [LOW, 24], 1300, -1300)
+        hits += blocked(life.group, [-HALF, HALF], [LOW, HIGH], 1300, -1300)
+        if (arriving) hits += blocked(life.group, [-30 - HALF, -30 + HALF], [LOW, HIGH], 400, -61)
+      }
       port += hits
     }
   }
@@ -205,6 +213,19 @@ export function verifyRoadDrawing(check: Check): void {
     -60,
   )
   check(inside === 0, `road drawing: the largest hull clears the inside of a tunnel (${inside} blocked)`)
+
+  // A ship stopped on the hard shoulder has nothing in front of its screen.
+  const rest = laneCentre(over.road, over.road.slow) - SHOULDER_OFFSET
+  let shoulder = 0
+  let stops = 0
+  for (const route of routes) {
+    const { shape } = createRoadPath(route)
+    // Somewhere straight, with a shoulder, on each.
+    if (route.fromId > route.toId || shape.shoulder(1100) < 12) continue
+    stops++
+    shoulder += blocked(laid(route, 1100), [rest - HALF, rest + HALF], [LOW, HIGH], 100, -100)
+  }
+  check(stops > 5 && shoulder === 0, `road drawing: nothing stands on the hard shoulder where ships are told to stop (${stops} roads, ${shoulder} blocked)`)
 
   const first = planFlight('eden', 'ironreach')
   check(

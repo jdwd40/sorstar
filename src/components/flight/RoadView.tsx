@@ -27,7 +27,7 @@ const KEEP_LEFT_FOLLOW = 0.75
  * so the port arrives when the ship does. Decoration: the instruments say it all
  * in words.
  */
-export default function RoadView({ journey, route, readout, traffic }: Omit<FlightViewProps, 'onFail' | 'look'>) {
+export default function RoadView({ journey, route, readout, traffic }: Pick<FlightViewProps, 'journey' | 'route' | 'readout' | 'traffic'>) {
   const lights = useRef<HTMLDivElement>(null)
   const camera = useRef<HTMLDivElement>(null)
   const road = useRef<HTMLDivElement>(null)

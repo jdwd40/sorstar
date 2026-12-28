@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, type BufferGeometry, type Material } from 'three'
+import { Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, type BufferGeometry, type Material } from 'three'
 import type { FlightReadout, FlightRoute } from '../../../flight'
 import type { Station } from '../../../services/stationService'
 import {
@@ -12,7 +12,7 @@ import {
   type Structure,
   type StructureKind,
 } from '../yard'
-import type { Kit } from './kit'
+import { sequence, type Kit } from './kit'
 import type { RoadPath } from './roadPath'
 import { boardHeight, clearSpot, gantry, signSpots } from './roadWorks'
 import type { Place } from './vehicles'
@@ -27,6 +27,11 @@ import type { Place } from './vehicles'
 const GROUND = -4.2
 const BERTH_DECK = -9
 const CREW = 3
+/** Lamps that change: a strobe down each side of the berth, one over every pump and the light of a welder's torch. */
+const LIVE = 24
+const GREEN = new Color('#6ee7b7')
+const AMBER = new Color('#fbbf24')
+const ARC = new Color('#dbeafe')
 const RANGE = 1600
 
 const NAME: Partial<Record<StructureKind, [text: string, tone: string]>> = {
@@ -45,6 +50,9 @@ export class StationYard {
   readonly parts: YardPart[] = []
   readonly crew = new Group()
   private readonly drones: InstancedMesh[]
+  private readonly live: InstancedMesh
+  private readonly plan: Structure[]
+  private readonly tone = new Color()
   private readonly scratch = new Object3D()
   private readonly lateral: number
   private readonly outward: number
@@ -52,6 +60,7 @@ export class StationYard {
   constructor(private readonly kit: Kit, route: FlightRoute, private readonly station: Station, path?: RoadPath) {
     this.lateral = berthLateral(route)
     this.outward = route.road.outward
+    this.plan = structuresAt(station)
     const signs = approachSigns(route, station)
     this.parts.push({ model: this.build(signs[0]?.price ?? null), distance: station.berthDistance, lateral: this.lateral })
     if (path) {
@@ -79,6 +88,11 @@ export class StationYard {
       this.crew.add(mesh)
       return mesh
     })
+    this.live = kit.own(new InstancedMesh(kit.box, kit.own(new MeshBasicMaterial()), LIVE))
+    this.live.setColorAt(0, GREEN)
+    this.live.count = 0
+    this.live.frustumCulled = false
+    this.crew.add(this.live)
   }
 
   /** x runs right and z back along the road, from a ship resting in the berth. */
@@ -101,6 +115,9 @@ export class StationYard {
     for (const z of [-YARD.along + 20, 0, YARD.along - 20]) {
       kit.add(parts, kit.box, kit.paint('#475569'), [outward * (YARD.out - 2), GROUND + 20, z], [1.4, 40, 1.4])
       kit.add(parts, kit.box, kit.light('#e0f2fe'), [outward * (YARD.out - 7), GROUND + 40, z], [12, 1, 3])
+      // What each mast lights: the ground is paler there.
+      kit.add(parts, kit.box, kit.light('#2f3d57'), [outward * (YARD.out - 22), GROUND + 0.03, z], [40, 0.06, 64])
+      kit.add(parts, kit.box, kit.light('#3b4c6b'), [outward * (YARD.out - 18), GROUND + 0.05, z], [24, 0.06, 38])
     }
     for (const structure of structures) this.raise(parts, structure)
     const model = kit.bake(parts)
@@ -131,6 +148,8 @@ export class StationYard {
     } else if (kind === 'canopy') {
       block('#0f766e')
       box(kit.light('#d1fae5'), [x, GROUND + from - 0.2, z], [width - 6, 0.4, length - 8])
+      box(kit.light('#6ee7b7'), [x, GROUND + to + 0.2, z], [width + 0.6, 0.6, length + 0.6])
+      box(kit.light('#33506a'), [x, GROUND + 0.08, z], [width - 2, 0.06, length - 2])
       for (const side of [-1, 1]) for (const end of [-1, 1]) {
         box(kit.paint('#94a3b8'), [x + side * (width / 2 - 0.8), GROUND + from / 2, z + end * (length / 2 - 2)], [1.2, from, 1.2])
       }
@@ -150,6 +169,10 @@ export class StationYard {
       if (kind === 'garage') {
         box(kit.paint('#0b1220'), [face, GROUND + 10, z], [0.6, 20, length * 0.7])
         box(kit.light('#fde68a'), [face, GROUND + 21, z], [0.8, 1.2, length * 0.7])
+        // Two lit bays inside, a rack between them and hazard paint on the sill.
+        for (const side of [-1, 1]) box(kit.light('#7a5b2a'), [face - outward * 0.2, GROUND + 9, z + side * length * 0.17], [0.6, 15, length * 0.24])
+        box(kit.paint('#94a3b8'), [face - outward * 0.4, GROUND + 7, z], [0.6, 14, 1.4])
+        for (let i = 0; i < 8; i++) box(kit.light(i % 2 ? '#1f2937' : '#fbbf24'), [face - outward * 0.3, GROUND + 0.6, z + ((i + 0.5) / 8 - 0.5) * length * 0.7], [0.8, 1.2, length * 0.0875])
       } else if (kind === 'shop') {
         for (let i = -2; i <= 2; i++) box(kit.light('#fef3c7'), [face, GROUND + 7, z + i * 8.4], [0.6, 7, 6.4])
         for (const side of [-1, 1]) box(kit.light('#fef3c7'), [x + side * 9, GROUND + 7, z + length / 2 + 0.3], [12, 6, 0.6])
@@ -207,7 +230,36 @@ export class StationYard {
     return new Mesh(kit.own(new PlaneGeometry(56, 22.75)), kit.own(new MeshBasicMaterial({ map })))
   }
 
-  update(now: FlightReadout, place: Place): void {
+  /** The lamps that change with the flight's clock. `still` keeps every one of them lit and steady. */
+  private light(elapsedMs: number, still: boolean, place: Place): number {
+    let count = 0
+    const lamp = (out: number, along: number, height: number, [w, h, l]: readonly [number, number, number], tone: Color, share: number) => {
+      if (count >= LIVE) return
+      place(this.scratch, this.station.berthDistance + along, this.lateral + this.outward * out, height)
+      this.scratch.scale.set(w, h, l)
+      this.scratch.updateMatrix()
+      this.live.setMatrixAt(count, this.scratch.matrix)
+      this.live.setColorAt(count++, this.tone.copy(tone).multiplyScalar(share))
+    }
+    // Down both sides of the berth, towards where a ship comes to rest.
+    for (let i = 0; i < 5; i++) {
+      const phase = (((i / 5 - elapsedMs / 1400) % 1) + 1) % 1
+      for (const out of [-18, 14]) lamp(out, -60 + i * 20, BERTH_DECK + 0.9, [1.2, 0.5, 4], GREEN, still ? 0.8 : phase > 0.75 ? 1 : 0.3)
+    }
+    this.plan.forEach(({ kind, out, along, width, to }, i) => {
+      if (kind === 'pump') {
+        const busy = still || Math.floor(elapsedMs / 900 + i * 1.7) % 3 !== 0
+        lamp(out, along, GROUND + to + 0.6, [1.4, 0.9, 1.4], busy ? AMBER : GREEN, 1)
+      } else if (kind === 'garage') {
+        const spark = still ? 0.5 : sequence(Math.floor(elapsedMs / 70) + 11)() > 0.4 && Math.floor(elapsedMs / 3700) % 3 !== 2 ? 1 : 0.15
+        lamp(out - width / 2 - 0.7, along + 7, GROUND + 3, [0.8, 1.2, 1.2], ARC, spark)
+      }
+    })
+    this.scratch.scale.set(1, 1, 1)
+    return count
+  }
+
+  update(now: FlightReadout, place: Place, still = false): void {
     const near = Math.abs(this.station.berthDistance - now.distance) < RANGE
     const spots = near ? crewAt(this.station, now.elapsedMs) : []
     spots.forEach(({ out, along, height }, i) => {
@@ -219,5 +271,8 @@ export class StationYard {
       mesh.count = spots.length
       mesh.instanceMatrix.needsUpdate = true
     }
+    this.live.count = near ? this.light(now.elapsedMs, still, place) : 0
+    this.live.instanceMatrix.needsUpdate = true
+    if (this.live.instanceColor) this.live.instanceColor.needsUpdate = true
   }
 }

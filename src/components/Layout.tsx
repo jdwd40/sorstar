@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useGame } from '../context/GameContext'
 import Starfield from './Starfield'
@@ -154,16 +154,16 @@ function AccountControl() {
  */
 function HeadHud() {
   const { game } = useGame()
-  if (!game) return null
+  // In flight the cab's own rail says all of this.
+  if (!game || game.journey) return null
 
   const planet = PLANET_MAP[game.planetId]
-  const bound = game.journey ? PLANET_MAP[game.journey.destinationPlanetId] : undefined
   return (
     <div className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto">
       <StatusChip
-        label={game.journey ? `To ${bound?.name}` : (planet?.name ?? 'Sector')}
-        value={<PlanetVisual planet={bound ?? planet} size="xs" highlight="current" />}
-        title={game.journey ? 'In flight' : 'Current location'}
+        label={planet?.name ?? 'Sector'}
+        value={<PlanetVisual planet={planet} size="xs" highlight="current" />}
+        title="Current location"
         className="hidden lg:flex"
       />
       <StatusChip
@@ -180,14 +180,30 @@ function HeadHud() {
 
 export default function Layout({ children }: LayoutProps) {
   const { game } = useGame()
+  const head = useRef<HTMLDivElement>(null)
+
+  // How tall the header is, warnings and all, for the cab that fills the screen under it.
+  useLayoutEffect(() => {
+    const bar = head.current
+    if (!bar) return
+    const watcher = new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--page-head', `${bar.offsetHeight}px`)
+    })
+    watcher.observe(bar)
+    return () => watcher.disconnect()
+  }, [])
 
   return (
     <div className="min-h-screen flex flex-col">
       <Starfield />
-      <div className="sticky top-0 z-40">
+      <div ref={head} className="sticky top-0 z-40">
         <SyncWarnings />
-        <header className="border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md">
-          <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-2">
+        <header className={`border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md ${game?.journey ? 'flight-head' : ''}`}>
+          <div
+            className={`mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 ${
+              game?.journey ? 'min-h-11 py-1' : 'min-h-14 py-2'
+            }`}
+          >
             <Link
               to={game ? '/game' : '/'}
               className="flex items-center gap-2 text-indigo-300"
@@ -207,7 +223,7 @@ export default function Layout({ children }: LayoutProps) {
         </header>
       </div>
 
-      <main className="flex-grow w-full max-w-6xl mx-auto px-4 py-6">{children}</main>
+      <main className={`flex-grow w-full max-w-6xl mx-auto ${game?.journey ? 'flight-main px-2 py-2 sm:px-4' : 'px-4 py-6'}`}>{children}</main>
 
       <footer className="border-t border-slate-800/80 py-4 text-center text-xs text-slate-500">
         Sorstar · a small space trading sim

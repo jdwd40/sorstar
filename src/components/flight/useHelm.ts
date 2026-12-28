@@ -306,12 +306,18 @@ export function useHelm(
     }
     window.addEventListener('keydown', onDown, true)
     window.addEventListener('keyup', onUp, true)
+    // A list or a sheet may never pass the key's release on: let go as the keyboard moves into one.
+    const moved = (e: FocusEvent) => {
+      if (typing(e.target)) drop()
+    }
     window.addEventListener('blur', drop)
+    document.addEventListener('focusin', moved)
     document.addEventListener('visibilitychange', drop)
     return () => {
       window.removeEventListener('keydown', onDown, true)
       window.removeEventListener('keyup', onUp, true)
       window.removeEventListener('blur', drop)
+      document.removeEventListener('focusin', moved)
       document.removeEventListener('visibilitychange', drop)
     }
   }, [down, up, canTake])

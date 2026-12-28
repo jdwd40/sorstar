@@ -8,8 +8,10 @@ import { tint } from './kit'
  * the size the flight model says that part is. Nose to -z.
  *
  * Each is welded into four layers: `hull` and `stripe` take the owner's two
- * colours, `fixed` keeps its own and `lamp` is lit. So any carrier's vehicle of
- * one design is the same few draw calls.
+ * colours, `fixed` keeps its own and `lamp` is lit. `near` holds what can only
+ * be made out close by - seams, ribs, hinges, couplings - in the same layers.
+ * It is laid over the shape and never replaces any of it, so nothing changes
+ * its outline as it comes nearer.
  */
 export type Layer = 'hull' | 'stripe' | 'fixed' | 'lamp'
 export const LAYERS: readonly Layer[] = ['hull', 'stripe', 'fixed', 'lamp']
@@ -20,10 +22,24 @@ export interface NamePanel {
   stern: { y: number; height: number; width: number }
 }
 
+/** A lamp or an engine on the stern: its middle, measured like the panels, and its size. */
+export interface SternPart {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export interface UnitShape {
   size: UnitSize
   layers: Partial<Record<Layer, BufferGeometry>>
+  near: Partial<Record<Layer, BufferGeometry>>
   panel: NamePanel
+  /** Where the brake lamps light up: a cluster at each side, then the bar between them. */
+  brakes: readonly SternPart[]
+  /** The engines, if this part has any, and the colour they burn. */
+  jets: readonly SternPart[]
+  burn: string
 }
 
 /** The underside of everything on the road, in metres from the ship's own line. The road itself is at -4.2. */
@@ -34,7 +50,10 @@ const STEEL = '#64748b'
 const GLASS = '#0b1b33'
 const WINDOW = '#fef3c7'
 const HEAD = '#f8fafc'
-const TAIL = '#b91c1c'
+/** A tail lamp when nobody is braking. The brakes are drawn over it, and are far brighter. */
+const TAIL = '#a11616'
+const WIDTH_LAMP = '#f59e0b'
+const SOOT = '#0b1120'
 /** Each builder's engines burn their own colour: a maker's mark that shows from behind. */
 const EXHAUST: Record<string, string> = {
   Pell: '#7dd3fc',
@@ -52,6 +71,12 @@ type At = [x: number, y: number, z: number]
 /** Collects parts. Heights are measured up from the keel. */
 class Builder {
   private readonly pieces: Record<Layer, BufferGeometry[]> = { hull: [], stripe: [], fixed: [], lamp: [] }
+  private fine: Builder | null = null
+
+  /** For what is only drawn close by. */
+  get near(): Builder {
+    return (this.fine ??= new Builder())
+  }
 
   private put(layer: Layer, geometry: BufferGeometry, [x, y, z]: At, color: string): void {
     const piece = geometry.index ? geometry.toNonIndexed() : geometry
@@ -81,6 +106,20 @@ class Builder {
     return this
   }
 
+  /** A cabin: a box whose top is drawn in to `top` of its width, and by `front` and `back` metres at its ends. */
+  cabin(layer: Layer, at: At, [w, h, l]: [number, number, number], [top, front, back]: [number, number, number], color = '#ffffff'): this {
+    const geometry = new BoxGeometry(w, h, l)
+    const points = geometry.getAttribute('position')
+    for (let i = 0; i < points.count; i++) {
+      if (points.getY(i) < 0) continue
+      points.setX(i, points.getX(i) * top)
+      points.setZ(i, points.getZ(i) + (points.getZ(i) < 0 ? front : -back))
+    }
+    geometry.computeVertexNormals()
+    this.put(layer, geometry, [at[0], at[1] + h / 2, at[2]], color)
+    return this
+  }
+
   /** A round tank lying along the road, `at` being its middle. */
   tube(layer: Layer, at: At, radius: number, length: number, color = '#ffffff', tall = radius): this {
     const geometry = new CylinderGeometry(1, 1, length, 14).rotateX(Math.PI / 2).scale(radius, tall, 1)
@@ -99,7 +138,8 @@ class Builder {
     return this
   }
 
-  build(size: UnitSize, panel: NamePanel): UnitShape {
+  /** Everything collected so far, welded together layer by layer. */
+  weld(): UnitShape['layers'] {
     const layers: UnitShape['layers'] = {}
     for (const layer of LAYERS) {
       const pieces = this.pieces[layer]
@@ -108,16 +148,126 @@ class Builder {
       pieces.forEach((piece) => piece.dispose())
       if (merged) layers[layer] = merged
     }
-    return { size, layers, panel }
+    return layers
   }
 }
 
-/** Tail lamps and engines across a stern. */
-function stern(b: Builder, { width: w, height: h, length: l }: UnitSize, maker: string | null): void {
-  const lamp = Math.min(2, w * 0.14)
-  for (const x of [-1, 1]) {
-    b.box('lamp', [x * (w / 2 - lamp / 2 - 0.2), h * 0.22, l / 2 - 0.08], [lamp, Math.max(0.6, h * 0.08), 0.3], TAIL)
-    if (maker) b.box('lamp', [x * w * 0.18, h * 0.08, l / 2 - 0.08], [w * 0.2, h * 0.11, 0.3], EXHAUST[maker] ?? '#67e8f9')
+/** What stands on a stern, by the kind of vehicle. Heavy ones are framed and stacked; light ones have one low bar of lamps. */
+type Stern = 'heavy' | 'light' | 'coach'
+
+interface SternPlan {
+  lamps: SternPart[]
+  jets: SternPart[]
+}
+
+/** Tail lamps, brakes and engines across a stern. `y` here is up from the keel. */
+function sternPlan(kind: Stern, { width: w, height: h }: UnitSize, engines: boolean): SternPlan {
+  if (kind === 'light') {
+    // One low bar with its ends brighter: nothing heavy looks like it.
+    const lamp = { y: h * 0.4, width: w * 0.24, height: Math.max(0.5, h * 0.11) }
+    return {
+      lamps: [
+        { x: -w * 0.34, ...lamp },
+        { x: w * 0.34, ...lamp },
+        { x: 0, y: h * 0.4, width: w * 0.44, height: Math.max(0.24, h * 0.05) },
+      ],
+      jets: engines ? [-1, 1].map((side) => ({ x: side * w * 0.2, y: h * 0.17, width: w * 0.2, height: h * 0.11 })) : [],
+    }
+  }
+  const post = w * 0.13
+  const x = w / 2 - post / 2 - 0.1
+  const y = kind === 'heavy' ? h * 0.25 : h * 0.3
+  return {
+    lamps: [
+      { x: -x, y, width: post, height: h * 0.1 },
+      { x, y, width: post, height: h * 0.1 },
+      { x: 0, y, width: w * 0.52, height: Math.max(0.4, h * 0.035) },
+    ],
+    jets: engines
+      ? kind === 'heavy'
+        ? [-1, 1].map((side) => ({ x: side * x * 0.98, y: h * 0.13, width: post * 1.05, height: h * 0.09 }))
+        : [{ x: 0, y: h * 0.13, width: w * 0.5, height: h * 0.1 }]
+      : [],
+  }
+}
+
+/** The part of a stern that tells one kind of vehicle from another, at any distance; and what fills it in close by. */
+function stern(b: Builder, kind: Stern, size: UnitSize, plan: SternPlan, tone: string, top: number): void {
+  const { width: w, height: h, length: l } = size
+  const back = l / 2
+  const { near } = b
+  for (const { x, y, width, height } of plan.lamps) {
+    b.box('lamp', [x, y - height / 2, back - 0.09], [width, height, 0.24], TAIL)
+    // A dark surround, so that a lamp stands out from a red hull as well as a black one.
+    b.box('fixed', [x, y - height / 2 - 0.16, back - 0.16], [width + 0.3, height + 0.32, 0.22], SOOT)
+  }
+  for (const { x, y, width, height } of plan.jets) {
+    b.box('fixed', [x, y - height / 2 - 0.2, back - 0.18], [width + 0.4, height + 0.4, 0.3], SOOT)
+    near.box('fixed', [x, y + height / 2 + 0.2, back - 0.05], [width + 0.5, 0.18, 0.3], STEEL)
+  }
+  if (kind === 'light') {
+    // A plate, a lip under the lamps and a line round the boot.
+    near.box('fixed', [0, h * 0.24, back - 0.03], [w * 0.22, h * 0.09, 0.12], '#cbd5e1')
+    near.box('fixed', [0, h * 0.06, back - 0.1], [w * 0.8, h * 0.05, 0.4], SOOT)
+    near.box('hull', [0, h * 0.5, back - 0.12], [w * 0.8, h * 0.025, 0.2], '#8b8b8b')
+    return
+  }
+  const post = w * 0.13
+  const x = w / 2 - post / 2 - 0.1
+  // Its engine posts, either side of the doors, and the bumper across the foot of them.
+  if (kind === 'heavy') {
+    for (const side of [-1, 1]) b.box('fixed', [side * x, h * 0.06, back - 0.3], [post, h * 0.52, 0.44], SOOT)
+    b.box('fixed', [0, h * 0.05, back - 0.3], [w * 0.98, h * 0.045, 0.5], STEEL)
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) near.box('fixed', [side * x, h * (0.35 + i * 0.045), back - 0.07], [post * 0.76, h * 0.016, 0.16], '#7c8ba1')
+      // What a trailer hangs on, lit a little in its maker's colour.
+      if (plan.jets.length === 0) near.box('lamp', [side * x, h * 0.12, back - 0.05], [post * 0.7, h * 0.035, 0.14], tone)
+      near.box('fixed', [side * w * 0.36, 0, back - 0.5], [w * 0.16, h * 0.06, 0.16], SOOT)
+    }
+    // Red and white along the bumper, as on anything long.
+    for (let i = 0; i < 8; i++) {
+      near.box('fixed', [(i - 3.5) * w * 0.085, h * 0.055, back - 0.02], [w * 0.085, h * 0.034, 0.1], i % 2 ? '#e2e8f0' : '#dc2626')
+    }
+    near.box('fixed', [0, h * 0.13, back - 0.04], [w * 0.16, h * 0.05, 0.1], '#cbd5e1')
+  } else {
+    // Louvres over a coach's engine.
+    for (let i = 0; i < 4; i++) near.box('fixed', [0, h * (0.2 + i * 0.022), back - 0.02], [w * 0.5, h * 0.01, 0.1], '#7c8ba1')
+  }
+  // Width lamps along the top edge.
+  for (const side of [-0.42, -0.08, 0, 0.08, 0.42]) near.box('lamp', [side * w, h * (top - 0.05), back - 0.62], [w * 0.05, h * 0.022, 0.56], WIDTH_LAMP)
+}
+
+/** Pressed ribs on the wall across the back between two heights, with hinges and a pair of locking bars. */
+function doors(b: Builder, { width: w, height: h }: UnitSize, back: number, from: number, to: number, leaves: number): void {
+  const wide = w * 0.72
+  const tall = h * (to - from)
+  const leaf = wide / leaves
+  for (let i = 0; i < leaves; i++) {
+    const x = (i - (leaves - 1) / 2) * leaf
+    for (let k = -1.5; k <= 1.5; k++) b.near.box('hull', [x + k * leaf * 0.2, h * from + tall * 0.05, back + 0.05], [leaf * 0.07, tall * 0.9, 0.12], '#7a7a7a')
+    for (const side of [-1, 1]) {
+      b.near.box('fixed', [x + side * leaf * 0.47, h * from, back + 0.08], [leaf * 0.05, tall, 0.18], '#0f172a')
+      b.near.box('fixed', [x + side * leaf * 0.4, h * from + tall * 0.12, back + 0.12], [leaf * 0.035, tall * 0.76, 0.16], '#cbd5e1')
+    }
+  }
+  for (const y of [from, to]) b.near.box('fixed', [0, h * y - 0.12, back + 0.08], [wide + 0.5, 0.26, 0.22], '#0f172a')
+}
+
+/** Upright ribs down both sides, in the hull's own colour a shade darker, and small lamps along the sill. */
+function ribs(b: Builder, { width: w, height: h }: UnitSize, from: number, to: number, [low, high]: [number, number], step: number, layer: Layer = 'hull', tone = '#808080'): void {
+  const count = Math.max(1, Math.round((to - from) / step))
+  for (let i = 0; i < count; i++) {
+    const z = from + ((i + 0.5) / count) * (to - from)
+    for (const side of [-1, 1]) b.near.box(layer, [side * (w / 2 + 0.01), h * low, z], [0.12, h * (high - low), step * 0.16], tone)
+  }
+  sill(b, w, h, from, to)
+}
+
+const sill = (b: Builder, w: number, h: number, from: number, to: number): void => {
+  const lamps = Math.max(1, Math.round((to - from) / 14))
+  for (let i = 0; i < lamps; i++) {
+    const z = from + ((i + 0.5) / lamps) * (to - from)
+    for (const side of [-1, 1]) b.near.box('lamp', [side * (w / 2 + 0.02), h * 0.17, z], [0.16, 0.36, 0.9], WIDTH_LAMP)
   }
 }
 
@@ -133,6 +283,13 @@ function cab(b: Builder, size: UnitSize, long: number, tall = 0.9): number {
   b.box('fixed', [0, h * (tall - 0.36), z - long * 0.36], [w * 0.8, h * 0.2, long * 0.29], GLASS)
   b.box('stripe', [0, h * 0.24, z + long * 0.12], [w * 0.95, h * 0.1, long * 0.7])
   headlamps(b, size)
+  // Steps, a grille, a deflector over the screen and the lamps on it.
+  for (const side of [-1, 1]) {
+    b.near.box('fixed', [side * w * 0.47, h * 0.13, z + long * 0.3], [0.5, h * 0.05, long * 0.3], STEEL)
+    b.near.box('fixed', [side * w * 0.45, h * (tall - 0.34), z + long * 0.06], [0.24, h * 0.16, long * 0.22], GLASS)
+    b.near.box('lamp', [side * w * 0.3, h * tall - 0.1, z + long * 0.2], [w * 0.06, 0.24, 0.5], WIDTH_LAMP)
+  }
+  for (let i = 0; i < 4; i++) b.near.box('fixed', [0, h * (0.2 + i * 0.035), -l / 2 + 0.06], [w * 0.34, h * 0.014, 0.16], STEEL)
   return -l / 2 + long + 1
 }
 
@@ -141,8 +298,15 @@ const chassis = (b: Builder, { width: w, height: h, length: l }: UnitSize): void
 }
 
 /** The bar a trailer is drawn by, reaching to the part ahead. */
-const drawbar = (b: Builder, { length: l }: UnitSize, hitch: number): void => {
-  b.box('fixed', [0, 1.2, -l / 2 - hitch / 2], [1.4, 1, hitch + 0.6], STEEL)
+const drawbar = (b: Builder, { width: w, length: l }: UnitSize, hitch: number): void => {
+  const front = -l / 2
+  b.box('fixed', [0, 1.2, front - hitch / 2], [1.4, 1, hitch + 0.6], STEEL)
+  // The arms that swing with it, the plate it turns on, and the lines across the gap.
+  for (const side of [-1, 1]) {
+    b.near.box('fixed', [side * 1.5, 1.3, front - hitch * 0.24], [0.5, 0.7, hitch * 0.56], '#94a3b8')
+    b.near.box('fixed', [side * w * 0.18, 4.4, front - hitch / 2], [0.3, 0.3, hitch + 0.2], side < 0 ? '#dc2626' : '#2563eb')
+  }
+  b.near.box('fixed', [0, 0.9, front - 0.2], [w * 0.36, 1.7, 0.5], DARK)
 }
 
 const sidePanel = (size: UnitSize, y: number, height: number, z = 0, length = size.length * 0.6): NamePanel => ({
@@ -154,25 +318,48 @@ type Design = (b: Builder, size: UnitSize) => NamePanel
 
 /** A trailer body, or the load of a rigid truck between two points along it. */
 const loads = {
-  ore(b: Builder, { width: w, height: h }: UnitSize, from: number, to: number, bays: number): void {
+  ore(b: Builder, size: UnitSize, from: number, to: number, bays: number): void {
+    const { width: w, height: h } = size
     const bay = (to - from) / bays
     for (let i = 0; i < bays; i++) {
       const z = from + bay * (i + 0.5)
       b.box('hull', [0, h * 0.16, z], [w, h * 0.62, bay - 1.2])
       b.box('stripe', [0, h * 0.68, z], [w, h * 0.08, bay - 1.1])
       b.ball('fixed', [0, h * 0.76, z], h * 0.24, i % 2 ? '#7c4a2d' : '#8f6b4f', bay * 0.38)
+      ribs(b, size, z - bay / 2 + 1, z + bay / 2 - 1, [0.17, 0.68], bay / 5)
     }
+    // A tailgate: a frame, three posts and a chute.
+    const back = to - 0.6
+    for (const x of [-0.27, 0, 0.27]) b.near.box('hull', [x * w, h * 0.18, back + 0.06], [w * 0.035, h * 0.48, 0.2], '#777777')
+    b.near.box('hull', [0, h * 0.42, back + 0.04], [w * 0.7, h * 0.03, 0.16], '#777777')
+    b.near.box('fixed', [0, h * 0.2, back + 0.1], [w * 0.24, h * 0.12, 0.24], '#0f172a')
   },
-  containers(b: Builder, { width: w, height: h }: UnitSize, from: number, to: number, bays: number): void {
+  containers(b: Builder, size: UnitSize, from: number, to: number, bays: number): void {
+    const { width: w, height: h } = size
     const bay = (to - from) / bays
     const paint = ['#0e7490', '#b45309', '#475569', '#4d7c0f']
     for (let i = 0; i < bays; i++) {
       const z = from + bay * (i + 0.5)
       b.box(i === 0 ? 'hull' : 'fixed', [0, h * 0.16, z], [w, h * 0.42, bay - 0.8], paint[i % 4])
       b.box(i === 0 ? 'fixed' : 'hull', [0, h * 0.59, z], [w, h * 0.41, bay - 0.8], paint[(i + 2) % 4])
+      for (const [low, high] of [[0.18, 0.55], [0.62, 0.97]] as const) {
+        for (let k = 0; k < 6; k++) {
+          for (const side of [-1, 1]) {
+            b.near.box('fixed', [side * (w / 2 + 0.01), h * low, z + ((k + 0.5) / 6 - 0.5) * (bay - 1.6)], [0.1, h * (high - low), 0.34], '#1e293b')
+          }
+        }
+      }
     }
+    sill(b, w, h, from, to)
+    // Two boxes, one on the other, each with its own pair of doors.
+    doors(b, size, to - 0.4, 0.2, 0.56, 2)
+    doors(b, size, to - 0.4, 0.61, 0.98, 2)
   },
-  box(b: Builder, { width: w, height: h }: UnitSize, from: number, to: number): void {
+  box(b: Builder, size: UnitSize, from: number, to: number): void {
+    const { width: w, height: h } = size
+    doors(b, size, to, 0.2, 0.93, 3)
+    ribs(b, size, from + 1, to - 1, [0.32, 0.97], 6)
+    b.near.box('fixed', [0, h * 0.975, (from + to) / 2], [w * 0.98, h * 0.02, to - from - 0.6], '#cbd5e1')
     b.box('hull', [0, h * 0.14, (from + to) / 2], [w, h * 0.86, to - from])
     b.box('stripe', [0, h * 0.2, (from + to) / 2], [w + 0.16, h * 0.1, to - from - 1])
   },
@@ -184,7 +371,18 @@ const loads = {
       b.tube('hull', [0, h * 0.58, z], w / 2, bay - 3, '#ffffff', r)
       b.tube('stripe', [0, h * 0.58, z], w / 2 + 0.06, 1.8, '#ffffff', r + 0.06)
       b.tube('fixed', [0, h * 0.58, z], w * 0.4, bay - 1, STEEL, r * 0.8)
+      for (const at of [-0.36, 0.36]) b.near.tube('fixed', [0, h * 0.58, z + at * (bay - 3)], w / 2 + 0.05, 0.5, '#94a3b8', r + 0.05)
     }
+    sill(b, w, h, from, to)
+    // The end of a tank is a ring of bolts, a ladder and a valve chest.
+    const back = to - 0.5
+    b.near.tube('fixed', [0, h * 0.58, back + 0.05], w * 0.33, 0.16, '#334155', r * 0.66)
+    b.near.tube('fixed', [0, h * 0.58, back + 0.1], w * 0.3, 0.16, '#94a3b8', r * 0.6)
+    for (const x of [-0.05, 0.05]) b.near.box('fixed', [x * w, h * 0.2, back + 0.2], [0.24, h * 0.76, 0.2], '#e2e8f0')
+    for (let i = 0; i < 6; i++) b.near.box('fixed', [0, h * (0.26 + i * 0.12), back + 0.2], [w * 0.1, 0.2, 0.2], '#e2e8f0')
+    b.near.box('fixed', [w * 0.26, h * 0.2, back + 0.14], [w * 0.16, h * 0.14, 0.3], '#475569')
+    // A warning diamond, square on.
+    b.near.box('fixed', [-w * 0.26, h * 0.22, back + 0.16], [w * 0.11, h * 0.1, 0.12], '#fde047')
   },
 } as const
 
@@ -229,21 +427,40 @@ const bus =
       b.box('lamp', [0, h * 0.56, l * 0.08 + ((i + 0.5) / panes - 0.5) * long], [w + 0.1, h * 0.15, (long / panes) * 0.66], WINDOW)
     }
     b.box('stripe', [0, h * 0.4, l * 0.08], [w + 0.08, h * 0.08, long])
+    // A lit window across the back, over the engine.
+    b.box('fixed', [0, h * 0.52, l / 2 - 0.12], [w * 0.7, h * 0.24, 0.3], GLASS)
+    for (const x of [-1, 0, 1]) b.box('lamp', [x * w * 0.22, h * 0.55, l / 2 - 0.03], [w * 0.19, h * 0.17, 0.24], WINDOW)
+    for (const x of [-1, 1]) {
+      for (const z of [-0.24, 0.2]) b.near.box('fixed', [x * (w / 2 + 0.03), h * 0.12, z * l], [0.12, h * 0.6, 1.4], SOOT)
+    }
+    sill(b, w, h, -l * 0.3, l * 0.44)
     if (!round) headlamps(b, size)
-    return sidePanel(size, 0.24, 0.18, l * 0.08, long * 0.8)
+    return { ...sidePanel(size, 0.24, 0.18, l * 0.08, long * 0.8), stern: { y: h * 0.84 + KEEL, height: h * 0.12, width: w * (round ? 0.5 : 0.7) } }
   }
 
-/** Car-sized: a low body, a cabin and a tail. `sharp` is how far its nose is drawn in. */
+/** Car-sized: a low wide body and a cabin drawn in at the top, with glass at the back. `sharp` is how far its nose is drawn in. */
 const car =
   (sharp: number, cabin: number, fins: boolean): Design =>
   (b, size) => {
     const { width: w, height: h, length: l } = size
-    b.box('hull', [0, 0, -l * 0.26], [w * 0.86, h * 0.56, l * 0.48], '#ffffff', sharp)
-    b.box('hull', [0, 0, l * 0.23], [w * 0.86, h * 0.56, l * 0.5])
-    b.box('fixed', [0, h * 0.5, l * 0.08], [w * 0.64, h * (fins ? 0.34 : 0.46), l * cabin], GLASS, 0.72)
-    b.box('stripe', [0, h * 0.12, l * 0.2], [w, h * 0.16, l * 0.34])
-    if (fins) for (const x of [-1, 1]) b.box('stripe', [x * w * 0.4, h * 0.5, l * 0.38], [w * 0.05, h * 0.5, l * 0.2])
-    else b.box('hull', [0, h * 0.9, l * 0.12], [w * 0.5, h * 0.1, l * cabin * 0.6])
+    b.box('fixed', [0, 0, l * 0.04], [w * 0.8, h * 0.14, l * 0.84], SOOT)
+    b.box('hull', [0, h * 0.08, -l * 0.26], [w * 0.92, h * 0.46, l * 0.48], '#ffffff', sharp)
+    b.box('hull', [0, h * 0.08, l * 0.23], [w * 0.92, h * 0.46, l * 0.5])
+    const long = l * (cabin + 0.16)
+    const tall = h * (fins ? 0.36 : 0.46)
+    b.cabin('fixed', [0, h * 0.53, l * 0.1], [w * 0.8, tall, long], [0.72, long * 0.34, long * 0.26], GLASS)
+    b.box('hull', [0, h * 0.53 + tall - h * 0.05, l * 0.1 + long * 0.04], [w * 0.58, h * 0.06, long * 0.42])
+    b.box('stripe', [0, h * 0.14, l * 0.2], [w, h * 0.13, l * 0.34])
+    if (fins) {
+      for (const x of [-1, 1]) b.box('stripe', [x * w * 0.41, h * 0.5, l * 0.38], [w * 0.05, h * 0.42, l * 0.18])
+      b.box('stripe', [0, h * 0.86, l * 0.41], [w * 0.86, h * 0.07, l * 0.1])
+    }
+    // Pillars, a shut line for the doors and handles.
+    for (const x of [-1, 1]) {
+      b.near.box('fixed', [x * w * 0.461, h * 0.2, l * 0.02], [0.08, h * 0.32, 0.12], SOOT)
+      b.near.box('fixed', [x * w * 0.463, h * 0.44, l * 0.1], [0.1, h * 0.04, l * 0.06], '#cbd5e1')
+      b.near.box('lamp', [x * w * 0.47, h * 0.3, -l * 0.3], [0.12, h * 0.05, l * 0.05], WIDTH_LAMP)
+    }
     headlamps(b, size)
     return sidePanel(size, 0.34, 0.2, l * 0.2, l * 0.4)
   }
@@ -267,13 +484,21 @@ const DESIGNS: Record<VehicleModelId, Design> = {
   coupe: car(0.5, 0.36, true),
   shuttle: (b, size) => {
     const { width: w, height: h, length: l } = size
-    b.box('hull', [0, 0, l * 0.1], [w, h * 0.92, l * 0.78])
-    b.box('hull', [0, 0, -l * 0.39], [w, h * 0.92, l * 0.2], '#ffffff', 0.72)
-    b.box('fixed', [0, h * 0.5, -l * 0.36], [w * 0.82, h * 0.28, l * 0.14], GLASS)
-    for (const z of [-0.12, 0.1, 0.32]) b.box('lamp', [0, h * 0.52, z * l], [w + 0.08, h * 0.2, l * 0.14], WINDOW)
-    b.box('stripe', [0, h * 0.92, l * 0.12], [w * 0.6, h * 0.08, l * 0.5])
+    // A people carrier: a car's shoulders, with a tall glazed cabin on them.
+    b.box('fixed', [0, 0, l * 0.04], [w * 0.8, h * 0.12, l * 0.86], SOOT)
+    b.box('hull', [0, h * 0.07, l * 0.12], [w, h * 0.45, l * 0.75])
+    b.box('hull', [0, h * 0.07, -l * 0.37], [w, h * 0.45, l * 0.25], '#ffffff', 0.72)
+    b.cabin('fixed', [0, h * 0.52, l * 0.08], [w * 0.92, h * 0.4, l * 0.8], [0.8, l * 0.2, l * 0.07], GLASS)
+    b.box('hull', [0, h * 0.91, l * 0.13], [w * 0.74, h * 0.06, l * 0.52])
+    for (const z of [-0.1, 0.1, 0.3]) b.box('lamp', [0, h * 0.58, z * l], [w * 0.92, h * 0.14, l * 0.13], WINDOW)
+    b.box('stripe', [0, h * 0.3, l * 0.12], [w + 0.1, h * 0.09, l * 0.7])
+    for (const x of [-1, 1]) {
+      b.near.box('fixed', [x * w * 0.501, h * 0.1, l * 0.02], [0.08, h * 0.4, 0.14], SOOT)
+      b.near.box('fixed', [x * w * 0.501, h * 0.1, l * 0.22], [0.08, h * 0.4, 0.14], SOOT)
+      b.near.box('fixed', [x * w * 0.42, h * 0.94, l * 0.13], [0.2, h * 0.04, l * 0.44], '#cbd5e1')
+    }
     headlamps(b, size)
-    return sidePanel(size, 0.26, 0.22, l * 0.1, l * 0.6)
+    return { ...sidePanel(size, 0.2, 0.14, l * 0.12, l * 0.5), stern: { y: h * 0.62 + KEEL, height: h * 0.16, width: w * 0.5 } }
   },
   courier: (b, size) => {
     const { width: w, height: h, length: l } = size
@@ -282,6 +507,10 @@ const DESIGNS: Record<VehicleModelId, Design> = {
     b.box('stripe', [0, h * 0.3, l * 0.28], [w, h * 0.08, l * 0.3])
     b.box('stripe', [0, h * 0.7, l * 0.36], [w * 0.05, h * 0.3, l * 0.2])
     b.box('fixed', [0, h * 0.56, -l * 0.2], [w * 0.3, h * 0.22, l * 0.14], GLASS)
+    for (const x of [-1, 1]) {
+      b.box('fixed', [x * w * 0.4, h * 0.2, l * 0.4], [w * 0.14, h * 0.28, l * 0.2], SOOT)
+      b.near.box('lamp', [x * w * 0.49, h * 0.32, l * 0.2], [0.2, 0.3, 0.8], WIDTH_LAMP)
+    }
     return sidePanel(size, 0.52, 0.24, l * 0.16, l * 0.5)
   },
   'patrol-cruiser': car(0.55, 0.34, true),
@@ -291,6 +520,15 @@ const DESIGNS: Record<VehicleModelId, Design> = {
     b.box('hull', [0, 0, -l * 0.38], [w, h * 0.86, l * 0.24], '#ffffff', 0.72)
     b.box('fixed', [0, h * 0.46, -l * 0.36], [w * 0.84, h * 0.26, l * 0.18], GLASS)
     b.box('stripe', [0, h * 0.16, l * 0.12], [w + 0.1, h * 0.14, l * 0.74])
+    // A pair of doors with a window in each.
+    for (const x of [-1, 1]) b.box('fixed', [x * w * 0.2, h * 0.76, l / 2 - 0.03], [w * 0.3, h * 0.14, 0.14], GLASS)
+    b.near.box('fixed', [0, h * 0.12, l / 2 + 0.01], [0.14, h * 0.82, 0.12], SOOT)
+    for (const x of [-1, 1]) {
+      b.near.box('fixed', [x * w * 0.46, h * 0.12, l / 2 + 0.01], [0.14, h * 0.82, 0.12], SOOT)
+      b.near.box('fixed', [x * w * 0.05, h * 0.44, l / 2 + 0.03], [0.16, h * 0.08, 0.2], '#cbd5e1')
+      b.near.box('fixed', [x * w * 0.501, h * 0.32, -l * 0.18], [0.08, h * 0.6, 0.14], SOOT)
+      b.near.box('fixed', [x * w * 0.501, h * 0.32, l * 0.06], [0.08, h * 0.6, 0.14], SOOT)
+    }
     headlamps(b, size)
     return sidePanel(size, 0.6, 0.28, l * 0.14, l * 0.64)
   },
@@ -381,6 +619,13 @@ const DESIGNS: Record<VehicleModelId, Design> = {
   'pilot-boat': car(0.6, 0.5, false),
 }
 
+const LIGHT: ReadonlySet<VehicleModelId> = new Set(['runabout', 'coupe', 'shuttle', 'courier', 'patrol-cruiser', 'van', 'yacht', 'pilot-boat'])
+/** How high the back of it is, as a share of its height, for those that are not built up to the top there. */
+const LOW_BACK: Partial<Record<VehicleModelId, number>> = {
+  flatbed: 0.3, 'rescue-tender': 0.8, 'bulk-carrier': 0.76, tanker: 0.2, 'oversize-load': 0.3, 'maintenance-rig': 0.48, 'armoured-transport': 0.8, tug: 0.6,
+}
+const COACHES: ReadonlySet<VehicleModelId> = new Set(['liner', 'coach', 'commuter-bus'])
+
 /** One part of a design: 0 is what drives it, 1 and on what it pulls. Trailers of one design are all alike. */
 export function buildUnit(id: VehicleModelId, trailer: boolean): UnitShape {
   const { body, trailers, hitch, cargo, maker } = VEHICLE_MODELS[id]
@@ -398,6 +643,12 @@ export function buildUnit(id: VehicleModelId, trailer: boolean): UnitShape {
   } else {
     panel = DESIGNS[id](b, size)
   }
-  stern(b, size, trailer ? null : maker)
-  return b.build(size, panel)
+  const kind: Stern = LIGHT.has(id) ? 'light' : COACHES.has(id) ? 'coach' : 'heavy'
+  const plan = sternPlan(kind, size, !trailer)
+  const burn = EXHAUST[maker] ?? '#67e8f9'
+  // A tractor has a low deck behind its cab, and an ore wagon is heaped in the middle.
+  const top = trailer ? (cargo === 'ore' ? 0.76 : cargo === 'gas' ? 0.2 : 1) : trailers.length > 0 ? 0.44 : (LOW_BACK[id] ?? 1)
+  stern(b, kind, size, plan, burn, top)
+  const up = (part: SternPart): SternPart => ({ ...part, y: part.y + KEEL })
+  return { size, layers: b.weld(), near: b.near.weld(), panel, brakes: plan.lamps.map(up), jets: plan.jets.map(up), burn }
 }

@@ -10,17 +10,21 @@ import {
   createRoadside,
   laneCentre,
   planFlight,
+  readFlight,
+  readRoadside,
   restoreRoadside,
   standardMsAtDistance,
   type Camera,
   type FlightState,
   type LaneNeighbour,
   type Patrol,
+  type RoadEvent,
   type RoadsideInput,
   type RoadsideState,
 } from '../src/flight'
 import { CAMERA_TOLERANCE, breach, cameraSigns, follow, placeCameras, type DriveTrack, type Seen } from '../src/flight/enforcement'
 import { sectionAt } from '../src/flight/road'
+import { patrolLine, roadNotice } from '../src/components/flight/cockpit/safety'
 import { measured } from '../src/services/patrolService'
 
 type Check = (cond: boolean, label: string) => void
@@ -154,6 +158,48 @@ export function verifyEnforcement(check: Check): void {
   check(unseen.roadside.patrol.offence === null && unseen.roadside.patrol.offences === 0, 'enforcement: with nobody to see it, it is not an offence')
 
   check(measured({ speed: 345, speedLimit: 300 }) === '345 m/s in a 300 m/s limit' && measured({ speed: 280, speedLimit: 300, kind: 'clearance', gap: 3 }).includes('3 m of room'), 'enforcement: the receipt says what was recorded')
+
+  verifySafetyStrip(check)
+}
+
+/** What the safety strip (#92) says as the road is replayed past a patrol, a camera and a radar. */
+function verifySafetyStrip(check: Check): void {
+  const read = (flight: FlightState, patrols: readonly Patrol[], roadside = createRoadside()) => ({
+    ...readFlight(route, flight),
+    roadside: readRoadside(route, patrols, flight, roadside),
+  })
+  const beat = watcher(at - 400, at + 400)
+  const signs = cameraSigns([camera(), camera('radar')])
+  const see = (distance: number, patrols: readonly Patrol[] = [beat], cameras = signs) => patrolLine(read(shipAt(distance, 250), patrols), cameras)
+
+  const coming = see(at - 1200)
+  const nearer = see(at - 800)
+  check(coming.state === 'ahead' && coming.text === 'Patrol ahead · 1.2 km' && nearer.text === 'Patrol ahead · 800 m' && coming.said === nearer.said, 'safety strip: a patrol in sight counts down, and is said once')
+  check(see(at - 200).state === 'watching' && see(at - 200).text === 'Patrol watching', 'safety strip: within its stretch it is watching')
+  check(coming.camera === 'Camera 1.2 km' && see(at - 200).camera === 'Camera 200 m', 'safety strip: a signed camera shows beside the patrol')
+  const alone = see(at - 800, [])
+  check(alone.state === 'quiet' && alone.camera === 'Camera 800 m' && /camera/i.test(alone.said), 'safety strip: a camera with no patrol')
+  const radar = see(at - 800, [], cameraSigns([camera('radar')]))
+  check(radar.state === 'quiet' && radar.text === 'No patrol in sight' && radar.camera === null && radar.said === '', 'safety strip: a hidden radar is not given away')
+  const past = see(at + 500)
+  check(past.state === 'quiet' && past.camera === null && past.said === '', 'safety strip: nothing stays up once both are behind')
+
+  const grace = fly(shipAt(at - 300, 345), createRoadside(), 1_000, [watcher()])
+  check((read(grace.flight, [watcher()], grace.roadside).roadside.warning?.remainingMs ?? 0) > 0, 'safety strip: speeding in sight of a patrol gets its grace period first')
+  const stopped = fly(shipAt(at - 300, 345), createRoadside(), 6_000, [watcher()])
+  const held = read(stopped.flight, [watcher()], stopped.roadside).roadside
+  check(held.owner === 'patrol' && held.owned && held.offence !== null, 'safety strip: then it is pulled over')
+  const out = fly(stopped.flight, stopped.roadside, 120_000, [watcher()], {}, false)
+  const clear = read(out.flight, [watcher()], out.roadside)
+  check(clear.roadside.owner === null && clear.roadside.warning === null && fines(out.roadside).length === 1, 'safety strip: back on the road, one fine and no stale warning')
+
+  const sign = route.signs.find((s) => s.kind === 'limit')!
+  const change = roadNotice(route, read(shipAt(sign.distance + 1, 250), []), [], null)
+  check(change?.kind === 'limit' && /^Limit (drops|rises) to /.test(change.text), 'safety strip: a change of limit is announced from its sign')
+  const jam: RoadEvent = { id: 'jam', kind: 'closure', label: 'Road works', start: sign.distance + 500, end: sign.distance + 900, warnAt: sign.distance - 100, shut: [1, 0], clearsAtMs: null, delayS: 0 }
+  const shut = roadNotice(route, read(shipAt(sign.distance + 1, 250), []), [jam], 'take-stop')
+  check(shut?.kind === 'hazard' && shut.text.startsWith('Move right: left lane closed'), 'safety strip: something in the way outranks fuel and the limit')
+  check(roadNotice(route, read(shipAt(sign.distance + 1, 250), []), [], 'take-stop')?.kind === 'fuel', 'safety strip: then fuel, before the limit')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

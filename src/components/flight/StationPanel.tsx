@@ -22,6 +22,8 @@ interface StationPanelProps {
   requestStop: (exitId: string) => void
   cancelStop: () => void
   leaveStop: () => void
+  /** A second copy, on the dash: the first one does the talking. */
+  quiet?: boolean
   /** What is for sale at one counter of the berth. */
   counter: (service: StationService, stopId: string) => ReactNode
 }
@@ -110,7 +112,7 @@ function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProp
               </section>
             ))}
           </div>
-          <button onClick={leaveStop} className="btn-primary min-h-11 w-full">
+          <button onClick={leaveStop} className="cab-exit btn-primary min-h-11 w-full">
             Leave, no charge
           </button>
           <p className="text-xs text-slate-300">
@@ -184,9 +186,11 @@ export default function StationPanel(props: StationPanelProps) {
 
   return (
     <div>
-      <p role="status" className="sr-only">
-        {said}
-      </p>
+      {!props.quiet && (
+        <p role="status" className="sr-only">
+          {said}
+        </p>
+      )}
       <section
         aria-label="Service stop"
         className={`flex min-h-[6rem] flex-col justify-between gap-1 rounded-lg border px-3 py-2 text-sm ${

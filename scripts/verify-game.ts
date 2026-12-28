@@ -42,6 +42,7 @@ import { verifyFlight } from './verify-flight'
 import { verifyTraffic } from './verify-traffic'
 import { verifyRoads } from './verify-roads'
 import { verifyAutopilot } from './verify-autopilot'
+import { verifyInstruments } from './verify-instruments'
 import { verifyConditions } from './verify-conditions'
 import { verifyVehicles } from './verify-vehicles'
 import { verifyNetwork } from './verify-network'
@@ -82,6 +83,7 @@ import { verifyCameraDrawing } from './verify-camera-drawing'
 import { verifyOutfitting } from './verify-outfitting'
 import { verifyHardship } from './verify-hardship'
 import { verifyShipyard } from './verify-shipyard'
+import { verifyCockpitFlight } from './verify-cockpit-flight'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2179,6 +2181,7 @@ verifyRoads(check)
 verifyVehicles(check)
 verifyConditions(check)
 verifyAutopilot(check)
+await verifyInstruments(check)
 verifyNetwork(check)
 
 // Collisions: contact, whose fault, and the record that holds the flight.
@@ -2220,6 +2223,7 @@ verifyGates(check)
 verifyBalance(check)
 verifyRunningCosts(check)
 verifyShipyard(check)
+await verifyCockpitFlight(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

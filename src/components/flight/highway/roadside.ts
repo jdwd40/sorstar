@@ -167,7 +167,8 @@ export class Roadside {
     this.group.add(model)
   }
 
-  update(now: FlightReadout, camera: Vector3, place: Place): void {
+  /** `still` is for whoever asked for less movement: nothing flashes. */
+  update(now: FlightReadout, camera: Vector3, place: Place, still = false): void {
     for (const { model, distance, lateral } of this.spots) {
       model.visible = Math.abs(distance - now.distance) < RANGE
       if (model.visible) place(model, distance, lateral, 0)
@@ -179,7 +180,7 @@ export class Roadside {
       // Looking back from just behind the ship, the camera must not end up inside it.
       if (this.escort.position.distanceTo(camera) < 14) this.escort.visible = false
     }
-    for (const yard of this.yards) yard.update(now, place)
+    for (const yard of this.yards) yard.update(now, place, still)
     let count = 0
     for (const { distance, lateral } of this.lampsAt) {
       if (Math.abs(distance - now.distance) >= RANGE) continue

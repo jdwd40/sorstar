@@ -55,9 +55,9 @@ function CreditChange({ credits }: { credits: number }) {
 
 /**
  * Cash and free bays, on every screen, docked or in flight. Pressing it opens
- * the rest of what a purchase or a trip turns on.
+ * the rest of what a purchase or a trip turns on. `slim` is for the cab's rail.
  */
-export default function HoldStrip({ game }: { game: GameState }) {
+export default function HoldStrip({ game, slim = false }: { game: GameState; slim?: boolean }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -106,22 +106,26 @@ export default function HoldStrip({ game }: { game: GameState }) {
         aria-expanded={open}
         aria-controls="hold-details"
         aria-label={`${cash}, ${room}${short ? ', not enough cash to buy here' : ''}. Ship details`}
-        className="chip min-h-11 w-full flex-wrap justify-center gap-x-2 gap-y-0 text-sm hover:border-slate-500 sm:w-auto"
+        className={
+          slim
+            ? 'flex min-h-11 flex-col items-end justify-center gap-x-2 rounded text-sm hover:bg-slate-800/60 sm:flex-row sm:items-center'
+            : 'chip min-h-11 w-full flex-wrap justify-center gap-x-2 gap-y-0 text-sm hover:border-slate-500 sm:w-auto'
+        }
       >
         <span className="flex items-center gap-1">
           <IconCredits className="h-4 w-4 text-slate-400" />
           <span className={`num font-bold ${short ? 'text-amber-300' : 'text-emerald-300'}`}>{cash}</span>
           {short && <span className="text-[11px] font-semibold text-amber-300">can’t buy here</span>}
         </span>
-        <span className="text-slate-500" aria-hidden="true">
+        <span className={`text-slate-500 ${slim ? 'hidden sm:inline' : ''}`} aria-hidden="true">
           ·
         </span>
         <span className="flex items-center gap-1">
           <IconCargo className="h-4 w-4 text-slate-400" />
           <span className={`num font-bold ${full ? 'text-rose-300' : state === 'near-full' ? 'text-amber-300' : 'text-white'}`}>
-            {room}
+            {slim ? `${fmt(Math.max(0, capacity - used))} bays free` : room}
           </span>
-          <span className="meter hidden w-10 min-[400px]:block" aria-hidden="true">
+          <span className={`meter hidden w-10 ${slim ? '' : 'min-[400px]:block'}`} aria-hidden="true">
             <span
               className={`meter-fill bg-gradient-to-r ${
                 full ? 'from-amber-400 to-rose-400' : 'from-cyan-400 to-indigo-400'
@@ -135,7 +139,7 @@ export default function HoldStrip({ game }: { game: GameState }) {
       {open && (
         <dl
           id="hold-details"
-          className="absolute left-0 right-0 top-full z-10 mt-1 max-h-[60vh] min-w-[14rem] overflow-y-auto rounded-xl border border-slate-600 bg-slate-950 p-3 text-xs shadow-xl sm:right-auto sm:w-72"
+          className={`absolute top-full z-10 mt-1 max-h-[60vh] min-w-[14rem] overflow-y-auto rounded-xl border border-slate-600 bg-slate-950 p-3 text-xs shadow-xl sm:w-72 ${slim ? 'right-0' : 'left-0 right-0 sm:right-auto'}`}
         >
           {details.map(([label, value]) => (
             <div key={label} className="flex justify-between gap-3 py-0.5">
