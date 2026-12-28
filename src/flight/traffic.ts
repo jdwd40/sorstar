@@ -2,12 +2,12 @@ import {
   APPROACH_SPEED,
   CRUISE_LIMIT,
   CRUISE_SPEED,
-  LANE_WIDTH,
   LATERAL_SPEED,
 } from './constants'
 import type { FlightInput, FlightReadout } from './progress'
 import { portProfile, type PortProfile, type RoadKind } from './network'
 import {
+  FIRST_ROAD,
   fastLane,
   heightAt,
   laneCentre,
@@ -159,6 +159,8 @@ export interface TrafficOptions {
   rampHauler?: boolean
   /** How many ships are queueing for the destination port. */
   queue?: number
+  /** The player's hull, in metres, when it is not the standard one. Traffic and the autopilot keep clear of all of it. */
+  hull?: { length: number; width: number }
 }
 
 /** The ship as traffic sees it. */
@@ -172,6 +174,9 @@ export interface ShipBody {
   signal: number | null
   /** True while the ship is off the road altogether, at a pull-over or a berth. Traffic ignores its hull. */
   clear?: boolean
+  /** Its hull, when not the standard one. */
+  length?: number
+  width?: number
 }
 
 export interface Traffic {
@@ -246,8 +251,6 @@ const MERGE_PASS_ROOM = 6_000
 const CROSSING_REACH = 900
 const CROSSING_SPACING = 260
 
-/** The first road's lanes, for a caller that does not say which road it means. */
-const FIRST_ROAD: Road = { ...({} as Road), rules: 'v7', outward: 1, laneWidth: LANE_WIDTH, slow: 2, slip: 3, apron: 4, slowCentre: LANE_WIDTH, sections: [], crossings: [] }
 
 /** A repeatable number in [0, 1) from the seed and two indices. */
 function roll(seed: number, a: number, b: number): number {
@@ -535,12 +538,14 @@ export function shipLanes(ship: ShipBody, road: Road = FIRST_ROAD): number[] {
   if (ship.clear) return []
   const lanes = [ship.lane]
   for (let lane = 0; lane <= road.slip; lane++) {
-    if (lane !== ship.lane && Math.abs(ship.lateral - laneCentre(road, lane)) < road.laneWidth - HULL_WIDTH / 2 + 2) lanes.push(lane)
+    // A wider hull reaches into the next lane sooner.
+    const reach = road.laneWidth - HULL_WIDTH / 2 + 2 + ((ship.width ?? HULL_WIDTH) - HULL_WIDTH) / 2
+    if (lane !== ship.lane && Math.abs(ship.lateral - laneCentre(road, lane)) < reach) lanes.push(lane)
   }
   return lanes
 }
 
-const shipHull = (ship: ShipBody) => ({ distance: ship.distance, length: SHIP_LENGTH, speed: ship.speed })
+const shipHull = (ship: ShipBody) => ({ distance: ship.distance, length: ship.length ?? SHIP_LENGTH, speed: ship.speed })
 
 /**
  * Whether `mover` can change into `lane` now: clear of the one ahead and the
@@ -920,13 +925,19 @@ function publish(route: FlightRoute, traffic: Traffic, ship: ShipBody): void {
   traffic.ship = ship
 }
 
-const bodyOf = (readout: FlightReadout, signal: number | null, clear = false): ShipBody => ({
+const bodyOf = (
+  readout: FlightReadout,
+  signal: number | null,
+  clear = false,
+  hull?: { length: number; width: number },
+): ShipBody => ({
   distance: readout.distance,
   speed: readout.speed,
   lane: readout.lane,
   lateral: readout.lateral,
   signal,
   clear,
+  ...(hull ? { length: hull.length, width: hull.width } : {}),
 })
 
 /**
@@ -941,7 +952,7 @@ export function createTraffic(
   options: TrafficOptions = {},
 ): Traffic {
   const density = options.density ?? densityFor(seed)
-  const ship = bodyOf(readout, null)
+  const ship = bodyOf(readout, null, false, options.hull)
   const traffic: Traffic = {
     seed,
     density,
@@ -974,7 +985,7 @@ export function followTraffic(
 ): Traffic {
   const gap = readout.elapsedMs - traffic.elapsedMs
   if (gap < 0 || gap > TRAFFIC_GAP_MS) return createTraffic(route, traffic.seed, readout, options)
-  const now = bodyOf(readout, signal, hullClear)
+  const now = bodyOf(readout, signal, hullClear, traffic.ship.length ? { length: traffic.ship.length, width: traffic.ship.width ?? HULL_WIDTH } : undefined)
   if (gap === 0) {
     traffic.ship = now
     return traffic
@@ -1013,7 +1024,7 @@ export function autopilot(
 ): { input: FlightInput; signal: number | null } {
   if (readout.docked) return { input: {}, signal: null }
   const m = marks(route)
-  const ship = bodyOf(readout, null)
+  const ship = { ...traffic.ship, ...bodyOf(readout, null), length: traffic.ship.length, width: traffic.ship.width }
   const lane = readout.lane
   const road = route.road
   const { slow, slip } = road

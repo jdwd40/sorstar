@@ -1,5 +1,6 @@
 import { CRUISE_SPEED, LANE_WIDTH, MAX_PACE, MIN_PACE } from './constants'
 import type { FlightInput, FlightReadout, FlightState } from './progress'
+import { fastLane, outerLane } from './road'
 import { segmentAt, standardMsAtDistance, type FlightRoute } from './route'
 import { COMFORT_BRAKING, HULL_WIDTH, SHIP_LENGTH, STANDSTILL_GAP, safeSpeed, type TrafficVehicle } from './traffic'
 
@@ -116,6 +117,19 @@ export function steer(helm: Helm, to: 'left' | 'right', laneCount: number): Helm
   return { ...helm, lane, edge: null, edgeMs: 0 }
 }
 
+/**
+ * The same press on any road: left and right mean the pilot's own left and
+ * right, whichever side the slow lanes are on, and the lanes on offer are the
+ * ones open where the ship is. Use this in place of `steer`.
+ */
+export function steerOn(helm: Helm, to: 'left' | 'right', route: FlightRoute, distance: number): Helm {
+  const { road } = route
+  // Lane numbers run outward, and outward is to the right only on the first roads.
+  const lane = helm.lane + (to === 'right' ? 1 : -1) * road.outward
+  if (lane < fastLane(road, distance) || lane > outerLane(road, distance)) return { ...helm, edge: to, edgeMs: EDGE_NOTICE_MS }
+  return { ...helm, lane, edge: null, edgeMs: 0 }
+}
+
 // --- Where hand flying is allowed ---------------------------------------------
 
 const openRoad = (route: FlightRoute): { start: number; end: number } => {
@@ -205,6 +219,8 @@ export function flyByHand(
 ): PilotStep {
   const seconds = Math.max(0, elapsedMs) / 1000
   const { laneCentres, speedLimit } = segmentAt(route, ship.distance)
+  const first = fastLane(route.road, ship.distance)
+  const outer = outerLane(route.road, ship.distance)
 
   // Speed. Letting go always leaves the ship at the speed it has reached.
   let speed = helm.speed
@@ -226,9 +242,9 @@ export function flyByHand(
 
   // Lane. One at a time, and only into a gap. A change can be called off while
   // the hull is still partly in the lane it is leaving.
-  const wanted = clamp(helm.lane, 0, laneCentres.length - 1)
+  const wanted = clamp(helm.lane, first, outer)
   const across = (lane: number) => Math.abs(ship.lateral - laneCentres[lane])
-  let lane = clamp(ship.lane, 0, laneCentres.length - 1)
+  let lane = clamp(ship.lane, first, outer)
   let signal: number | null = null
   if (wanted !== lane) {
     const next = lane + Math.sign(wanted - lane)

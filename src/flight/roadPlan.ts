@@ -90,8 +90,9 @@ export function planKeepLeftRoad(input: RoadPlanInput): Road {
     stretches.push({ start, end, lanes, feature, slip: 'none', tunnel: false, height: [0, 0], level: 0, ...more })
   }
   const named = (lanes: number): RoadFeature => (lanes === 1 ? 'frontier' : lanes * 2 >= MAX_THROUGH_LANES ? 'trunk' : 'open')
+  // An exit needs its sign, its slip road, its berth and the way back out all on open road with a shoulder.
   const clearOfExits = (start: number, end: number): boolean =>
-    input.exits.every((exit) => exit.distance < start - 1_200 || exit.signDistance > end + 200)
+    input.exits.every((exit) => exit.distance + 2_400 < start || Math.min(exit.signDistance, exit.distance - 2_000) > end)
 
   // Beside the origin port: its lanes, with the slip the ship leaves along.
   add(0, mergeEnd, from, 'port', { slip: 'port' })

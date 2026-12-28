@@ -148,6 +148,9 @@ export function v7Road(length: number, cruiseStart = 0, approachStart = length):
   }
 }
 
+/** The first road's lanes, for a caller that only needs to know where a lane is and has no route to hand. */
+export const FIRST_ROAD: Road = v7Road(1)
+
 /** The section a distance falls in. The far end belongs to the last one. */
 export function sectionAt(road: Road, distance: number): RoadSection {
   for (const section of road.sections) if (distance < section.end) return section
@@ -196,6 +199,41 @@ export function slipEnd(road: Road, distance: number): number {
   if (i < 0 || road.sections[i].slip === 'none') return distance
   while (i + 1 < road.sections.length && road.sections[i + 1].slip !== 'none') i++
   return i === road.sections.length - 1 ? Infinity : road.sections[i].end
+}
+
+/**
+ * Whether a ship can pull off the road and stop anywhere between two
+ * distances: a hard shoulder all the way, no slip lane to cross, no tunnel,
+ * and the road level, so the berth and the way back are on the ship's own deck.
+ */
+export function canStopBetween(road: Road, from: number, to: number): boolean {
+  return road.sections.every(
+    (section) =>
+      section.end <= from ||
+      section.start >= to ||
+      (section.shoulder && section.slip === 'none' && !section.tunnel && section.height[0] === section.height[1]),
+  )
+}
+
+/**
+ * The stretch of road around a place from which that place can be seen: back
+ * and forward until the road goes into or out of a tunnel, or onto another
+ * level. A patrol watches no further than this.
+ */
+export function sightLine(road: Road, distance: number): [number, number] {
+  const at = road.sections.findIndex((section) => distance < section.end)
+  if (at < 0) return [distance, distance]
+  const here = road.sections[at]
+  const visible = (section: RoadSection): boolean =>
+    section.tunnel === here.tunnel &&
+    section.level === here.level &&
+    Math.abs(section.height[0] - here.height[0]) < CONTACT_HEIGHT &&
+    Math.abs(section.height[1] - here.height[0]) < CONTACT_HEIGHT
+  let first = at
+  let last = at
+  while (first > 0 && visible(road.sections[first - 1])) first--
+  while (last + 1 < road.sections.length && visible(road.sections[last + 1])) last++
+  return [road.sections[first].start, road.sections[last].end]
 }
 
 /** The most through lanes the ship's carriageway has anywhere on this road. */

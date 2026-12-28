@@ -29,7 +29,8 @@ import {
   type FlightState,
   type FlightStop,
 } from './progress'
-import { segmentAt, standardMsAtDistance, type FlightRoute, type RouteExit } from './route'
+import { FIRST_ROAD, canStopBetween, laneCentre, outerLane, type Road } from './road'
+import { defaultLaneAt, segmentAt, standardMsAtDistance, type FlightRoute, type RouteExit } from './route'
 
 /**
  * Leaving the highway and getting back on it.
@@ -224,6 +225,15 @@ export function roomToStop(route: FlightRoute, slipStart: number): boolean {
   return slipStart >= open.startDistance && slipStart + SLIP_LENGTH + MERGE_LENGTH <= open.endDistance
 }
 
+/**
+ * Whether the road itself lets a ship pull off at `slipStart`: shoulder all the
+ * way from the slip road to the end of the merge, not in a tunnel, not across a
+ * slip lane, not on a ramp. Always so on the first roads.
+ */
+export function shoulderToStop(route: FlightRoute, slipStart: number): boolean {
+  return canStopBetween(route.road, slipStart, slipStart + SLIP_LENGTH + MERGE_LENGTH)
+}
+
 const smooth = (x: number): number => {
   const t = Math.min(1, Math.max(0, x))
   return t * t * (3 - 2 * t)
@@ -237,18 +247,20 @@ export function slipLateral(
   distance: number,
   merging: boolean,
 ): number {
-  const { laneCentres } = segmentAt(route, distance)
+  const { road } = route
   const offset = owner === 'patrol' ? SHOULDER_OFFSET : BERTH_OFFSET
   const share = merging
     ? 1 - smooth((distance - (rest + MERGE_LENGTH - SLIP_SHIFT)) / SLIP_SHIFT)
     : smooth((distance - (rest - SLIP_LENGTH)) / SLIP_SHIFT)
-  return laneCentres[laneCentres.length - 1] + offset * share
+  // Outward of the outermost lane: to the right on the first roads, to the left where traffic keeps left.
+  return laneCentre(road, outerLane(road, distance)) + offset * share * road.outward
 }
 
 /** Whether no part of the ship is over a live lane. */
 export function hullIsClear(route: FlightRoute, flight: FlightState): boolean {
-  const { laneCentres } = segmentAt(route, flight.distance)
-  return flight.lateral - SHIP_HALF_WIDTH >= laneCentres[laneCentres.length - 1] + LANE_WIDTH / 2
+  const { road } = route
+  const beyond = (flight.lateral - laneCentre(road, outerLane(road, flight.distance))) * road.outward
+  return beyond - SHIP_HALF_WIDTH >= road.laneWidth / 2
 }
 
 const stopOf = (flight: FlightState, m: Manoeuvre): FlightStop | undefined =>
@@ -261,7 +273,7 @@ function onSlip(route: FlightRoute, flight: FlightState, m: Manoeuvre): FlightSt
   if (m.stage !== 'leaving' && m.stage !== 'holding' && m.stage !== 'waiting' && m.stage !== 'merging') return flight
   return {
     ...flight,
-    lane: segmentAt(route, flight.distance).laneCentres.length - 1,
+    lane: outerLane(route.road, flight.distance),
     lateral: slipLateral(route, m.owner, stop.distance, flight.distance, m.stage === 'merging'),
   }
 }
@@ -285,14 +297,14 @@ const HULL_REACH = 22
  * Published traffic as neighbours for a gap check. A vehicle sliding between
  * two lanes is in both.
  */
-export function laneNeighbours(vehicles: readonly RoadVehicle[]): LaneNeighbour[] {
+export function laneNeighbours(vehicles: readonly RoadVehicle[], road: Road = FIRST_ROAD): LaneNeighbour[] {
   const out: LaneNeighbour[] = []
   for (const { lane, lateral, distance, speed, length, opposing } of vehicles) {
     if (opposing || lane === null) continue
-    const centre = (lane - 1) * LANE_WIDTH
+    const centre = laneCentre(road, lane)
     out.push({ lane, distance, speed, length })
-    const other = lane + Math.sign(lateral - centre)
-    if (other !== lane && Math.abs(lateral - (other - 1) * LANE_WIDTH) < HULL_REACH) {
+    const other = lane + Math.sign(lateral - centre) * road.outward
+    if (other !== lane && Math.abs(lateral - laneCentre(road, other)) < HULL_REACH) {
       out.push({ lane: other, distance, speed, length })
     }
   }
@@ -397,7 +409,7 @@ function foresee(
 /** The part of a merge from `rest` where any of the hull is over the outer lane, and a second after it. */
 function mergePath(route: FlightRoute, flight: FlightState, m: Manoeuvre, rest: number): PathPoint[] {
   const released = advanceFlight(route, flight, 0, { releaseStopId: manoeuvreStopId(m) }).state
-  const lane = segmentAt(route, rest).laneCentres.length - 1
+  const lane = outerLane(route.road, rest)
   const path = foresee(route, released, { lane }, (f) => f.distance >= rest + MERGE_LENGTH)
     .filter(
       ({ flight: f }) =>
@@ -416,8 +428,7 @@ const exitOf = (route: FlightRoute, exitId: string | null): RouteExit | undefine
 
 /** The last place a ship can still make an exit from: time to slow, find a gap and cross. */
 export function lastCall(route: FlightRoute, flight: Pick<FlightState, 'lane' | 'speed'>, exit: RouteExit): number {
-  const { laneCentres } = segmentAt(route, exit.distance)
-  const crossing = (Math.max(0, laneCentres.length - 1 - flight.lane) * LANE_WIDTH) / LATERAL_SPEED
+  const crossing = (Math.max(0, outerLane(route.road, exit.distance) - flight.lane) * LANE_WIDTH) / LATERAL_SPEED
   return exit.distance - flight.speed * (2 + crossing)
 }
 
@@ -442,7 +453,9 @@ export function requestExit(
   if (flight.docked || flight.distance > lastCall(route, flight, exit)) {
     return { ok: false, reason: 'It is too late to take that exit.' }
   }
-  if (!roomToStop(route, exit.distance)) return { ok: false, reason: 'That exit is closed.' }
+  if (!roomToStop(route, exit.distance) || !shoulderToStop(route, exit.distance)) {
+    return { ok: false, reason: 'That exit is closed.' }
+  }
   return { ok: true, roadside: { ...roadside, request: exitId } }
 }
 
@@ -602,9 +615,10 @@ export function advanceRoadside(
     }
 
     // --- Where the manoeuvre has got to ---
-    const { laneCentres, defaultLane, phase } = segmentAt(route, w.flight.distance)
-    const outer = laneCentres.length - 1
-    const centred = w.flight.lateral === laneCentres[w.flight.lane]
+    const { phase } = segmentAt(route, w.flight.distance)
+    const defaultLane = defaultLaneAt(route, w.flight.distance)
+    const outer = outerLane(route.road, w.flight.distance)
+    const centred = w.flight.lateral === laneCentre(route.road, w.flight.lane)
     if (m) {
       const stop = stopOf(w.flight, m)
       const held = stop !== undefined && w.flight.holdingStopId === stop.id
@@ -612,7 +626,10 @@ export function advanceRoadside(
         const across = w.flight.lane === outer && centred
         if (m.owner === 'patrol') {
           if (!roomToStop(route, w.flight.distance)) enter(w, 'patrol', m.refId, 'to-port')
-          else if (across && m.stageMs >= PATROL_SIGNAL_MS) slipOff(route, w, m, w.flight.distance + SLIP_LENGTH)
+          // Where there is no shoulder here, the patrol follows until there is.
+          else if (across && m.stageMs >= PATROL_SIGNAL_MS && shoulderToStop(route, w.flight.distance)) {
+            slipOff(route, w, m, w.flight.distance + SLIP_LENGTH)
+          }
         } else if (!exit || exit.id !== m.refId) {
           enter(w, 'service', m.refId, 'settling')
         } else if (w.flight.distance >= exit.distance) {
@@ -801,8 +818,8 @@ export function readRoadside(
   roadside: RoadsideState,
 ): RoadsideReadout {
   const { patrol, manoeuvre: m, request } = roadside
-  const { laneCentres, defaultLane } = segmentAt(route, flight.distance)
-  const outer = laneCentres.length - 1
+  const defaultLane = defaultLaneAt(route, flight.distance)
+  const outer = outerLane(route.road, flight.distance)
 
   let yieldLane: number | null = null
   if (m?.stage === 'merging') yieldLane = outer
