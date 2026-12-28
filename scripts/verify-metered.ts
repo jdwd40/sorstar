@@ -34,6 +34,8 @@ type Check = (cond: boolean, label: string) => void
 
 const START = 1_700_000_000_000
 const FAST: FlightInput = { cruiseSpeed: 1_000 }
+/** Spare units below which the careful pilot of these checks eases back to cruise. Running dry is verify-rescue's. */
+const EASE_AT = 1
 const near = (a: number, b: number, slack = 1e-6) => Math.abs(a - b) <= slack
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
@@ -56,19 +58,21 @@ function fly(booked: GameState, opts: { byHand?: boolean; frames?: number[]; rel
   let state = booked
   let now = START
   let lowest = Infinity
+  let spare = Infinity
   for (let i = 0; i < 400_000; i++) {
     now += frames[i % frames.length]
     if (byHand && state.journey && state.journey.control !== 'manual' && !state.journey.roadside.manoeuvre) {
       state = { ...state, journey: { ...state.journey, control: 'manual' } }
     }
     const lane = state.journey!.flight.lane
-    const sync = syncJourney(state, now, byHand ? { ...FAST, lane } : {})
+    const sync = syncJourney(state, now, byHand ? { ...(spare > EASE_AT ? FAST : { cruiseSpeed: 240 }), lane } : {})
     state = sync.state
     // The gauge stops at empty, so an overdraw has to be looked for underneath it.
     const fuel = state.voyage?.fuel
     if (fuel && state.journey && fuel.effort > effortLimit(fuel, journeyRoute(state.journey), state.journey.flight.distance)) {
       throw new Error('more fuel was burned than the trip could spare')
     }
+    spare = sync.readout?.fuel?.slack ?? spare
     if (sync.readout?.fuel) lowest = Math.min(lowest, sync.readout.fuel.aboard)
     if (sync.arrival) return { state, arrival: sync.arrival, ms: now - START, lowest }
     if (reload && i % 40 === 0) state = migrate(copy(state))
@@ -218,7 +222,7 @@ function verifySpeed(check: Check): void {
   check(
     tight.lowest >= 0 && some.lowest >= 0 && tight.arrival.fuel!.carriedForward >= 0 && some.arrival.fuel!.carriedForward >= 0 &&
       some.arrival.fuel!.metered!.extra > 1 && balances(game, tight) && balances(game, some) && balances(loaded, heavy) && tight.ms > some.ms,
-    `fuel: flat out on what was bought, the ship is held to cruise in time to dock (${tight.arrival.fuel!.carriedForward.toFixed(2)} and ${some.arrival.fuel!.carriedForward.toFixed(2)} units left)`,
+    `fuel: flat out while there is fuel to spare, then at cruise, the ship docks on what was bought (${tight.arrival.fuel!.carriedForward.toFixed(2)} and ${some.arrival.fuel!.carriedForward.toFixed(2)} units left)`,
   )
 }
 

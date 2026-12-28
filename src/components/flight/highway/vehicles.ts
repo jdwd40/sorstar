@@ -1,5 +1,6 @@
 import { BoxGeometry, Group, InstancedMesh, Matrix4, Object3D, Vector3, type BufferGeometry, type Material } from 'three'
-import { VEHICLE_KINDS, type TrafficVehicle, type VehicleKind } from '../../../flight'
+import { VEHICLE_KINDS, type VehicleKind } from '../../../flight'
+import type { Lifted } from '../recoveryScene'
 import { Kit } from './kit'
 import { DETAIL, LOW_DETAIL, ModelFleet } from './modelFleet'
 import type { RoadShape } from './roadShape'
@@ -124,7 +125,7 @@ export class Fleet {
    * inside is left out: a hauler close behind would otherwise fill the screen
    * with its insides. `blink` is which half of its beat a flashing lamp is in.
    */
-  update(vehicles: readonly TrafficVehicle[], camera: Vector3, place: Place, blink = true): void {
+  update(vehicles: readonly Lifted[], camera: Vector3, place: Place, blink = true): void {
     this.models?.begin()
     const used = new Map<VehicleKind, number>()
     let braking = 0

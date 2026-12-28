@@ -11,6 +11,7 @@ import {
 } from '../../flight'
 import { PLANET_MAP } from '../../data/gameData'
 import { blinkAt } from './blink'
+import { HAZARD_LIGHTS, NOSE, crashCones, crashPicture, type CrashPicture } from './recoveryScene'
 import { boardsOf, conesOf, type Cone, type HazardBoard } from './hazards'
 import { arrowsOn } from './highway/roadMarks'
 import { SHOULDER_WIDTH, roadShape, type RoadShape } from './highway/roadShape'
@@ -62,6 +63,7 @@ export default function RoadPlan({ route, readout, traffic, conditions, layer, r
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const stations = stationsOn(route)
     const hazards = conditions.events.map((event) => ({ event, cones: conesOf(route, event), boards: boardsOf(route, event) }))
+    let coned: ReturnType<typeof crashCones> | null = null
     let frame = 0
     const draw = () => {
       frame = requestAnimationFrame(draw)
@@ -89,7 +91,7 @@ export default function RoadPlan({ route, readout, traffic, conditions, layer, r
         roadScale,
         laneScale,
         oncoming: shape.oncoming,
-        blink: blinkAt(now.elapsedMs, still),
+        blink: blinkAt(now.elapsedMs + (now.crash?.ms ?? 0), still),
       }
       const standing = eventsNow(conditions.events, now.elapsedMs)
       const near = route.road.crossings.filter((c) => c.distance + c.width > view.from && c.distance - c.width < view.to)
@@ -106,14 +108,22 @@ export default function RoadPlan({ route, readout, traffic, conditions, layer, r
       drawRoads(view)
       drawMarks(view, route, roadScale, laneScale)
       for (const { event, cones } of hazards) if (standing.includes(event)) drawHazard(view, event, cones)
+      const picture = now.crash ? crashPicture(route, now.crash, traffic.current ?? [], still) : null
+      if (now.crash && picture?.coned) {
+        coned ??= crashCones(route, now.crash)
+        drawHazard(view, coned.event, coned.cones)
+      }
       const stops = stations.filter((s) => s.berthDistance > view.from - 300 && s.berthDistance < view.to + 300)
       for (const stop of stops) drawYard(view, route, stop, now.elapsedMs, false)
-      for (const v of [...(traffic.current ?? []), ...(stops.length > 0 ? yardsNear(route, now) : [])]) {
+      const others = picture ? picture.actors.filter((actor) => actor.away < 1) : (traffic.current ?? []).map((vehicle) => ({ vehicle, away: 0 }))
+      const parked = stops.length > 0 ? yardsNear(route, now).map((vehicle) => ({ vehicle, away: 0 })) : []
+      for (const { vehicle: v, away } of [...others, ...parked]) {
         if (v.across || v.distance + v.length < view.from || v.distance - v.length > view.to) continue
-        g.globalAlpha = v.opposing ? 0.6 : 1
+        g.globalAlpha = (v.opposing ? 0.6 : 1) * (1 - away)
         drawVehicle(view, v)
       }
       g.globalAlpha = 1
+      if (picture) drawTow(view, picture, now)
       for (const stop of stops) drawYard(view, route, stop, now.elapsedMs, true)
     }
     draw()
@@ -244,6 +254,22 @@ function drawCrossing(view: Frame, crossing: RoadCrossing, traffic: TrafficVehic
     drawVehicle(view, v)
   }
   g.globalAlpha = 1
+}
+
+/** The ship's own hazard lights, and the line to the recovery ship. */
+function drawTow({ g, x, y, blink }: Frame, { towedBy, coned }: CrashPicture, now: FlightReadout): void {
+  if (towedBy) {
+    g.strokeStyle = '#67e8f9'
+    g.lineWidth = 2
+    g.beginPath()
+    g.moveTo(x(now.distance + NOSE), y(now.lateral))
+    g.lineTo(x(towedBy.distance - towedBy.length / 2), y(towedBy.lateral))
+    g.stroke()
+  }
+  if (!coned || !blink) return
+  g.fillStyle = '#fbbf24'
+  // The ship is drawn larger than life here.
+  for (const [along, across] of HAZARD_LIGHTS) g.fillRect(x(now.distance + along * 3) - 3, y(now.lateral + across * 1.6) - 3, 6, 6)
 }
 
 /** Cones along a shut lane, and the lane itself hatched off. */

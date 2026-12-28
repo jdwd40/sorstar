@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  CRASHES_ON,
   laneNeighbours,
   type FlightInput,
   type FlightReadout,
@@ -84,9 +85,10 @@ export interface HelmControls {
   status: HelmStatus
   /**
    * Moves the flight on one frame, flown by whoever has the ship. `autopilot` is
-   * what the autopilot asks for, and `neighbours` everything nearby.
+   * what the autopilot asks for, and `neighbours` everything nearby. `stepMs` is
+   * the time it covers, when that is not simply the time since the last frame.
    */
-  tick: (autopilot?: FlightInput, neighbours?: readonly TrafficVehicle[]) => FlightReadout | null
+  tick: (autopilot?: FlightInput, neighbours?: readonly TrafficVehicle[], stepMs?: number) => FlightReadout | null
   /**
    * For traffic: the lane the pilot is waiting to enter, or null for none. Left
    * undefined while the autopilot has the ship, and its own request stands.
@@ -140,6 +142,8 @@ export function useHelm(
   const [idle, chooseIdle] = useState(savedIdle)
   const idleLimit = useRef<number | null>(idle === 'never' ? null : idle * 1000)
   const frameAt = useRef(0)
+  /** Whether the save has yet said that a pilot has the ship, since the controls were last taken. */
+  const inHand = useRef(false)
   const latest = useRef({ journey, advance, setManual })
   useEffect(() => {
     latest.current = { journey, advance, setManual }
@@ -156,19 +160,24 @@ export function useHelm(
     if (!manual) letGo()
   }, [manual, letGo])
 
-  const tick = useCallback((autopilot?: FlightInput, neighbours: readonly TrafficVehicle[] = []): FlightReadout | null => {
+  const tick = useCallback((autopilot?: FlightInput, neighbours: readonly TrafficVehicle[] = [], stepMs?: number): FlightReadout | null => {
     const now = performance.now()
-    const elapsed = Math.min(MAX_FRAME_MS, now - frameAt.current)
+    const elapsed = Math.min(MAX_FRAME_MS, stepMs ?? now - frameAt.current)
     frameAt.current = now
     const { journey, advance } = latest.current
     const route = journeyRoute(journey)
     const ship = last.current
     let input = autopilot
     signal.current = undefined
+    // The save has handed the ship over and React has yet to say so: these controls are already dead.
+    if (helm.current && ship?.byHand === false && inHand.current) letGo()
+    if (!helm.current) inHand.current = false
+    else if (ship?.byHand) inHand.current = true
     if (helm.current && ship && canFlyManually(route, ship.distance)) {
       const step = flyByHand(route, helm.current, held.current, ship, neighbours, journey.paused ? 0 : elapsed, {
         road: road.current,
         idleLimitMs: idleLimit.current,
+        mayTouch: CRASHES_ON && journey.rules === 'chill',
       })
       helm.current = step.helm
       input = step.input
@@ -195,7 +204,7 @@ export function useHelm(
     const readout = advance(input, laneNeighbours(neighbours, journeyRoute(latest.current.journey).road))
     if (readout) last.current = readout
     return readout
-  }, [])
+  }, [letGo])
 
   const yieldLane = useCallback(() => signal.current, [])
 
@@ -211,6 +220,7 @@ export function useHelm(
     // Set before the save says so: a frame drawn in between would otherwise
     // arrive with nothing to say and hand the ship straight back.
     held.current = NOTHING_HELD
+    inHand.current = false
     helm.current = takeHelm(last.current)
     if (setManual(true).ok) return true
     letGo()

@@ -52,10 +52,14 @@ export function advanceUnattended(
   let simulatedMs = 0
   let discardedMs = 0
   const events: RoadsideEvent[] = []
-  const read = (): FlightReadout => ({ ...readFlight(route, flight), roadside: readRoadside(route, patrols, flight, roadside) })
+  const read = (): FlightReadout => ({ ...readFlight(route, flight), roadside: readRoadside(route, patrols, flight, roadside, input.closures) })
   let now = read()
   let vehicles = director.follow(now, askOfTraffic(now))
+  // A planned stop fills the tank the moment the ship is at rest there, and the next slice has to know.
+  let { tankMetres } = input
   const take = (step: RoadsideStep): void => {
+    const stopped = step.events.some((e) => e.type === 'manoeuvre' && e.owner === 'service' && e.stage === 'holding')
+    if (stopped && tankMetres !== undefined) tankMetres += input.fills?.[step.roadside.manoeuvre?.refId ?? ''] ?? 0
     flight = step.flight
     roadside = step.roadside
     control = step.control
@@ -73,6 +77,7 @@ export function advanceUnattended(
     take(
       advanceRoadside(route, patrols, flight, roadside, slice, {
         ...input,
+        tankMetres,
         control: 'autopilot',
         pilot: undefined,
         autopilot: { lane: asked.lane, speedCap: asked.speedCap, cruiseSpeed: asked.cruiseSpeed },
@@ -85,7 +90,7 @@ export function advanceUnattended(
     vehicles = director.follow(now, askOfTraffic(now))
   }
   if (left > 0) {
-    take(advanceRoadside(route, patrols, flight, roadside, left, { ...input, control: 'autopilot', pilot: undefined, autopilot: {}, neighbours: undefined }))
+    take(advanceRoadside(route, patrols, flight, roadside, left, { ...input, tankMetres, control: 'autopilot', pilot: undefined, autopilot: {}, neighbours: undefined }))
   }
   return { flight, roadside, control, charged, events, simulatedMs, discardedMs }
 }

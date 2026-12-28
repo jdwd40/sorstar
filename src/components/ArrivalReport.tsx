@@ -8,6 +8,7 @@ import { issuer, measured } from '../services/patrolService'
 import { fmt, fmtMoney, fmtUnits } from '../utils/format'
 import { rulesNow } from '../utils/expansion'
 import Modal from './Modal'
+import RecoveryStatement from './RecoveryStatement'
 import PlanetVisual from './ui/PlanetVisual'
 import { planetStyle } from './ui/planetStyle'
 import GameBadge from './ui/GameBadge'
@@ -68,7 +69,7 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
         />
         <PlanetVisual planet={dest} size="xl" label={dest?.name} className="relative my-2" />
         <div className="relative mt-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-indigo-300/90">
-          Arrived
+          {info.recovery ? 'Towed to' : 'Arrived'}
         </div>
         <h2 id="arrival-title" className="relative text-2xl font-black tracking-wide text-white">
           {dest?.name}
@@ -151,6 +152,13 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
           <span>{fmtMoney(repair.cost)}</span>
         </div>
       ))}
+
+      {info.recovery && (
+        <RecoveryStatement
+          report={info.recovery}
+          insurerId={game.insurance?.policies.find((p) => p.id === info.recovery?.claim.policyId)?.insurerId ?? null}
+        />
+      )}
 
       {info.fines && info.fines.length > 0 && (
         <section

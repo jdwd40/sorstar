@@ -15,6 +15,7 @@ import {
   type Texture,
 } from 'three'
 import { LIVERIES, VEHICLE_MODELS, type TrafficVehicle, type VehicleModelId } from '../../../flight'
+import type { Lifted } from '../recoveryScene'
 import type { Kit } from './kit'
 import type { RoadShape } from './roadShape'
 import { KEEL, LAYERS, buildUnit, type Layer, type UnitShape } from './vehicleShapes'
@@ -170,7 +171,7 @@ export class ModelFleet {
   }
 
   /** `blink` is which half of its beat a flashing lamp is in. False if the camera is inside every part of it. */
-  draw(vehicle: TrafficVehicle, camera: Vector3, place: Place, blink: boolean): boolean {
+  draw(vehicle: Lifted, camera: Vector3, place: Place, blink: boolean): boolean {
     const model = VEHICLE_MODELS[vehicle.model!]
     const way: Way = vehicle.opposing ? 'back' : vehicle.across ? (vehicle.across > 0 ? 'right' : 'left') : 'on'
     const parts = vehicle.units
@@ -186,7 +187,7 @@ export class ModelFleet {
   }
 
   private drawPart(
-    vehicle: TrafficVehicle,
+    vehicle: Lifted,
     id: VehicleModelId,
     i: number,
     count: number,
@@ -202,7 +203,7 @@ export class ModelFleet {
     if (way === 'back') {
       const distance = vehicle.distance - offset
       place(scratch, distance, this.shape.oncoming({ distance, lateral }), 0, way)
-    } else if (way === 'on') place(scratch, vehicle.distance + offset, lateral, 0)
+    } else if (way === 'on') place(scratch, vehicle.distance + offset, lateral, vehicle.lift ?? 0)
     // On a crossing road a vehicle's length lies across this one.
     else place(scratch, vehicle.distance, vehicle.lateral + (way === 'right' ? offset : -offset), 0, way)
     const ahead = i > 0 && way === 'on' ? vehicle.units?.[i - 1] : undefined

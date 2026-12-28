@@ -1,6 +1,6 @@
-import type { GameState, LogEntry, Rules } from '../types/game'
+import type { FuelStop, GameState, LogEntry, Rules } from '../types/game'
 import { GAME_TARGET_NET_WORTH, withLog } from '../data/gameData'
-import { shipIsOwned, type FlightInput, type FlightReadout, type Neighbours } from '../flight'
+import { DRIVE_STEP_MS, TRAFFIC_GAP_MS, shipIsOwned, type Contact, type FlightInput, type FlightReadout, type Neighbours } from '../flight'
 import type { GameStore } from './gameStore'
 import { settleContracts } from './contractService'
 import type { FuelChoice } from './fuelService'
@@ -8,7 +8,10 @@ import { earnedWorth, netWorth } from './gameService'
 import { answerCall } from './radioService'
 import { buyCounterOffer } from './counterService'
 import { buyFuel, repairEngine } from './serviceStop'
+import { incidentUnderWay, recordContact } from './incidentService'
+import { skipRecovery } from './recoveryService'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
+import { approveStop, takeRescue, type RescueOffer } from './fuelRescueService'
 import { cancelStation, leaveStation, requestStation } from './stationService'
 import { marketEventLogEntries } from './marketEventService'
 import { SaveConflictError } from './saveConflict'
@@ -111,6 +114,8 @@ export class GameSession {
   private tickedAt = 0
   private lastInput: FlightInput = {}
   private lastNeighbours: Neighbours | undefined
+  /** The instant a step of `drive` is at, while one is being taken. */
+  private stepAt: number | null = null
 
   constructor(
     private readonly store: GameStore,
@@ -270,7 +275,8 @@ export class GameSession {
 
   /** Records a flight that has just docked, in the one write that ends it. */
   private land(before: GameState, after: GameState, arrival: TravelResult): void {
-    this.commit(withActionLog(before, after, [jumpLogLine(arrival)]))
+    // A recovery has written its own lines, with the claim.
+    this.commit(withActionLog(before, after, arrival.recovery ? [] : [jumpLogLine(arrival)]))
     this.listener.onArrival(arrival)
   }
 
@@ -278,7 +284,7 @@ export class GameSession {
   private fly(input: FlightInput | undefined, write: boolean, neighbours?: Neighbours): FlightReadout | null {
     const before = this.game
     if (!before?.journey) return null
-    const now = this.now()
+    const now = this.stepAt ?? this.now()
     const step = syncJourney(before, now, input, neighbours)
     const handedOver = step.state.journey?.control !== before.journey.control
     const sinceSave = now - this.savedAt
@@ -312,6 +318,49 @@ export class GameSession {
     return this.fly(input, false, neighbours)
   }
 
+  /**
+   * One frame of flight on the expansion's rules: as many whole steps as the
+   * clock has room for, each the same length whatever the frame rate. `step`
+   * moves everything on once, by way of `tick`, and what is left of the frame
+   * waits for the next one. A gap nobody watched is a single step.
+   */
+  drive(step: (ms: number) => void): void {
+    const now = this.now()
+    for (;;) {
+      const journey = this.game?.journey
+      if (!journey) return
+      const gap = now - journey.checkpointAt
+      const whole = journey.paused || journey.checkpointAt <= 0 || gap < 0 || gap > TRAFFIC_GAP_MS
+      if (!whole && gap < DRIVE_STEP_MS) return
+      this.stepAt = whole ? now : journey.checkpointAt + DRIVE_STEP_MS
+      try {
+        step(whole ? Math.max(0, gap) : DRIVE_STEP_MS)
+      } finally {
+        this.stepAt = null
+      }
+      // Moved on by nothing: another tab has the flight.
+      if (whole || this.game?.journey?.checkpointAt === journey.checkpointAt) return
+    }
+  }
+
+  /** Two hulls have touched. Written at once, so that no reload can undo it. */
+  crash(contact: Contact): void {
+    if (!this.game || incidentUnderWay(this.game)) return
+    const next = recordContact(this.game, contact, this.stepAt ?? this.now())
+    if (next === this.game || this.outOfDate()) return
+    const { reason } = next.voyage!.incident!.record
+    this.commit(withLog(next, '💥', reason))
+  }
+
+  /** Goes straight to the port the ship is being towed to. */
+  skipRecovery(): ActionResult {
+    if (!this.game || !incidentUnderWay(this.game)) return { ok: false, message: 'There is nothing to skip.' }
+    if (this.outOfDate()) return { ok: false, message: ELSEWHERE }
+    this.game = skipRecovery(this.game)
+    this.fly(undefined, true)
+    return { ok: true, message: '' }
+  }
+
   /** Keeps a flight moving when no view is drawing it. Call about once a second. */
   beat(): void {
     const quiet = this.now() - this.tickedAt
@@ -324,7 +373,7 @@ export class GameSession {
   }
 
   setJourneyPaused(paused: boolean): ActionResult {
-    return this.adjustJourney((state) => ({ state: { ...state, journey: { ...state.journey!, paused } } }))
+    return this.adjustJourney((state) => ({ state: { ...state, journey: { ...state.journey!, paused } } }), true)
   }
 
   setManualControl(manual: boolean): ActionResult {
@@ -352,6 +401,16 @@ export class GameSession {
   /** Leaves the berth, for nothing, at the next gap in the traffic. */
   leaveStation(): ActionResult {
     return this.adjustJourney(leaveStation)
+  }
+
+  /** Takes one of the ways on for a ship standing dry, as it was shown. */
+  takeRescue(offer: RescueOffer): ActionResult {
+    return this.adjustJourney((state) => takeRescue(state, offer))
+  }
+
+  /** Adds the fuel stop the player was shown to the plan. */
+  approveFuelStop(stop: FuelStop): ActionResult {
+    return this.adjustJourney((state) => approveStop(state, stop))
   }
 
   /** Takes or turns down the radio call on the air. Leaving it alone needs no call here. */
@@ -383,7 +442,10 @@ export class GameSession {
   }
 
   /** Changes how the flight is flown from this moment, counting time up to it first. */
-  private adjustJourney(change: (state: GameState) => { state: GameState; error?: string }): ActionResult {
+  private adjustJourney(
+    change: (state: GameState) => { state: GameState; error?: string },
+    afterCrash = false,
+  ): ActionResult {
     if (!this.game?.journey) return { ok: false, message: 'There is no flight under way.' }
     if (this.outOfDate()) return { ok: false, message: ELSEWHERE }
     const before = this.game
@@ -392,6 +454,7 @@ export class GameSession {
       this.land(before, step.state, step.arrival)
       return { ok: false, message: 'Already docked.' }
     }
+    if (!afterCrash && incidentUnderWay(step.state)) return { ok: false, message: 'The ship is waiting for recovery.' }
     const result = change(step.state)
     if (result.error) return { ok: false, message: result.error }
     this.commit(result.state)

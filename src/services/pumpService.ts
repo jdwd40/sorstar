@@ -1,7 +1,7 @@
 import type { FuelStop, GameState, Journey, VoyageFuel } from '../types/game'
 import { withLog } from '../data/gameData'
 import { PUMP_MS, manoeuvreStopId, type FlightRoute, type FlightState } from '../flight'
-import { fuelBill, readFuel, refuelStops, tankCapacity } from './fuelService'
+import { fuelBill, glided, readFuel, refuelStops, tankCapacity } from './fuelService'
 import { ledgerId, settle } from './ledgerService'
 import { DETOUR_MS, stationsOn } from './stationService'
 
@@ -58,6 +58,7 @@ export function servePlan(
       continue
     }
     if (!visit || (flight.holdingStopId !== visit.id && !visit.cleared)) continue
+    fuel = glided(fuel, route, station.berthDistance)
     const served = pump(next, journey, route, fuel, stop, station.berthDistance)
     next = served.state
     finish(stop.exitId, fuel.filled + served.units)
