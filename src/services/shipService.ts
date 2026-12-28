@@ -1,4 +1,4 @@
-import type { Ship } from '../types/game'
+import type { EngineMake, HullId, Ship } from '../types/game'
 import { CARGO_UPGRADES, ENGINE_UPGRADES, engineAtLevel, type EngineTier } from '../data/gameData'
 
 /**
@@ -28,15 +28,15 @@ export function reconcileStep(level: unknown, step: unknown): number {
   return Math.min(MAX_STEP, Math.max(0, tier) * STEPS_PER_LEVEL + past)
 }
 
-type EngineShip = Pick<Ship, 'engineLevel'> & Partial<Pick<Ship, 'engineStep'>>
-type CargoShip = Pick<Ship, 'cargoLevel'> & Partial<Pick<Ship, 'cargoStep'>>
+type EngineShip = Pick<Ship, 'engineLevel'> & Partial<Pick<Ship, 'engineStep' | 'engineMake' | 'navTier' | 'hull'>>
+type CargoShip = Pick<Ship, 'cargoLevel'> & Partial<Pick<Ship, 'cargoStep' | 'hull'>>
 
 export const engineStep = (ship: EngineShip): number => reconcileStep(ship.engineLevel, ship.engineStep)
 export const cargoStep = (ship: CargoShip): number => reconcileStep(ship.cargoLevel, ship.cargoStep)
 
 /** The only way to change a step: the level always goes with it. */
 export function withStep(ship: Ship, part: SteppedPart, step: number): Ship {
-  const to = Math.min(MAX_STEP, Math.max(0, Math.floor(step)))
+  const to = Math.min(maxStep(ship, part), Math.max(0, Math.floor(step)))
   const level = Math.floor(to / STEPS_PER_LEVEL)
   return part === 'engine'
     ? { ...ship, engineStep: to, engineLevel: level }
@@ -73,6 +73,38 @@ export const nextAnchor = (step: number): number =>
 
 export type EngineSpec = Pick<EngineTier, 'fuelPerLy' | 'acceleration' | 'topSpeed'>
 
+export interface HullSpec {
+  name: string
+  className: string
+  price: number
+  /** Tonnes empty, before anything fitted. */
+  tonnes: number
+  /** Bays for each bay the yard's hold ladder gives. */
+  hold: number
+  tank: number
+  /** On the engine's own figures. */
+  fuel: number
+  acceleration: number
+  maxStep: Record<SteppedPart, number>
+}
+
+export const HULL_SPECS: Record<HullId, HullSpec> = {
+  starhopper: { name: 'Starhopper', className: 'Light Freighter Mark I', price: 12_000, tonnes: 24, hold: 1, tank: 60, fuel: 1, acceleration: 1, maxStep: { engine: 50, cargo: 50 } },
+  kite: { name: 'Kite', className: 'Express Courier', price: 18_000, tonnes: 18, hold: 0.6, tank: 50, fuel: 0.85, acceleration: 1.3, maxStep: { engine: 50, cargo: 30 } },
+  atlas: { name: 'Atlas', className: 'Heavy Freighter', price: 45_000, tonnes: 60, hold: 2, tank: 120, fuel: 1.5, acceleration: 0.75, maxStep: { engine: 30, cargo: 50 } },
+}
+
+export const hullSpec = (ship: Partial<Pick<Ship, 'hull'>>): HullSpec => HULL_SPECS[ship.hull ?? 'starhopper'] ?? HULL_SPECS.starhopper
+export const maxStep = (ship: Partial<Pick<Ship, 'hull'>>, part: SteppedPart): number => hullSpec(ship).maxStep[part]
+
+/** What each other maker's engine does to the yard's figures at the same step. */
+export const ENGINE_MAKES: Record<EngineMake, { name: string; fuel: number; acceleration: number }> = {
+  kestrel: { name: 'Kestrel Sprint', fuel: 1.1, acceleration: 1.12 },
+  orlov: { name: 'Orlov Frugal', fuel: 0.9, acceleration: 0.9 },
+}
+/** Share of cruise fuel each computer tier saves. */
+export const NAV_FUEL_SAVING: readonly number[] = [0, 0.03, 0.06]
+
 export const engineSpecAt = (step: number): EngineSpec => engineAtLevel(step / STEPS_PER_LEVEL)
 
 /** Whole bays. On an anchor exactly the tier; between two, in proportion. */
@@ -84,8 +116,18 @@ export function capacityAt(step: number): number {
 }
 
 /** What this ship's engine does, and how much its hold takes. For every screen and every rule that asks. */
-export const engineSpec = (ship: EngineShip): EngineSpec => engineSpecAt(engineStep(ship))
-export const holdCapacity = (ship: CargoShip): number => capacityAt(cargoStep(ship))
+export function engineSpec(ship: EngineShip): EngineSpec {
+  const { fuelPerLy, acceleration, topSpeed } = engineSpecAt(engineStep(ship))
+  const make = ship.engineMake ? ENGINE_MAKES[ship.engineMake] : undefined
+  const saved = NAV_FUEL_SAVING[ship.navTier ?? 0] ?? 0
+  const round = (v: number) => Math.round(v * 1000) / 1000
+  return {
+    fuelPerLy: round(fuelPerLy * (make?.fuel ?? 1) * hullSpec(ship).fuel * (1 - saved)),
+    acceleration: round(acceleration * (make?.acceleration ?? 1) * hullSpec(ship).acceleration),
+    topSpeed,
+  }
+}
+export const holdCapacity = (ship: CargoShip): number => Math.floor(capacityAt(cargoStep(ship)) * hullSpec(ship).hold)
 
 /** The engine as a tier, tenths and all, for whatever is priced by `engineLevel`. */
 export const engineRating = (ship: EngineShip): number => engineStep(ship) / STEPS_PER_LEVEL
@@ -95,8 +137,10 @@ export const engineRating = (ship: EngineShip): number => engineStep(ship) / STE
  * hold tier is eight bays over ten steps, so some of its steps would add
  * nothing: a purchase there goes on to the next whole bay.
  */
-export function nextStep(part: SteppedPart, from: number): number {
+export function nextStep(part: SteppedPart, from: number, hold = 1): number {
   let to = Math.min(MAX_STEP, from + 1)
-  if (part === 'cargo') while (to < MAX_STEP && capacityAt(to) === capacityAt(from)) to++
+  // Bays as this hull counts them: a smaller hold has more steps that add none.
+  const bays = (step: number) => Math.floor(capacityAt(step) * hold)
+  if (part === 'cargo') while (to < MAX_STEP && bays(to) === bays(from)) to++
   return to
 }

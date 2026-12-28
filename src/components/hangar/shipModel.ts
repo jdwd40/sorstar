@@ -12,7 +12,7 @@ import {
   type Object3D,
 } from 'three'
 import type { Kit } from '../flight/highway/kit'
-import { engineSize, fitted, type HullId, type PartId, type ShipLook, type Spot } from './hulls'
+import { HULL_SCALE, engineSize, fitted, type HullId, type PartId, type ShipLook, type Spot } from './hulls'
 
 /** Which piece of the ship a group of parts belongs to. */
 export type Piece = PartId | 'body'
@@ -36,9 +36,13 @@ function lying(kit: Kit, parent: Object3D, material: Material, at: Spot, radius:
 }
 
 /** The bodies a ship can have, each drawn whole and with its side open. */
-const BODIES: Record<HullId, { closed(kit: Kit, parts: Group): void; open(kit: Kit, parts: Group): void }> = {
-  // A blunt-nosed freighter with a blue spine, stub wings and a tail fin.
-  starhopper: {
+interface Body {
+  closed(kit: Kit, parts: Group): void
+  open(kit: Kit, parts: Group): void
+}
+
+// A blunt-nosed freighter with a blue spine, stub wings and a tail fin.
+const STARHOPPER: Body = {
     closed(kit, parts) {
       const hull = kit.paint(HULL, true)
       const trim = kit.paint(TRIM, true)
@@ -66,8 +70,32 @@ const BODIES: Record<HullId, { closed(kit: Kit, parts: Group): void; open(kit: K
       kit.add(parts, kit.box, kit.paint('#f59e0b', true), [-1, -0.7, -0.6], [1, 0.35, 2])
       kit.add(parts, kit.box, kit.paint(STEEL, true), [1.2, -0.3, -0.9], [0.7, 1.5, 1.1])
       starhopperWings(kit, parts)
-    },
-  },
+    }
+}
+
+/** The Starhopper's frame drawn to other proportions, with what sets the hull apart added. */
+function reshaped(id: HullId, extras: (kit: Kit, parts: Group) => void): Body {
+  const draw = (how: keyof Body) => (kit: Kit, parts: Group) => {
+    const frame = new Group()
+    STARHOPPER[how](kit, frame)
+    frame.scale.set(...HULL_SCALE[id])
+    parts.add(frame)
+    extras(kit, parts)
+  }
+  return { closed: draw('closed'), open: draw('open') }
+}
+
+const BODIES: Record<HullId, Body> = {
+  starhopper: STARHOPPER,
+  kite: reshaped('kite', (kit, parts) => {
+    kit.add(parts, kit.cone, kit.paint(TRIM, true), [0, 0, -10], [0.6, 3.4, 0.5]).rotation.x = -Math.PI / 2
+    for (const side of [-1, 1]) kit.add(parts, kit.box, kit.paint(HULL, true), [side * 3.4, 0, 5.4], [3.4, 0.2, 2]).rotation.y = side * -0.7
+  }),
+  atlas: reshaped('atlas', (kit, parts) => {
+    kit.add(parts, kit.box, kit.paint(HULL, true), [0, 3, -8], [3.6, 2, 3])
+    kit.add(parts, kit.box, kit.light('#a5f3fc', true), [0, 3.4, -9.55], [3, 0.6, 0.15])
+    for (const z of [-4, 1, 6]) kit.add(parts, kit.box, kit.paint(TRIM, true), [0, 1.8, z], [4.6, 0.4, 0.7])
+  }),
 }
 
 function starhopperWings(kit: Kit, parts: Group): void {
@@ -136,8 +164,16 @@ export function closedShip(kit: Kit, look: ShipLook): Pieces {
     if (from > 0) kit.add(all.cargo, kit.box, trim, at, [size[0] + 0.06, 0.25, size[2] + 0.06])
   }
 
+  buildExtras(kit, all, look)
   buildNav(kit, all.nav, look)
   return all
+}
+
+/** Shield plates go with the hold, the reserve tank with the engines. */
+function buildExtras(kit: Kit, all: Pieces, look: ShipLook): void {
+  const trim = kit.paint(TRIM, true)
+  for (const { at, size } of fitted(look, 'shield')) kit.add(all.cargo, kit.box, trim, at, size)
+  for (const { at, size } of fitted(look, 'reserve')) kit.add(all.engine, kit.box, kit.paint('#fbbf24', true), at, size)
 }
 
 /** The ship with its sides off: frames where the walls were, and the works inside. */
@@ -169,6 +205,7 @@ export function openShip(kit: Kit, look: ShipLook): Pieces {
     kit.add(all.cargo, kit.box, dark, [at[0], at[1] - size[1] / 2 + 0.05, at[2]], [size[0], 0.1, size[2]])
   }
 
+  buildExtras(kit, all, look)
   buildNav(kit, all.nav, look)
   // The computer under the mount: dark until there is something for it to run.
   kit.add(all.nav, kit.box, kit.paint(TRIM, true), [0, 0.2, -1.2], [1.3, 1.5, 0.8])

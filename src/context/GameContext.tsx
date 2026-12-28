@@ -5,10 +5,13 @@ import { GameSession, HEARTBEAT_MS, fuelWords, jumpLogLine, type ActionResult } 
 import { createGameStore, type AuthUser, type SessionLostReason } from '../services/gameStore'
 import { buyCommodity, cargoBasisAt, sellCommodity, waitDay as waitDayService } from '../services/marketService'
 import { travel as travelService, resolveEncounter as resolveEncounterService, type TravelResult } from '../services/travelService'
+import { crossGate as crossGateService } from '../services/gateService'
 import { describeEncounter } from '../services/encounterService'
 import { rulesNow } from '../utils/expansion'
 import { buyPolicy, cancelPolicy, type Quote } from '../services/insuranceService'
 import type { FuelChoice } from '../services/fuelService'
+import { exchangeShip, type ShipOffer } from '../services/shipyardService'
+import { confirmOutfit, type OutfitOffer } from '../services/outfittingService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
 import {
@@ -45,10 +48,18 @@ interface GameContextValue {
   waitDay: () => ActionResult
   travel: (destId: string) => ActionResult
   resolveEncounter: (choiceId: string) => ActionResult
+  /** Pays a hypergate toll and crosses. `quoteId` is the one the button was drawn with. */
+  crossGate: (destId: string, quoteId: string) => ActionResult
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
+  /** Fits or removes what the player was shown. See `outfittingService`. */
+  outfit: (offer: OutfitOffer) => ActionResult
   /** Buys the insurance quote the player confirmed, or stops it renewing. */
   buyInsurance: (confirmed: Quote) => ActionResult
   cancelInsurance: () => ActionResult
+  /** Runs one confirmed way of paying what is owed. See `hardshipService`. */
+  applyRemedy: (change: (state: GameState) => { state: GameState; error?: string }, done: string) => ActionResult
+  /** Trades the ship in on the one the player was shown. See `shipyardService`. */
+  tradeShip: (offer: ShipOffer) => ActionResult
   acceptContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
@@ -303,6 +314,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const crossGate = useCallback(
+    (destId: string, quoteId: string): ActionResult =>
+      session.act(
+        (state) => crossGateService(state, destId, quoteId),
+        (_before, _after, r) => ({
+          icon: '🌀',
+          text: `Took the hypergate from ${r.fromName} to ${r.toName} (${r.toll} cr toll, 1 day).`,
+        }),
+        (_after, r) => ({ message: `Arrived at ${r.toName}.`, info: r }),
+      ),
+    [session],
+  )
+
   const resolveEncounter = useCallback(
     (choiceId: string): ActionResult =>
       session.act(
@@ -349,6 +373,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const outfit = useCallback(
+    (offer: OutfitOffer): ActionResult =>
+      session.act((state) => confirmOutfit(state, offer, rulesNow), () => [], () => ({ message: offer.title })),
+      [session],
+  )
+
   // The service writes its own log lines.
   const buyInsurance = useCallback(
     (confirmed: Quote): ActionResult =>
@@ -360,12 +390,25 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const applyRemedy = useCallback(
+    (change: (state: GameState) => { state: GameState; error?: string }, done: string): ActionResult =>
+      session.act(change, () => [], () => ({ message: done })),
+    [session],
+  )
+
+  const tradeShip = useCallback(
+    (offer: ShipOffer): ActionResult =>
+      session.act((state) => exchangeShip(state, offer, rulesNow), () => [], () => ({ message: 'Ship exchanged.' })),
+    [session],
+  )
+
   const acceptContract = useCallback(
     (contractId: string): ActionResult =>
       session.act(
         (state) => acceptContractService(state, contractId),
-        (before) => {
-          const contract = before.contracts.find((c) => c.id === contractId)
+        (_before, after) => {
+          // Read from after: a long-haul job is not on the books until taken.
+          const contract = after.contracts.find((c) => c.id === contractId)
           if (!contract) return { icon: '📜', text: 'Accepted a contract.' }
           return {
             icon: '📜',
@@ -456,9 +499,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       waitDay,
       travel,
       resolveEncounter,
+      crossGate,
       travelUpgrade,
+      outfit,
       buyInsurance,
       cancelInsurance,
+      applyRemedy,
+      tradeShip,
       acceptContract,
       deliverContract,
       bookJourney,
@@ -499,9 +546,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       waitDay,
       travel,
       resolveEncounter,
+      crossGate,
       travelUpgrade,
+      outfit,
       buyInsurance,
       cancelInsurance,
+      applyRemedy,
+      tradeShip,
       acceptContract,
       deliverContract,
       bookJourney,
