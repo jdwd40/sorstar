@@ -47,6 +47,7 @@ import { verifyRoadUsers } from './verify-road-users'
 import { verifyJourney } from './verify-journey'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
+import { verifyMetered } from './verify-metered'
 import { verifyManual } from './verify-manual'
 import { verifyPatrol } from './verify-patrol'
 import { verifySound } from './verify-sound'
@@ -58,6 +59,7 @@ import { verifyStops } from './verify-stops'
 import { verifyGarage } from './verify-garage'
 import { verifyView } from './verify-view'
 import { verifyInsurance } from './verify-insurance'
+import { verifyHangar } from './verify-hangar'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
   Cargo,
@@ -2136,6 +2138,7 @@ await verifySaves(check)
 
 // What a load weighs, what that does to the ship, and buying by the step.
 await verifyMass(check)
+verifyMetered(check)
 
 // The same flight with a pilot at the controls.
 verifyManual(check)
@@ -2166,6 +2169,7 @@ await verifyFuelWiring(check)
 await verifyGarage(check)
 verifyView(check)
 verifyInsurance(check)
+verifyHangar(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
 process.exit(failures === 0 ? 0 : 1)

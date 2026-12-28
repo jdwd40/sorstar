@@ -23,13 +23,14 @@ import {
 } from 'three'
 import { PLANET_MAP } from '../../../data/gameData'
 import type { FlightReadout, FlightRoute, RouteSegment, RouteSign } from '../../../flight'
+import type { ShipLook } from '../../hangar/hulls'
+import { buildShip, type ShipModel } from '../../hangar/shipModel'
 import { planetStyle } from '../../ui/planetStyle'
 import { Kit, sequence } from './kit'
 import { buildPort } from './ports'
 import { ONCOMING_HEIGHT, ONCOMING_LATERAL, createRoadPath, smooth, type RoadPath, type RoadPoint } from './roadPath'
 import { RoadSections } from './roadSections'
 import { stageScenery } from './stages'
-import { buildStarhopper, type Starhopper } from './starhopper'
 
 export type CameraMode = 'chase' | 'forward'
 
@@ -65,7 +66,7 @@ export class HighwayScene {
   private readonly kit = new Kit()
   private readonly path: RoadPath
   private readonly sections: RoadSections
-  private readonly ship: Starhopper
+  private readonly ship: ShipModel
   private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number }[] = []
   private readonly worlds: { distance: number; lateral: number; world: Object3D; hangs: Vector3 }[] = []
   private readonly stars: Points
@@ -83,6 +84,7 @@ export class HighwayScene {
   constructor(
     canvas: HTMLCanvasElement,
     private readonly route: FlightRoute,
+    look: ShipLook,
   ) {
     // First, so a device without WebGL throws before anything needs freeing.
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' })
@@ -127,7 +129,7 @@ export class HighwayScene {
     this.buildRings(planetStyle(to).rim)
     for (const { distance, model, range } of stageScenery(kit, route)) this.landmark(distance, model, range)
 
-    this.ship = buildStarhopper(kit)
+    this.ship = buildShip(kit, look)
     scene.add(this.ship.model)
 
     this.stars = this.buildStars()

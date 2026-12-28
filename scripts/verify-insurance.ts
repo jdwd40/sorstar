@@ -16,10 +16,13 @@ import {
   buyPolicy,
   cancelPolicy,
   claimFor,
+  claimSummary,
+  fareOut,
   policyInForce,
   quote,
   recordClaim,
 } from '../src/services/insuranceService'
+import { PLANETS } from '../src/data/gameData'
 import type { GameState } from '../src/types/game'
 import type { Cover, Fault, Incident, IncidentStatement } from '../src/types/incident'
 
@@ -222,6 +225,40 @@ export function verifyInsurance(check: Check): void {
   check(policyInForce(switched)!.insurerId === 'aegis' && switched.insurance!.policies.length === 2 && premiums(switched).length === 2, 'insurance: a new policy replaces the old one')
   const again = buy(cancelPolicy(switched).state, 'aegis')
   check(new Set(again.insurance!.policies.map((p) => p.id)).size === 3 && premiums(again).length === 3, 'insurance: buying the same cover again the same day is a new policy, paid for')
+
+  // A premium due on the way in keeps back the fare out of where the ship docks.
+  const due29 = wait(start, 29)
+  const price = quote(due29, 'beacon', 'comprehensive', false)!.premium
+  const stuck: string[] = []
+  let flights = 0
+  for (const from of PLANETS) {
+    for (const to of PLANETS) {
+      if (from.id === to.id) continue
+      for (let spareCash = 0; spareCash <= 900; spareCash += 3) {
+        const leaving = depart({ ...due29, planetId: from.id, credits: price + spareCash }, to.id)
+        if ('error' in leaving) continue
+        const before = leaving.state.credits
+        const there = arrive(leaving.state, to.id, leaving.days)
+        flights++
+        if (there.credits < before && there.credits < fareOut(there, to.id)) stuck.push(`${from.id}>${to.id} ${there.credits}`)
+      }
+    }
+  }
+  check(flights > 0 && stuck.length === 0, `insurance: a premium billed in flight keeps the fare out of the port of arrival (${flights} flights) ${stuck.slice(0, 3).join()}`)
+
+  // Waiting, on a tank nearly dry and metered prices.
+  const short: string[] = []
+  for (const port of PLANETS) {
+    for (let cash = price; cash <= price + 90; cash += 2) {
+      const at = { ...due29, planetId: port.id, credits: cash, ship: { ...due29.ship, propulsionUnits: 0, fuelPart: 0 } }
+      const next = wait(at, 1)
+      if (premiums(next).length === 2 && next.credits < fareOut(next, port.id)) short.push(`${port.id} ${cash}>${next.credits}`)
+    }
+  }
+  check(short.length === 0, `insurance: a premium billed while waiting keeps the metered fare out ${short.slice(0, 3).join()}`)
+
+  const bare = claimSummary(claimFor(rich(), incidentFor(rich()), COLLISION))
+  check(bare.includes('cargo loss not covered 150 cr'), 'insurance: the statement names the cargo loss nobody covers')
 
   // --- Saves ----------------------------------------------------------------
   check(JSON.stringify(reload(claimed).insurance) === JSON.stringify(claimed.insurance), 'insurance: policies and claims survive a reload unchanged')

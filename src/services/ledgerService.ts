@@ -109,7 +109,7 @@ export function cleanLedger(raw: unknown): Ledger {
   >
   const kept: LedgerEntry[] = []
   for (const item of Array.isArray(entries) ? (entries as unknown[]) : []) {
-    const { id, kind, day, amount, text, tripId, ...later } = (item ?? {}) as Partial<Record<keyof LedgerEntry, unknown>>
+    const { id, kind, day, amount, text, tripId, units, price, ...later } = (item ?? {}) as Partial<Record<keyof LedgerEntry, unknown>>
     if (typeof id !== 'string' || !id || kept.some((e) => e.id === id)) continue
     // A kind or a field this build does not know is a later one's, and is kept.
     kept.push({
@@ -120,6 +120,8 @@ export function cleanLedger(raw: unknown): Ledger {
       amount: Number.isSafeInteger(amount) ? (amount as number) : 0,
       text: typeof text === 'string' ? text : '',
       ...(typeof tripId === 'string' ? { tripId } : {}),
+      ...(typeof units === 'number' && Number.isFinite(units) ? { units } : {}),
+      ...(typeof price === 'number' && Number.isFinite(price) ? { price } : {}),
     })
   }
   const marks = (Array.isArray(settled) ? (settled as unknown[]) : []).filter((m): m is string => typeof m === 'string')
