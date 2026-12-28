@@ -6,6 +6,7 @@ import { settleContracts } from './contractService'
 import type { FuelChoice } from './fuelService'
 import { earnedWorth, netWorth } from './gameService'
 import { answerCall } from './radioService'
+import { buyCounterOffer } from './counterService'
 import { buyFuel, repairEngine } from './serviceStop'
 import { bookJourney, releaseStop, syncJourney } from './journeyService'
 import { cancelStation, leaveStation, requestStation } from './stationService'
@@ -361,6 +362,11 @@ export class GameSession {
   /** Buys the fuel pack shown at the depot the ship is resting at. */
   buyFuel(stopId: string, offerId: string): ActionResult {
     return this.adjustJourney((state) => buyFuel(state, stopId, offerId))
+  }
+
+  /** Takes one of the other offers shown at the stop the ship is resting at. */
+  buyOffer(stopId: string, offerId: string): ActionResult {
+    return this.adjustJourney((state) => buyCounterOffer(state, stopId, offerId))
   }
 
   /** Pays for the service shown at the garage the ship is resting at. */

@@ -121,8 +121,8 @@ function verifyPlans(check: Check): void {
   )
 
   const spread = PLANETS.map((p) => portPrice(p.id))
-  const road = journeyRoute({ originPlanetId: 'eden', destinationPlanetId: 'aurelia' })
-  const back = journeyRoute({ originPlanetId: 'aurelia', destinationPlanetId: 'eden' })
+  const road = journeyRoute({ originPlanetId: 'eden', destinationPlanetId: 'aurelia', rules: 'chill' })
+  const back = journeyRoute({ originPlanetId: 'aurelia', destinationPlanetId: 'eden', rules: 'chill' })
   const depot = stationsOn(road)[0]
   const cheaper = depotPrice(road, depot) < (portPrice('eden') + portPrice('aurelia')) / 2
   check(
@@ -135,7 +135,7 @@ function verifyPlans(check: Check): void {
   let planned = 0
   let safe = 0
   for (const [from, to] of pairs) {
-    const route = journeyRoute({ originPlanetId: from, destinationPlanetId: to })
+    const route = journeyRoute({ originPlanetId: from, destinationPlanetId: to, rules: 'chill' })
     const need = routeNeed(from, to, small)
     const ship = { ...small, tankUnits: Math.ceil(need * 0.7) }
     const plan = planTrip({ route, ship, aboard: 0, credits: 1_000 })
@@ -196,7 +196,7 @@ function verifySpeed(check: Check): void {
   )
 
   // Flown straight, without the game around it: the hold on speed is a rule that can be let go of.
-  const road = journeyRoute({ originPlanetId: 'eden', destinationPlanetId: 'telos' })
+  const road = journeyRoute({ originPlanetId: 'eden', destinationPlanetId: 'telos', rules: 'chill' })
   const effortBy = (control: 'manual' | 'autopilot', mayRunDry: boolean) =>
     advanceRoadside(road, [], { ...createFlight(road), effort: 0 }, createRoadside(), 200_000, {
       control,
@@ -265,6 +265,24 @@ function verifyPlaces(check: Check): void {
 }
 
 function verifyEdges(check: Check): void {
+  // Fined with little in the bank, then flown fast until nothing is spare.
+  let poor = book(career({ credits: 1_000, planetId: 'straton' }), 'telos', 'spare')
+  let checkpoint = START
+  while (poor.journey!.flight.distance < journeyRoute(poor.journey!).length * 0.2) poor = syncJourney(poor, (checkpoint += 50)).state
+  const at = { ...poor.journey!, checkpointAt: START }
+  const offence = { id: 'offence-1', patrolId: 'p', speed: 345, speedLimit: 300, distance: 0 }
+  poor = {
+    ...poor,
+    credits: 17,
+    journey: { ...at, roadside: { ...at.roadside, patrol: { ...at.roadside.patrol, offence, offences: 1 } } },
+  }
+  const fined = fly(poor, { byHand: true })
+  const wayOut = PLANETS.filter((p) => p.id !== 'telos').some((p) => canTravel(fined.state, p.id, 'chill').ok)
+  check(
+    wayOut && fined.arrival.fines!.length > 0,
+    `fuel: a fine leaves enough to fly on, whatever the pilot burns afterwards (${fined.state.credits} cr and ${tankOf(fined.state.ship).toFixed(1)} units on docking)`,
+  )
+
   const full = career({ credits: 100 }, 60)
   const plan = tripPlan(full, 'telos', 'full')
   const flown = fly(book(full, 'telos', 'full'))

@@ -162,7 +162,8 @@ function garageVisit(state: GameState, stopId: string): GarageVisit | null {
   if (!journey || !stopSells(journey, stopId, 'garage')) return null
   const visitId = `${journey.id}/${stopId}`
   return {
-    credits: state.credits,
+    // What is set aside for planned stops is not there to spend.
+    credits: balanceSheet(state).available,
     condition: state.ship.engineCondition,
     visitId,
     repairsDone: state.receipts.filter((r) => r.id.startsWith(`${visitId}/repair#`)).length,
@@ -182,11 +183,17 @@ export function repairEngine(state: GameState, stopId: string, offerId: string):
   const paid = payForRepair(visit, offerId)
   if (!paid.ok) return { state, error: paid.reason }
   const { cost, conditionBefore, conditionAfter } = paid.receipt
-  const next: GameState = {
-    ...state,
-    credits: paid.credits,
-    ship: { ...state.ship, engineCondition: paid.condition },
-    receipts: [...state.receipts, paid.receipt],
+  const mended = (s: GameState): GameState => ({
+    ...s,
+    ship: { ...s.ship, engineCondition: paid.condition },
+    receipts: [...s.receipts, paid.receipt],
+  })
+  let next = mended({ ...state, credits: state.credits - cost })
+  if (rulesOf(state.journey) === 'chill') {
+    const entry = { id: offerId, kind: 'service' as const, amount: -cost, text: 'Engine service', tripId: state.journey!.id }
+    const settled = settle(state, entry, mended)
+    if (!settled.applied) return { state, error: settled.error ?? 'That service is no longer on offer.' }
+    next = settled.state
   }
   return { state: withLog(next, '🔧', `Engine serviced for ${cost} cr, from ${conditionBefore}% to ${conditionAfter}%.`) }
 }

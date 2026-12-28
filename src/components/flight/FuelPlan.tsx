@@ -65,6 +65,12 @@ export default function FuelPlan({ plan, port, to, choose }: {
         <dt>Range on leaving</dt>
         <dd className="text-right">{fmtUnits(plan.range)} ly</dd>
       </dl>
+      {plan.stops.length > 0 && (
+        <p className="mt-2">
+          {fmtMoney(plan.reserved)} is set aside for the stop. The autopilot makes it by itself, and pays only for what it
+          pumps.
+        </p>
+      )}
       <p className="mt-2 text-xs text-slate-300">Flying faster than cruise by hand burns more. Queues and stops burn none.</p>
     </section>
   )
