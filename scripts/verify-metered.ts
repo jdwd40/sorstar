@@ -265,6 +265,24 @@ function verifyPlaces(check: Check): void {
 }
 
 function verifyEdges(check: Check): void {
+  // Fined with little in the bank, then flown fast until nothing is spare.
+  let poor = book(career({ credits: 1_000, planetId: 'straton' }), 'telos', 'spare')
+  let checkpoint = START
+  while (poor.journey!.flight.distance < journeyRoute(poor.journey!).length * 0.2) poor = syncJourney(poor, (checkpoint += 50)).state
+  const at = { ...poor.journey!, checkpointAt: START }
+  const offence = { id: 'offence-1', patrolId: 'p', speed: 345, speedLimit: 300, distance: 0 }
+  poor = {
+    ...poor,
+    credits: 17,
+    journey: { ...at, roadside: { ...at.roadside, patrol: { ...at.roadside.patrol, offence, offences: 1 } } },
+  }
+  const fined = fly(poor, { byHand: true })
+  const wayOut = PLANETS.filter((p) => p.id !== 'telos').some((p) => canTravel(fined.state, p.id, 'chill').ok)
+  check(
+    wayOut && fined.arrival.fines!.length > 0,
+    `fuel: a fine leaves enough to fly on, whatever the pilot burns afterwards (${fined.state.credits} cr and ${tankOf(fined.state.ship).toFixed(1)} units on docking)`,
+  )
+
   const full = career({ credits: 100 }, 60)
   const plan = tripPlan(full, 'telos', 'full')
   const flown = fly(book(full, 'telos', 'full'))

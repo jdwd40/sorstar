@@ -239,9 +239,9 @@ export interface FuelReading {
   aboard: number
   /** Units from here to the destination at cruise. */
   needed: number
-  /** Units left on docking, if the rest is flown at cruise. Below zero, a stop is still to come. */
+  /** Units left on docking, if the rest is flown at cruise and the planned stops are made. */
   arrival: number
-  /** What can be burned by flying fast before the ship has to save fuel: to the next planned stop, or the dock. */
+  /** What can be burned by flying fast before the ship has to save fuel. */
   slack: number
   /** Units burned so far, and how much of that was for speed. */
   burned: number
@@ -275,14 +275,13 @@ export function readFuel(fuel: VoyageFuel, route: FlightRoute, ship: Ship, dista
   const burned = Math.min(fuel.filled, distance * rate + extra)
   const aboard = fuel.filled - burned
   const needed = Math.max(0, (route.length - distance) * rate)
-  const next = nextStop(fuel, route, distance)
-  const target = next ? next.berthDistance : route.length
+  const planned = stopsToCome(fuel, route, distance).reduce((sum, s) => sum + s.units, 0)
   const capacity = tankCapacity(ship)
   return {
     aboard,
     needed,
-    arrival: aboard - needed,
-    slack: aboard - Math.max(0, target - distance) * rate,
+    arrival: aboard + planned - needed,
+    slack: Math.max(0, effortLimit(fuel, route, distance) - fuel.effort) * rate,
     burned,
     extra,
     range: rangeOf(aboard, ship),
@@ -293,22 +292,27 @@ export function readFuel(fuel: VoyageFuel, route: FlightRoute, ship: Ship, dista
 
 /**
  * How far flying fast may go: metres' worth of fuel beyond cruise that the ship
- * can spend and still make its next planned stop, or the dock. Taken from the
- * plan rather than from a gauge, so it is the same number however the flight is
- * cut into frames.
+ * can spend and still make every planned stop and the dock, buying no more than
+ * was approved. Taken from the plan rather than from a gauge, so it is the same
+ * number however the flight is cut into frames.
  */
 export function effortLimit(fuel: VoyageFuel, route: FlightRoute, distance: number): number {
-  const next = nextStop(fuel, route, distance)
-  return Math.max(0, fuel.filled / perMetre(fuel, route) - (next ? next.berthDistance : route.length))
+  const rate = perMetre(fuel, route)
+  let filled = fuel.filled
+  let least = Infinity
+  for (const { berth, units } of stopsToCome(fuel, route, distance)) {
+    least = Math.min(least, filled / rate - berth)
+    filled += units
+  }
+  return Math.max(0, Math.min(least, filled / rate - route.length))
 }
 
-/** The next stop the plan still counts on. */
-export function nextStop(fuel: VoyageFuel, route: FlightRoute, distance: number): (Station & { plan: FuelStop }) | null {
-  for (const plan of fuel.stops) {
-    const station = stationsOn(route).find((s) => s.exitId === plan.exitId)
-    if (!plan.done && station && station.berthDistance >= distance - 1) return { ...station, plan }
-  }
-  return null
+/** The stops the plan still counts on. */
+function stopsToCome(fuel: VoyageFuel, route: FlightRoute, distance: number): { berth: number; units: number }[] {
+  return fuel.stops.flatMap((plan) => {
+    const berth = plan.done ? undefined : stationsOn(route).find((s) => s.exitId === plan.exitId)?.berthDistance
+    return berth === undefined || berth < distance - 1 ? [] : [{ berth, units: plan.units }]
+  })
 }
 
 /** Credits still set aside for stops to come. */
@@ -321,8 +325,9 @@ export const stopsReserved = (fuel: VoyageFuel): number =>
  */
 export function withFuel(state: GameState, fuel: VoyageFuel, route: FlightRoute, distance: number): GameState {
   if (!state.voyage) return state
-  const { arrival } = readFuel(fuel, route, state.ship, distance)
-  const ship = withTank(state.ship, arrival)
+  // Only what is already aboard: an older build must not be told of fuel not yet bought.
+  const { aboard, needed } = readFuel(fuel, route, state.ship, distance)
+  const ship = withTank(state.ship, aboard - needed)
   const voyage = { ...state.voyage, fuel: { ...fuel, spare: ship.propulsionUnits } }
   const reserved = stopsReserved(fuel)
   if (reserved > 0) voyage.reserved = reserved
@@ -333,7 +338,7 @@ export function withFuel(state: GameState, fuel: VoyageFuel, route: FlightRoute,
 /** A fuel record read from a save, or nothing if it cannot be trusted. */
 export function cleanVoyageFuel(raw: unknown): VoyageFuel | undefined {
   if (!raw || typeof raw !== 'object') return undefined
-  const { need, filled, effort, spare, stops, ...later } = raw as Partial<Record<keyof VoyageFuel, unknown>>
+  const { need, filled, effort, spare, stops, stay, ...later } = raw as Partial<Record<keyof VoyageFuel, unknown>>
   const amount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
   if (!amount(need) || need === 0 || !amount(filled)) return undefined
   return {
@@ -342,6 +347,7 @@ export function cleanVoyageFuel(raw: unknown): VoyageFuel | undefined {
     filled,
     effort: amount(effort) ? effort : 0,
     spare: amount(spare) ? spare : 0,
+    ...(stay === true ? { stay } : {}),
     stops: (Array.isArray(stops) ? (stops as (Partial<FuelStop> | null)[]) : []).flatMap((s) =>
       s && typeof s.exitId === 'string' && amount(s.units) && amount(s.price) && amount(s.cost)
         ? [{ ...s, exitId: s.exitId, name: typeof s.name === 'string' ? s.name : 'Depot', units: s.units, price: s.price, cost: s.cost }]
