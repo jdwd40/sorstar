@@ -9,7 +9,9 @@ import { LENS, aimCamera } from '../src/components/planet/orbit/orbitScene'
 import type { OrbitContext, OrbitWorld } from '../src/components/planet/orbit/world'
 import { ORBIT_WORLDS } from '../src/components/planet/orbit/worlds'
 import aurelia from '../src/components/planet/orbit/worlds/aurelia'
+import drax from '../src/components/planet/orbit/worlds/drax'
 import eden from '../src/components/planet/orbit/worlds/eden'
+import korbant from '../src/components/planet/orbit/worlds/korbant'
 import nextera from '../src/components/planet/orbit/worlds/nextera'
 import rock from '../src/components/planet/orbit/worlds/test/rock'
 import sphere from '../src/components/planet/orbit/worlds/test/sphere'
@@ -134,6 +136,27 @@ function verifyClear(check: Check, planet: string, world: OrbitWorld, names: str
   kit.dispose()
 }
 
+/** Korbant's trains pass under the arch and the loading arms, all the way round, touching nothing. */
+function verifyKorbantLine(check: Check, world: OrbitWorld): void {
+  const { kit, group, pose } = raise(world, 'korbant', 'full')
+  pose(world.stillAt)
+  group.updateMatrixWorld(true)
+  const line = group.getObjectByName('line')!
+  // The line runs round its own x axis, so height is the distance from that axis.
+  let [half, top, low] = [0, 0, Infinity]
+  const over: Vector3[] = []
+  for (const part of line.children) {
+    for (const corner of cornersOf(part, line)) {
+      const up = Math.hypot(corner.y, corner.z)
+      if (part.name === 'train') [half, top] = [Math.max(half, Math.abs(corner.x)), Math.max(top, up)]
+      else if (part.name) over.push(corner.clone())
+    }
+  }
+  for (const { x, y, z } of over) if (Math.abs(x) < half + 0.05) low = Math.min(low, Math.hypot(y, z))
+  check(half > 0 && over.length > 0 && low > top + 0.05, `orbit: Korbant's trains clear the arch and the arms (${(low - top).toFixed(2)} to spare)`)
+  kit.dispose()
+}
+
 export async function verifyOrbit(check: Check): Promise<void> {
   const bare = globalThis.document === undefined
   if (bare) Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => null }) } })
@@ -192,6 +215,8 @@ export async function verifyOrbit(check: Check): Promise<void> {
   verifyEdenTraffic(check, eden)
   verifyClear(check, 'aurelia', aurelia, ['crown', 'liner'], [12.3, 16.8])
   verifyClear(check, 'nextera', nextera, ['gantry', 'dish', 'array'])
+  verifyClear(check, 'drax', drax, ['berth', 'beacon'])
+  verifyKorbantLine(check, korbant)
   verifyClear(check, 'vorgon', vorgon, ['yard'], [12.8, 15.6])
   if (bare) Reflect.deleteProperty(globalThis, 'document')
 }
