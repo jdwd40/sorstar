@@ -47,7 +47,7 @@ export const KEEL = -3.6
 
 const DARK = '#1e293b'
 const STEEL = '#64748b'
-const GLASS = '#0b1b33'
+export const GLASS = '#0b1b33'
 const WINDOW = '#fef3c7'
 const HEAD = '#f8fafc'
 /** A tail lamp when nobody is braking. The brakes are drawn over it, and are far brighter. */

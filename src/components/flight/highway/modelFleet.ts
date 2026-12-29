@@ -22,9 +22,9 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { LIVERIES, VEHICLE_MODELS, type TrafficVehicle, type VehicleModelId } from '../../../flight'
 import type { Lifted } from '../recoveryScene'
-import type { Kit } from './kit'
+import { tint, type Kit } from './kit'
 import type { RoadShape } from './roadShape'
-import { KEEL, LAYERS, buildUnit, type UnitShape } from './vehicleShapes'
+import { GLASS, KEEL, LAYERS, buildUnit, type UnitShape } from './vehicleShapes'
 import type { Place, Way } from './vehicles'
 
 /**
@@ -73,6 +73,7 @@ const ROOM = 64
 const LAMPS = 900
 const PLATES = 220
 
+const PANE = tint(GLASS)
 const AMBER = new Color('#ffb020')
 const RED = new Color('#ff3b30')
 const BEACON: Record<string, [Color, Color]> = {
@@ -84,6 +85,8 @@ const DIM = 0.22
 /** How bright the light round a lamp is, against the lamp itself. */
 const HALO = 0.5
 const HALOS = 400
+/** Exhausts glow to here. */
+const GLOWS = 420
 
 /** Every vehicle of one design, welded into one mesh that takes two colours for each. */
 interface Painted {
@@ -101,26 +104,50 @@ interface Drawn {
 
 /**
  * Paint for a welded vehicle: `coat` says whose colour a point takes. 0 is the
- * owner's hull colour, 1 their stripe, 2 its own, and 3 its own and lit.
+ * owner's hull colour, 1 their stripe, 2 its own, 3 its own and lit, and 4 is
+ * the glass of a cab with somebody in it. Close by, the bodywork has panels,
+ * and dirt towards the road.
  */
 function vehiclePaint(): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true })
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', 'attribute float coat; attribute vec3 hullPaint; attribute vec3 stripePaint; varying float vLit;\n#include <common>')
+      .replace('#include <common>', 'attribute float coat; attribute vec3 hullPaint; attribute vec3 stripePaint; varying float vLit; varying vec3 vBody;\n#include <common>')
       .replace(
         '#include <color_vertex>',
         `#include <color_vertex>
         if (coat < 0.5) vColor.rgb *= hullPaint; else if (coat < 1.5) vColor.rgb *= stripePaint;
-        vLit = step(2.5, coat);`,
+        vLit = coat;
+        vBody = position;`,
       )
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', 'varying float vLit;\n#include <common>')
+      .replace('#include <common>', `varying float vLit; varying vec3 vBody;\n#include <common>`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * vLit;
-        diffuseColor.rgb *= 1.0 - vLit;`,
+        if (vLit > 3.5) {
+          // Light from the instruments below, and from a lamp in the roof.
+          float up = fract((vBody.y - ${KEEL.toFixed(1)}) * 0.45);
+          totalEmissiveRadiance += vec3(0.32, 0.17, 0.06) * (0.25 + 0.75 * up) + vec3(0.02, 0.1, 0.13) * (1.0 - up);
+        } else if (vLit > 2.5) {
+          totalEmissiveRadiance += diffuseColor.rgb;
+          diffuseColor.rgb = vec3(0.0);
+        } else {
+          vec3 facing = abs(cross(dFdx(vBody), dFdy(vBody)));
+          vec2 on = facing.y >= facing.x && facing.y >= facing.z ? vBody.xz : facing.x > facing.z ? vBody.zy : vBody.xy;
+          vec2 pixel = max(fwidth(on), vec2(0.0005));
+          float near = 1.0 - smoothstep(0.08, 0.32, max(pixel.x, pixel.y));
+          if (near > 0.0) {
+            vec2 size = vec2(3.2, 2.3);
+            vec2 which = floor(on / size);
+            vec2 away = (0.5 - abs(fract(on / size) - 0.5)) * size;
+            vec2 seam = clamp((0.035 + pixel * 0.5 - away) / pixel, 0.0, 1.0) * min(vec2(1.0), 0.07 / pixel);
+            float roll = fract(sin(dot(mod(which, 289.0), vec2(12.9898, 78.233))) * 43758.5453);
+            float dirt = exp(-max(0.0, vBody.y - ${KEEL.toFixed(1)}) * 0.55) * (0.6 + 0.4 * sin(on.x * 1.9 + 2.0 * sin(on.x * 0.7)));
+            diffuseColor.rgb *= 1.0 + near * ((roll - 0.5) * 0.12 - 0.34 * max(seam.x, seam.y));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.04, 0.035), near * 0.55 * dirt);
+          }
+        }`,
       )
   }
   material.customProgramCacheKey = () => 'vehicle-paint'
@@ -132,7 +159,9 @@ function weld(layers: UnitShape['layers']): BufferGeometry | null {
   const pieces = LAYERS.flatMap((layer, coat) => {
     const geometry = layers[layer]
     if (!geometry) return []
-    geometry.setAttribute('coat', new BufferAttribute(new Float32Array(geometry.getAttribute('position').count).fill(coat), 1))
+    const own = geometry.getAttribute('color')
+    const coats = Float32Array.from({ length: own.count }, (_, i) => (layer === 'fixed' && PANE.every((c, k) => Math.abs(own.getComponent(i, k) - c) < 1e-4) ? 4 : coat))
+    geometry.setAttribute('coat', new BufferAttribute(coats, 1))
     return [geometry]
   })
   const merged = pieces.length > 0 ? mergeGeometries(pieces) : null
@@ -359,7 +388,7 @@ export class ModelFleet {
     if (within(this.detail, this.kept.full, this.keeping.full) && this.put(drawn.body, room, paint)) {
       if (drawn.near && within(this.detail * FINE, this.kept.fine, this.keeping.fine)) this.put(drawn.near, room, paint)
       if (away < this.detail * NAMES) this.name(vehicle, shape, width, length)
-      this.burn(vehicle, shape, length)
+      this.burn(vehicle, shape, length, away)
     } else if (this.boxes < 256) {
       this.far.setMatrixAt(this.boxes, this.at(0, KEEL + height * 0.46, 0, width * 0.94, height * 0.92, length))
       this.far.setColorAt(this.boxes++, paint[0])
@@ -373,12 +402,14 @@ export class ModelFleet {
   }
 
   /** Engines burn as hard as the vehicle is being driven: low while it brakes, barely lit when it is parked. */
-  private burn(vehicle: TrafficVehicle, { jets, burn }: UnitShape, length: number): void {
+  private burn(vehicle: TrafficVehicle, { jets, burn }: UnitShape, length: number, away: number): void {
     const effort = vehicle.parked ? 0.12 : vehicle.braking ? 0.3 : 0.5 + 0.5 * Math.min(1, Math.abs(vehicle.across ?? vehicle.speed) / 240)
     for (const { x, y, width, height } of jets) {
       if (this.burning >= 256) return
       this.jets.setMatrixAt(this.burning, this.at(x, y, length / 2 - 0.02, width, height, 0.24))
       this.jets.setColorAt(this.burning++, this.tone.copy(this.burns.get(burn)!).multiplyScalar(effort))
+      // Not so far off that a line of traffic would fill the air with it.
+      if (away < GLOWS) this.halo(this.burns.get(burn)!, effort * (1 - away / GLOWS), x, y, length / 2 + 0.6, Math.max(width, height) * 2.4, away)
     }
   }
 

@@ -7,6 +7,7 @@ import {
   ConeGeometry,
   CylinderGeometry,
   DoubleSide,
+  Float32BufferAttribute,
   Group,
   IcosahedronGeometry,
   Material,
@@ -40,10 +41,15 @@ export class Kit {
   /** A round soft light, for sprites and points. */
   readonly glow = this.own(softDot())
 
+  /** Materials that are one plain colour, and which kind of each. */
+  private readonly plain = new Map<Material, 'paint' | 'light'>()
   /** 1 while painted surfaces show their panels and seams. */
   private readonly plated = { value: 1 }
 
-  /** `built` for ports, stations and bridges, whose painted surfaces are plated. */
+  /**
+   * `built` for ports, stations and bridges: their painted surfaces are plated,
+   * and `bake` welds all of their plain colours together, not each by itself.
+   */
   constructor(private readonly built = false) {}
 
   /** Leaves the plates out, where detail is dear. */
@@ -67,15 +73,36 @@ export class Kit {
 
   /** A painted surface. `far` things are not dimmed by distance. */
   paint(color: string, far = false): MeshLambertMaterial {
-    return this.cached(`p${color}${far}`, () => {
-      const material = new MeshLambertMaterial({ color, flatShading: true, fog: !far })
+    return this.painted(`p${color}${far}`, { color, fog: !far })
+  }
+
+  private painted(key: string, look: { color?: string; fog: boolean; vertexColors?: boolean }): MeshLambertMaterial {
+    return this.cached(key, () => {
+      const material = new MeshLambertMaterial({ flatShading: true, ...look })
+      this.plain.set(material, 'paint')
       return this.built ? plate(material, this.plated) : material
     })
   }
 
   /** A lit surface: the same brightness whatever the sun does. */
   light(color: string, far = false): MeshBasicMaterial {
-    return this.cached(`l${color}${far}`, () => new MeshBasicMaterial({ color, fog: !far }))
+    return this.lit(`l${color}${far}`, { color, fog: !far })
+  }
+
+  private lit(key: string, look: { color?: string; fog: boolean; vertexColors?: boolean }): MeshBasicMaterial {
+    return this.cached(key, () => {
+      const material = new MeshBasicMaterial(look)
+      this.plain.set(material, 'light')
+      return material
+    })
+  }
+
+  /** The one material that welded parts of plain colours share, their colours being in the mesh. */
+  private shared(material: Material): Material | null {
+    const kind = this.built && this.plain.get(material)
+    if (!kind) return null
+    const { fog } = material as MeshBasicMaterial
+    return kind === 'paint' ? this.painted(`p*${fog}`, { fog, vertexColors: true }) : this.lit(`l*${fog}`, { fog, vertexColors: true })
   }
 
   /** Something to see through. */
@@ -137,7 +164,14 @@ export class Kit {
       if (!(part instanceof Mesh)) return
       const source = part.geometry as BufferGeometry
       const piece = (source.index ? source.toNonIndexed() : source.clone()).applyMatrix4(part.matrixWorld)
-      const material = part.material as Material
+      const own = part.material as Material
+      const shared = this.shared(own)
+      const material = shared ?? own
+      if (shared) {
+        const tone = (own as MeshBasicMaterial).color.toArray()
+        const count = piece.getAttribute('position').count
+        piece.setAttribute('color', new Float32BufferAttribute(Array.from({ length: count * 3 }, (_, i) => tone[i % 3]), 3))
+      }
       byMaterial.set(material, [...(byMaterial.get(material) ?? []), piece])
     })
     const baked = new Group()
@@ -157,6 +191,7 @@ export class Kit {
     for (const resource of this.owned) resource.dispose()
     this.owned.clear()
     this.materials.clear()
+    this.plain.clear()
   }
 }
 
