@@ -27,6 +27,12 @@ interface ModalProps {
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+const isRadio = (el: Element | null): el is HTMLInputElement =>
+  el instanceof HTMLInputElement && el.type === 'radio' && el.name !== ''
+
+/** Whether Tab treats the two as one stop: the same element, or radios of one group. */
+const sameStop = (a: Element | null, b: Element) => a === b || (isRadio(a) && isRadio(b) && a.name === b.name)
+
 export default function Modal({
   onClose,
   children,
@@ -52,7 +58,11 @@ export default function Modal({
       if (e.key !== 'Tab') return
       const dialog = dialogRef.current
       if (!dialog) return
-      const focusables = dialog.querySelectorAll<HTMLElement>(FOCUSABLE)
+      const all = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE))
+      // The browser stops once on a radio group, on its ticked member.
+      const focusables = all.filter(
+        (el) => !isRadio(el) || el.checked || !all.some((o) => isRadio(o) && o.name === el.name && o.checked),
+      )
       if (focusables.length === 0) {
         e.preventDefault()
         dialog.focus()
@@ -63,11 +73,11 @@ export default function Modal({
       const active = document.activeElement
       if (e.shiftKey) {
         // The dialog itself has focus until the first Tab.
-        if (active === first || active === dialog || !dialog.contains(active)) {
+        if (sameStop(active, first) || active === dialog || !dialog.contains(active)) {
           e.preventDefault()
           last.focus()
         }
-      } else if (active === last || !dialog.contains(active)) {
+      } else if (sameStop(active, last) || !dialog.contains(active)) {
         e.preventDefault()
         first.focus()
       }
