@@ -6,4 +6,5 @@ import type { OrbitWorld } from '../world'
  */
 export const ORBIT_WORLDS: Partial<Record<string, () => Promise<{ default: OrbitWorld }>>> = {
   eden: () => import('./eden'),
+  ironreach: () => import('./ironreach'),
 }
