@@ -147,10 +147,10 @@ export interface FlightRoute {
  * things in the way after it. Anything that would change what a seed puts on the road asks
  * `editionOf(route)` and keeps its old answer for the older editions.
  *
- * 1: the roads as first built. 2: more breakdowns and roadworks, roadside scenes (#158), and more
- * kinds of vehicle (#157).
+ * 1: the roads as first built. 2: more kinds of vehicle (#157). 3: more breakdowns and roadworks,
+ * scenes beside the road, and port traffic that keeps out of a full apron (#158).
  */
-export const ROAD_EDITION = 2
+export const ROAD_EDITION = 3
 
 /** The edition of a route's traffic and events: 1 unless the journey says otherwise. Always 1 on the first roads. */
 export const editionOf = (route: Pick<FlightRoute, 'edition' | 'rules'>): number => (route.rules === 'v7' ? 1 : (route.edition ?? 1))

@@ -71,6 +71,36 @@ Each road has a permanent name and route number, the same in both directions: Ed
 
 A dry tank, a service visit or a collision puts its choices on the desk, with the readings on one line above them. The arrow buttons step aside for those, and while a patrol has you pulled over.
 
+## What a trip meets on the road
+
+From the update of 29 December (#158) there is more on the road and beside it. A flight already under way when the update arrives keeps the road it set out on: the save marks each journey with the edition of road it was booked on (`voyage.edition`: 3 from this update, 2 from the new truck designs of #157, none for the first), and traffic, events and scenes all ask that mark.
+
+**Beside the road, costing nothing.** Scenes that shut no lane and take no time: a truck broken down on the hard shoulder with its hazards on and a warning triangle behind it, a recovery truck loading a casualty up its ramp, a crew at work on the road's edge under work lights with a weld going, and works on the other carriageway. One place for a scene every 7 km of open road, 85 in a hundred of them taken, at most 8 on a trip.
+
+| Measured over all 72 roads, 60 trips each | Before | After |
+|---|---|---|
+| Trips that meet a lane shut | 19% | 49% |
+| Most lanes-shut events on one trip | 2 | 3 |
+| Scenes beside the road on a trip | 0 | 4.2 (5.2 where there is 15 km of open road or more) |
+
+**In the way.** A trip now draws how many lanes-shut events it meets: none 30, one 42, two 20, three 8 in a hundred; a short road has no room for some of them, which is how 70 becomes 49. Each is roadworks (40 in a hundred), a breakdown (34), an incident (16) or a closure (10). Each has work lights, a crew in suits, tools and, at works, a weld, all inside the lanes that are shut. Every one is still warned 1,500 m ahead, leaves a lane open and clears by itself. None is on the last 3.2 km of open road before the port, so a ship that runs dry short of one still finds a shoulder beyond it, as the fuel warning says.
+
+**Where nothing ever stands.** Neither a scene nor an event is within 2.6 km before or 2.4 km after an exit (4 km before, for an event), in a tunnel, on a ramp, under or on a crossing, beside a port, or within 500 m of a patrol or a camera. The hard shoulder is the player's first: a patrol does not pull a ship over anywhere its way off the road and back would cross a scene; and a scene is taken away the moment the ship leaves its lanes for the shoulder within 2.6 km short of it (a dry tank stops where the fuel warning said it would), or a collision shuts the road there.
+
+**What it costs the autopilot.** Nothing more than before. 144 trips on the autopilot (every road twice) on each edition, all docked, nothing touched or forced aside:
+
+| | Before | After |
+|---|---|---|
+| Mean time behind the timetable | 26.0 s | 23.6 s |
+| Median | 21.9 s | 17.9 s |
+| Worst | 93.2 s | 93.2 s |
+| Later than the most the booking screen said | 0 of 144 | 0 of 144 |
+| Sooner than the least it said | 2 of 144 | 5 of 144 |
+
+The same 77 trips flown with their lanes-shut events and with none: the events cost 5.2 s less than nothing on average (from 34 s saved to 36 s lost). A shut slow lane sends the autopilot out past the hauler it was following. The booking screen's figures are worked out as before, so its least is now and then a little high. A delay never changes the day of arrival, so no delivery date moves.
+
+**Port traffic.** On journeys of the new edition a vehicle bound for the port leaves the slow lane only if the apron will take it: nobody else on the way there and fewer than two berthed. Before, one that found the apron full ran on down the slip and through the berth: 30 of 128 trips had one (37 vehicles); now none in 128.
+
 ## When things go wrong
 
 These happen only when you fly by hand. The autopilot is never fined and does not crash or run dry on a booked trip.

@@ -1,8 +1,12 @@
+import { hashString } from '../utils/hash'
 import {
   closuresNow,
   demandAt,
   demandStep,
+  WORKS_EDITION,
   eventsNow,
+  scenesStanding,
+  type RoadsideScene,
   localHour,
   routeConditions,
   shutLanes,
@@ -55,9 +59,9 @@ import {
   type Road,
 } from './road'
 import {
+  editionOf,
   standardMsAtDistance,
   standardSpeedAtMs,
-  editionOf,
   type FlightRoute,
   type RouteStage,
   type StageKind,
@@ -344,6 +348,8 @@ export interface Traffic {
   conditions?: RouteConditions
   /** Which events the road was last cut for. */
   shutKey?: string
+  /** Roadside scenes taken away on this flight because the ship needed the shoulder there. See `scenesStanding`. */
+  scenesGone?: Set<string>
   /** True while the pilot has the ship. Only then does anyone drive carelessly near it. */
   manual?: boolean
   /** True while the pilot has the ship and can collide (#53). Nothing is then moved out of its way by force. */
@@ -828,11 +834,11 @@ function wantedSpeed(route: FlightRoute, m: Marks, v: LiveVehicle): number {
 function roadNow(route: FlightRoute, traffic: Traffic): Road {
   const events = traffic.conditions?.events
   if (!events || events.length === 0) return traffic.road ?? route.road
-  const now = eventsNow(events, traffic.elapsedMs)
+  const now = eventsNow(events, traffic.elapsedMs, traffic.ship.distance)
   const key = now.map((event) => event.id).join('|')
   if (key !== traffic.shutKey || !traffic.road) {
     traffic.shutKey = key
-    traffic.road = withClosures(route.road, closuresNow(events, traffic.elapsedMs))
+    traffic.road = withClosures(route.road, closuresNow(events, traffic.elapsedMs, traffic.ship.distance))
   }
   return traffic.road
 }
@@ -928,7 +934,9 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
       if (v.bound === 'join' && v.lane === slip) want = slow
       if (v.bound === 'exit' && v.lane === slow && v.slip && v.distance >= v.slip[0]) want = slip
       if (v.bound === 'port' && v.lane === slow && v.distance >= m.approachStart) {
-        if (v.distance >= m.dockingStart) v.bound = 'through'
+        // From the works edition it leaves the slow lane only when the apron will take it (#156):
+        // one that found the apron full used to run on down the slip, over the berth and beyond.
+        if (v.distance >= m.dockingStart || (editionOf(route) >= WORKS_EDITION && !apronFree(live, v, slip, apron))) v.bound = 'through'
         else want = slip
       }
       if (v.bound === 'port' && v.lane === slip && v.distance >= m.dockingStart - BERTH_LEAD) want = apron
@@ -1224,6 +1232,81 @@ function recycle(route: FlightRoute, traffic: Traffic, ship: ShipBody, resume: b
   }
 }
 
+/** The most ships berthed on the apron at once before the next one bound for the port drives on by. */
+const APRON_BERTHS = 2
+
+/**
+ * Whether a ship in the slow lane may make for the port's apron: nobody else is on the way there
+ * down the slip or still pulling up, and there is a berth left. Otherwise it would reach the apron's
+ * entry with no room to pull onto it, and the slip leads nowhere else but through the berth.
+ */
+function apronFree(live: readonly LiveVehicle[], me: LiveVehicle, slip: number, apron: number): boolean {
+  let berthed = 0
+  for (const other of live) {
+    if (other === me || other.bound !== 'port') continue
+    const there = other.lane === apron || other.lane === slip || other.from === slip
+    if (!there) continue
+    if (other.lane === apron && other.from === null && other.speed < 1) berthed++
+    else return false
+  }
+  return berthed < APRON_BERTHS
+}
+
+/** Whether the ship's hull is outside the through lanes on the slow side: pulling over, on the shoulder, or merging back. */
+export function offRoad(road: Road, ship: Pick<ShipBody, 'distance' | 'lateral' | 'clear'>): boolean {
+  if (ship.clear) return true
+  if (sectionAt(road, ship.distance).slip !== 'none') return false
+  return (ship.lateral - laneCentre(road, road.slow)) * road.outward > 6
+}
+
+/** Clear road left between the slow lane's edge and the side of a vehicle standing on the hard shoulder. */
+export const SHOULDER_GAP = 5
+
+/** Lateral of the centre line of a vehicle this wide standing on the hard shoulder: the ship's own, or the other carriageway's. */
+export function shoulderCentre(road: Road, distance: number, far = false, width = 18): number {
+  const out = road.laneWidth / 2 + SHOULDER_GAP + width / 2
+  if (!far) return laneCentre(road, road.slow) + out * road.outward
+  return opposingCentre(road, distance, sectionAt(road, distance).lanes - 1) - out * road.outward
+}
+
+interface SceneActor {
+  kind: VehicleKind
+  /** A particular design, or the seed's pick of the kind. */
+  model?: VehicleModelId
+  /** Where its middle is, in route metres. */
+  at: number
+  /** Metres it is held above the road: something being winched aboard. */
+  lift: number
+}
+
+/**
+ * The vehicles of a roadside scene, the same each time it is asked. What stands round them (cones,
+ * lamps, people) is the drawing's: `sceneProps`.
+ */
+export function sceneCast(scene: RoadsideScene, seed: number): SceneActor[] {
+  const pick = (what: string): number => (hashString(`scene:${seed}:${scene.id}:${what}`) % 1000) / 1000
+  // A named design is of its own kind, whatever the fleet it is drawn from.
+  const of = (model: VehicleModelId) => ({ kind: VEHICLE_MODELS[model].kind, model })
+  switch (scene.kind) {
+    case 'stranded':
+      // A haulier of one kind or another, with its hazards on.
+      return [{ kind: pick('kind') < 0.4 ? 'bulk' : 'freighter', at: scene.start + 110, lift: 0 }]
+    case 'recovery':
+      // Something small going up the ramp of a recovery truck. Seen from behind: the casualty, then the truck.
+      return [
+        { ...of(pick('casualty') < 0.5 ? 'van' : 'shuttle'), at: scene.start + 70, lift: 0 },
+        { ...of('flatbed'), at: scene.start + 140, lift: 0 },
+      ]
+    case 'crew':
+      return [{ ...of('maintenance-rig'), at: scene.start + 60, lift: 0 }]
+    case 'far-works':
+      return [
+        { ...of('maintenance-rig'), at: scene.start + 80, lift: 0 },
+        { ...of('flatbed'), at: scene.start + 330, lift: 0 },
+      ]
+  }
+}
+
 const triangle = (x: number): number => 1 - 2 * Math.abs((((x % 1) + 1) % 1) - 0.5) * 2
 
 /**
@@ -1306,8 +1389,11 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
   }
   // Whatever stands at the head of a shut lane: an arrow truck, the broken-down vehicle, whoever is attending.
   if (traffic.conditions) {
-    eventsNow(traffic.conditions.events, traffic.elapsedMs).forEach((event, nth) => {
+    const all = traffic.conditions.events
+    eventsNow(all, traffic.elapsedMs, ship.distance).forEach((event, place) => {
       if (event.start > to || event.end < from || event.attended) return
+      // From the works edition a vehicle keeps its number when another event is cleared away.
+      const nth = event.holds ? all.indexOf(event) : place
       const crew: VehicleModelId[] =
         event.kind === 'incident' ? ['patrol-cruiser', 'rescue-tender'] : event.kind === 'breakdown' ? [] : ['maintenance-rig']
       shutLanes(road, event).forEach((lane, row) => {
@@ -1341,6 +1427,43 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
         })
       })
     })
+  }
+  // Whoever is beside the road and in nobody's way (#158): on the hard shoulder, or on the other carriageway's.
+  if (traffic.conditions && traffic.conditions.scenes.length > 0) {
+    const { scenes, events } = traffic.conditions
+    const standing = scenesStanding(scenes, events, { distance: ship.distance, offRoad: offRoad(road, ship) }, (traffic.scenesGone ??= new Set()))
+    for (const scene of standing) {
+      if (scene.start > to || scene.end < from) continue
+      const nth = scenes.indexOf(scene)
+      sceneCast(scene, traffic.seed).forEach(({ kind, model, at, lift }, i) => {
+        const far = scene.side === 'far'
+        const parked = dress(
+          {
+            id: 800_000 + nth * 10 + i,
+            kind,
+            distance: at,
+            lateral: shoulderCentre(road, at, far),
+            lane: null,
+            speed: 0,
+            length: 0,
+            opposing: far,
+            braking: false,
+            home: at < route.length / 2 ? route.fromId : route.toId,
+            parked: true,
+            event: scene.id,
+            level: sectionAt(road, at).level,
+            height: heightAt(road, at) + lift,
+          } as TrafficVehicle,
+          fleetAge(route),
+          `${traffic.seed}:r${scene.id}:${i}`,
+          model,
+        )
+        // Close in beside the lane, whatever its width: there is not much shoulder.
+        parked.lateral = shoulderCentre(road, at, far, parked.width)
+        if (parked.units) parked.units = unitsOf(VEHICLE_MODELS[parked.model!], parked.lateral)
+        out.push(parked)
+      })
+    }
   }
   // Tugs work a patch beside each port, out beyond the slip.
   const ports = [0, route.length]
