@@ -30,7 +30,7 @@ All are kept in the browser, not in the save.
 
 Less motion follows the device's reduced-motion setting until it is pressed.
 
-The 3D view covers every road. Each of the nine worlds has its own port and skyline, one file each in `src/components/flight/highway/worlds/`.
+The 3D view covers every road. Each of the nine worlds has its own port, one file each in `src/components/flight/highway/worlds/`, and its own towers beside the road: what it builds is in `skylines.ts`, and where it stands in `towers.ts`. They are thickest near a port and rare on the open road, and none stands in front of the world ahead. Low detail draws fewer of them.
 
 Until you choose a view, a browser without graphics acceleration starts on the simple view, and a 3D view running under about 17 frames a second is made smaller and then replaced by the simple view. A view you chose yourself is kept.
 

@@ -2,7 +2,7 @@ import { Group, type Object3D } from 'three'
 import { LANE_WIDTH, type FlightRoute, type StageKind } from '../../../flight'
 import { sequence, type Kit } from './kit'
 import { keepLeftAcross, reshape } from './reshape'
-import { roadShape } from './roadShape'
+import { roadShape, type RoadShape } from './roadShape'
 
 /** One piece of a stage's scenery, repeated along it. */
 interface StageProp {
@@ -10,11 +10,15 @@ interface StageProp {
   /** Metres from one to the next, and how far off it is first drawn. */
   gap: number
   range: number
+  /** How far it reaches along the road each way, and out from the edge of it. */
+  half: number
+  out: number
 }
 
 /** The first road's slip, right of its middle lane. */
 const FIRST_SLIP = 60
-const CROSSING_ROOM = 1400
+/** Nothing else is built this near a real crossing, which has slip roads and a long deck. */
+export const CROSSING_ROOM = 1400
 
 /**
  * What stands along the open road, by the kind of stretch it is. Departures and
@@ -30,6 +34,8 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
   wave: {
     gap: 900,
     range: 3600,
+    half: 20,
+    out: 380,
     build(kit, parts) {
       const steel = kit.paint('#475569')
       const board = kit.light('#f472b6')
@@ -47,6 +53,8 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
   quiet: {
     gap: 10_600,
     range: 16_000,
+    half: 0,
+    out: 0,
     build(kit, parts) {
       const random = sequence(77)
       for (let i = 0; i < 16; i++) {
@@ -62,6 +70,8 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
   interchange: {
     gap: 1500,
     range: 5200,
+    half: 720,
+    out: 2000,
     build(kit, parts) {
       const deck = kit.paint('#334155', true)
       const pier = kit.paint('#475569')
@@ -81,6 +91,8 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
   service: {
     gap: 1300,
     range: 3600,
+    half: 190,
+    out: 420,
     build(kit, parts) {
       const random = sequence(12)
       const colors = ['#0ea5e9', '#f59e0b', '#94a3b8', '#22c55e'].map((color) => kit.paint(color))
@@ -99,6 +111,8 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
   patrol: {
     gap: 700,
     range: 3600,
+    half: 30,
+    out: 330,
     build(kit, parts) {
       const white = kit.paint('#e2e8f0')
       const blue = kit.light('#3b82f6')
@@ -123,7 +137,6 @@ export function stageScenery(kit: Kit, route: FlightRoute): { distance: number; 
   const built = new Map<string, Group>()
   const keepLeft = route.rules === 'keep-left'
   const shape = roadShape(route)
-  const { crossings } = route.road
   const modelOf = (kind: StageKind, prop: StageProp, distance: number): Group => {
     const lanes = keepLeft ? shape.section(distance).lanes : 0
     const key = `${kind}${lanes}`
@@ -140,6 +153,20 @@ export function stageScenery(kit: Kit, route: FlightRoute): { distance: number; 
     }
     return built.get(key)!
   }
+  return spots(route, shape).map(({ kind, prop, distance }) => ({
+    // Copies share their geometry and materials, which the kit frees once.
+    distance,
+    model: modelOf(kind, prop, distance).clone(),
+    range: prop.range,
+  }))
+}
+
+/** Where each piece is, and how much room it takes beside the road. */
+export const stageSpots = (route: FlightRoute): { distance: number; half: number; out: number }[] =>
+  spots(route, roadShape(route)).map(({ prop: { half, out }, distance }) => ({ distance, half, out }))
+
+function spots(route: FlightRoute, shape: RoadShape): { kind: StageKind; prop: StageProp; distance: number }[] {
+  const { crossings } = route.road
   /** Room for a real crossing with its slip roads, and nothing sticking out of a tunnel's rock. */
   const free = (kind: StageKind, distance: number) =>
     !shape.section(distance).tunnel &&
@@ -149,9 +176,8 @@ export function stageScenery(kit: Kit, route: FlightRoute): { distance: number; 
     if (!prop) return []
     const count = Math.max(1, Math.floor((end - start) / prop.gap))
     const first = (start + end - (count - 1) * prop.gap) / 2
-    // Copies share their geometry and materials, which the kit frees once.
     return Array.from({ length: count }, (_, i) => first + i * prop.gap)
-      .filter((distance) => !keepLeft || free(kind, distance))
-      .map((distance) => ({ distance, model: modelOf(kind, prop, distance).clone(), range: prop.range }))
+      .filter((distance) => route.rules !== 'keep-left' || free(kind, distance))
+      .map((distance) => ({ kind, prop, distance }))
   })
 }
