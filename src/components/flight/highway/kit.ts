@@ -36,6 +36,8 @@ export class Kit {
   readonly tube = this.own(new CylinderGeometry(1, 1, 1, 16))
   readonly cone = this.own(new ConeGeometry(1, 1, 12))
   readonly ball = this.own(new SphereGeometry(1, 20, 14))
+  /** The same for what looks no bigger than a head or a bulb, at a fifth of the triangles. */
+  readonly bead = this.own(new SphereGeometry(1, 10, 6))
   readonly sheet = this.own(new PlaneGeometry(1, 1))
   readonly rock = this.own(new IcosahedronGeometry(1, 0))
   /** A round soft light, for sprites and points. */

@@ -174,7 +174,8 @@ function buildWorld(kit: Kit, style: PlanetStyle, radius: number): Group {
       depthWrite: false,
     }),
   )
-  const halo = new Mesh(globe.geometry, air)
+  // It fades to nothing before its outline, so nobody can count its sides.
+  const halo = new Mesh(kit.own(new SphereGeometry(radius, 32, 20)), air)
   halo.scale.setScalar(1.07)
   world.add(halo)
 

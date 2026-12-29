@@ -77,11 +77,18 @@ export function verifyHighway(check: Check): void {
   Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => null }) } })
   const kit = new Kit()
   const at = new Vector3()
+  let [shut, stood] = [0, 0]
+  let hidden = true
   for (const { id } of PLANETS) {
     for (const arriving of [true, false]) {
       const port = new Group()
       const { model, life } = buildPort(kit, PLANET_MAP[id], arriving)
       port.add(model)
+      stood = Math.max(stood, shown(port))
+      hidden &&= !life.near(5000)
+      shut = Math.max(shut, shown(port))
+      life.near(0)
+      life.update(0, true)
       port.traverse((part) => {
         if (part instanceof Mesh) (part.material as Material).side = DoubleSide
       })
@@ -123,6 +130,7 @@ export function verifyHighway(check: Check): void {
       check(meets(way * 200, way * 60), `highway: ${id}, ${arriving ? 'arriving' : 'leaving'}: its doors shut it off`)
     }
   }
+  check(hidden && shut < 30_000 && stood < 46_000, `highway: no port takes more than ${shut} triangles from afar, or ${stood} in its bay`)
   verifyDoors(check)
   for (const [kind, prop] of Object.entries(STAGE_PROPS)) {
     const parts = new Group()
@@ -142,6 +150,15 @@ export function verifyHighway(check: Check): void {
     check(hits === 0, `highway: a ${kind} stretch leaves both roads and the exits clear (${hits} blocked)`)
   }
   kit.dispose()
+}
+
+/** How many triangles are on show. */
+function shown(model: Group): number {
+  let count = 0
+  model.traverseVisible((part) => {
+    if (part instanceof Mesh) count += (((part.geometry as BufferGeometry).index ?? (part.geometry as BufferGeometry).getAttribute('position')).count / 3) * (part instanceof InstancedMesh ? part.count : 1)
+  })
+  return count
 }
 
 /** Every triangle that is on show, where it stands. */

@@ -24,8 +24,8 @@ export const telos: WorldLook = {
           for (let j = 0; j < 6; j++) {
             const y = 12 + ((j * 7 + i * 3) % 5) * 1.2
             const at = z - 12.4 + ((j * 5 + i) % 6) * 1.6
-            if (j % 2) kit.add(bay, kit.ball, foam, [side * 13.98, y, at], [0.1, 0.2, 0.2])
-            else kit.add(bay, kit.ball, kit.paint('#fb923c', true), [side * 13.98, y, at], [0.12, 0.35, 0.95])
+            if (j % 2) kit.add(bay, kit.bead, foam, [side * 13.98, y, at], [0.1, 0.2, 0.2])
+            else kit.add(bay, kit.bead, kit.paint('#fb923c', true), [side * 13.98, y, at], [0.12, 0.35, 0.95])
           }
         }
         kit.add(bay, kit.tube, kit.paint('#d6b48a', true), [0, 20.4, z - 8.2], [0.7, STEP, 0.7]).rotation.x = Math.PI / 2
@@ -40,7 +40,7 @@ export const telos: WorldLook = {
     const water = kit.light(style.core, true)
     const foam = kit.light(style.detail, true)
     const cork = kit.light('#fb923c', true)
-    const hoop = kit.own(new TorusGeometry(1, 0.045, 6, 40))
+    const hoop = kit.own(new TorusGeometry(1, 0.045, 4, 36))
 
     /** One pen: water in a white hoop, floats round it, and nets hung from a mast. */
     const pen = (x: number, y: number, z: number, wide: number, tall: number) => {

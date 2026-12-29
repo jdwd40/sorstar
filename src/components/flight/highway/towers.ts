@@ -30,7 +30,8 @@ import { worldLook } from './worlds'
  * with distance from it, and now and then a small group on the open road.
  *
  * Where they stand is worked out once, from the route alone. What is near the
- * ship is drawn in three calls, one for each shape there is.
+ * ship is drawn in five calls: one for each shape there is, and one each for the
+ * plainer rounds and domes that do further off.
  */
 
 /** The nearest a block comes to the edge of a road, clear of patrols, cameras and pull-overs. */
@@ -66,6 +67,9 @@ const THIN_AIR = 0.00082
 const BEHIND = 2000
 /** Aerials, sills and beacons are too small to see further off than this, and have faded before it. */
 const FINE = 1500
+/** Rounds and domes have fewer sides from here on, where nobody can count them. */
+const PLAIN = 1000
+const THIN_PLAIN = 500
 /** What is drawn is chosen again each time the ship has gone this far. */
 const STEP = 200
 
@@ -281,6 +285,9 @@ function deck(long: number, deep: number, side: number, town: Town, random: () =
 }
 
 const SHAPES = ['box', 'round', 'dome'] as const
+type Form = Part['shape'] | 'plain round' | 'plain dome'
+const FORMS: readonly Form[] = [...SHAPES, 'plain round', 'plain dome']
+const PLAINER: Record<Part['shape'], Form> = { box: 'box', round: 'plain round', dome: 'plain dome' }
 const KINDS = { wall: 0, steel: 1, lamp: 2 } as const
 /** Numbers for one piece besides its matrix: its colour and taper; its kind, how many windows are lit (below nothing if it is fine), a seed and how high its foot is. */
 const EXTRA = 4
@@ -296,7 +303,7 @@ export class Towers {
   readonly group = new Group()
   readonly blocks: readonly Block[]
   private readonly laid: Laid[]
-  private readonly meshes: Record<Part['shape'], InstancedMesh>
+  private readonly meshes: Record<Form, InstancedMesh>
   private readonly material: ShaderMaterial
   private readonly origin = new Vector3()
   private chosen = ''
@@ -312,15 +319,19 @@ export class Towers {
         fragmentShader: FRAGMENT,
       }),
     )
-    const geometry: Record<Part['shape'], () => BufferGeometry> = {
+    const round = (sides: number) => standing(new CylinderGeometry(0.5, 0.5, 1, sides, 1)).translate(0, 0.5, 0)
+    const dome = (sides: number, rings: number) => new SphereGeometry(0.5, sides, rings, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1)
+    const geometry: Record<Form, () => BufferGeometry> = {
       box: () => new BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
-      round: () => new CylinderGeometry(0.5, 0.5, 1, 14, 1).translate(0, 0.5, 0),
-      dome: () => new SphereGeometry(0.5, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1),
+      round: () => round(14),
+      dome: () => dome(16, 6),
+      'plain round': () => round(9),
+      'plain dome': () => dome(10, 3),
     }
-    const mesh = (shape: Part['shape']) => {
+    const mesh = (name: Form, shape: Part['shape']) => {
       const room = this.most(shape)
-      const form = kit.own(geometry[shape]())
-      for (const name of ['tint', 'look']) form.setAttribute(name, new InstancedBufferAttribute(new Float32Array(room * EXTRA), EXTRA).setUsage(DynamicDrawUsage))
+      const form = kit.own(geometry[name]())
+      for (const extra of ['tint', 'look']) form.setAttribute(extra, new InstancedBufferAttribute(new Float32Array(room * EXTRA), EXTRA).setUsage(DynamicDrawUsage))
       const made = kit.own(new InstancedMesh(form, this.material, room))
       made.instanceMatrix.setUsage(DynamicDrawUsage)
       made.count = 0
@@ -328,7 +339,13 @@ export class Towers {
       this.group.add(made)
       return made
     }
-    this.meshes = { box: mesh('box'), round: mesh('round'), dome: mesh('dome') }
+    this.meshes = {
+      box: mesh('box', 'box'),
+      round: mesh('round', 'round'),
+      dome: mesh('dome', 'dome'),
+      'plain round': mesh('plain round', 'round'),
+      'plain dome': mesh('plain dome', 'dome'),
+    }
   }
 
   /** The most of one shape that is ever drawn at once. */
@@ -369,18 +386,21 @@ export class Towers {
     this.origin.set(x, y, z)
     const from = distance - (turned ? BEHIND : STEP)
     const to = distance + (thin ? THIN_REACH : REACH) + STEP
-    const count = { box: 0, round: 0, dome: 0 }
+    const count: Record<Form, number> = { box: 0, round: 0, dome: 0, 'plain round': 0, 'plain dome': 0 }
     for (const { block, at, pieces } of this.laid) {
       if (block.distance < from || block.distance > to || (thin && !block.keep)) continue
-      const near = !thin && Math.abs(block.distance - distance) < FINE
+      const away = Math.abs(block.distance - distance)
+      const near = !thin && away < FINE
+      const plain = away > (thin ? THIN_PLAIN : PLAIN)
       for (const shape of SHAPES) {
-        const mesh = this.meshes[shape]
+        const form = plain ? PLAINER[shape] : shape
+        const mesh = this.meshes[form]
         const matrices = mesh.instanceMatrix.array
         const tints = mesh.geometry.getAttribute('tint').array as Float32Array
         const looks = mesh.geometry.getAttribute('look').array as Float32Array
         for (const { fine, matrix, tint, look } of pieces[shape]) {
           if (fine && !near) continue
-          const i = count[shape]++
+          const i = count[form]++
           matrices.set(matrix, i * 16)
           matrices[i * 16 + 12] += at.x - x
           matrices[i * 16 + 13] += at.y - y
@@ -390,9 +410,9 @@ export class Towers {
         }
       }
     }
-    for (const shape of SHAPES) {
-      const mesh = this.meshes[shape]
-      mesh.count = count[shape]
+    for (const form of FORMS) {
+      const mesh = this.meshes[form]
+      mesh.count = count[form]
       mesh.visible = mesh.count > 0
       for (const [attribute, size] of [
         [mesh.instanceMatrix, 16],
@@ -405,6 +425,15 @@ export class Towers {
       }
     }
   }
+}
+
+/** A cylinder without the end it stands on, which nothing ever sees. */
+function standing(cylinder: CylinderGeometry): BufferGeometry {
+  const foot = cylinder.groups[2]
+  const index = Array.from(cylinder.index!.array)
+  cylinder.setIndex(index.slice(0, foot.start))
+  cylinder.clearGroups()
+  return cylinder
 }
 
 /** Works out the numbers of every piece of a block, measured from the middle of its deck. */

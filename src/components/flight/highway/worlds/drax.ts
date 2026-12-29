@@ -25,7 +25,7 @@ export const drax: WorldLook = {
         for (let j = 0; j < 7; j++) {
           const x = -12 + j * 4
           const sag = 20.6 - (1 - (x / 12) ** 2) * 2.4
-          kit.add(bay, kit.ball, bulb, [x, sag, z - 8], [0.34, 0.42, 0.34])
+          kit.add(bay, kit.bead, bulb, [x, sag, z - 8], [0.34, 0.42, 0.34])
           if (j < 6) kit.add(bay, kit.box, plates[2], [x + 2, 20.8 - (1 - ((x + 2) / 12) ** 2) * 2.4, z - 8], [4, 0.1, 0.1])
         }
         if (i % 4 === 1) kit.add(bay, kit.box, plates[i % 3], [i % 8 === 1 ? 6 : -7, BAY.roof, z - 8], [13, 0.5, 15])
@@ -42,17 +42,17 @@ export const drax: WorldLook = {
     const wink = (x: number, y: number, z: number, size: number) => kit.haze(station, style.rim, 0.75, [x, y, z], [size, size])
 
     // The beacon chain: pairs beside the road, then single file up and away past the berth.
-    const beacon = (x: number, y: number, z: number, size: number) => {
+    const beacon = (x: number, y: number, z: number, size: number, lamps = kit.ball) => {
       kit.add(station, kit.box, steel, [x, y - 14 * size, z], [1.6 * size, 26 * size, 1.6 * size])
       kit.add(station, kit.cone, worn, [x, y - 28 * size, z], [6 * size, 9 * size, 6 * size]).rotation.z = Math.PI
-      kit.add(station, kit.ball, lamp, [x, y, z], [3 * size, 3 * size, 3 * size])
+      kit.add(station, lamps, lamp, [x, y, z], [3 * size, 3 * size, 3 * size])
       wink(x, y, z, 26 * size)
     }
     for (let i = 0; i < 7; i++) {
       beacon(62, 26, 120 + i * 170, 1)
       beacon(-256, 34, 120 + i * 170, 1)
     }
-    for (let i = 0; i < 9; i++) beacon(70 + i * i * 7, 60 + i * 34, -200 - i * 120, 1.5 + i * 0.25)
+    for (let i = 0; i < 9; i++) beacon(70 + i * i * 7, 60 + i * 34, -200 - i * 120, 1.5 + i * 0.25, kit.bead)
 
     // One dome, one mast, one tank, one dish.
     kit.add(station, kit.box, worn, [84, -8, 60], [50, 8, 90])

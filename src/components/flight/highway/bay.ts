@@ -32,6 +32,8 @@ export interface Bay {
   model: Group
   /** 0 shut, 1 open. */
   setDoors(open: number): void
+  /** What is behind the doors: most of a port, and nothing to see of it from outside with them shut. */
+  readonly inside: Group
 }
 
 const HIGH = BAY.roof - BAY.floor
@@ -52,6 +54,9 @@ export function goneInside(route: FlightRoute, v: Pick<TrafficVehicle, 'distance
 
 export function buildBay(kit: Kit, name: string, style: PlanetStyle, look: BayLook, arriving: boolean): Bay {
   const model = new Group()
+  const inside = new Group()
+  model.add(inside)
+  const shed = new Group()
   const parts = new Group()
   const long = BAY.mouth - BAY.end
   const middle = (BAY.mouth + BAY.end) / 2
@@ -63,15 +68,15 @@ export function buildBay(kit: Kit, name: string, style: PlanetStyle, look: BayLo
 
   // The shell, seen from the road.
   for (const side of [-1, 1]) {
-    kit.add(parts, kit.box, shell, [side * (BAY.outside - 0.4), (BAY.roof + BAY.foot) / 2, middle], [0.8, BAY.roof - BAY.foot, long])
-    for (const z of RIBS) kit.add(parts, kit.box, rib, [side * (BAY.outside - 0.1), (BAY.roof + BAY.foot) / 2, z], [0.3, BAY.roof - BAY.foot, 1.6])
-    kit.add(parts, kit.box, trim, [side * (BAY.outside + 0.02), 13, middle], [0.12, 0.7, long])
+    kit.add(shed, kit.box, shell, [side * (BAY.outside - 0.4), (BAY.roof + BAY.foot) / 2, middle], [0.8, BAY.roof - BAY.foot, long])
+    for (const z of RIBS) kit.add(shed, kit.box, rib, [side * (BAY.outside - 0.1), (BAY.roof + BAY.foot) / 2, z], [0.3, BAY.roof - BAY.foot, 1.6])
+    kit.add(shed, kit.box, trim, [side * (BAY.outside + 0.02), 13, middle], [0.12, 0.7, long])
   }
   if (!look.open) {
-    kit.add(parts, kit.box, shell, [0, BAY.roof + 1, middle], [BAY.outside * 2, 1.4, long])
-    for (const z of RIBS) kit.add(parts, kit.box, rib, [0, BAY.roof + 2, z], [BAY.outside * 2, 0.8, 1.6])
+    kit.add(shed, kit.box, shell, [0, BAY.roof + 1, middle], [BAY.outside * 2, 1.4, long])
+    for (const z of RIBS) kit.add(shed, kit.box, rib, [0, BAY.roof + 2, z], [BAY.outside * 2, 0.8, 1.6])
   }
-  kit.add(parts, kit.box, shell, [0, (BAY.roof + BAY.foot) / 2, BAY.end - 1], [BAY.outside * 2, BAY.roof - BAY.foot, 1.6])
+  kit.add(shed, kit.box, shell, [0, (BAY.roof + BAY.foot) / 2, BAY.end - 1], [BAY.outside * 2, BAY.roof - BAY.foot, 1.6])
 
   // Inside: ribs up the walls and across, a gallery down each side, and light.
   for (const z of RIBS) {
@@ -98,10 +103,10 @@ export function buildBay(kit: Kit, name: string, style: PlanetStyle, look: BayLo
     for (let i = 0; i < 6; i++) crew(kit, parts, side * 13.8, 7.6, BAY.end + 8 + (i + random() * 0.8) * 26, i % 3 === 0 ? '#f8fafc' : '#f97316')
   }
   look.dress?.(kit, parts, style)
-  model.add(kit.bake(parts))
+  inside.add(kit.bake(parts))
 
   // Its painted faces, with the light of the lamps already on them.
-  const face = (map: Texture, w: number, h: number, repeat = 1): Mesh => {
+  const face = (parent: Group, map: Texture, w: number, h: number, repeat = 1): Mesh => {
     const sheet = kit.own(new PlaneGeometry(w, h))
     if (repeat !== 1) {
       map.wrapS = RepeatWrapping
@@ -109,42 +114,41 @@ export function buildBay(kit: Kit, name: string, style: PlanetStyle, look: BayLo
       for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * repeat)
     }
     const mesh = new Mesh(sheet, kit.own(new MeshBasicMaterial({ map, fog: false })))
-    model.add(mesh)
+    parent.add(mesh)
     return mesh
   }
   const steps = long / STEP
   const panels = paintWall(kit, look, trim.color.getStyle())
   for (const side of [-1, 1]) {
-    const wall = face(panels, long, HIGH, steps)
+    const wall = face(inside, panels, long, HIGH, steps)
     wall.position.set(side * BAY.inside, BAY.floor + HIGH / 2, middle)
     wall.rotation.y = (-side * Math.PI) / 2
   }
-  const floor = face(paintFloor(kit, look, trim.color.getStyle(), arriving), long, BAY.inside * 2, steps)
+  const floor = face(inside, paintFloor(kit, look, trim.color.getStyle(), arriving), long, BAY.inside * 2, steps)
   floor.position.set(0, BAY.floor, middle)
   floor.rotation.set(-Math.PI / 2, 0, Math.PI / 2)
   if (!look.open) {
-    const ceiling = face(paintCeiling(kit, look), long, BAY.inside * 2, steps)
+    const ceiling = face(inside, paintCeiling(kit, look), long, BAY.inside * 2, steps)
     ceiling.position.set(0, BAY.roof - 0.2, middle)
     ceiling.rotation.set(Math.PI / 2, 0, Math.PI / 2)
   }
-  const back = face(paintEnd(kit, look, name, trim.color.getStyle()), BAY.inside * 2, HIGH)
+  const back = face(inside, paintEnd(kit, look, name, trim.color.getStyle()), BAY.inside * 2, HIGH)
   back.position.set(0, BAY.floor + HIGH / 2, BAY.end + 0.2)
 
   // The front: a gatehouse over the mouth, which the upper door goes up into.
-  const front = new Group()
-  kit.add(front, kit.box, shell, [0, 34.4, BAY.mouth + 1.6], [44, 19, 1.4])
-  kit.add(front, kit.box, shell, [0, 34.4, BAY.mouth - 2.4], [44, 19, 1.4])
-  kit.add(front, kit.box, rib, [0, 44.4, BAY.mouth - 0.4], [46, 1.6, 7])
+  kit.add(shed, kit.box, shell, [0, 34.4, BAY.mouth + 1.6], [44, 19, 1.4])
+  kit.add(shed, kit.box, shell, [0, 34.4, BAY.mouth - 2.4], [44, 19, 1.4])
+  kit.add(shed, kit.box, rib, [0, 44.4, BAY.mouth - 0.4], [46, 1.6, 7])
   for (const side of [-1, 1]) {
-    kit.add(front, kit.box, shell, [side * 21.4, 34.4, BAY.mouth - 0.4], [1.2, 19, 5])
-    kit.add(front, kit.box, rib, [side * (BAY.outside - 0.6), 8, BAY.mouth + 0.6], [1.2, 34, 3.4])
-    kit.add(front, kit.box, trim, [side * (BAY.inside - 0.1), 10, BAY.mouth + 2.4], [0.5, 28, 0.3])
-    kit.add(front, kit.box, white, [side * 18.4, 26.4, BAY.mouth + 3], [4, 1, 1.6])
-    kit.add(front, kit.box, rib, [side * 18.6, 24.9, BAY.mouth - 0.4], [5.4, 0.6, 5])
+    kit.add(shed, kit.box, shell, [side * 21.4, 34.4, BAY.mouth - 0.4], [1.2, 19, 5])
+    kit.add(shed, kit.box, rib, [side * (BAY.outside - 0.6), 8, BAY.mouth + 0.6], [1.2, 34, 3.4])
+    kit.add(shed, kit.box, trim, [side * (BAY.inside - 0.1), 10, BAY.mouth + 2.4], [0.5, 28, 0.3])
+    kit.add(shed, kit.box, white, [side * 18.4, 26.4, BAY.mouth + 3], [4, 1, 1.6])
+    kit.add(shed, kit.box, rib, [side * 18.6, 24.9, BAY.mouth - 0.4], [5.4, 0.6, 5])
   }
-  kit.add(front, kit.box, trim, [0, 24.6, BAY.mouth + 2.4], [BAY.inside * 2, 0.7, 0.3])
-  model.add(kit.bake(front))
-  const board = face(paintName(kit, name, trim.color.getStyle()), 38, 9.5)
+  kit.add(shed, kit.box, trim, [0, 24.6, BAY.mouth + 2.4], [BAY.inside * 2, 0.7, 0.3])
+  model.add(kit.bake(shed))
+  const board = face(model, paintName(kit, name, trim.color.getStyle()), 38, 9.5)
   board.position.set(0, 36, BAY.mouth + 2.4)
 
   // Two leaves: one goes up behind the name, the other down under the road.
@@ -152,10 +156,9 @@ export function buildBay(kit: Kit, name: string, style: PlanetStyle, look: BayLo
     const map = paintDoor(kit, look, trim.color.getStyle(), upper === 1)
     const leaf = new Group()
     for (const [z, turn] of [[0.5, 0], [-0.5, Math.PI]]) {
-      const side = face(map, BAY.inside * 2, LEAF)
+      const side = face(leaf, map, BAY.inside * 2, LEAF)
       side.position.z = z
       side.rotation.y = turn
-      leaf.add(side)
     }
     model.add(leaf)
     return leaf
@@ -169,14 +172,14 @@ export function buildBay(kit: Kit, name: string, style: PlanetStyle, look: BayLo
     leaves[1].visible = open < 1
   }
   setDoors(0)
-  return { model, setDoors }
+  return { model, inside, setDoors }
 }
 
 /** Someone standing about, in a coat that can be seen. */
 function crew(kit: Kit, parts: Group, x: number, y: number, z: number, coat: string): void {
   kit.add(parts, kit.box, kit.paint('#1f2937', true), [x, y + 0.45, z], [0.45, 0.9, 0.5])
   kit.add(parts, kit.box, kit.light(coat, true), [x, y + 1.25, z], [0.55, 0.75, 0.75])
-  kit.add(parts, kit.ball, kit.paint('#e8c39e', true), [x, y + 1.85, z], [0.26, 0.28, 0.26])
+  kit.add(parts, kit.bead, kit.paint('#e8c39e', true), [x, y + 1.85, z], [0.26, 0.28, 0.26])
 }
 
 type Pen = CanvasRenderingContext2D
