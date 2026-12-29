@@ -1000,13 +1000,14 @@ input[type='number'] {
 .planet-actions {
   grid-area: actions;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 8px 12px;
   border-top: 1px solid var(--edge);
   background: #0b1220;
 }
 .planet-actions > * {
-  min-width: 0;
+  min-width: min-content;
   flex: 1 1 0;
 }
 @media (min-width: 48em), (min-width: 35em) and (max-height: 31.25em) {
@@ -1031,4 +1032,21 @@ input[type='number'] {
   .planet-actions { position: sticky; bottom: 0; }
   .planet-pairs { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .planet-pairs dd { margin-bottom: 0.5rem; }
+}
+
+/* A world coming up out of the dark as the report opens. Nothing waits for it. */
+.world-reveal {
+  animation: world-reveal 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes world-reveal {
+  from { opacity: 0; transform: scale(0.55); filter: brightness(0.3); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+/* The report's ways on stay in view, unless large text leaves too little room for the report. */
+@media (min-height: 20em) and (min-width: 20em) {
+  .arrival-ways {
+    position: sticky;
+    bottom: -24px;
+  }
 }

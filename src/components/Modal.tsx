@@ -27,6 +27,12 @@ interface ModalProps {
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+const isRadio = (el: Element | null): el is HTMLInputElement =>
+  el instanceof HTMLInputElement && el.type === 'radio' && el.name !== ''
+
+/** Whether Tab treats the two as one stop: the same element, or radios of one group. */
+const sameStop = (a: Element | null, b: Element) => a === b || (isRadio(a) && isRadio(b) && a.name === b.name)
+
 export default function Modal({
   onClose,
   children,
@@ -46,13 +52,18 @@ export default function Modal({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (dismissable) onClose()
+        // Held down, it must not also close whatever this was opened from.
+        if (dismissable && !e.repeat) onClose()
         return
       }
       if (e.key !== 'Tab') return
       const dialog = dialogRef.current
       if (!dialog) return
-      const focusables = dialog.querySelectorAll<HTMLElement>(FOCUSABLE)
+      const all = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE))
+      // The browser stops once on a radio group, on its ticked member.
+      const focusables = all.filter(
+        (el) => !isRadio(el) || el.checked || !all.some((o) => isRadio(o) && o.name === el.name && o.checked),
+      )
       if (focusables.length === 0) {
         e.preventDefault()
         dialog.focus()
@@ -63,11 +74,11 @@ export default function Modal({
       const active = document.activeElement
       if (e.shiftKey) {
         // The dialog itself has focus until the first Tab.
-        if (active === first || active === dialog || !dialog.contains(active)) {
+        if (sameStop(active, first) || active === dialog || !dialog.contains(active)) {
           e.preventDefault()
           last.focus()
         }
-      } else if (active === last || !dialog.contains(active)) {
+      } else if (sameStop(active, last) || !dialog.contains(active)) {
         e.preventDefault()
         first.focus()
       }
@@ -99,7 +110,7 @@ export default function Modal({
         className={
           fullClass
             ? `modal-fade relative outline-none ${fullClass}`
-            : `relative card modal-pop max-h-[85vh] w-full max-w-lg overflow-y-auto p-6 outline-none ${
+            : `relative card modal-pop max-h-[85vh] w-full max-w-lg overflow-y-auto p-[24px] outline-none ${
                 tone === 'alert'
                   ? '!border-amber-400/50 shadow-[0_0_60px_-12px_rgba(251,191,36,0.45)]'
                   : ''
