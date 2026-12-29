@@ -2200,7 +2200,7 @@ await verifyRecovery(check)
 verifyRescue(check)
 verifyWorks(check)
 
-// The second edition of the road: more in the way, and scenes beside it (#158).
+// The works edition of the road: more in the way, and scenes beside it (#158).
 verifyRoadside(check)
 
 // Radio calls and the cargo papers, read and answered in flight.

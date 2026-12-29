@@ -73,7 +73,7 @@ A dry tank, a service visit or a collision puts its choices on the desk, with th
 
 ## What a trip meets on the road
 
-From the update of 29 December (#158) there is more on the road and beside it. A flight already under way when the update arrives keeps the road it set out on: the save marks each journey with the edition of road it was booked on (`voyage.edition`, 2 from this update; none means the first), and traffic, events and scenes all ask that mark.
+From the update of 29 December (#158) there is more on the road and beside it. A flight already under way when the update arrives keeps the road it set out on: the save marks each journey with the edition of road it was booked on (`voyage.edition`: 3 from this update, 2 from the new truck designs of #157, none for the first), and traffic, events and scenes all ask that mark.
 
 **Beside the road, costing nothing.** Scenes that shut no lane and take no time: a truck broken down on the hard shoulder with its hazards on and a warning triangle behind it, a recovery truck loading a casualty up its ramp, a crew at work on the road's edge under work lights with a weld going, and works on the other carriageway. One place for a scene every 7 km of open road, 85 in a hundred of them taken, at most 8 on a trip.
 

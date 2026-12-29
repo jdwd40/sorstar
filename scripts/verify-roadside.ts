@@ -1,5 +1,5 @@
 /**
- * Checks for the second edition of the road (#158): the marker that keeps a
+ * Checks for the edition of the road that #158 begins (`WORKS_EDITION`): the marker that keeps a
  * journey on the road it set out on, lanes-shut events on about half of trips,
  * and the scenes beside the road that shut nothing and cost nothing.
  *
@@ -153,6 +153,12 @@ export function verifyRoadside(check: Check): void {
       before.scenes.length === 0 && JSON.stringify(before.events) === JSON.stringify(routeConditions(road('eden', 'ironreach', 1), unmarked!.seed).events) && after.scenes.length >= 0,
       'roadside: a journey saved before the update meets exactly what it set out to meet, and nothing beside the road',
     )
+    // A journey booked between two updates is on an edition of its own, and keeps the works of the one before.
+    const between = [3, 11, 42, 77].every((seed) => {
+      const [was, mid] = [routeConditions(road('telos', 'straton', 1), seed), routeConditions(road('telos', 'straton', WORKS_EDITION - 1), seed)]
+      return JSON.stringify(was.events) === JSON.stringify(mid.events) && mid.scenes.length === 0 && routeConditions(road('telos', 'straton', WORKS_EDITION), seed).scenes.length > 0
+    })
+    check(between, `roadside: a journey booked on edition ${WORKS_EDITION - 1} meets the events of the first and nothing beside the road; one on edition ${WORKS_EDITION} has its scenes`)
     const digest = firstEditionDigest()
     check(digest === FIRST_EDITION, `roadside: on the first edition every road has the events, the delays and the headline it had before the update (72 roads, 25 seeds: ${digest})`)
   }

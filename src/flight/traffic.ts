@@ -929,7 +929,7 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
       if (v.bound === 'join' && v.lane === slip) want = slow
       if (v.bound === 'exit' && v.lane === slow && v.slip && v.distance >= v.slip[0]) want = slip
       if (v.bound === 'port' && v.lane === slow && v.distance >= m.approachStart) {
-        // From the second edition it leaves the slow lane only when the apron will take it (#156):
+        // From the works edition it leaves the slow lane only when the apron will take it (#156):
         // one that found the apron full used to run on down the slip, over the berth and beyond.
         if (v.distance >= m.dockingStart || (editionOf(route) >= WORKS_EDITION && !apronFree(live, v, slip, apron))) v.bound = 'through'
         else want = slip

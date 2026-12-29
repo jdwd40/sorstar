@@ -207,12 +207,12 @@ const FOLLOWING_AT_WORST = 0.4
  * The edition of road (`ROAD_EDITION`) at which a journey first meets what #158 put on it: more
  * lanes-shut events, the scenes beside the road, and port traffic that keeps out of a full apron.
  */
-export const WORKS_EDITION = 2
+export const WORKS_EDITION = 3
 
 /** No more than this many things in the way on one journey of the first edition. */
 const MOST_EVENTS = 2
 /**
- * From the second edition (#158) a journey first draws how many lanes-shut events it meets, then what
+ * From its own edition (#158, `WORKS_EDITION`) a journey first draws how many lanes-shut events it meets, then what
  * each is. In a hundred journeys: none, one, two, three. Not every one drawn finds room on a short
  * road, so about half of all journeys meet at least one (measured: see docs/chill-trader.md).
  */
@@ -226,7 +226,7 @@ const SHUT_KIND_ODDS: readonly [RoadEventKind, number][] = [
 ]
 /** Never more than this many lanes-shut events on one journey that the seed draws. */
 export const MOST_SHUT_EVENTS = 3
-/** How far short of the end of the open road an event of the second edition has to end: the room a ship needs to pull off and merge back (2,200 m), and 1,000 m to do it in. */
+/** How far short of the end of the open road an event of the works edition has to end: the room a ship needs to pull off and merge back (2,200 m), and 1,000 m to do it in. */
 const LAST_PULL_OFF = 3200
 /**
  * Room kept between an event and a service exit, so no exit is ever shut by one: an event ends before
@@ -258,7 +258,7 @@ function costOf(kind: RoadEventKind, length: number, lanes: number, shut: [numbe
 function place(route: FlightRoute, kind: RoadEventKind, at: number, length: number, taken: readonly RoadEvent[]): RoadEvent | null {
   const open = route.profile[2]
   const from = open.startDistance + EVENT_WARNING + 300
-  // From the second edition nothing shuts a lane on the last stretch a ship can still pull off the road
+  // From the works edition nothing shuts a lane on the last stretch a ship can still pull off the road
   // in: one that runs dry short of works glides on past them, and must still find a shoulder to stop on,
   // as the fuel warning says it will.
   const to = open.endDistance - (editionOf(route) >= WORKS_EDITION ? LAST_PULL_OFF : 1500)
@@ -480,7 +480,7 @@ const sceneAt = (kind: SceneKind, start: number): RoadsideScene => ({
   side: kind === 'far-works' ? 'far' : 'near',
 })
 
-/** The seed's own scenes: several on an ordinary journey from the second edition on, none before it. */
+/** The seed's own scenes: several on an ordinary journey from the works edition on, none before it. */
 function placeScenes(route: FlightRoute, seed: number, events: readonly RoadEvent[]): RoadsideScene[] {
   if (route.rules === 'v7' || editionOf(route) < WORKS_EDITION) return []
   const open = route.profile[2]

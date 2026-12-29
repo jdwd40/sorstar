@@ -385,7 +385,7 @@ export const careful = (): Pilot => {
   }
 }
 
-/** The same journey as it would have been booked before the road had a second edition. */
+/** The same journey as it would have been booked before the road had any edition but its first. */
 const firstEdition = (state: GameState): GameState => ({
   ...state,
   voyage: state.voyage && { ...state.voyage, edition: undefined },
