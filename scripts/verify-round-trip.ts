@@ -3,24 +3,24 @@
  * flown on the highway through the real `GameSession`, on a quiet sector and
  * with market events that are active or run out on the way.
  *
- * Each trip is flown twice, once looking at the planet overview at every stop.
- * Looking must change nothing. Until `src/planets/overview.ts` exists there is
- * nothing to look at and the second run only proves the trip repeats exactly.
+ * Each trip is flown twice, once reading the planet overview after every action,
+ * every second of flight and at every stop. Reading it must change nothing, and
+ * what it says must be what the Market and the running events say.
  *
  *   npx tsx scripts/verify-round-trip.ts            run the check
  *   npx tsx scripts/verify-round-trip.ts out.json   and write what each trip came to
  */
-import { existsSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { createNewGame } from '../src/services/gameService'
 import { createMarkets, quoteBuy } from '../src/services/marketService'
-import { isEventActive } from '../src/services/marketEventService'
+import { eventsAt, isEventActive } from '../src/services/marketEventService'
 import { COMMODITIES, MARKET_EVENT_MAP, PLANET_MAP, PLANETS } from '../src/data/gameData'
+import { planetOverview } from '../src/planets/overview'
 import type { GameState, MarketEvent } from '../src/types/game'
 import { Browser, settle, type Tab } from './verify-journey'
 
 type Check = (cond: boolean, label: string) => void
-type Peek = (game: GameState) => unknown
 
 const UNITS = 12
 const event = (eventType: string, planetId: string, endDay: number): MarketEvent => ({
@@ -42,13 +42,6 @@ const SCENARIOS: [string, (arrival: number, home: number) => MarketEvent[]][] = 
   ['strike runs out on the day of arrival', (a) => [strike(a)]],
 ]
 
-async function overviewPeek(): Promise<Peek | null> {
-  const file = new URL('../src/planets/overview.ts', import.meta.url)
-  if (!existsSync(file)) return null
-  const module = (await import(file.href)) as { planetOverview: Peek }
-  return module.planetOverview
-}
-
 /** Every listing here must be the price without events times what the running events put on it. */
 function checkListings(game: GameState, where: string, check: Check): void {
   const planet = PLANET_MAP[game.planetId]
@@ -65,6 +58,27 @@ function checkListings(game: GameState, where: string, check: Check): void {
     }
   }
   check(wrong.length === 0, `${where}: listings match the events running on day ${game.day} (${wrong.join(', ')})`)
+}
+
+/** The overview's figures against the save they were read from. */
+function checkFacts(game: GameState, where: string, check: Check): void {
+  const facts = planetOverview(game)
+  const market = game.markets[game.planetId]
+  const wrong = facts.listings.filter(
+    (l) =>
+      l.price !== market[l.commodityId].price ||
+      l.stock !== market[l.commodityId].stock ||
+      l.held !== (game.cargo[l.commodityId] ?? 0),
+  )
+  check(
+    facts.day === game.day && facts.listings.length === COMMODITIES.length && wrong.length === 0,
+    `${where}: the overview's prices, stock and hold are the Market's (${wrong.map((l) => l.commodityId).join(', ')})`,
+  )
+  const running = eventsAt(game.activeEvents, game.planetId, game.day).map((e) => e.id)
+  check(
+    JSON.stringify(facts.news.map((n) => n.id)) === JSON.stringify(running) && (running.length === 0) === (facts.quietMessage !== null),
+    `${where}: the overview's news is the events running here (${facts.news.map((n) => n.id).join(', ')})`,
+  )
 }
 
 const port = (game: GameState, id: string) =>
@@ -87,7 +101,7 @@ const stop = (game: GameState) => ({
 async function roundTrip(
   name: string,
   events: MarketEvent[],
-  peek: Peek | null,
+  looking: boolean,
   check: Check,
 ): Promise<{ stops: ReturnType<typeof stop>[]; arrivals: unknown[] }> {
   const browser = new Browser()
@@ -101,56 +115,69 @@ async function roundTrip(
     markets: createMarkets(PLANETS.map((p) => p.id), fresh.day, events),
   })
   const stops: ReturnType<typeof stop>[] = []
+  let glances = 0
+  let disturbed = 0
+  /** Reads the overview as a player with it open would, over and over. */
+  const glance = () => {
+    if (!looking) return
+    const before = JSON.stringify(tab.game)
+    const writes = browser.storage.writes
+    const first = JSON.stringify(planetOverview(tab.game))
+    const second = JSON.stringify(planetOverview(tab.game))
+    glances++
+    if (first !== second || JSON.stringify(tab.game) !== before || browser.storage.writes !== writes) disturbed++
+  }
   const look = () => {
     checkListings(tab.game, `${name}, ${tab.game.planetId}`, check)
-    if (peek) {
-      const before = JSON.stringify(tab.game)
-      const writes = browser.storage.writes
-      const first = JSON.stringify(peek(tab.game))
-      const second = JSON.stringify(peek(tab.game))
-      check(first === second, `${name}: the overview reads the same twice`)
-      check(JSON.stringify(tab.game) === before && browser.storage.writes === writes, `${name}: looking changes nothing`)
-    }
+    glance()
+    if (looking) checkFacts(tab.game, `${name}, ${tab.game.planetId}`, check)
     stops.push(structuredClone(stop(tab.game)))
   }
+  const act = (ok: boolean, label: string) => {
+    check(ok, `${name}: ${label}`)
+    glance()
+  }
   const fly = () => {
-    for (let i = 0; i < 600 && tab.game.journey; i++) tab.fly(1_000)
+    for (let i = 0; i < 600 && tab.game.journey; i++) {
+      tab.fly(1_000)
+      glance()
+    }
     check(!tab.game.journey, `${name}: the flight docks`)
   }
 
   look()
-  check(tab.buy('food', UNITS).ok, `${name}: Food bought at Eden`)
-  check(tab.session.bookJourney('ironreach', 'chill').ok, `${name}: flight to Ironreach booked`)
+  act(tab.buy('food', UNITS).ok, 'Food bought at Eden')
+  act(tab.session.bookJourney('ironreach', 'chill').ok, 'flight to Ironreach booked')
   fly()
   look()
-  check(tab.sell('food', UNITS).ok, `${name}: Food sold at Ironreach`)
-  check(tab.buy('metals', UNITS).ok, `${name}: Metals bought at Ironreach`)
-  check(tab.session.bookJourney('eden', 'chill').ok, `${name}: flight to Eden booked`)
+  act(tab.sell('food', UNITS).ok, 'Food sold at Ironreach')
+  act(tab.buy('metals', UNITS).ok, 'Metals bought at Ironreach')
+  act(tab.session.bookJourney('eden', 'chill').ok, 'flight to Eden booked')
   fly()
   look()
-  check(tab.sell('metals', UNITS).ok, `${name}: Metals sold at Eden`)
+  act(tab.sell('metals', UNITS).ok, 'Metals sold at Eden')
   look()
   await settle()
 
   check(tab.arrivals.length === 2, `${name}: two arrival receipts (${tab.arrivals.length})`)
   check(tab.game.planetId === 'eden' && !tab.game.journey, `${name}: ends docked at Eden`)
+  if (looking) check(disturbed === 0 && glances > 100, `${name}: ${glances} looks changed nothing (${disturbed} did)`)
   const arrivals = tab.arrivals.map((a) => ({ ...a, state: undefined }))
   return { stops, arrivals }
 }
 
 export async function verifyRoundTrip(check: Check): Promise<Record<string, unknown>> {
-  const peek = await overviewPeek()
-  const results: Record<string, unknown> = { overview: peek !== null }
+  const results: Record<string, unknown> = {}
   const quiet = console.error
   console.error = () => {}
   try {
     // The days the two flights take, from a trip with nothing in the way.
-    const dry = await roundTrip('dry run', [], null, check)
+    const dry = await roundTrip('dry run', [], false, check)
     const [arrival, home] = [dry.stops[1].day, dry.stops[2].day]
     for (const [name, events] of SCENARIOS) {
       const list = events(arrival, home)
-      const plain = await roundTrip(name, list, null, check)
-      const looked = await roundTrip(`${name}, looking`, list, peek, check)
+      const plain = await roundTrip(name, list, false, check)
+      const looked = await roundTrip(`${name}, looking`, list, true, check)
       check(JSON.stringify(plain) === JSON.stringify(looked), `${name}: the same ledger, market and arrivals with a look at every stop`)
       for (const injected of list) {
         plain.stops.forEach((s) => {
@@ -176,6 +203,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   })
   if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(results, null, 1))
   failed.forEach((label) => console.log(`✗ ${label}`))
-  console.log(`${checks - failed.length}/${checks} round-trip checks passed, overview ${results.overview ? 'looked at' : 'not there yet'}`)
+  console.log(`${checks - failed.length}/${checks} round-trip checks passed`)
   process.exit(failed.length ? 1 : 0)
 }
