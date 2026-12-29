@@ -81,7 +81,7 @@ const stop = (game: GameState) => ({
   contracts: game.contracts,
   ledger: game.ledger,
   stats: game.stats,
-  log: game.log.map((l) => `${l.icon} ${l.message}`),
+  log: game.log.map((l) => `${l.icon} ${l.text}`),
 })
 
 async function roundTrip(
