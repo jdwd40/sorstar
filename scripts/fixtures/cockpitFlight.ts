@@ -30,6 +30,7 @@ import { sectionAt } from '../../src/flight/road'
 import { tripPlan } from '../../src/services/fuelService'
 import { createNewGame } from '../../src/services/gameService'
 import { journeyRoute } from '../../src/services/journeyService'
+import { onFirstRoad } from './firstRoad'
 import type { GameState } from '../../src/types/game'
 import { Browser, settle, type Tab } from '../verify-journey'
 
@@ -110,6 +111,8 @@ async function fly(see?: CockpitObserver): Promise<CockpitFlight> {
   const plan = tripPlan(loaded, DESTINATION)
   const booked = tab.session.bookJourney(DESTINATION, 'chill')
   if (!booked.ok) throw new Error(booked.message)
+  // The figures were recorded on the first road, and stay as recorded.
+  tab.session.replace(onFirstRoad(tab.game))
   const launched = tab.game
   const route = journeyRoute(launched.journey!)
 

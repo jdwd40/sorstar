@@ -21,6 +21,7 @@ import { NOTHING_HELD, canFlyManually, flyByHand, press, takeHelm, type Helm } f
 import { createNewGame } from '../src/services/gameService'
 import { GameSession } from '../src/services/gameSession'
 import type { GameStore } from '../src/services/gameStore'
+import { onFirstRoad } from './fixtures/firstRoad'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 import { incidentUnderWay, recordContact } from '../src/services/incidentService'
 import { migrate } from '../src/services/migrate'
@@ -390,7 +391,7 @@ async function verifyDrivers(check: Check): Promise<void> {
   const met: string[] = []
   const others: [string, string, number][] = [['telos', 'eden', 13], ['telos', 'eden', 38], ['ironreach', 'eden', 41]]
   for (const [from, to, trips] of [...others, ['nextera', 'telos', 42] as [string, string, number]]) {
-    const tab = await new Tab(leaving(from, to, trips), { density: 'busy' }).open()
+    const tab = await new Tab(onFirstRoad(leaving(from, to, trips)), { density: 'busy' }).open()
     const hit = tab.fly(20, 400_000, careful())
     met.push(hit ? `${hit.fault}: ${hit.reason}` : 'nothing')
   }

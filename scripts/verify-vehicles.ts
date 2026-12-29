@@ -10,6 +10,7 @@ import {
   HighwayDirector,
   LIVERIES,
   ROAD_CLEARANCE,
+  ROAD_EDITION,
   SHIP_LENGTH,
   VEHICLE_KINDS,
   VEHICLE_MODELS,
@@ -44,9 +45,10 @@ type Check = (condition: boolean, label: string) => void
 
 const MODELS = Object.values(VEHICLE_MODELS) as VehicleModel[]
 const road = (from: string, to: string): FlightRoute => {
+  // A journey booked today: it meets the second fleet (#157).
   const plan = planFlight(from, to, 'keep-left')
   if (!plan.ok) throw new Error(plan.reason)
-  return plan.route
+  return { ...plan.route, edition: ROAD_EDITION }
 }
 
 /** Near enough to the ship that a pilot is looking at it. */
@@ -299,6 +301,29 @@ export function verifyVehicles(check: Check): void {
     )
   }
 
+  // --- The second fleet (#157) ------------------------------------------------
+  {
+    const added = MODELS.filter((m) => m.since === 2)
+    const trucks = added.filter((m) => m.class === 'truck' || m.class === 'road-train' || m.class === 'tanker')
+    const single = VEHICLE_MODELS['space-car']
+    check(
+      trucks.length >= 6 && single.class === 'car' && MODELS.every((m) => m === single || modelLength(m) > modelLength(single)),
+      `vehicles: ${trucks.length} more truck designs, and a space car of ${modelLength(single)} m, smaller than anything else`,
+    )
+    const kinds = ['bulk', 'freighter', 'liner', 'courier'] as const
+    let before = 0
+    for (const w of PLANETS.map((p) => p.id)) {
+      for (let i = 0; i < 400; i++) {
+        const key = `old:${w}:${i}`
+        const m = pickModel(kinds[i % 4], w, key)
+        if (VEHICLE_MODELS[m].since !== 1) before++
+        const l = pickLivery(m, w, key)
+        if (LIVERIES[l].world === w ? !WORLD_LIVERIES[w].some((x) => x.id === l) : LIVERIES[l].world !== null || /^(own|car)-/.test(l)) before++
+      }
+    }
+    check(before === 0, `vehicles: a journey saved before the second fleet meets none of its designs or carriers (${before} strays)`)
+  }
+
   // --- Trailers ---------------------------------------------------------------
   {
     const train = VEHICLE_MODELS['ore-train']
@@ -354,6 +379,7 @@ export function verifyVehicles(check: Check): void {
     let worstLate = 0
     const classes = new Set<VehicleClass>()
     const models = new Set<VehicleModelId>()
+    const tally = new Map<VehicleModelId, number>()
     const perWorld = new Map<string, Map<VehicleModelId, number>>()
     pairs.forEach(([from, to], i) => {
       const w = watch(road(from, to), (i + 1) * 40503 + 7, 100, i % 3 === 0 ? 'busy' : undefined)
@@ -374,6 +400,7 @@ export function verifyVehicles(check: Check): void {
       for (const c of w.classes) classes.add(c)
       for (const [m, n] of w.models) {
         models.add(m)
+        tally.set(m, (tally.get(m) ?? 0) + n)
         for (const world of [from, to]) {
           if (!perWorld.has(world)) perWorld.set(world, new Map())
           perWorld.get(world)!.set(m, (perWorld.get(world)!.get(m) ?? 0) + n)
@@ -396,6 +423,15 @@ export function verifyVehicles(check: Check): void {
     check(
       sum.separated === 0 && sum.falseClear === 0 && sum.trainLaneChanges > 0,
       `vehicles: ${sum.trainLaneChanges} road trains changed lane in sight with no trailer leaving its train, and every lane a trailer was still over was reported as taken (${sum.falseClear} false clear gaps)`,
+    )
+    const count = (is: (m: VehicleModel) => boolean) => [...tally].reduce((n, [id, seen]) => n + (is(VEHICLE_MODELS[id]) ? seen : 0), 0)
+    const all = count(() => true)
+    const trucks = count((m) => ['truck', 'road-train', 'tanker', 'oversize', 'van'].includes(m.class)) / all
+    const cars = count((m) => m.class === 'car') / all
+    const singles = count((m) => m.id === 'space-car') / all
+    check(
+      trucks > 0.73 && trucks < 0.85 && cars > 0.07 && cars < 0.13 && singles > 0.01 && singles < 0.05,
+      `vehicles: of everything met, ${Math.round(trucks * 100)}% are trucks, ${Math.round(cars * 100)}% small space cars and ${(singles * 100).toFixed(1)}% the single-seater`,
     )
     check(
       sum.popped === 0 && sum.vanished === 0,
