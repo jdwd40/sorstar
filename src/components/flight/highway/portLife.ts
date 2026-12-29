@@ -20,7 +20,10 @@ const CHASE = 10
 const CARTS = 4
 const BOX_TONES = ['#0e7490', '#b45309', '#4d7c0f', '#94a3b8']
 /** Further off than this nothing here can be made out. */
-export const LIFE_RANGE = 2600
+const LIFE_RANGE = 2600
+
+/** The inside of the bay is a speck from here on, even with its doors open. */
+const INSIDE_RANGE = 1500
 
 /** 0 to 1 and back again, resting a while at either end. */
 const swing = (t: number): number => {
@@ -77,12 +80,20 @@ export class PortLife {
     this.add(this.boxes, this.built++, x, y, z, ...size, color, share)
   }
 
+  /** Whether the ship is near enough for any of it to be seen. If so, `update` it. */
+  near(past: number): boolean {
+    this.group.visible = Math.abs(past) < LIFE_RANGE
+    if (!this.group.visible) this.bay.inside.visible = false
+    return this.group.visible
+  }
+
   /** `past` is how far the ship is past this berth, in metres: less than nothing on the way in. */
   update(elapsedMs: number, still: boolean, past = 0, calm = still): void {
     const t = still ? 0 : elapsedMs / 1000
     this.lit = this.built = 0
     const open = doorsOpen(this.end > 0, past, elapsedMs, calm)
     this.bay.setDoors(open)
+    this.bay.inside.visible = open > 0 && Math.abs(past) < INSIDE_RANGE
     // A pulse that runs down to the berth, or out of it, once a second and a half.
     for (let i = 0; i < CHASE; i++) {
       const phase = (((this.end > 0 ? CHASE - i : i) / CHASE - t / 1.5) % 1 + 1) % 1

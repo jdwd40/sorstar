@@ -405,7 +405,7 @@ export class RoadsideScenes {
       arm.rotation.x = pose === 'reach' ? 0.3 : 0
       kit.add(upper, kit.box, dark, [x, pose === 'stand' ? 0 : 1.5 + (pose === 'reach' ? 0.3 : 0), pose === 'stand' ? 0 : -2], [0.66, 0.5, 0.66])
     }
-    kit.add(upper, kit.ball, kit.paint('#f1f5f9'), [0, 2.95, 0], [0.82, 0.82, 0.82])
+    kit.add(upper, kit.bead, kit.paint('#f1f5f9'), [0, 2.95, 0], [0.82, 0.82, 0.82])
     kit.add(upper, kit.box, kit.light('#38bdf8'), [0, 3, -0.66], [1, 0.5, 0.3])
     if (pose !== 'stand') {
       // The tool in hand: a torch, or a bar with a lamp on it.
@@ -481,7 +481,7 @@ export class RoadsideScenes {
   private weld(): Group {
     const { kit } = this
     const parts = new Group()
-    kit.add(parts, kit.ball, kit.light('#e0f2fe'), [0, GROUND + 1.4, 0], [0.5, 0.5, 0.5])
+    kit.add(parts, kit.bead, kit.light('#e0f2fe'), [0, GROUND + 1.4, 0], [0.5, 0.5, 0.5])
     kit.haze(parts, '#bae6fd', 0.6, [0, GROUND + 1.6, 0], [9, 9])
     return parts
   }

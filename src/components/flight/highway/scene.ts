@@ -29,7 +29,7 @@ import { buildShip, type ShipModel } from '../../hangar/shipModel'
 import { planetStyle } from '../../ui/planetStyle'
 import { Horizon, ORDER } from './horizon'
 import { Kit, sequence } from './kit'
-import { LIFE_RANGE, type PortLife } from './portLife'
+import type { PortLife } from './portLife'
 import { buildPort } from './ports'
 import { createRoadPath, type RoadPath, type RoadPoint } from './roadPath'
 import { LAMP_GAP, RoadSections } from './roadSections'
@@ -443,7 +443,11 @@ export class HighwayScene {
    */
   async prepare(): Promise<void> {
     // Everything counts, including what is out of range of the berth.
-    for (const { model } of this.landmarks) model.visible = true
+    for (const { model, range } of this.landmarks) {
+      model.visible = true
+      // A bay is first seen as its doors open, which is no time to be sending pictures to the graphics chip.
+      if (range === Infinity) model.traverse((part) => part instanceof Mesh && part.material instanceof MeshBasicMaterial && part.material.map && this.renderer.initTexture(part.material.map))
+    }
     this.sections.update(0, this.centre, true)
     await this.renderer.compileAsync(this.scene, this.camera)
   }
@@ -503,8 +507,8 @@ export class HighwayScene {
       world.scale.setScalar(drawnAt)
     }
     for (const { distance, life } of this.lives) {
-      life.group.visible = Math.abs(distance - now.distance) < LIFE_RANGE
-      if (life.group.visible) life.update(now.elapsedMs, this.calm || this.thin, now.distance - distance, this.calm)
+      const past = now.distance - distance
+      if (life.near(past)) life.update(now.elapsedMs, this.calm || this.thin, past, this.calm)
     }
     this.place(this.ship.model, now.distance, now.lateral, 0)
     this.ship.model.rotateZ(drawn.roll)

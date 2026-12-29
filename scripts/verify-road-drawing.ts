@@ -427,7 +427,7 @@ function verifyTowers(check: Check, kit: Kit, keepLeft: readonly FlightRoute[]):
   check(stops === 0 && holes === 0, `road towers: none stands in a service stop, a tunnel or a crossing (${stops}, ${holes})`)
   check(ports === 0 && overlaps === 0, `road towers: none stands in a port, or in another block (${ports}, ${overlaps})`)
   check(hidden === 0, `road towers: none comes before the world ahead, from ${looked} looks at it on the way in (${hidden})`)
-  check(calls === 3 && most < 2800 && turnedMost < 3800 && fewest < 1000, `road towers: ${calls} draw calls, ${most} pieces at the most looking ahead, ${turnedMost} looking about and ${fewest} with low detail`)
+  check(calls === 5 && most < 2800 && turnedMost < 3800 && fewest < 1000, `road towers: ${calls} draw calls, ${most} pieces at the most looking ahead, ${turnedMost} looking about and ${fewest} with low detail`)
 }
 
 /** Whether a look past a point on something, so far to its side and so high up it, ends on the world. */
