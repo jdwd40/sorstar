@@ -20,7 +20,7 @@ export interface PlanetProfile {
   readonly imports: readonly CommodityId[]
 }
 
-/** A world missing here has no overview. Exports are cheaper there than usual and imports the dearest. */
+/** A world missing here has no overview. Exports are cheaper there than usual and imports dearer. */
 export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
   eden: {
     lore: {
@@ -97,10 +97,10 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
   drax: {
     lore: {
       history:
-        'Drax-7 began as a fuel cache with a light on top of it. One keeper stayed, then a few more who preferred not to be asked why. The beacons are theirs, set out one at a time.',
+        'Drax-7 began as a fuel cache with a light on top of it. The first keeper stayed, and others followed who preferred not to be asked why. The beacons are theirs, set out one at a time.',
       habitat: 'Red dust, wide horizons and very little water.',
       administration: 'Whoever is keeping the berth, mostly by agreement.',
-      living: 'Few people, long silences and a door that is left unlocked.',
+      living: 'Spread thin, slow to ask questions, and doors left unlocked.',
       landmarks: ['Beacon chain', 'Lone berth', 'Dome and mast'],
     },
     exports: [],
@@ -121,7 +121,7 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
   telos: {
     lore: {
       history:
-        'The settlers found a warm ocean and very little land to argue over. They strung the first nets from their own landing gear. Each spring the oldest pen is still the first to be opened.',
+        'The settlers filled the basins with a warm ocean and left very little land to argue over. They strung the first nets from their own landing gear. Each spring the oldest pen is still the first to be opened.',
       habitat: 'Warm turquoise seas, island orchards and long bands of cloud.',
       administration: 'A cooperative of orchard and fishery families.',
       living: 'The year turns on harvests and the catch.',
