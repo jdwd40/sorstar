@@ -11,6 +11,7 @@ import { CrashLights } from './crashLights'
 import { roadShape } from './roadShape'
 import { Roadside } from './roadside'
 import { RoadHazards, hazardBoards } from './roadHazards'
+import { RoadsideScenes } from './roadsideScenes'
 import { safetyBoards } from './safetyBoards'
 import { HighwayScene } from './scene'
 import { Fleet } from './vehicles'
@@ -78,6 +79,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
     let roadside: Roadside | null = null
     let watching: SpeedCameras | null = null
     let hazards: RoadHazards | null = null
+    let beside: RoadsideScenes | null = null
     let crashed: CrashLights | null = null
     // Traffic is a new list each time it moves, which it does even while we are stopped.
     let seen = traffic.current
@@ -124,8 +126,10 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       const stations = stationsOn(route)
       const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stations, road.path))
       // The same conditions the traffic was given: both come from the journey's seed.
-      const { events } = routeConditions(route, seed)
+      const { events, scenes } = routeConditions(route, seed)
       const ahead = (hazards = new RoadHazards(route, road.path, { events }))
+      const scenery = (beside = new RoadsideScenes(route, road.path, { scenes }, seed))
+      road.traffic.add(scenery.group)
       const lights = (crashed = new CrashLights(route, road.path))
       road.traffic.add(cars.group, sides.group, ahead.group, lights.group)
       const { cameras } = journeyEnforcement(route, { seed })
@@ -152,6 +156,8 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
         lights.update(now, picture, () => crashCones(route, crash!).event, place, blink)
         sides.update(now, eye, place, still.current)
         ahead.update(now.distance, now.elapsedMs, place, blink)
+        // A collision has the shoulder: whatever stood there is gone before its crews arrive.
+        scenery.update(now, crash ? [crashCones(route, crash).event] : [], place, blink, still.current)
         lenses.update(now.distance, place)
       }
       fit()
@@ -182,6 +188,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       roadside?.dispose()
       watching?.dispose()
       hazards?.dispose()
+      beside?.dispose()
       crashed?.dispose()
       others.current = null
       made?.dispose()

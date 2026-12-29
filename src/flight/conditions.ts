@@ -2,8 +2,10 @@ import { PLANET_MAP } from '../data/gameData'
 import type { PlanetType } from '../types/game'
 import { hashString } from '../utils/hash'
 import type { FlightReadout } from './progress'
-import { sectionAt, type LaneClosure, type Road } from './road'
-import { standardMsAtDistance, type FlightRoute } from './route'
+import { placeCameras } from './enforcement'
+import { placePatrols } from './patrol'
+import { crossingAt, sectionAt, type LaneClosure, type Road } from './road'
+import { editionOf, standardMsAtDistance, type FlightRoute } from './route'
 
 /**
  * What a road is like on the day (#46): the hour, how much traffic that hour
@@ -141,6 +143,13 @@ export interface ConditionOptions {
   hour?: number
   /** The events on the road, in place of the seed's. Each is fitted to the road like any other. */
   events?: readonly EventRequest[]
+  /** The scenes beside the road, in place of the seed's. Fixtures that ask for events get none unless they ask. */
+  scenes?: readonly SceneRequest[]
+}
+
+export interface SceneRequest {
+  kind: SceneKind
+  at: number
 }
 
 export interface EventRequest {
@@ -194,8 +203,29 @@ const CLEAR_AFTER_MS: Record<Exclude<RoadEventKind, 'congestion'>, number> = {
  */
 const FOLLOWING_USUALLY = 0.14
 const FOLLOWING_AT_WORST = 0.4
-/** No more than this many things in the way on one journey. */
+/**
+ * The edition of road (`ROAD_EDITION`) at which a journey first meets what #158 put on it: more
+ * lanes-shut events, the scenes beside the road, and port traffic that keeps out of a full apron.
+ */
+export const WORKS_EDITION = 2
+
+/** No more than this many things in the way on one journey of the first edition. */
 const MOST_EVENTS = 2
+/**
+ * From the second edition (#158) a journey first draws how many lanes-shut events it meets, then what
+ * each is. In a hundred journeys: none, one, two, three. Not every one drawn finds room on a short
+ * road, so about half of all journeys meet at least one (measured: see docs/road-conditions.md).
+ */
+const SHUT_COUNT_ODDS = [38, 38, 17, 7] as const
+/** What each is, in a hundred. */
+const SHUT_KIND_ODDS: readonly [RoadEventKind, number][] = [
+  ['roadworks', 40],
+  ['breakdown', 34],
+  ['incident', 16],
+  ['closure', 10],
+]
+/** Never more than this many lanes-shut events on one journey that the seed draws. */
+export const MOST_SHUT_EVENTS = 3
 /**
  * Room kept between an event and a service exit, so no exit is ever shut by one: an event ends before
  * a ship starts lining up for the exit, and its first board stands beyond the berth and the way back out.
@@ -273,6 +303,8 @@ export interface RouteConditions {
   demand: { origin: number; destination: number }
   level: 'quiet' | 'usual' | 'busy'
   events: RoadEvent[]
+  /** What stands beside the road and is only to look at. Shuts nothing, costs nothing. */
+  scenes: RoadsideScene[]
   /** Seconds a ship left to the autopilot can expect to arrive behind the timetable: the least and the most. */
   delayS: [number, number]
   /** And what it usually comes to. */
@@ -308,6 +340,26 @@ export function routeConditions(route: FlightRoute, seed: number, options: Condi
         const event = place(route, asked.kind, asked.at, asked.length ?? EVENT_LENGTH[asked.kind], events)
         if (event) events.push(event)
       }
+    } else if (editionOf(route) >= WORKS_EDITION) {
+      const drawn = roll(seed, 'shut:count') * 100
+      let count = 0
+      for (let most = SHUT_COUNT_ODDS[0]; count < MOST_SHUT_EVENTS && drawn >= most; most += SHUT_COUNT_ODDS[count]) count++
+      for (let i = 0; i < count; i++) {
+        const pick = roll(seed, `shut:kind:${i}`) * 100
+        let upTo = 0
+        const kind = (SHUT_KIND_ODDS.find(([, odds]) => pick < (upTo += odds)) ?? SHUT_KIND_ODDS[0])[0]
+        // Each has its own third of the road to start from, so three are spread out, not bunched.
+        const at = open.startDistance + span * ((i + 0.1 + 0.8 * roll(seed, `shut:at:${i}`)) / count)
+        const length = EVENT_LENGTH[kind] * (0.8 + 0.4 * roll(seed, `shut:len:${i}`))
+        const event = place(route, kind, at, length, events)
+        if (event) events.push(event)
+      }
+      // A queue forms where the road is busy at the hour, as it always has.
+      if (roll(seed, 'has:congestion') * 100 < (peak > 1.3 ? 30 : peak > 1.1 ? 10 : 0)) {
+        const at = open.startDistance + span * (0.15 + 0.7 * roll(seed, 'at:4'))
+        const event = place(route, 'congestion', at, EVENT_LENGTH.congestion * (0.8 + 0.4 * roll(seed, 'len:4')), events)
+        if (event) events.push(event)
+      }
     } else {
       const kinds: RoadEventKind[] = ['roadworks', 'breakdown', 'incident', 'closure', 'congestion']
       kinds.forEach((kind, i) => {
@@ -338,6 +390,7 @@ export function routeConditions(route: FlightRoute, seed: number, options: Condi
     demand: { origin, destination },
     level,
     events,
+    scenes: options.scenes ? fitScenes(route, seed, events, options.scenes) : options.events ? [] : placeScenes(route, seed, events),
     // The autopilot keeps left behind whatever is there (#49): with nothing ahead it is on time, behind
     // the slowest hauler all the way it takes most of the open road again.
     delayS: [Math.round(cost * 0.5), Math.round(cost * 1.5 + traffic + openS * FOLLOWING_AT_WORST)],
@@ -345,6 +398,157 @@ export function routeConditions(route: FlightRoute, seed: number, options: Condi
     headline: `${PERIOD_NAME[period]}, ${level === 'busy' ? 'busy roads' : level === 'quiet' ? 'quiet roads' : 'the usual traffic'}${things.length ? `; ${things.join(' and ')} on the way` : ''}`,
   }
 }
+
+// --- Beside the road ------------------------------------------------------------
+
+/**
+ * Something beside the road that shuts no lane and costs no time (#158): `stranded` is a truck broken
+ * down on the hard shoulder with its hazards on, `recovery` a recovery truck loading one, `crew` people
+ * at work on the road's edge, `far-works` works beside the other carriageway.
+ */
+export type SceneKind = 'stranded' | 'recovery' | 'crew' | 'far-works'
+
+export interface RoadsideScene {
+  id: string
+  kind: SceneKind
+  /** The stretch of road it stands beside, in route metres. */
+  start: number
+  end: number
+  /** `near`: on the ship's own hard shoulder. `far`: on the other carriageway's. */
+  side: 'near' | 'far'
+}
+
+export const SCENE_LENGTH: Record<SceneKind, number> = { stranded: 200, recovery: 260, crew: 240, 'far-works': 420 }
+/** How often each kind is what a place gets, in a hundred. */
+const SCENE_ODDS: readonly [SceneKind, number][] = [
+  ['stranded', 34],
+  ['crew', 26],
+  ['recovery', 20],
+  ['far-works', 20],
+]
+/** One place a scene may be for about this much open road, and how often something is there. */
+const SCENE_EVERY = 7000
+const SCENE_PERCENT = 85
+/** Never more than this many on one journey. */
+export const MOST_SCENES = 8
+/** Clear road kept between a scene and the next thing beside the road. */
+const SCENE_APART = 1200
+/** An exit's slip, berth and way back out are the player's: nothing stands from this far before one to this far after. */
+const SCENE_EXIT_BEFORE = 2600
+const SCENE_EXIT_AFTER = 2400
+
+/** Whether a scene of this kind fits beside the road from `start`, and on which side. */
+function sceneFits(
+  route: FlightRoute,
+  kind: SceneKind,
+  start: number,
+  keepOff: readonly (readonly [number, number])[],
+): boolean {
+  const open = route.profile[2]
+  const end = start + SCENE_LENGTH[kind]
+  if (start < open.startDistance + 800 || end > open.endDistance - 1500) return false
+  for (let d = start - 200; d <= end + 200; d += 50) {
+    const s = sectionAt(route.road, d)
+    // Level open road with a shoulder on either side of the median, in sight, and no bridge overhead.
+    if (s.slip !== 'none' || s.tunnel || s.height[0] !== s.height[1] || !s.shoulder || s.shut) return false
+    if (s.feature === 'widening' || s.feature === 'narrowing' || s.feature === 'interchange') return false
+    if (crossingAt(route.road, d, 60)) return false
+  }
+  if (route.exits.some((exit) => end > exit.distance - SCENE_EXIT_BEFORE && start < exit.distance + SCENE_EXIT_AFTER)) return false
+  return !keepOff.some(([from, to]) => end > from && start < to)
+}
+
+/** Everything a scene has to keep away from on this journey: what shuts lanes, patrols and cameras. */
+function sceneKeepOff(route: FlightRoute, seed: number, events: readonly RoadEvent[]): [number, number][] {
+  return [
+    ...events.map((event): [number, number] => [event.warnAt - 400, event.end + 600]),
+    ...placePatrols(route, seed).map((patrol): [number, number] => [patrol.distance - 700, patrol.distance + 700]),
+    ...placeCameras(route, seed).map((camera): [number, number] => [camera.distance - 400, camera.distance + 400]),
+  ]
+}
+
+const sceneAt = (kind: SceneKind, start: number): RoadsideScene => ({
+  id: `${kind}@${Math.round(start)}`,
+  kind,
+  start,
+  end: start + SCENE_LENGTH[kind],
+  side: kind === 'far-works' ? 'far' : 'near',
+})
+
+/** The seed's own scenes: several on an ordinary journey from the second edition on, none before it. */
+function placeScenes(route: FlightRoute, seed: number, events: readonly RoadEvent[]): RoadsideScene[] {
+  if (route.rules === 'v7' || editionOf(route) < WORKS_EDITION) return []
+  const open = route.profile[2]
+  const span = open.endDistance - open.startDistance
+  const places = Math.min(MOST_SCENES, Math.max(2, Math.round(span / SCENE_EVERY)))
+  const keepOff = sceneKeepOff(route, seed, events)
+  const scenes: RoadsideScene[] = []
+  for (let i = 0; i < places; i++) {
+    if (roll(seed, `scene:has:${i}`) * 100 >= SCENE_PERCENT) continue
+    const pick = roll(seed, `scene:kind:${i}`) * 100
+    let upTo = 0
+    const kind = (SCENE_ODDS.find(([, odds]) => pick < (upTo += odds)) ?? SCENE_ODDS[0])[0]
+    const wanted = open.startDistance + (span * (i + 0.1 + 0.8 * roll(seed, `scene:at:${i}`))) / places
+    for (let step = 0; step < 24; step++) {
+      const start = wanted + Math.ceil(step / 2) * 250 * (step % 2 ? 1 : -1)
+      if (!sceneFits(route, kind, start, keepOff)) continue
+      scenes.push(sceneAt(kind, start))
+      keepOff.push([start - SCENE_APART, start + SCENE_LENGTH[kind] + SCENE_APART])
+      break
+    }
+  }
+  return scenes.sort((a, b) => a.start - b.start)
+}
+
+/** A fixture's scenes, each moved along to the nearest place that can take it. */
+function fitScenes(route: FlightRoute, seed: number, events: readonly RoadEvent[], asked: readonly SceneRequest[]): RoadsideScene[] {
+  if (route.rules === 'v7') return []
+  const keepOff = sceneKeepOff(route, seed, events)
+  const scenes: RoadsideScene[] = []
+  for (const { kind, at } of asked) {
+    for (let step = 0; step < 80; step++) {
+      const start = at + Math.ceil(step / 2) * 250 * (step % 2 ? 1 : -1)
+      if (!sceneFits(route, kind, start, keepOff)) continue
+      scenes.push(sceneAt(kind, start))
+      keepOff.push([start - SCENE_APART, start + SCENE_LENGTH[kind] + SCENE_APART])
+      break
+    }
+  }
+  return scenes.sort((a, b) => a.start - b.start)
+}
+
+/** How far ahead of a ship that has left its lanes for the shoulder the shoulder is kept clear for it. */
+export const SCENE_CLEAR_AHEAD = 2600
+export const SCENE_CLEAR_BEHIND = 400
+
+/**
+ * Which scenes are standing. The hard shoulder is the player's first: a scene on it is taken away
+ * while the ship is off its lanes anywhere near, and wherever a collision's own crews are at work.
+ * Once taken away on a flight it stays away: whoever asks keeps `gone` between calls.
+ *
+ * `offRoad` is whether the hull is outside the through lanes on the slow side: pulling over, standing
+ * on the shoulder, or merging back.
+ */
+export function scenesStanding(
+  scenes: readonly RoadsideScene[],
+  events: readonly RoadEvent[],
+  ship: { distance: number; offRoad: boolean },
+  gone: Set<string>,
+): RoadsideScene[] {
+  if (scenes.length === 0) return scenes as RoadsideScene[]
+  for (const scene of scenes) {
+    if (gone.has(scene.id) || scene.side === 'far') continue
+    const needed =
+      (ship.offRoad && scene.end > ship.distance - SCENE_CLEAR_BEHIND && scene.start < ship.distance + SCENE_CLEAR_AHEAD) ||
+      events.some((event) => event.attended && scene.end > event.warnAt && scene.start < event.end + 400)
+    if (needed) gone.add(scene.id)
+  }
+  return gone.size === 0 ? (scenes as RoadsideScene[]) : scenes.filter((scene) => !gone.has(scene.id))
+}
+
+/** The stretches a patrol does not pull a ship over into, for `FlightInput.keepClear`: each scene on the ship's own shoulder. */
+export const sceneSpans = (scenes: readonly RoadsideScene[]): [number, number][] =>
+  scenes.filter((scene) => scene.side === 'near').map((scene) => [scene.start, scene.end])
 
 /** The events still in place once a flight has run for `elapsedMs`. */
 export function eventsNow(events: readonly RoadEvent[], elapsedMs: number): RoadEvent[] {

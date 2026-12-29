@@ -29,6 +29,7 @@ import {
   type Neighbours,
   type RoadsideEvent,
   closuresNow,
+  sceneSpans,
   routeConditions,
   type LaneClosure,
 } from '../flight'
@@ -233,14 +234,15 @@ function meteredSummary(
 }
 
 /** The last trip asked about: a screen asks a hundred times a second, and the answer never changes. */
-let lastClosures: { route: FlightRoute; seed: number; closures: LaneClosure[] } | null = null
+let lastClosures: { route: FlightRoute; seed: number; closures: LaneClosure[]; keepClear: [number, number][] } | null = null
 
-/** The lanes shut on this trip, for as long as it takes. */
-function journeyClosures(route: FlightRoute, { seed }: Journey): LaneClosure[] {
+/** The lanes shut on this trip, for as long as it takes, and the shoulder that is taken. */
+function journeyRoadworks(route: FlightRoute, { seed }: Journey): NonNullable<typeof lastClosures> {
   if (lastClosures?.route !== route || lastClosures.seed !== seed) {
-    lastClosures = { route, seed, closures: closuresNow(routeConditions(route, seed).events, 0) }
+    const { events, scenes } = routeConditions(route, seed)
+    lastClosures = { route, seed, closures: closuresNow(events, 0), keepClear: sceneSpans(scenes) }
   }
-  return lastClosures.closures
+  return lastClosures
 }
 
 /** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
@@ -341,7 +343,7 @@ export function syncJourney(
       }
     : {}
   const patrols = journeyPatrols(route, journey)
-  const closures = journeyClosures(route, journey)
+  const { closures, keepClear } = journeyRoadworks(route, journey)
   const handling = flightHandling(state)
   // On metered fuel flying fast is paid for by the unit, and only out of what
   // the rest of the plan can spare.
@@ -371,6 +373,7 @@ export function syncJourney(
     tankMetres: fuel ? tankMetres(fuel, route) : undefined,
     fills: fuel ? plannedFills(fuel, route) : undefined,
     closures,
+    keepClear,
     itinerary: fuel ? itineraryOf(fuel, route, journey.flight.distance) : undefined,
     stay: fuel?.stay,
     ...journeyEnforcement(route, journey),
