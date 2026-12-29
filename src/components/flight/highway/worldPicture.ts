@@ -55,6 +55,9 @@ export class WorldPicture {
     const load = ORBIT_WORLDS[this.id]
     if (!load || this.closed) return
     const canvas = document.createElement('canvas')
+    // It may be back by the time the world is drawn, without the maps it had.
+    let lost = false
+    canvas.addEventListener('webglcontextlost', () => (lost = true))
     try {
       const [{ OrbitScene }, { default: orbit }] = await Promise.all([import('../../planet/orbit/orbitScene'), load()])
       if (this.closed) return
@@ -63,7 +66,7 @@ export class WorldPicture {
       this.giveUp = () => scene.dispose()
       try {
         await scene.prepare()
-        if (this.closed) return
+        if (this.closed || lost) return
         const far = this.hangs.length() / this.radius
         const away = Math.max(NEAREST, far)
         // From above, if it hangs low; otherwise from where it is best seen.

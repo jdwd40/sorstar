@@ -249,9 +249,11 @@ export class OrbitScene {
    * in the left half of the canvas and on white in the right. What differs
    * between them is what shows through. It is seen from `away` times its radius,
    * and from `pitch` above its equator, with the head leant over by `roll`. Returns half the width of the picture,
-   * over how far off the middle of the world is.
+   * over how far off the middle of the world is. Throws if there is none, the
+   * graphics chip having been lost: a blank canvas would pass for a black world.
    */
   portrait(size: number, away: number, pitch: number, roll = 0): number {
+    if (this.over()) throw new Error('No graphics to draw the world with')
     const { renderer, scene, camera, world } = this
     const [wide, high] = world.framing.fit
     // What reaches out towards the eye looks larger than what is as far off as the middle.
@@ -277,6 +279,7 @@ export class OrbitScene {
       renderer.render(scene, camera)
     })
     renderer.setScissorTest(false)
+    if (this.over()) throw new Error('The graphics went while the world was being drawn')
     return half
   }
 

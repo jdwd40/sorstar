@@ -167,6 +167,11 @@ export class Roadside {
     this.group.add(model)
   }
 
+  /** A slow device goes without the panels of the stations. */
+  setDetail(full: boolean): void {
+    this.kit.setFine(full)
+  }
+
   /** `still` is for whoever asked for less movement: nothing flashes. */
   update(now: FlightReadout, camera: Vector3, place: Place, still = false): void {
     for (const { model, distance, lateral } of this.spots) {
