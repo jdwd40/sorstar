@@ -213,6 +213,17 @@ const FOLLOWING_AT_WORST = 0.4
  * lanes-shut events, the scenes beside the road, and port traffic that keeps out of a full apron.
  */
 export const WORKS_EDITION = 3
+/**
+ * The edition at which short roads get their share (#166). An event that finds no room at its full
+ * length is made shorter until it fits, and may stand just before the road widens; a scene of a kind
+ * that fits nowhere near its place becomes one that does, and works beside the other carriageway may
+ * stand nearer the port. Every clearance of an exit, a station, a tunnel and a port is as it was.
+ */
+export const SHORT_EDITION = 4
+/** A short road has less open road than this, in metres: the two shortest lengths of road there are, 5.5 km and 12.7 km of it. */
+const SHORT_ROAD = 20_000
+/** The least an event is shortened to, in metres: still a coned-off stretch with something standing in it. */
+const SHORTEST_EVENT: Record<RoadEventKind, number> = { roadworks: 400, breakdown: 200, incident: 300, closure: 400, congestion: 2000 }
 
 /** No more than this many things in the way on one journey of the first edition. */
 const MOST_EVENTS = 2
@@ -271,23 +282,43 @@ function place(route: FlightRoute, kind: RoadEventKind, at: number, length: numb
     const s = sectionAt(route.road, d)
     return s.slip === 'none' && !s.tunnel && s.height[0] === s.height[1] && s.shoulder
   }
-  const fits = (start: number): [number, number] | null => {
+  // `wider`: beyond the far end the road may gain a lane. It may never lose one there.
+  const fits = (start: number, length: number, wider = false): [number, number] | null => {
     const end = start + length
     if (start < from || end > to) return null
     const lanes = sectionAt(route.road, start).lanes
     // One width and one kind of road from the first board to well past the far end, so nobody
     // leaving a shut lane is at once asked to leave the next one.
     for (let d = start - EVENT_WARNING; d <= end + EVENT_WARNING; d += 100) {
-      if (!plain(d) || sectionAt(route.road, d).lanes !== lanes || sectionAt(route.road, d).feature === 'widening' || sectionAt(route.road, d).feature === 'narrowing') return null
+      const s = sectionAt(route.road, d)
+      if (!plain(d) || s.feature === 'narrowing') return null
+      if (wider && d > end + 100 ? s.lanes < lanes : s.lanes !== lanes || s.feature === 'widening') return null
     }
     if (route.exits.some((exit) => end > exit.distance - EXIT_BEFORE && start - EVENT_WARNING < exit.distance + EXIT_AFTER)) return null
     if (taken.some((other) => end + 2000 > other.warnAt && start - EVENT_WARNING < other.end + 2000)) return null
     return shutFor(kind, lanes)
   }
-  for (let step = 0; step < 80; step++) {
+  let found: { start: number; length: number; shut: [number, number] } | null = null
+  for (let step = 0; step < 80 && !found; step++) {
     const start = at + Math.ceil(step / 2) * 300 * (step % 2 ? 1 : -1)
-    const shut = fits(start)
-    if (!shut) continue
+    const shut = fits(start, length)
+    if (shut) found = { start, length, shut }
+  }
+  if (!found && kind !== 'congestion' && editionOf(route) >= SHORT_EDITION && open.endDistance - open.startDistance < SHORT_ROAD) {
+    // A short road: no room for it as drawn. Shorter, then, and anywhere it fits, nearest to where it was wanted.
+    const least = Math.min(length, SHORTEST_EVENT[kind])
+    for (let shorter = length; !found; shorter = Math.max(least, shorter * 0.75)) {
+      for (let start = from; start + shorter <= to; start += 20) {
+        if (found && Math.abs(start - at) >= Math.abs(found.start - at)) continue
+        const shut = fits(start, shorter, true)
+        if (shut) found = { start, length: shorter, shut }
+      }
+      if (shorter <= least) break
+    }
+  }
+  if (found) {
+    const { start, shut } = found
+    length = found.length
     const end = start + length
     const lanes = sectionAt(route.road, start).lanes
     return {
@@ -448,6 +479,11 @@ const SCENE_APART = 1200
 const SCENE_EXIT_BEFORE = 2600
 const SCENE_EXIT_AFTER = 2400
 
+/** How far short of the end of the open road works beside the other carriageway have to end, from the short-roads edition. */
+const FAR_SCENE_BEFORE_PORT = 300
+/** And how far past an exit they have to start: beyond the station and its berth, which are 2,600 m before to here. */
+const FAR_SCENE_EXIT_AFTER = 1000
+
 /** Whether a scene of this kind fits beside the road from `start`, and on which side. */
 function sceneFits(
   route: FlightRoute,
@@ -457,7 +493,11 @@ function sceneFits(
 ): boolean {
   const open = route.profile[2]
   const end = start + SCENE_LENGTH[kind]
-  if (start < open.startDistance + 800 || end > open.endDistance - 1500) return false
+  // Works beside the other carriageway are in nobody's way on the run in to the port: on a short road,
+  // from the short-roads edition, they may stand up to 300 m short of the end of the open road.
+  const across = editionOf(route) >= SHORT_EDITION && kind === 'far-works' && open.endDistance - open.startDistance < SHORT_ROAD
+  const short = across ? FAR_SCENE_BEFORE_PORT : 1500
+  if (start < open.startDistance + 800 || end > open.endDistance - short) return false
   for (let d = start - 200; d <= end + 200; d += 50) {
     const s = sectionAt(route.road, d)
     // Level open road with a shoulder on either side of the median, in sight, and no bridge overhead.
@@ -465,7 +505,9 @@ function sceneFits(
     if (s.feature === 'widening' || s.feature === 'narrowing' || s.feature === 'interchange') return false
     if (crossingAt(route.road, d, 60)) return false
   }
-  if (route.exits.some((exit) => end > exit.distance - SCENE_EXIT_BEFORE && start < exit.distance + SCENE_EXIT_AFTER)) return false
+  // The way back out of an exit is on the ship's own side: works across the median need only be past the berth.
+  const after = across ? FAR_SCENE_EXIT_AFTER : SCENE_EXIT_AFTER
+  if (route.exits.some((exit) => end > exit.distance - SCENE_EXIT_BEFORE && start < exit.distance + after)) return false
   return !keepOff.some(([from, to]) => end > from && start < to)
 }
 
@@ -495,17 +537,26 @@ function placeScenes(route: FlightRoute, seed: number, events: readonly RoadEven
   const keepOff = sceneKeepOff(route, seed, events)
   const scenes: RoadsideScene[] = []
   for (let i = 0; i < places; i++) {
-    if (roll(seed, `scene:has:${i}`) * 100 >= SCENE_PERCENT) continue
+    // A short road has a place or two at most, and from its edition every one of them is used.
+    const sure = editionOf(route) >= SHORT_EDITION && span < SHORT_ROAD
+    if (!sure && roll(seed, `scene:has:${i}`) * 100 >= SCENE_PERCENT) continue
     const pick = roll(seed, `scene:kind:${i}`) * 100
     let upTo = 0
     const kind = (SCENE_ODDS.find(([, odds]) => pick < (upTo += odds)) ?? SCENE_ODDS[0])[0]
     const wanted = open.startDistance + (span * (i + 0.1 + 0.8 * roll(seed, `scene:at:${i}`))) / places
-    for (let step = 0; step < 24; step++) {
-      const start = wanted + Math.ceil(step / 2) * 250 * (step % 2 ? 1 : -1)
-      if (!sceneFits(route, kind, start, keepOff)) continue
-      scenes.push(sceneAt(kind, start))
-      keepOff.push([start - SCENE_APART, start + SCENE_LENGTH[kind] + SCENE_APART])
-      break
+    // From the short-roads edition a kind that fits nowhere near gives way to the next that does.
+    const first = SCENE_ODDS.findIndex(([k]) => k === kind)
+    const kinds = editionOf(route) >= SHORT_EDITION ? SCENE_ODDS.map((_, n) => SCENE_ODDS[(first + n) % SCENE_ODDS.length][0]) : [kind]
+    // And on a short road it looks closer: the one stretch that can take a scene may be 200 m long.
+    const stride = editionOf(route) >= SHORT_EDITION && span < SHORT_ROAD ? 50 : 250
+    place: for (const tried of kinds) {
+      for (let step = 0; step < 6000 / stride; step++) {
+        const start = wanted + Math.ceil(step / 2) * stride * (step % 2 ? 1 : -1)
+        if (!sceneFits(route, tried, start, keepOff)) continue
+        scenes.push(sceneAt(tried, start))
+        keepOff.push([start - SCENE_APART, start + SCENE_LENGTH[tried] + SCENE_APART])
+        break place
+      }
     }
   }
   return scenes.sort((a, b) => a.start - b.start)

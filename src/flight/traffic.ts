@@ -1439,7 +1439,8 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
         const far = scene.side === 'far'
         const parked = dress(
           {
-            id: 800_000 + nth * 10 + i,
+            // A range of its own: 800,000 and up are the vehicles on a crossing road.
+            id: 750_000 + nth * 10 + i,
             kind,
             distance: at,
             lateral: shoulderCentre(road, at, far),
