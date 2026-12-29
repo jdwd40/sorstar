@@ -29,6 +29,7 @@ import {
   type Neighbours,
   type RoadsideEvent,
   closuresNow,
+  sceneSpans,
   routeConditions,
   type LaneClosure,
 } from '../flight'
@@ -90,7 +91,7 @@ export function journeyRoute(
   journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'> & { rules?: Rules; edition?: number },
 ): FlightRoute {
   const road: RoadRules = journey.rules === 'chill' ? 'keep-left' : 'v7'
-  const edition = road === 'v7' ? 1 : cleanEdition(journey.edition)
+  const edition = road === 'v7' ? 1 : Math.min(cleanEdition(journey.edition), ROAD_EDITION)
   const key = `${journey.originPlanetId}>${journey.destinationPlanetId}@${road}#${edition}`
   let route = routes.get(key)
   if (!route) {
@@ -103,9 +104,13 @@ export function journeyRoute(
   return route
 }
 
-/** A saved edition, or the first for anything that is not one this build knows. */
+/**
+ * The edition as saved. A number this build does not know yet is kept as it is, so that an older tab
+ * left open does not write a newer flight back onto an older road for good; only `journeyRoute`
+ * lowers it, and only for the road it draws.
+ */
 const cleanEdition = (raw: unknown): number =>
-  typeof raw === 'number' && Number.isInteger(raw) && raw > 1 ? Math.min(raw, ROAD_EDITION) : 1
+  typeof raw === 'number' && Number.isInteger(raw) && raw > 1 && raw < 10_000 ? raw : 1
 
 const journeyId = (from: string, to: string, day: number, trip: number): string =>
   `jrn@${from}>${to}@${day}#${trip}`
@@ -234,14 +239,15 @@ function meteredSummary(
 }
 
 /** The last trip asked about: a screen asks a hundred times a second, and the answer never changes. */
-let lastClosures: { route: FlightRoute; seed: number; closures: LaneClosure[] } | null = null
+let lastClosures: { route: FlightRoute; seed: number; closures: LaneClosure[]; keepClear: [number, number][] } | null = null
 
-/** The lanes shut on this trip, for as long as it takes. */
-function journeyClosures(route: FlightRoute, { seed }: Journey): LaneClosure[] {
+/** The lanes shut on this trip, for as long as it takes, and the shoulder that is taken. */
+function journeyRoadworks(route: FlightRoute, { seed }: Journey): NonNullable<typeof lastClosures> {
   if (lastClosures?.route !== route || lastClosures.seed !== seed) {
-    lastClosures = { route, seed, closures: closuresNow(routeConditions(route, seed).events, 0) }
+    const { events, scenes } = routeConditions(route, seed)
+    lastClosures = { route, seed, closures: closuresNow(events, 0), keepClear: sceneSpans(scenes) }
   }
-  return lastClosures.closures
+  return lastClosures
 }
 
 /** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
@@ -343,7 +349,7 @@ export function syncJourney(
       }
     : {}
   const patrols = journeyPatrols(route, journey)
-  const closures = journeyClosures(route, journey)
+  const { closures, keepClear } = journeyRoadworks(route, journey)
   const handling = flightHandling(state)
   // On metered fuel flying fast is paid for by the unit, and only out of what
   // the rest of the plan can spare.
@@ -373,6 +379,7 @@ export function syncJourney(
     tankMetres: fuel ? tankMetres(fuel, route) : undefined,
     fills: fuel ? plannedFills(fuel, route) : undefined,
     closures,
+    keepClear,
     itinerary: fuel ? itineraryOf(fuel, route, journey.flight.distance) : undefined,
     stay: fuel?.stay,
     ...journeyEnforcement(route, journey),

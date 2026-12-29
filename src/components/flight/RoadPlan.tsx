@@ -93,7 +93,7 @@ export default function RoadPlan({ route, readout, traffic, conditions, layer, r
         oncoming: shape.oncoming,
         blink: blinkAt(now.elapsedMs + (now.crash?.ms ?? 0), still),
       }
-      const standing = eventsNow(conditions.events, now.elapsedMs)
+      const standing = eventsNow(conditions.events, now.elapsedMs, now.distance)
       const near = route.road.crossings.filter((c) => c.distance + c.width > view.from && c.distance - c.width < view.to)
       const crossing = (kind: RoadCrossing['kind']) => {
         for (const c of near) if (c.kind === kind) drawCrossing(view, c, traffic.current ?? [])
