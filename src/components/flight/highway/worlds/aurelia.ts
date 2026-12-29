@@ -22,10 +22,10 @@ export const aurelia: WorldLook = {
           kit.add(bay, kit.box, violet, [side * 14.3, 15.4, z - 8.2], [0.3, 10, 4.6])
           kit.add(bay, kit.box, gold, [side * 14.1, 20.6, z - 8.2], [0.6, 0.5, 5.4])
           kit.add(bay, kit.box, kit.light(style.rim, true), [side * 14.1, 16, z - 8.2], [0.2, 3, 1.4])
-          kit.add(bay, kit.bead, lantern, [side * 13.8, 11, z], [0.8, 1, 0.8])
+          kit.add(bay, kit.lantern, lantern, [side * 13.8, 11, z], [0.8, 1, 0.8])
         }
         kit.add(bay, kit.box, gold, [0, 19.6, z], [0.2, 4.4, 0.2])
-        kit.add(bay, kit.bead, lantern, [0, 17, z], [1.4, 1.6, 1.4])
+        kit.add(bay, kit.lantern, lantern, [0, 17, z], [1.4, 1.6, 1.4])
       }
     },
   },

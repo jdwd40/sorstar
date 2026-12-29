@@ -21,7 +21,7 @@ export const eden: WorldLook = {
       for (const z of RIBS) {
         for (const x of [-9, 0, 9]) {
           kit.add(bay, kit.box, leaf, [x, 19.6, z], [0.12, 4, 0.12])
-          kit.add(bay, kit.bead, x ? leaf : bright, [x, 17.6, z], [1.5, 1.1, 1.5])
+          kit.add(bay, kit.lantern, x ? leaf : bright, [x, 17.6, z], [1.5, 1.1, 1.5])
         }
       }
     },
