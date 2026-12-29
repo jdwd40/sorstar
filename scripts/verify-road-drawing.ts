@@ -290,7 +290,10 @@ export function verifyRoadDrawing(check: Check): void {
     `road drawing: no board that only names the road moves another: the last one before each of ${warnings} hazards stands as far off as it says (${moved} moved; ${early} first warnings; stops by up to ${furthest} m)`,
   )
 
+<<<<<<< HEAD
   verifyMarkings(check, kit, routes)
+=======
+>>>>>>> origin/main
   verifyTowers(check, kit, routes)
 
   const first = planFlight('eden', 'ironreach')
@@ -448,6 +451,7 @@ function solid(model: Object3D, across: [number, number], from: number, to: numb
   }
   return hits
 }
+<<<<<<< HEAD
 
 /**
  * The road's surface draws its own lines, from what each point of the ribbon
@@ -486,3 +490,5 @@ function verifyMarkings(check: Check, kit: Kit, routes: FlightRoute[]): void {
   check(looked > 50_000 && wrong === 0, `road surface: the lines painted are the lines between lanes, on both roads, at ${looked} places (${wrong} wrong)`)
   check(lamps === 0, `road surface: tunnel lamps shine in tunnels and nowhere else (${lamps})`)
 }
+=======
+>>>>>>> origin/main

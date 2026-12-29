@@ -196,7 +196,10 @@ export class HighwayScene {
       this.path,
       { from: berth.scatter, to: dock.scatter },
       { from: planetStyle(from).core, to: planetStyle(to).core },
+<<<<<<< HEAD
       this.horizon.sky,
+=======
+>>>>>>> origin/main
       this.towers.takes,
     )
     scene.add(this.sections.model, this.traffic)

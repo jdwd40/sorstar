@@ -140,7 +140,10 @@ export class RoadSections {
     private readonly path: RoadPath,
     private readonly scatterAt: { from: Scatter; to: Scatter },
     private readonly tones: { from: string; to: string },
+<<<<<<< HEAD
     sky: SkyLight,
+=======
+>>>>>>> origin/main
     /** Whether something else stands there: how far along, how far across, and how much room is wanted. */
     private readonly taken: (distance: number, lateral: number, size: number) => boolean = () => false,
   ) {
