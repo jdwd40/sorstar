@@ -106,7 +106,7 @@ const WEATHER = /* glsl */ `
 const nextera: OrbitWorld = {
   describe:
     'Nextera from orbit: a bright blue world ruled into squares by its laboratories and survey lines. A circle of blue research arrays goes round it, all turned the same way, with a great dish and a white gantry of square frames among them.',
-  framing: { fit: [17.2, 11.8], yaw: 0, pitch: 0.3 },
+  framing: { fit: [17.6, 11.8], yaw: 0, pitch: 0.3 },
   sun: SUN,
   stillAt: STILL,
   build({ kit, style, detail, paint }) {

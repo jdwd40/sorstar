@@ -165,7 +165,8 @@ export async function verifyOrbit(check: Check): Promise<void> {
 
       const camera = new PerspectiveCamera(LENS, 1, 1, 1000)
       let furthest = 0
-      for (let at = 0; at < 600; at += 7.3) {
+      // Longer than anything takes to go round, at moments that fall differently on each lap.
+      for (let at = 0; at < 1200; at += 3.7) {
         pose(world.stillAt + at)
         for (const aspect of ASPECTS) {
           camera.aspect = aspect

@@ -111,7 +111,7 @@ const SLAG = /* glsl */ `
 const vorgon: OrbitWorld = {
   describe:
     'Vorgon Foundry from orbit: a grey, plated world under rags of smog, inside rings of slag. Molten metal runs out over the casting floors on its dark side, and a truss yard with its furnaces alight hangs above.',
-  framing: { fit: [17.2, 11.8], yaw: 0, pitch: 0.2 },
+  framing: { fit: [17.6, 11.8], yaw: 0, pitch: 0.2 },
   sun: SUN,
   stillAt: STILL,
   build({ kit, style, detail, paint }) {
