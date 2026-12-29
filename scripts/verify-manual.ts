@@ -43,6 +43,7 @@ import {
 } from '../src/flight/manual'
 import { flightHandling } from '../src/services/massService'
 import { createNewGame } from '../src/services/gameService'
+import { onFirstRoad } from './fixtures/firstRoad'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 import type { GameState, Rules } from '../src/types/game'
 
@@ -462,6 +463,7 @@ export class Highway {
     options: TrafficOptions = {},
     rules: Rules = 'classic',
     fitted: Partial<GameState['ship']> = {},
+    firstRoad = false,
   ) {
     const game = createNewGame()
     this.state = bookJourney(
@@ -476,6 +478,7 @@ export class Highway {
       this.now,
       rules,
     ).state
+    if (firstRoad) this.state = onFirstRoad(this.state)
     this.road = journeyRoute(this.state.journey!)
     this.director = new HighwayDirector(this.road, this.state.journey!.seed, options)
     this.vehicles = this.director.follow(readFlight(this.road, this.flight))
