@@ -7,7 +7,11 @@ import { IconPlanetType } from '../components/ui/Icons'
 import Layout from '../components/Layout'
 import MarketPanel from '../components/MarketPanel'
 import TravelPanel from '../components/TravelPanel'
-import ArrivalReport from '../components/ArrivalReport'
+import ArrivalReport, { REPORT_VIEW_ID } from '../components/ArrivalReport'
+import PlanetOverview from '../components/planet/PlanetOverview'
+import ViewPlanetButton from '../components/planet/ViewPlanetButton'
+import { planetOverview } from '../planets/overview'
+import { PLANET_PROFILES } from '../planets/profiles'
 import FlightDeck from '../components/flight/FlightDeck'
 import RescuePanel from '../components/flight/RescuePanel'
 import { isDry } from '../services/fuelRescueService'
@@ -32,7 +36,7 @@ import {
   PLANET_MAP,
   dailyUpkeep,
 } from '../data/gameData'
-import { quoteBuy, quoteSell } from '../services/marketService'
+import { cargoFree, quoteBuy, quoteSell } from '../services/marketService'
 import { commodityEventScale, eventsAt } from '../services/marketEventService'
 import { contractDests } from '../services/contractService'
 import { cargoSaleValue, goalProgress, netWorth } from '../services/gameService'
@@ -218,6 +222,9 @@ export default function GamePage() {
   const [tab, setTab] = useState<Tab>('market')
   const [flash, setFlash] = useState<Flash | null>(null)
   const [arrival, setArrival] = useState<Arrival | null>(null)
+  /** `out` while the planet overview is open, `back` once it has been closed again. */
+  const [look, setLook] = useState<'out' | 'back' | null>(null)
+  const [shielded, setShielded] = useState(false)
   const [receipts, setReceipts] = useState<TransactionFeedback[]>([])
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wasVictory = useRef(false)
@@ -253,6 +260,13 @@ export default function GamePage() {
     [dismissJourneyArrival],
   )
   const closeReport = useCallback(() => goAshore('market'), [goAshore])
+
+  // The second tap of a quick double must not land on what the first one uncovered.
+  useEffect(() => {
+    if (!shielded) return
+    const timer = window.setTimeout(() => setShielded(false), 350)
+    return () => window.clearTimeout(timer)
+  }, [shielded])
 
   if (!ready) {
     return (
@@ -332,11 +346,35 @@ export default function GamePage() {
   }
 
   const launch = (destId: string, fuel?: FuelChoice): ActionResult => {
+    setLook(null)
     // No warp burst: on the highway the engine is what is heard.
     return runFlight(bookJourney(destId, fuel))
   }
 
-  const showArrival = (info: TravelResult) => setArrival({ info })
+  const showArrival = (info: TravelResult) => {
+    setLook(null)
+    setArrival({ info })
+  }
+
+  const hasOverview = !game.journey && PLANET_PROFILES[game.planetId] !== undefined
+  const looking = hasOverview && look === 'out'
+  const lookOut = () => {
+    setLook('out')
+    setShielded(true)
+  }
+  /** Back to whatever it was opened from: an arrival report still waiting, or the dock. */
+  const lookBack = () => {
+    setLook('back')
+    setShielded(true)
+    window.setTimeout(() => document.getElementById(REPORT_VIEW_ID)?.focus(), 0)
+  }
+  /** Straight to part of the port, done with any report behind it. */
+  const leaveOverview = (next: Tab) => {
+    setLook(null)
+    setShielded(true)
+    setArrival(null)
+    goAshore(next)
+  }
 
   /**
    * Answers an encounter and, if the ship made it, shows where it landed.
@@ -352,6 +390,7 @@ export default function GamePage() {
     }
     sound.travel()
     flashMessage(res.message, 'ok')
+    setLook(null)
     if (res.info) setArrival({ info: res.info, note: res.message })
   }
 
@@ -504,7 +543,12 @@ export default function GamePage() {
                 {planet.description}
                 <span className="num text-slate-500"> · pop {planet.population.toLocaleString()}</span>
               </p>
-              <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end">
+              <div
+                className={`col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end ${
+                  hasOverview ? 'whitespace-nowrap' : ''
+                }`}
+              >
+                {hasOverview && <ViewPlanetButton name={planet.name} onClick={lookOut} className="flex-1 !px-3 !text-xs sm:flex-none" />}
                 {expansionOn && (
                   <button onClick={() => setTab('ship')} className="btn-ghost btn-sm flex-1 py-2 sm:flex-none">
                     Outfit ship
@@ -644,6 +688,7 @@ export default function GamePage() {
           {tab === 'ship' && (
             <ShipPanel
               game={game}
+              covered={looking}
               travelUpgrade={(type, toStep) => runAction(() => travelUpgrade(type, toStep), 'upgrade')}
               outfit={(offer) => runAction(() => outfit(offer), 'upgrade')}
               tradeShip={(offer) => runAction(() => tradeShip(offer), 'upgrade')}
@@ -685,22 +730,38 @@ export default function GamePage() {
         />
       )}
 
-      {journeyArrival && !game.journey && (
+      {looking && (
+        <PlanetOverview
+          facts={planetOverview(game)}
+          credits={game.credits}
+          freeBays={cargoFree(game)}
+          onMarket={() => leaveOverview('market')}
+          onContracts={() => leaveOverview('contracts')}
+          onBack={lookBack}
+        />
+      )}
+      {shielded && <div className="fixed inset-0 z-[60]" aria-hidden="true" onMouseDown={(e) => e.preventDefault()} />}
+
+      {journeyArrival && !game.journey && !looking && (
         <ArrivalReport
           game={game}
           info={journeyArrival}
           note={journeyArrival.notes?.join(' ')}
           onClose={closeReport}
           onGo={goAshore}
+          onView={hasOverview ? lookOut : undefined}
+          seen={look === 'back'}
         />
       )}
 
-      {arrival && (
+      {arrival && !looking && (
         <ArrivalReport
           game={game}
           info={arrival.info}
           note={arrival.note}
           onClose={() => setArrival(null)}
+          onView={hasOverview ? lookOut : undefined}
+          seen={look === 'back'}
         />
       )}
     </Layout>

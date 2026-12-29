@@ -46,7 +46,8 @@ export default function Modal({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (dismissable) onClose()
+        // Held down, it must not also close whatever this was opened from.
+        if (dismissable && !e.repeat) onClose()
         return
       }
       if (e.key !== 'Tab') return
