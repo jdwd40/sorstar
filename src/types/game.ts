@@ -333,6 +333,11 @@ export interface Journey {
    * drop, and this is filled in from it on every load.
    */
   rules?: Rules
+  /**
+   * The edition of traffic and events it set out on; absent means the first, which is every
+   * journey saved before there was a second. See `ROAD_EDITION`.
+   */
+  edition?: number
 }
 
 /**

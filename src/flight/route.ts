@@ -133,7 +133,27 @@ export interface FlightRoute {
    * always leaving the origin and the last always the destination coming into view.
    */
   stages: RouteStage[]
+  /**
+   * Which edition of the road's traffic and events a journey on it meets; absent means the first.
+   * The road itself is the same in every edition: same id, length, timetable, exits and seeds.
+   * See `ROAD_EDITION`.
+   */
+  edition?: number
 }
+
+/**
+ * The edition a journey booked today sets out on. A journey keeps the one it left with to its dock
+ * (`Journey.edition`), so a flight saved before an update meets the same vehicles and the same
+ * things in the way after it. Anything that would change what a seed puts on the road asks
+ * `editionOf(route)` and keeps its old answer for the older editions.
+ *
+ * 1: the roads as first built. 2: more breakdowns and roadworks, roadside scenes (#158), and more
+ * kinds of vehicle (#157).
+ */
+export const ROAD_EDITION = 2
+
+/** The edition of a route's traffic and events: 1 unless the journey says otherwise. Always 1 on the first roads. */
+export const editionOf = (route: Pick<FlightRoute, 'edition' | 'rules'>): number => (route.rules === 'v7' ? 1 : (route.edition ?? 1))
 
 /** The parts of every trip that are not open cruise. */
 const FIXED_MS = DEPARTURE_MS + MERGE_MS + CRUISE_BRAKE_MS + APPROACH_HOLD_MS + APPROACH_BRAKE_MS + DOCKING_MS

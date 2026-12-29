@@ -104,11 +104,11 @@ function useFlight(
   const [shown, setShown] = useState(() => readFlight(journeyRoute(journey), journey.flight))
   const live = useRef(shown)
   const traffic = useRef<TrafficVehicle[]>([])
-  const { id, seed, originPlanetId, destinationPlanetId, rules } = journey
+  const { id, seed, originPlanetId, destinationPlanetId, rules, edition } = journey
   useEffect(() => {
     // Traffic and the autopilot that flies through it. Rebuilt from the
     // journey seed on every mount; nothing about it is saved.
-    const route = journeyRoute({ originPlanetId, destinationPlanetId, rules })
+    const route = journeyRoute({ originPlanetId, destinationPlanetId, rules, edition })
     let move: () => FlightReadout | null
     if (rules === 'chill') {
       const road = new Drive(route, seed, live.current, { crashes: CRASHES_ON })
@@ -146,7 +146,7 @@ function useFlight(
     }
     frame = requestAnimationFrame(next)
     return () => cancelAnimationFrame(frame)
-  }, [tick, yieldLane, seeRoad, drive, onContact, id, seed, originPlanetId, destinationPlanetId, rules])
+  }, [tick, yieldLane, seeRoad, drive, onContact, id, seed, originPlanetId, destinationPlanetId, rules, edition])
   return [shown, live, traffic]
 }
 
