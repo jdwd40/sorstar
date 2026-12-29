@@ -32,6 +32,8 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, onMark
   const close = useCallback(() => back.current(), [])
 
   const { name, lore } = facts
+  const aboard = facts.listings.reduce((sum, l) => sum + l.held, 0)
+  const promised = facts.listings.reduce((sum, l) => sum + l.promised, 0)
   const listed = facts.listings.filter((l) => l.role !== null || l.held > 0 || l.eventScale !== 1)
 
   return (
@@ -122,12 +124,15 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, onMark
               </tbody>
             </table>
             <p className="mt-2 text-slate-300">
-              {facts.holdValue > 0 ? (
-                <>
-                  Your whole hold sells here for <span className="num font-bold text-cyan-100">{fmtMoney(facts.holdValue)}</span>.
-                </>
-              ) : (
+              {aboard === 0 ? (
                 'Your hold is empty.'
+              ) : promised === aboard ? (
+                'Everything in your hold is promised to contracts.'
+              ) : (
+                <>
+                  {promised > 0 ? 'Goods not promised to a contract sell' : 'Your whole hold sells'} here for{' '}
+                  <span className="num font-bold text-cyan-100">{fmtMoney(facts.spareValue)}</span>.
+                </>
               )}
             </p>
           </section>
@@ -225,6 +230,14 @@ const DIRECTION = {
   flat: { mark: '', said: 'same as yesterday', tone: 'text-slate-400' },
 }
 
+/** Goods owed to a contract are never also offered for sale. */
+function aboardText({ held, promised, spareValue }: LocalListing): string {
+  const aboard = `${fmt(held)} aboard`
+  if (promised === 0) return `${aboard}, ${held === 1 ? 'sells' : 'sell'} for ${fmtMoney(spareValue)}`
+  if (promised >= held) return `${aboard}, promised to a contract`
+  return `${aboard}, ${fmt(promised)} promised. The other ${held - promised === 1 ? 'sells' : `${fmt(held - promised)} sell`} for ${fmtMoney(spareValue)}`
+}
+
 function Listing({ listing }: { listing: LocalListing }) {
   const direction = DIRECTION[listing.direction]
   return (
@@ -233,7 +246,7 @@ function Listing({ listing }: { listing: LocalListing }) {
         {listing.name}
         <span className="num block text-xs font-normal text-slate-300">
           {fmt(listing.stock)} in stock
-          {listing.held > 0 && `. ${fmt(listing.held)} aboard, ${listing.held === 1 ? 'sells' : 'sell'} for ${fmtMoney(listing.holdValue)}`}
+          {listing.held > 0 && `. ${aboardText(listing)}`}
         </span>
       </th>
       <td className="num whitespace-nowrap py-1.5 pl-2 text-right font-semibold text-white">

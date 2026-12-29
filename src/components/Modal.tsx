@@ -62,7 +62,8 @@ export default function Modal({
       const last = focusables[focusables.length - 1]
       const active = document.activeElement
       if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
+        // The dialog itself has focus until the first Tab.
+        if (active === first || active === dialog || !dialog.contains(active)) {
           e.preventDefault()
           last.focus()
         }
