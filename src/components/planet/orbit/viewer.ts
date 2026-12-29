@@ -84,10 +84,20 @@ export function openViewer(holder: HTMLElement, world: OrbitWorld, style: Planet
     stale = true
     wake()
   }
+  /** Resizing wipes the canvas: fill it again before it is shown. */
+  const refit = () => {
+    if (!scene) return
+    scene.resize(holder.clientWidth, holder.clientHeight)
+    try {
+      if (started) scene.draw()
+    } catch (err) {
+      stop(err)
+    }
+  }
   const soften = () => {
     softened = true
     scene?.soften()
-    scene?.resize(holder.clientWidth, holder.clientHeight)
+    refit()
   }
   const next = (at: number) => {
     frame = 0
@@ -136,21 +146,12 @@ export function openViewer(holder: HTMLElement, world: OrbitWorld, style: Planet
     onScreen = entries[entries.length - 1].isIntersecting
     seenAgain()
   })
-  const fit = new ResizeObserver(() => {
-    if (!scene) return
-    scene.resize(holder.clientWidth, holder.clientHeight)
-    // Resizing wipes the canvas: fill it again before it is shown.
-    try {
-      scene.draw()
-    } catch (err) {
-      stop(err)
-    }
-  })
+  const fit = new ResizeObserver(refit)
 
   const begin = async () => {
     scene = new OrbitScene(canvas, world, style, detail)
     if (struggled) soften()
-    scene.resize(holder.clientWidth, holder.clientHeight)
+    else refit()
     await scene.prepare()
     if (closed) return
     scene.draw()
