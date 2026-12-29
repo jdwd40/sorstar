@@ -50,20 +50,41 @@ function standings(part: Mesh): Matrix4[] {
   })
 }
 
-/** The furthest any corner, but those of craft passing by, reaches towards the edge of the picture, where 1 is the edge. */
-function reach(group: Object3D, camera: PerspectiveCamera): number {
-  camera.updateMatrixWorld()
+const SPOTS = new WeakMap<BufferGeometry, Vector3[]>()
+
+/** The places where a shape has corners, each once however many faces meet there. Of a shape as fine as a planet's, every third. */
+function spots(shape: BufferGeometry): Vector3[] {
+  const known = SPOTS.get(shape)
+  if (known) return known
+  const corners = shape.getAttribute('position')
+  const all = new Map<string, Vector3>()
+  for (let i = 0; i < corners.count; i++) {
+    const at = new Vector3().fromBufferAttribute(corners, i)
+    all.set(at.toArray().map((v) => v.toFixed(4)).join(), at)
+  }
+  const few = [...all.values()].filter((_, i) => all.size < 3000 || i % 3 === 0)
+  SPOTS.set(shape, few)
+  return few
+}
+
+/** The furthest any corner, but those of craft passing by, reaches towards the edge of the picture in any of the shapes, where 1 is the edge. */
+function reach(group: Object3D, cameras: PerspectiveCamera[]): number {
   group.updateMatrixWorld(true)
+  const views = cameras.map((camera) => new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
   let far = 0
   const at = new Vector3()
+  const onto = new Matrix4()
   group.traverse((part) => {
     if (!(part instanceof Mesh)) return
     for (let up: Object3D | null = part; up; up = up.parent) if (!up.visible || up.name === 'passing') return
-    const corners = (part.geometry as BufferGeometry).getAttribute('position')
+    const corners = spots(part.geometry as BufferGeometry)
     for (const place of standings(part)) {
-      for (let i = 0; i < corners.count; i += 3) {
-        at.fromBufferAttribute(corners, i).applyMatrix4(place).project(camera)
-        far = Math.max(far, Math.abs(at.x), Math.abs(at.y))
+      for (const view of views) {
+        onto.multiplyMatrices(view, place)
+        for (const corner of corners) {
+          at.copy(corner).applyMatrix4(onto)
+          far = Math.max(far, Math.abs(at.x), Math.abs(at.y))
+        }
       }
     }
   })
@@ -76,10 +97,9 @@ function* cornersOf(part: Object3D, space?: Object3D): Generator<Vector3> {
   const pieces: Mesh[] = []
   part.traverse((piece) => void (piece instanceof Mesh && !(piece.material as Material).transparent && pieces.push(piece)))
   for (const piece of pieces) {
-    const corners = (piece.geometry as BufferGeometry).getAttribute('position')
     for (const place of standings(piece)) {
-      for (let i = 0; i < corners.count; i += 2) {
-        at.fromBufferAttribute(corners, i).applyMatrix4(place)
+      for (const corner of spots(piece.geometry as BufferGeometry)) {
+        at.copy(corner).applyMatrix4(place)
         yield space ? space.worldToLocal(at) : at
       }
     }
@@ -157,14 +177,14 @@ function verifyTelosBoats(check: Check, world: OrbitWorld): void {
   const [pens, boats]: Object3D[][] = [[], []]
   group.traverse((part) => void (part.name === 'pen' ? pens.push(part) : part.name === 'boat' && boats.push(part)))
   let [apart, low] = [Infinity, Infinity]
-  const middle = new Vector3()
   for (let at = 0; at < 300; at += 0.5) {
     pose(at)
     group.updateMatrixWorld(true)
+    const middles = pens.map((pen) => new Vector3().setFromMatrixPosition(pen.matrixWorld))
     for (const boat of boats) {
       for (const corner of cornersOf(boat)) {
         low = Math.min(low, corner.length())
-        for (const pen of pens) apart = Math.min(apart, corner.distanceTo(pen.getWorldPosition(middle)) - 1.95 * pen.scale.x)
+        pens.forEach((pen, i) => (apart = Math.min(apart, corner.distanceTo(middles[i]) - 1.95 * pen.scale.x)))
       }
     }
   }
@@ -259,17 +279,19 @@ export async function verifyOrbit(check: Check): Promise<void> {
       check(places(again.group) === still, `orbit: ${name} (${detail}) is the same world on every visit`)
       again.kit.dispose()
 
-      const camera = new PerspectiveCamera(LENS, 1, 1, 1000)
+      // The tightest shape of all is the one that fits a world exactly both ways.
+      const [wide, high] = world.framing.fit
+      const cameras = [...ASPECTS, wide / high].map((aspect) => {
+        const camera = new PerspectiveCamera(LENS, aspect, 1, 1000)
+        aimCamera(camera, world.framing, world.framing)
+        camera.updateMatrixWorld()
+        return camera
+      })
       let furthest = 0
       // Longer than anything takes to go round, at moments that fall differently on each lap.
       for (let at = 0; at < 1200; at += 3.7) {
         pose(world.stillAt + at)
-        for (const aspect of ASPECTS) {
-          camera.aspect = aspect
-          camera.updateProjectionMatrix()
-          aimCamera(camera, world.framing, world.framing)
-          furthest = Math.max(furthest, reach(group, camera))
-        }
+        furthest = Math.max(furthest, reach(group, cameras))
       }
       check(furthest < 1, `orbit: ${name} (${detail}) stays inside the picture (${furthest.toFixed(2)} of the way to the edge)`)
 

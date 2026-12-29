@@ -114,7 +114,7 @@ const WEATHER = /* glsl */ `
 const eden: OrbitWorld = {
   describe:
     'Eden Prime from orbit: a green world of patchwork fields, blue-green seas and drifting cloud. A spoked wheel of lit greenhouses turns above it, and town lights show on its night side.',
-  framing: { fit: [17.7, 11.8], yaw: 0, pitch: 0.2 },
+  framing: { fit: [18.1, 11.8], yaw: 0, pitch: 0.2 },
   sun: SUN,
   stillAt: 30,
   build({ kit, style, detail, random, paint }) {
