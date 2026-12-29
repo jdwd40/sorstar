@@ -9,6 +9,8 @@ import { LENS, aimCamera } from '../src/components/planet/orbit/orbitScene'
 import type { OrbitContext, OrbitWorld } from '../src/components/planet/orbit/world'
 import { ORBIT_WORLDS } from '../src/components/planet/orbit/worlds'
 import eden from '../src/components/planet/orbit/worlds/eden'
+import straton from '../src/components/planet/orbit/worlds/straton'
+import telos from '../src/components/planet/orbit/worlds/telos'
 import rock from '../src/components/planet/orbit/worlds/test/rock'
 import sphere from '../src/components/planet/orbit/worlds/test/sphere'
 import { planetStyle } from '../src/components/ui/planetStyle'
@@ -96,6 +98,63 @@ function verifyEdenTraffic(check: Check, world: OrbitWorld): void {
   kit.dispose()
 }
 
+/** Straton's towers stop short of the crossings over them, and crossings meet only at a tower. */
+function verifyStratonCrossings(check: Check, world: OrbitWorld): void {
+  const { kit, group, pose } = raise(world, 'straton', 'full')
+  pose(0)
+  group.updateMatrixWorld(true)
+  const towers = group.getObjectByName('towers')!
+  const { roads } = towers.userData as {
+    roads: { start: Vector3; on: Vector3; square: Vector3; long: number; out: number }[]
+  }
+  let hit = 0
+  const way = new Vector3()
+  for (const corner of cornersOf(towers, towers)) {
+    way.copy(corner).normalize()
+    for (const { start, on, square, long, out } of roads) {
+      const along = Math.atan2(way.dot(on), way.dot(start))
+      // A great tower stands at each end, and a deck is 0.18 to a side.
+      if (along > 0.06 && along < long - 0.06 && Math.abs(corner.dot(square)) < 0.25 && corner.length() > out - 0.06) hit++
+    }
+  }
+  let near = Infinity
+  for (const [i, a] of roads.entries()) {
+    for (const b of roads.slice(i + 1)) {
+      for (let s = 0.08; s < a.long - 0.08; s += 0.01) {
+        way.copy(a.start).multiplyScalar(Math.cos(s)).addScaledVector(a.on, Math.sin(s))
+        const along = Math.atan2(way.dot(b.on), way.dot(b.start))
+        if (along > 0.08 && along < b.long - 0.08 && Math.abs(way.dot(b.square)) < 0.03) near = Math.min(near, Math.abs(a.out - b.out))
+      }
+    }
+  }
+  check(roads.length > 8 && hit === 0, `orbit: no tower on Straton reaches into any of its ${roads.length} crossings`)
+  check(near > 0.15, 'orbit: no two crossings on Straton run into each other away from a tower')
+  kit.dispose()
+}
+
+/** Telos's boats go between the pens and never into one, and neither touches the sea below. */
+function verifyTelosBoats(check: Check, world: OrbitWorld): void {
+  const { kit, group, pose } = raise(world, 'telos', 'full')
+  const [pens, boats]: Object3D[][] = [[], []]
+  group.traverse((part) => void (part.name === 'pen' ? pens.push(part) : part.name === 'boat' && boats.push(part)))
+  let [apart, low] = [Infinity, Infinity]
+  const middle = new Vector3()
+  for (let at = 0; at < 300; at += 0.5) {
+    pose(at)
+    group.updateMatrixWorld(true)
+    for (const boat of boats) {
+      for (const corner of cornersOf(boat)) {
+        low = Math.min(low, corner.length())
+        for (const pen of pens) apart = Math.min(apart, corner.distanceTo(pen.getWorldPosition(middle)) - 1.95 * pen.scale.x)
+      }
+    }
+  }
+  for (const pen of pens) for (const corner of cornersOf(pen)) low = Math.min(low, corner.length())
+  check(pens.length > 0 && boats.length > 0 && apart > 0, `orbit: no boat on Telos goes into a pen (${apart.toFixed(2)} between them at the nearest)`)
+  check(low > 10.6, `orbit: the pens and boats of Telos stay clear of its air (${low.toFixed(2)}, the air ends at 10.6)`)
+  kit.dispose()
+}
+
 export async function verifyOrbit(check: Check): Promise<void> {
   const bare = globalThis.document === undefined
   if (bare) Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => null }) } })
@@ -151,5 +210,7 @@ export async function verifyOrbit(check: Check): Promise<void> {
     }
   }
   verifyEdenTraffic(check, eden)
+  verifyStratonCrossings(check, straton)
+  verifyTelosBoats(check, telos)
   if (bare) Reflect.deleteProperty(globalThis, 'document')
 }
