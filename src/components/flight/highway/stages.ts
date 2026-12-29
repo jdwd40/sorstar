@@ -70,7 +70,7 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
   interchange: {
     gap: 1500,
     range: 5200,
-    half: 720,
+    half: 980,
     out: 2000,
     build(kit, parts) {
       const deck = kit.paint('#334155', true)
@@ -91,7 +91,7 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
   service: {
     gap: 1300,
     range: 3600,
-    half: 190,
+    half: 250,
     out: 420,
     build(kit, parts) {
       const random = sequence(12)

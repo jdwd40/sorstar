@@ -18,7 +18,7 @@ import { safetyBoards } from '../src/components/flight/highway/safetyBoards'
 import { approachPlaces } from '../src/components/flight/highway/stationYard'
 import { townsWithTowers } from '../src/components/flight/highway/skylines'
 import { stageScenery } from '../src/components/flight/highway/stages'
-import { ROADSIDE, Towers, headroom, sightOf, worldAhead } from '../src/components/flight/highway/towers'
+import { ROADSIDE, Towers, headroom, sightOf, townBlocks, worldAhead } from '../src/components/flight/highway/towers'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
 import {
   LARGEST_HULL,
@@ -290,11 +290,9 @@ export function verifyRoadDrawing(check: Check): void {
     `road drawing: no board that only names the road moves another: the last one before each of ${warnings} hazards stands as far off as it says (${moved} moved; ${early} first warnings; stops by up to ${furthest} m)`,
   )
 
-<<<<<<< HEAD
   verifyMarkings(check, kit, routes)
-=======
->>>>>>> origin/main
   verifyTowers(check, kit, routes)
+  verifyBesideScenery(check, kit, routes)
 
   const first = planFlight('eden', 'ironreach')
   check(
@@ -451,7 +449,6 @@ function solid(model: Object3D, across: [number, number], from: number, to: numb
   }
   return hits
 }
-<<<<<<< HEAD
 
 /**
  * The road's surface draws its own lines, from what each point of the ribbon
@@ -474,9 +471,9 @@ function verifyMarkings(check: Check, kit: Kit, routes: FlightRoute[]): void {
           const kind = ground.getX(v)
           if (kind !== OWN_ROAD && kind !== OTHER_ROAD) continue
           const s = index * SECTION + ground.getZ(v)
-          const [left, right, from] = [bounds.getX(v), bounds.getY(v), bounds.getZ(v)]
+          const [left, right, from, last] = [bounds.getX(v), bounds.getY(v), bounds.getZ(v), bounds.getW(v)]
           const drawn: number[] = []
-          for (let line = from + Math.ceil((left + 18 - from) / 30 - 1e-4) * 30; line <= right - 18 + 1e-3; line += 30) drawn.push(line)
+          for (let line = from + Math.ceil((left + 18 - from) / 30 - 1e-4) * 30; line <= Math.min(last, right - 18) + 1e-3; line += 30) drawn.push(line)
           const meant = (kind === OWN_ROAD ? shape.lines(s) : shape.otherLines(s)).toSorted((a, b) => a - b)
           // Within a metre of where a lane begins or ends, either answer is right.
           const near = [...drawn, ...meant].some((line) => Math.min(Math.abs(line - left - 18), Math.abs(right - 18 - line)) < 1)
@@ -490,5 +487,32 @@ function verifyMarkings(check: Check, kit: Kit, routes: FlightRoute[]): void {
   check(looked > 50_000 && wrong === 0, `road surface: the lines painted are the lines between lanes, on both roads, at ${looked} places (${wrong} wrong)`)
   check(lamps === 0, `road surface: tunnel lamps shine in tunnels and nowhere else (${lamps})`)
 }
-=======
->>>>>>> origin/main
+
+/** The towers against the scenery of the open road, as both are built and turned, on the new roads and the old. */
+function verifyBesideScenery(check: Check, kit: Kit, keepLeft: readonly FlightRoute[]): void {
+  const old = keepLeft.flatMap(({ fromId, toId }) => {
+    const plan = planFlight(fromId, toId)
+    return plan.ok ? [plan.route] : []
+  })
+  let pairs = 0
+  let struck = 0
+  for (const route of [...keepLeft, ...old]) {
+    const path = createRoadPath(route)
+    const scenery = stageScenery(kit, route).filter(({ range }) => range < 10_000)
+    for (const block of townBlocks(route, path)) {
+      const at = path.offset(block.distance, block.lateral, 0)
+      for (const { distance, model } of scenery) {
+        if (Math.abs(distance - block.distance) > 1200 + block.long / 2) continue
+        pairs++
+        const there = path.at(distance)
+        const stood = new Group().add(model)
+        stood.position.set(there.x - at.x, there.y - at.y, there.z - at.z)
+        stood.rotation.set(there.pitch, -there.heading, 0, 'YXZ')
+        const turned = new Group().add(stood)
+        turned.rotation.y = at.heading
+        struck += blocked(turned, [-block.deep / 2, block.deep / 2], [-120, 200], block.long / 2, -block.long / 2)
+      }
+    }
+  }
+  check(pairs > 100 && struck === 0, `road towers: none touches the scenery of the open road, of ${pairs} near some on ${keepLeft.length + old.length} roads (${struck})`)
+}

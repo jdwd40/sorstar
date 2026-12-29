@@ -140,10 +140,7 @@ export class RoadSections {
     private readonly path: RoadPath,
     private readonly scatterAt: { from: Scatter; to: Scatter },
     private readonly tones: { from: string; to: string },
-<<<<<<< HEAD
     sky: SkyLight,
-=======
->>>>>>> origin/main
     /** Whether something else stands there: how far along, how far across, and how much room is wanted. */
     private readonly taken: (distance: number, lateral: number, size: number) => boolean = () => false,
   ) {
@@ -327,7 +324,10 @@ export class RoadSections {
       if (way === 'over') shade = Math.max(shade, 1 - smooth(width / 2 - 8, width / 2 + 10, Math.abs(s - distance)))
     }
     return {
-      kind, along, left, right, line, heading, pitch, shade,
+      kind, along, left, right, line,
+      // The first road is wider beside its berths, but has no lane there.
+      last: keepLeft || other ? 1e4 : near,
+      heading, pitch, shade,
       lamps: tunnel ? (other ? 0 : 40) : feature === 'frontier' ? 240 : LIGHT_GAP,
       lampLeft: tunnel ? left - 2 : left - 4 - (other ? 0 : out),
       lampRight: tunnel ? right + 2 : right + 4 + (other ? out : 0),

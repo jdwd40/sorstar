@@ -24,6 +24,8 @@ const SIZE = 1024
 const FADE_MS = 1500
 /** Seen from no nearer than this many times its radius, or what circles it would be behind the eye. */
 const NEAREST = 2.8
+/** Radians to lean over. Upright, Eden would show little above the horizon but its ice cap. */
+const LEANS: Record<string, number> = { eden: 1.1 }
 
 /**
  * A world in the sky of the road, as it is from orbit: one picture of the
@@ -56,8 +58,8 @@ export class WorldPicture {
     try {
       const [{ OrbitScene }, { default: orbit }] = await Promise.all([import('../../planet/orbit/orbitScene'), load()])
       if (this.closed) return
-      // The smaller maps: no more of it than this is seen from here, and they are soon painted.
-      const scene = new OrbitScene(canvas, orbit, this.style, 'low')
+      // As the planet view has it: smaller maps for a phone, which shows no more of them than that.
+      const scene = new OrbitScene(canvas, orbit, this.style, window.matchMedia('(pointer: coarse)').matches ? 'low' : 'full')
       this.giveUp = () => scene.dispose()
       try {
         await scene.prepare()
@@ -65,7 +67,7 @@ export class WorldPicture {
         const far = this.hangs.length() / this.radius
         const away = Math.max(NEAREST, far)
         // From above, if it hangs low; otherwise from where it is best seen.
-        const half = scene.portrait(SIZE, away, Math.max(orbit.framing.pitch, Math.asin(-this.hangs.y / this.hangs.length())))
+        const half = scene.portrait(SIZE, away, Math.max(orbit.framing.pitch, Math.asin(-this.hangs.y / this.hangs.length())), LEANS[this.id])
         this.spread = half * Math.sqrt(away * away - 1)
         const texture = this.kit.own(new CanvasTexture(canvas))
         texture.colorSpace = NoColorSpace

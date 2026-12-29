@@ -29,6 +29,8 @@ export interface Ground {
   left: number
   right: number
   line: number
+  /** No line is painted further right than this, whatever room there is. */
+  last: number
   heading: number
   pitch: number
   /** Metres from one lamp to the next, or 0 where there are none, and how far out each side they stand. */
@@ -50,7 +52,7 @@ export function groundAttributes(geometry: BufferGeometry, slots: number): (slot
   })
   return (slot, g) => {
     ground.setXYZW(slot, g.kind, g.lateral, g.along, g.shade)
-    bounds.setXYZW(slot, g.left, g.right, g.line, 0)
+    bounds.setXYZW(slot, g.left, g.right, g.line, g.last)
     lamplight.setXYZW(slot, g.lamps, g.lampLeft, g.lampRight, 0)
     lie.setXYZW(slot, g.heading, g.pitch, 0, 0)
   }
@@ -62,12 +64,12 @@ export function groundChanged(geometry: BufferGeometry): void {
 
 const PARS_VERTEX = /* glsl */ `
   attribute vec4 ground; attribute vec4 bounds; attribute vec4 lamplight; attribute vec4 lie;
-  varying vec4 vGround; varying vec3 vBounds; varying vec3 vLamps; varying vec2 vLie; varying vec3 vWay;
+  varying vec4 vGround; varying vec4 vBounds; varying vec3 vLamps; varying vec2 vLie; varying vec3 vWay;
 `
 
 const PARS_FRAGMENT = /* glsl */ `
   uniform float finely;
-  varying vec4 vGround; varying vec3 vBounds; varying vec3 vLamps; varying vec2 vLie; varying vec3 vWay;
+  varying vec4 vGround; varying vec4 vBounds; varying vec3 vLamps; varying vec2 vLie; varying vec3 vWay;
   ${SKY_GLSL}
   float roll(vec2 at) { return fract(sin(dot(mod(at, 311.0), vec2(12.9898, 78.233))) * 43758.5453); }
   /** How much of a pixel this wide is within half of the middle of something. */
@@ -148,11 +150,18 @@ const ROAD = /* glsl */ `
         float ahead = s + look.z / max(look.y, 0.001) * high;
         float beside = floor(s / gap + 0.5) * gap - s;
         vec3 light = bored ? vec3(1.0, 0.8, 0.24) : !own && !verge ? vec3(0.96, 0.29, 0.045) : gap > 180.0 ? vec3(0.96, 0.52, 0.018) : vec3(0.136, 0.79, 0.95);
-        // The lamps on either side of where it looks up to, so that no streak ends short.
         float shone = 0.0;
-        for (float k = 0.0; k < 2.0; k++) {
-          float next = (floor(ahead / gap) + k) * gap - s;
-          if (!verge) shone += gleam(look, vec3(vLamps.y - x, high, next)) + gleam(look, vec3(vLamps.z - x, high, next));
+        if (bored) {
+          // So close together that they run into two strips, brighter by each lamp.
+          float on = ahead - s;
+          shone = (gleam(look, vec3(vLamps.y - x, high, on)) + gleam(look, vec3(vLamps.z - x, high, on))) * (0.5 + 0.2 * cos(ahead / gap * 6.2832));
+        } else {
+          // The lamps on either side of where it looks up to, each fading as the next takes over.
+          for (float k = 0.0; k < 2.0; k++) {
+            float lamp = (floor(ahead / gap) + k) * gap;
+            float share = 1.0 - smoothstep(0.35, 1.0, abs(lamp - ahead) / gap);
+            if (!verge) shone += share * (gleam(look, vec3(vLamps.y - x, high, lamp - s)) + gleam(look, vec3(vLamps.z - x, high, lamp - s)));
+          }
         }
         // And the pool of it on the ground round each.
         vec2 pools = vec2(vLamps.y - x, vLamps.z - x);
@@ -164,7 +173,7 @@ const ROAD = /* glsl */ `
     if (!verge) {
       // Lines between lanes, wherever there is a lane on either side.
       float at = vBounds.z + floor((x - vBounds.z) / 30.0 + 0.5) * 30.0;
-      float inside = step(vBounds.x + 18.0, at) * step(at, vBounds.y - 18.0);
+      float inside = step(vBounds.x + 18.0, at) * step(at, min(vBounds.y - 18.0, vBounds.w));
       float line = cover(x - at, own ? 0.45 : 0.35, wx) * row(s, 40.0, own ? 8.0 : 7.0, ws);
       float worn = finely > 0.5 ? 1.0 - 0.22 * roll(floor(vec2(x * 3.0, s * 1.3))) * (1.0 - smoothstep(30.0, 90.0, far)) : 1.0;
       vec3 paint = own ? vec3(0.708, 0.831, 0.991) : vec3(0.527, 0.275, 0.188);
@@ -200,7 +209,7 @@ export function roadSurface(kit: Kit, sky: SkyLight): RoadSurface {
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-         vGround = ground; vBounds = bounds.xyz; vLamps = lamplight.xyz; vLie = lie.xy;
+         vGround = ground; vBounds = bounds; vLamps = lamplight.xyz; vLie = lie.xy;
          vWay = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;`,
       )
     shader.fragmentShader = shader.fragmentShader

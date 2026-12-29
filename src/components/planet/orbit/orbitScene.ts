@@ -248,10 +248,10 @@ export class OrbitScene {
    * Draws the world by itself, to hang in the sky of another picture: on black
    * in the left half of the canvas and on white in the right. What differs
    * between them is what shows through. It is seen from `away` times its radius,
-   * and from `pitch` above its equator. Returns half the width of the picture,
+   * and from `pitch` above its equator, with the head leant over by `roll`. Returns half the width of the picture,
    * over how far off the middle of the world is.
    */
-  portrait(size: number, away: number, pitch: number): number {
+  portrait(size: number, away: number, pitch: number, roll = 0): number {
     const { renderer, scene, camera, world } = this
     const [wide, high] = world.framing.fit
     // What reaches out towards the eye looks larger than what is as far off as the middle.
@@ -265,6 +265,7 @@ export class OrbitScene {
     const { yaw } = world.framing
     camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(away * BODY)
     camera.lookAt(0, 0, 0)
+    camera.rotateZ(roll)
     scene.getObjectsByProperty('isPoints', true).forEach((points) => (points.visible = points.parent !== scene))
     const passing = scene.getObjectByName('passing')
     if (passing) passing.visible = false
