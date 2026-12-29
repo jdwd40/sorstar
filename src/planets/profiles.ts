@@ -20,7 +20,7 @@ export interface PlanetProfile {
   readonly imports: readonly CommodityId[]
 }
 
-/** The pilot worlds. A world missing here has no overview. */
+/** A world missing here has no overview. Exports are cheaper there than usual and imports dearer. */
 export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
   eden: {
     lore: {
@@ -45,5 +45,89 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
     },
     exports: ['metals', 'fuel'],
     imports: ['food', 'water'],
+  },
+  korbant: {
+    lore: {
+      history:
+        'The first crews cut downward, because the canyon had already done half the digging. Rail came before roads, and the towns grew up beside the sidings. Miners still touch the stone arch for luck on the way to a first shift.',
+      habitat: 'Dry rust canyons, with towns on the ledges below the rim.',
+      administration: 'A board of mine and rail foremen.',
+      living: 'Days run to the timetable of the ore trains.',
+      landmarks: ['Stone arch', 'Ore trains', 'Loading arms'],
+    },
+    exports: ['metals', 'fuel'],
+    imports: ['luxury', 'electronics'],
+  },
+  nextera: {
+    lore: {
+      history:
+        'A single survey station stayed on after its survey was done. Laboratories gathered round it, and then the families of the people who worked in them. Every array is still set by hand to the first station’s line.',
+      habitat: 'Clear blue skies over campuses and fields of research arrays.',
+      administration: 'A senate of laboratory directors.',
+      living: 'Quiet, orderly towns where the lamps burn late.',
+      landmarks: ['White gantries', 'Research arrays', 'Great dish'],
+    },
+    exports: ['electronics', 'medicine'],
+    imports: ['food', 'metals'],
+  },
+  aurelia: {
+    lore: {
+      history:
+        'The sector’s first charter was signed aboard a liner anchored here. The signers never quite went home, and built a capital to match their manners. The gold crown overhead was raised for the charter’s anniversary.',
+      habitat: 'Violet dusks over terraces, gardens and white spires.',
+      administration: 'An elected assembly, which the old families still fill.',
+      living: 'Formal, bright and fond of an occasion.',
+      landmarks: ['Gold crown station', 'White spires', 'Passenger liners'],
+    },
+    exports: ['luxury', 'crystals'],
+    imports: ['food', 'water'],
+  },
+  vorgon: {
+    lore: {
+      history:
+        'The first furnace was landed in pieces and lit before it had a roof. More were built around it, and the sky has been grey ever since. Its founders’ crew still keeps one flame that has never been let out.',
+      habitat: 'Grey, hazy skies over foundry cities that glow at night.',
+      administration: 'A works council of the big foundries.',
+      living: 'Shifts change by siren, and the night is as busy as the day.',
+      landmarks: ['Overhead trusses', 'Blast furnaces', 'Pouring crucible'],
+    },
+    exports: ['metals', 'fuel'],
+    imports: ['luxury', 'crystals'],
+  },
+  drax: {
+    lore: {
+      history:
+        'Drax-7 began as a fuel cache with a light on top of it. The first keeper stayed, and others followed who preferred not to be asked why. The beacons are theirs, set out one at a time.',
+      habitat: 'Red dust, wide horizons and very little water.',
+      administration: 'Whoever is keeping the berth, mostly by agreement.',
+      living: 'Spread thin, slow to ask questions, and doors left unlocked.',
+      landmarks: ['Beacon chain', 'Lone berth', 'Dome and mast'],
+    },
+    exports: [],
+    imports: ['luxury', 'electronics', 'medicine'],
+  },
+  straton: {
+    lore: {
+      history:
+        'The first ring of laboratories filled within a year, so another was built above it. Nobody stopped building upward, and the lower levels became streets. Some residents have never seen the ground, and say they do not miss it.',
+      habitat: 'A city in layers, with lit streets stacked above one another.',
+      administration: 'A council of the resident corporations.',
+      living: 'Crowded and quick, and never fully dark.',
+      landmarks: ['Lit towers', 'High crossings', 'Night skyline'],
+    },
+    exports: ['electronics', 'medicine'],
+    imports: ['food', 'water'],
+  },
+  telos: {
+    lore: {
+      history:
+        'The settlers filled the basins with a warm ocean and left very little land to argue over. They strung the first nets from their own landing gear. Each spring the oldest pen is still the first to be opened.',
+      habitat: 'Warm turquoise seas, island orchards and long bands of cloud.',
+      administration: 'A cooperative of orchard and fishery families.',
+      living: 'The year turns on harvests and the catch.',
+      landmarks: ['Fishery pens', 'Hanging nets', 'Produce ships'],
+    },
+    exports: ['food', 'water'],
+    imports: ['electronics', 'luxury'],
   },
 }

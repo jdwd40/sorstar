@@ -146,7 +146,7 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, onMark
             <p className="text-slate-300">The long-run pattern. Today’s prices can differ.</p>
             <dl className="planet-pairs mt-2">
               <dt>Typical exports</dt>
-              <dd>{names(facts.exports)}</dd>
+              <dd>{names(facts.exports) || 'Nothing: everything here is shipped in'}</dd>
               <dt>Typical imports</dt>
               <dd>{names(facts.imports)}</dd>
             </dl>

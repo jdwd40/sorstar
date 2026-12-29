@@ -45,4 +45,4 @@ A new game at Eden with 6 Food aboard (one listing shown of eight):
 }
 ```
 
-Ironreach Colony has the same shape with `"type": "mining"`, `"population": 680000`, `"exports": ["metals", "fuel"]` and `"imports": ["food", "water"]`. A world without an overview, such as Telos, has `"lore": null` and empty `exports` and `imports`; its listings, news and deliveries are still filled in.
+Ironreach Colony has the same shape with `"type": "mining"`, `"population": 680000`, `"exports": ["metals", "fuel"]` and `"imports": ["food", "water"]`. All nine worlds have a profile. Drax-7 has no exports, because nothing is cheaper there than usual. A port without a profile would have `"lore": null` and empty `exports` and `imports`; its listings, news and deliveries would still be filled in.

@@ -11,22 +11,26 @@ export function verifyPlanets(check: (ok: boolean, label: string) => void): void
   const fresh = createNewGame()
   const at = (s: GameState, planetId: string): GameState => ({ ...s, planetId })
 
-  check(Object.keys(PLANET_PROFILES).join() === 'eden,ironreach', 'planets: the pilot is Eden and Ironreach')
-  for (const [id, type, population, out, into] of [
-    ['eden', 'agricultural', 4_200_000, 'food,water', 'electronics,medicine'],
-    ['ironreach', 'mining', 680_000, 'metals,fuel', 'food,water'],
+  check(PLANETS.every((p) => PLANET_PROFILES[p.id]) && Object.keys(PLANET_PROFILES).length === PLANETS.length, 'planets: every world has a profile')
+  for (const [id, out, into] of [
+    ['eden', 'food,water', 'electronics,medicine'],
+    ['korbant', 'metals,fuel', 'luxury,electronics'],
+    ['nextera', 'electronics,medicine', 'food,metals'],
+    ['aurelia', 'luxury,crystals', 'food,water'],
+    ['vorgon', 'metals,fuel', 'luxury,crystals'],
+    ['drax', '', 'luxury,electronics,medicine'],
+    ['ironreach', 'metals,fuel', 'food,water'],
+    ['straton', 'electronics,medicine', 'food,water'],
+    ['telos', 'food,water', 'electronics,luxury'],
   ] as const) {
     const f = planetOverview(at(fresh, id))
     const p = PLANET_MAP[id]
-    check(f.name === p.name && f.description === p.description && f.type === type && f.population === population, `planets: ${id} agrees with the planet data`)
+    check(f.name === p.name && f.description === p.description && f.type === p.type && f.population === p.population && f.listings.length === COMMODITIES.length, `planets: ${id} agrees with the planet data`)
     check(f.exports.join() === out && f.imports.join() === into && f.lore !== null, `planets: ${id} has its trade specialities and lore`)
     // The pattern must point the same way as the prices.
     check(f.exports.every((c) => p.priceMods[c] < 1) && f.imports.every((c) => p.priceMods[c] > 1), `planets: ${id} exports are cheap there and imports dear`)
   }
-  for (const p of PLANETS.filter((p) => !PLANET_PROFILES[p.id])) {
-    const f = planetOverview(at(fresh, p.id))
-    check(f.lore === null && f.exports.length === 0 && f.imports.length === 0 && f.name === p.name && f.listings.length === COMMODITIES.length, `planets: ${p.id} falls back safely`)
-  }
+  check(new Set(Object.values(PLANET_PROFILES).map((p) => p.lore.history)).size === PLANETS.length, 'planets: no two worlds share a history')
   const nowhere = planetOverview(at(fresh, 'nowhere'))
   check(nowhere.lore === null && nowhere.type === null && nowhere.listings.length === 0, 'planets: an unknown port falls back safely')
 
