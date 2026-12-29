@@ -190,7 +190,7 @@ export async function verifyOrbit(check: Check): Promise<void> {
   }
   verifyEdenTraffic(check, eden)
   verifyClear(check, 'aurelia', aurelia, ['crown', 'liner'], [12.3, 16.8])
-  verifyClear(check, 'nextera', nextera, ['gantry', 'array'])
+  verifyClear(check, 'nextera', nextera, ['gantry', 'dish', 'array'])
   verifyClear(check, 'vorgon', vorgon, ['yard'], [12.8, 15.6])
   if (bare) Reflect.deleteProperty(globalThis, 'document')
 }

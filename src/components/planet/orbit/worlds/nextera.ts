@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three'
+import { Color, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
 import type { Kit } from '../../../flight/highway/kit'
 import type { PlanetStyle } from '../../../ui/planetStyle'
 import { airRim, lampGlow, nightLit } from '../globe'
@@ -13,6 +13,8 @@ const LAP = 480
 const PLACES = 13
 /** The gantry takes up this many places. */
 const GANTRY = 2
+/** Which place in the line of arrays the great dish has. */
+const DISH = 3
 /** Seconds for the test signal to pass once round the arrays, one array at a time. */
 const SIGNAL = 32
 
@@ -103,7 +105,7 @@ const WEATHER = /* glsl */ `
 /** Nextera: a blue world laid out in squares, circled by research arrays that all face one way. */
 const nextera: OrbitWorld = {
   describe:
-    'Nextera from orbit: a bright blue world ruled into squares by its laboratories and survey lines. A circle of blue research arrays goes round it, all turned the same way, with a white gantry of square frames among them.',
+    'Nextera from orbit: a bright blue world ruled into squares by its laboratories and survey lines. A circle of blue research arrays goes round it, all turned the same way, with a great dish and a white gantry of square frames among them.',
   framing: { fit: [17.2, 11.8], yaw: 0, pitch: 0.3 },
   sun: SUN,
   stillAt: STILL,
@@ -128,9 +130,8 @@ const nextera: OrbitWorld = {
     group.add(body, clouds, airRim(kit, 10, style.rim, SUN, 0.3))
 
     const facing = new Vector3(...FACING)
-    const arrays = Array.from({ length: PLACES - GANTRY }, () => researchArray(kit))
+    const arrays = Array.from({ length: PLACES - GANTRY }, (_, i) => (i === DISH ? greatDish(kit) : researchArray(kit)))
     for (const { whole } of arrays) {
-      whole.name = 'array'
       whole.lookAt(facing)
     }
     const gantry = squareGantry(kit, style)
@@ -174,6 +175,29 @@ function researchArray(kit: Kit): { whole: Group; edge: MeshBasicMaterial } {
   kit.add(parts, kit.box, white, [0, 0, -0.14], [0.2, 1.2, 0.2])
   kit.add(parts, kit.box, white, [0, 0, -0.3], [0.34, 0.34, 0.3])
   const whole = kit.bake(parts)
+  whole.name = 'array'
+  return { whole, edge }
+}
+
+/** The dish past the berth on the way in, turned as the arrays are. Its rim lights up as they do. */
+function greatDish(kit: Kit): { whole: Group; edge: MeshBasicMaterial } {
+  const parts = new Group()
+  const white = kit.paint('#f1f5f9')
+  const edge = kit.own(new MeshBasicMaterial())
+  const curve = [0, 0.4, 0.8, 1.2, 1.55].map((out) => new Vector2(out, 0.24 * out * out))
+  const bowl = kit.own(new LatheGeometry(curve, 32))
+  kit.add(parts, bowl, kit.own(new MeshLambertMaterial({ color: '#dbe7f0', side: DoubleSide })), [0, 0, 0], [1, 1, 1]).rotation.x = Math.PI / 2
+  kit.add(parts, kit.own(new TorusGeometry(1.55, 0.05, 6, 40)), edge, [0, 0, 0.58], [1, 1, 1])
+  for (let i = 0; i < 3; i++) {
+    const strut = new Group()
+    strut.rotation.z = (i / 3) * Math.PI * 2
+    kit.add(strut, kit.box, white, [0, 0.6, 0.94], [0.05, 0.05, 1.42]).rotation.x = 1.02
+    parts.add(strut)
+  }
+  kit.add(parts, kit.ball, edge, [0, 0, 1.3], [0.17, 0.17, 0.17])
+  kit.add(parts, kit.box, white, [0, 0, -0.3], [0.4, 0.4, 0.6])
+  const whole = kit.bake(parts)
+  whole.name = 'dish'
   return { whole, edge }
 }
 
