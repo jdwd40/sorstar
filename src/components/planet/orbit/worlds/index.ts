@@ -10,6 +10,8 @@ export const ORBIT_WORLDS: Partial<Record<string, () => Promise<{ default: Orbit
   eden: () => import('./eden'),
   ironreach: () => import('./ironreach'),
   korbant: () => import('./korbant'),
+  straton: () => import('./straton'),
+  telos: () => import('./telos'),
   nextera: () => import('./nextera'),
   vorgon: () => import('./vorgon'),
 }
