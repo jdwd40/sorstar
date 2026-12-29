@@ -47,7 +47,7 @@ const ACROSS = 0.78
  */
 const ironreach: OrbitWorld = {
   describe:
-    'A dark, cratered rock with stepped mine cuts and amber work lights, inside a ring of ore docks and gantries. A tug tows an ore barge slowly round it.',
+    'Ironreach Colony from orbit: a dark, cratered rock with stepped mine cuts and amber work lights, inside a ring of ore docks and gantries. A tug tows an ore barge slowly round it.',
   framing: { fit: [18.5, 9.5], yaw: 0.55, pitch: 0.2 },
   sun: [0.85, 0.42, 0.55],
   stillAt: 38,
