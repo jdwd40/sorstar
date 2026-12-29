@@ -10,6 +10,17 @@ const WHEEL_LAP = 260
 const WHEEL_OUT = 13.6
 /** How long a carrier is on its way out before it is lost to sight. */
 const PASSAGE = 34
+/**
+ * The relay goes round three times to the wheel's one. An odd number, started
+ * from the right place, keeps it well away whenever their paths cross.
+ */
+const RELAY_START = 1.04
+
+/** Where the wheel is on its way round. */
+function wheelAt(at: number, into: Vector3): Vector3 {
+  const round = 0.62 + (at / WHEEL_LAP) * Math.PI * 2
+  return into.set(Math.sin(round) * WHEEL_OUT, 3.4 * Math.cos(round - 0.9), Math.cos(round) * WHEEL_OUT)
+}
 
 /** The lie of the land, the same for every map. */
 const LAND = /* glsl */ `
@@ -128,6 +139,8 @@ const eden: OrbitWorld = {
 
     const wheel = greenhouseWheel(kit, style, fine)
     const relay = relaySatellite(kit)
+    wheel.whole.name = 'wheel'
+    relay.whole.name = 'relay'
     group.add(wheel.whole, relay.whole)
 
     const passing = new Group()
@@ -135,20 +148,18 @@ const eden: OrbitWorld = {
     group.add(passing)
     const carrier = produceCarrier(kit, style)
     passing.add(carrier)
-    // When carriers leave. Uneven, so no pattern shows; the list comes round after an hour or so.
-    const leaves: { at: number; way: Vector3 }[] = []
+    // When carriers leave, and how steeply. Uneven, so no pattern shows; the list comes round after an hour or so.
+    const leaves: { at: number; climb: number }[] = []
     let next = 22
     for (let i = 0; i < 48; i++) {
-      leaves.push({ at: next, way: new Vector3(random() - 0.3, 0.25 + random() * 0.5, 0.25 + random() * 0.6).normalize() })
+      leaves.push({ at: next, climb: 0.35 + random() * 0.9 })
       next += PASSAGE + 12 + random() * 70
     }
-    const from = new Vector3()
-
-    /** Where the wheel is on its way round. */
-    const wheelAt = (at: number, into: Vector3) => {
-      const round = 0.62 + (at / WHEEL_LAP) * Math.PI * 2
-      return into.set(Math.sin(round) * WHEEL_OUT, 3.4 * Math.cos(round - 0.9), Math.cos(round) * WHEEL_OUT)
-    }
+    const [from, out, way, ahead] = Array.from({ length: 4 }, () => new Vector3())
+    const axle = new Vector3(0, 0, 1).applyEuler(wheel.whole.rotation)
+    /** Puts a carrier `far` along its way: straight out of the hub, clear of the rim, then off round the planet. */
+    const along = (far: number, into: Vector3) =>
+      into.copy(from).addScaledVector(out, 1.8 * (1 - Math.exp(-far / 1.2))).addScaledVector(way, (far * far) / (far + 4))
 
     return {
       group,
@@ -158,7 +169,7 @@ const eden: OrbitWorld = {
         wheelAt(at, wheel.whole.position)
         wheel.turning.rotation.z = at * 0.09
 
-        const round = 2.2 + at * 0.055
+        const round = RELAY_START + (at / WHEEL_LAP) * Math.PI * 6
         relay.whole.position.set(Math.cos(round) * 11.6, Math.sin(round) * 9.4, Math.sin(round) * 7)
         relay.whole.rotation.set(0.4, round, 0.2)
         relay.lamp.visible = at % 2.6 < 0.35
@@ -168,10 +179,19 @@ const eden: OrbitWorld = {
         carrier.visible = trip !== undefined
         if (!trip) return
         const flown = now - trip.at
-        // Slow off the wheel, then away.
-        wheelAt(at - flown, from).addScaledVector(trip.way, 0.5 + 0.12 * flown + 0.035 * flown * flown)
-        carrier.position.copy(from)
-        carrier.lookAt(from.add(trip.way))
+        wheelAt(at - flown, from)
+        // Each part of the way leads off from the planet or along it, never in, and none towards the player.
+        out.copy(axle).multiplyScalar(axle.dot(from) < 0 ? -1 : 1)
+        way.set(from.z, 0, -from.x).normalize()
+        if (way.z > 0) way.negate()
+        way.y = from.y < 0 ? -trip.climb : trip.climb
+        // Nor back through the wheel.
+        way.addScaledVector(out, Math.max(0, -way.dot(out))).normalize()
+        // It sets off with the wheel's own speed, so the wheel does not run into it.
+        from.copy(wheel.whole.position)
+        const far = 0.12 * flown + 0.035 * flown * flown
+        along(far, carrier.position)
+        carrier.lookAt(along(far + 0.1, ahead))
       },
     }
   },
