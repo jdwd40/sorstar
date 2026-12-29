@@ -47,7 +47,7 @@ export const KEEL = -3.6
 
 const DARK = '#1e293b'
 const STEEL = '#64748b'
-const GLASS = '#0b1b33'
+export const GLASS = '#0b1b33'
 const WINDOW = '#fef3c7'
 const HEAD = '#f8fafc'
 /** A tail lamp when nobody is braking. The brakes are drawn over it, and are far brighter. */
@@ -271,8 +271,9 @@ const sill = (b: Builder, w: number, h: number, from: number, to: number): void 
   }
 }
 
+/** Standing a little proud of the nose: level with it, the two would flicker through each other. */
 const headlamps = (b: Builder, { width: w, height: h, length: l }: UnitSize): void => {
-  for (const x of [-1, 1]) b.box('lamp', [x * w * 0.3, h * 0.18, -l / 2 + 0.15], [w * 0.16, h * 0.09, 0.3], HEAD)
+  for (const x of [-1, 1]) b.box('lamp', [x * w * 0.3, h * 0.18, -l / 2 + 0.05], [w * 0.16, h * 0.09, 0.3], HEAD)
 }
 
 /** The front of anything that hauls: a chassis, a cab with a raked screen, and lamps. Returns where the load can begin. */

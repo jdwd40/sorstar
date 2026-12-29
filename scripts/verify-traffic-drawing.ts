@@ -4,7 +4,7 @@
  * model says, everyone in sight is drawn at any quality setting, and nothing
  * put on the road for an event stands where a ship flies.
  */
-import { Box3, Group, InstancedMesh, Matrix4, Mesh, Vector3, type Object3D } from 'three'
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, Vector3, type Material, type Object3D } from 'three'
 import { blinkAt } from '../src/components/flight/blink'
 import { boardsOf, closureText, conesOf, mergeSide, passable, warningText } from '../src/components/flight/hazards'
 import { RoadHazards } from '../src/components/flight/highway/roadHazards'
@@ -105,6 +105,8 @@ export function verifyTrafficDrawing(check: Check): void {
     const matrix = new Matrix4()
     fleet.group.traverse((part: Object3D) => {
       if (!(part instanceof InstancedMesh) || part.count === 0) return
+      // The glow round a lamp or an engine is light, not a part.
+      if ((part.material as Material).transparent) return
       // Whole parts only: a plate, a lamp and a far box are scaled to fit.
       for (let i = 0; i < part.count; i++) {
         part.getMatrixAt(i, matrix)

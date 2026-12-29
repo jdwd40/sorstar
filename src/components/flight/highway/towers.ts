@@ -484,7 +484,11 @@ const FRAGMENT = `
       float share = clamp(vLook.y * (floor_ > 0.86 ? 1.9 : floor_ < 0.18 ? 0.25 : 1.0), 0.0, 1.0);
       float on = mix(step(chance(at + vLook.z), share), share, smoothstep(0.7, 1.6, fine));
       float warm = fract(vLook.x) + (chance(at.yx + vLook.z * 1.7) - 0.5) * 0.5;
+      // The edges of its floors, its wall panels, and blinds at different heights.
+      float close = 1.0 - smoothstep(0.12, 0.5, fine);
+      color *= 1.0 + close * ((chance(at * 1.3 + 7.0) - 0.5) * 0.16 - 0.3 * (1.0 - smoothstep(0.03, 0.06 + blur.y, in_.y)));
       vec3 lamp = mix(vec3(0.62, 0.86, 1.0), vec3(1.0, 0.66, 0.28), clamp(0.25 + warm, 0.0, 1.0)) * (0.55 + 0.45 * chance(at + 3.0));
+      lamp *= mix(1.0, (0.72 + 0.5 * in_.y) * (in_.y > 0.42 + 0.7 * chance(at + 11.0) ? 0.62 : 1.0), close);
       color = mix(color, color * 0.55 + behind * 0.16, glass * 0.8);
       color += lamp * glass * on;
     }

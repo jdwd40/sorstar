@@ -27,6 +27,8 @@ import { NOISE } from './noise'
 import type { Framing, OrbitContext, OrbitModel, OrbitWorld, PaintedMap } from './world'
 
 export const LENS = 30
+/** The radius a world's body is made to, or near it. */
+const BODY = 10
 /** Rows of a map painted at a time. */
 const STRIP = 64
 
@@ -240,6 +242,45 @@ export class OrbitScene {
   draw(): void {
     this.aim()
     this.renderer.render(this.scene, this.camera)
+  }
+
+  /**
+   * Draws the world by itself, to hang in the sky of another picture: on black
+   * in the left half of the canvas and on white in the right. What differs
+   * between them is what shows through. It is seen from `away` times its radius,
+   * and from `pitch` above its equator, with the head leant over by `roll`. Returns half the width of the picture,
+   * over how far off the middle of the world is. Throws if there is none, the
+   * graphics chip having been lost: a blank canvas would pass for a black world.
+   */
+  portrait(size: number, away: number, pitch: number, roll = 0): number {
+    if (this.over()) throw new Error('No graphics to draw the world with')
+    const { renderer, scene, camera, world } = this
+    const [wide, high] = world.framing.fit
+    // What reaches out towards the eye looks larger than what is as far off as the middle.
+    const reach = Math.max(wide, high) / BODY
+    const half = Math.max(1.1 / Math.sqrt(away * away - 1.21), reach / Math.max(1, away - reach * 0.3))
+    renderer.setPixelRatio(1)
+    renderer.setSize(size * 2, size, false)
+    camera.fov = (Math.atan(half) * 360) / Math.PI
+    camera.aspect = 1
+    camera.updateProjectionMatrix()
+    const { yaw } = world.framing
+    camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(away * BODY)
+    camera.lookAt(0, 0, 0)
+    camera.rotateZ(roll)
+    scene.getObjectsByProperty('isPoints', true).forEach((points) => (points.visible = points.parent !== scene))
+    const passing = scene.getObjectByName('passing')
+    if (passing) passing.visible = false
+    renderer.setScissorTest(true)
+    ;['#000000', '#ffffff'].forEach((behind, i) => {
+      scene.background = new Color(behind)
+      renderer.setViewport(i * size, 0, size, size)
+      renderer.setScissor(i * size, 0, size, size)
+      renderer.render(scene, camera)
+    })
+    renderer.setScissorTest(false)
+    if (this.over()) throw new Error('The graphics went while the world was being drawn')
+    return half
   }
 
   dispose(): void {

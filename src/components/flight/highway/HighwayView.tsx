@@ -55,11 +55,12 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
   }, [onFail, onFrame])
 
   const sharpest = useRef(maxPixelRatio)
-  const others = useRef<Fleet | null>(null)
+  /** Everything beside the scene itself that has less to show on a slow device. */
+  const detail = useRef<((full: boolean) => void) | null>(null)
   const refit = useRef<(() => void) | null>(null)
   useEffect(() => {
     sharpest.current = maxPixelRatio
-    others.current?.setDetail(maxPixelRatio === Infinity)
+    detail.current?.(maxPixelRatio === Infinity)
     scene.current?.setDetail(maxPixelRatio === Infinity)
     refit.current?.()
   }, [maxPixelRatio])
@@ -120,12 +121,15 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       scene.current = made
       const road = made
       const cars = (fleet = new Fleet(roadShape(route), route.rules === 'keep-left'))
-      cars.setDetail(sharpest.current === Infinity)
-      others.current = cars
-      made.setDetail(sharpest.current === Infinity)
-      made.onStrain = () => cars.setDetail(false)
       const stations = stationsOn(route)
       const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stations, road.path))
+      const show = (detail.current = (full: boolean) => {
+        cars.setDetail(full)
+        sides.setDetail(full)
+      })
+      show(sharpest.current === Infinity)
+      made.setDetail(sharpest.current === Infinity)
+      made.onStrain = () => show(false)
       // The same conditions the traffic was given: both come from the journey's seed.
       const { events, scenes } = routeConditions(route, seed)
       const ahead = (hazards = new RoadHazards(route, road.path, { events }))
@@ -191,7 +195,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       hazards?.dispose()
       beside?.dispose()
       crashed?.dispose()
-      others.current = null
+      detail.current = null
       made?.dispose()
       scene.current = null
       refit.current = null

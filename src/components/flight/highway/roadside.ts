@@ -115,7 +115,7 @@ function signBoard(kit: Kit, name: string): Group {
 
 export class Roadside {
   readonly group = new Group()
-  private readonly kit = new Kit()
+  private readonly kit = new Kit(true)
   private readonly spots: Spot[] = []
   private readonly escort: Group
   /** One lamp each, along both edges of every slip road. */
@@ -165,6 +165,11 @@ export class Roadside {
   private spot(model: Object3D, distance: number, lateral: number): void {
     this.spots.push({ model, distance, lateral })
     this.group.add(model)
+  }
+
+  /** A slow device goes without the panels of the stations. */
+  setDetail(full: boolean): void {
+    this.kit.setFine(full)
   }
 
   /** `still` is for whoever asked for less movement: nothing flashes. */

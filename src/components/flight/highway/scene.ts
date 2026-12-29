@@ -38,6 +38,8 @@ import { boardHeight, gantry as keepLeftGantry, roadWorks, routeBoards, BOARD_RO
 import { stageScenery } from './stages'
 import { Towers } from './towers'
 import type { Way } from './vehicles'
+import { WorldPicture } from './worldPicture'
+import { worldLook } from './worlds'
 import { newStrain, strained, type Strain } from '../viewChoice'
 
 export type CameraMode = 'chase' | 'forward'
@@ -51,6 +53,9 @@ const CRUISE = 240
 
 const SUN = 2.6
 const SKY = 1.1
+const SKY_TONE = new Color('#a5b4fc')
+/** How much of the light from the sky is in the colour of a world close by. */
+const WORLD_SHARE = 0.55
 /** How much of the sunlight is left in a tunnel, and how bright its lamps are. */
 const TUNNEL_LIGHT = 0.3
 const LAMP = 2200
@@ -98,7 +103,9 @@ export class HighwayScene {
   private readonly renderer: WebGLRenderer
   private readonly scene = new Scene()
   private readonly camera = new PerspectiveCamera(CHASE_LENS, 1, 0.5, 45_000)
-  private readonly kit = new Kit()
+  private readonly kit = new Kit(true)
+  /** The ship has a hull of its own to show. */
+  private readonly hull = new Kit()
   readonly path: RoadPath
   private readonly sections: RoadSections
   private readonly horizon: Horizon
@@ -111,14 +118,18 @@ export class HighwayScene {
   private strain: Strain = newStrain()
   /** Called once, if the frames are too slow for all of the detail. */
   onStrain?: () => void
-  private readonly worlds: { distance: number; lateral: number; world: Object3D; hangs: Vector3 }[] = []
+  private closed = false
+  private painting: 'to do' | 'now' | 'done' = 'to do'
+  /** The light of the world left and of the one ahead. */
+  private readonly glows: [Color, Color]
+  private readonly worlds: { distance: number; lateral: number; world: Group; hangs: Vector3; picture: WorldPicture }[] = []
   private readonly lives: { distance: number; life: PortLife }[] = []
   private readonly stars: Points
   private readonly dust: Points
   private readonly dustSeeds: { at: number; lateral: number; height: number }[] = []
 
   private readonly sun = new DirectionalLight('#fff4dc', SUN)
-  private readonly sky = new HemisphereLight('#a5b4fc', '#1e1b2e', SKY)
+  private readonly sky = new HemisphereLight(SKY_TONE, '#1e1b2e', SKY)
   /** The nearest lamp of a tunnel, which is what passes over the hull. Only on roads that have one. */
   private readonly lamp: PointLight | null
 
@@ -163,11 +174,14 @@ export class HighwayScene {
     this.landmark(0, berth.model, Infinity, slip)
     this.landmark(route.length, dock.model, Infinity, slip)
 
-    for (const [port, distance] of [
-      [berth, 0],
-      [dock, route.length],
+    this.glows = [new Color(planetStyle(from).rim), new Color(planetStyle(to).rim)]
+    for (const [port, distance, planet, way] of [
+      [berth, 0, from, 'leaving'],
+      [dock, route.length, to, 'arriving'],
     ] as const) {
-      this.worlds.push({ distance, lateral: slip, world: port.world, hangs: port.hangs })
+      const { world, hangs } = port
+      const picture = new WorldPicture(kit, planet.id, planetStyle(planet), world, hangs, worldLook(planet.id).sky[way][3])
+      this.worlds.push({ distance, lateral: slip, world, hangs, picture })
       this.lives.push({ distance, life: port.life })
       // Part by part: an order given to a group would come before every order outside it.
       port.world.traverse((part) => {
@@ -182,6 +196,7 @@ export class HighwayScene {
       this.path,
       { from: berth.scatter, to: dock.scatter },
       { from: planetStyle(from).core, to: planetStyle(to).core },
+      this.horizon.sky,
       this.towers.takes,
     )
     scene.add(this.sections.model, this.traffic)
@@ -191,7 +206,7 @@ export class HighwayScene {
     for (const { distance, model, range } of roadWorks(kit, route, this.path)) this.landmark(distance, model, range)
     for (const { distance, model, range } of stageScenery(kit, route)) this.landmark(distance, model, range, 0, true)
 
-    this.ship = buildShip(kit, look)
+    this.ship = buildShip(this.hull, look)
     scene.add(this.ship.model)
 
     this.stars = this.buildStars()
@@ -376,6 +391,8 @@ export class HighwayScene {
     if (full || this.thin) return
     this.thin = true
     this.dust.visible = false
+    this.sections.setFine(false)
+    this.kit.setFine(false)
     this.stale = true
   }
 
@@ -431,13 +448,30 @@ export class HighwayScene {
     await this.renderer.compileAsync(this.scene, this.camera)
   }
 
+  /**
+   * Takes a picture of each world as it is from orbit, while the flight goes on.
+   * One at a time, the one being left first. Not before this device has shown
+   * that it keeps up, and what it costs is not held against it.
+   */
+  private async portray(): Promise<void> {
+    if (this.painting !== 'to do') return
+    this.painting = 'now'
+    for (const { picture } of this.worlds) if (!this.closed && !this.thin) await picture.take(this.renderer)
+    this.painting = 'done'
+    this.strain = newStrain()
+  }
+
   /** Draws the flight as it is now. Cheap when nothing has changed. */
   draw(now: FlightReadout, at: number): void {
-    if (!this.thin && strained(this.strain, at)) {
-      this.setDetail(false)
-      this.onStrain?.()
+    if (!this.thin && this.painting !== 'now') {
+      const { frames } = this.strain
+      if (strained(this.strain, at)) {
+        this.setDetail(false)
+        this.onStrain?.()
+      } else if (frames > this.strain.frames) void this.portray()
     }
     const { drawn, path } = this
+    for (const { picture } of this.worlds) if (picture.appear(at)) this.stale = true
     const still = now.distance === drawn.distance && now.lateral === drawn.lateral
     if (still && !this.stale && Math.abs(drawn.sway - now.lateral) < 0.01 && Math.abs(drawn.roll) < 0.001) return
     const cut = !(Math.abs(now.distance - drawn.distance) < CUT_METRES)
@@ -476,14 +510,23 @@ export class HighwayScene {
     this.ship.model.rotateZ(drawn.roll)
     this.ship.model.visible = this.mode === 'chase'
     this.ship.setThrust(now.speed / CRUISE)
+    this.lightFrom(now.distance)
     if (this.lamp) this.lightTunnel(this.lamp, now)
     if (this.dust.visible) this.blowDust(now.distance)
     this.aim(now)
+    for (const { picture } of this.worlds) picture.face(this.camera.position)
     this.stars.position.copy(this.camera.position)
     this.horizon.update(now.distance, this.camera.position)
     this.fog.color.copy(this.horizon.haze)
     this.beforeRender?.(this.camera.position)
     this.renderer.render(this.scene, this.camera)
+  }
+
+  /** Near a world everything is lit partly in its colour, from the sky down. */
+  private lightFrom(distance: number): void {
+    const [leaving, coming] = [1 - smooth(1500, 9000, distance), smooth(this.route.length - 12_000, this.route.length - 2500, distance)]
+    const [from, to] = this.glows
+    this.sky.color.copy(SKY_TONE).lerp(from, leaving * WORLD_SHARE).lerp(to, coming * WORLD_SHARE)
   }
 
   /** Dark between the lamps, and each lamp lights the hull as it goes by. */
@@ -545,7 +588,10 @@ export class HighwayScene {
   }
 
   dispose(): void {
+    this.closed = true
+    for (const { picture } of this.worlds) picture.close()
     this.kit.dispose()
+    this.hull.dispose()
     this.scene.clear()
     this.renderer.dispose()
     // Browsers allow only so many contexts at once; do not wait for the
