@@ -93,7 +93,8 @@ export class PortLife {
     this.lit = this.built = 0
     const open = doorsOpen(this.end > 0, past, elapsedMs, calm)
     this.bay.setDoors(open)
-    this.bay.inside.visible = open > 0 && Math.abs(past) < INSIDE_RANGE
+    // A ship setting out is in the bay before its doors have begun to move.
+    this.bay.inside.visible = Math.abs(past) < (open > 0 ? INSIDE_RANGE : BAY.mouth)
     // A pulse that runs down to the berth, or out of it, once a second and a half.
     for (let i = 0; i < CHASE; i++) {
       const phase = (((this.end > 0 ? CHASE - i : i) / CHASE - t / 1.5) % 1 + 1) % 1

@@ -78,7 +78,7 @@ export function verifyHighway(check: Check): void {
   const kit = new Kit()
   const at = new Vector3()
   let [shut, stood] = [0, 0]
-  let hidden = true
+  let [hidden, housed] = [true, true]
   for (const { id } of PLANETS) {
     for (const arriving of [true, false]) {
       const port = new Group()
@@ -86,8 +86,14 @@ export function verifyHighway(check: Check): void {
       port.add(model)
       stood = Math.max(stood, shown(port))
       hidden &&= !life.near(5000)
-      shut = Math.max(shut, shown(port))
+      const afar = shown(port)
+      shut = Math.max(shut, afar)
       life.near(0)
+      life.group.visible = false
+      life.update(0, false)
+      // The doors count for a few by themselves; the plainest inside there is takes 5,000.
+      housed &&= shown(port) > afar + 4000
+      life.group.visible = true
       life.update(0, true)
       port.traverse((part) => {
         if (part instanceof Mesh) (part.material as Material).side = DoubleSide
@@ -131,6 +137,7 @@ export function verifyHighway(check: Check): void {
     }
   }
   check(hidden && shut < 30_000 && stood < 46_000, `highway: no port takes more than ${shut} triangles from afar, or ${stood} in its bay`)
+  check(housed, 'highway: a ship standing in its bay has the inside of it all round, from the first moment')
   verifyDoors(check)
   for (const [kind, prop] of Object.entries(STAGE_PROPS)) {
     const parts = new Group()
