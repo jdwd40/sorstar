@@ -78,7 +78,7 @@ const STORMS = /* glsl */ `
 const drax: OrbitWorld = {
   describe:
     'Drax-7 from orbit: a dim red world under blown dust, half of it in darkness with only a few lamps. One small berth with a dome and a mast hangs beside it, at the end of a long chain of red beacons.',
-  framing: { fit: [15.6, 11.6], yaw: 0, pitch: 0.22 },
+  framing: { fit: [16.1, 11.7], yaw: 0, pitch: 0.22 },
   sun: SUN,
   stillAt: STILL,
   build({ kit, style, detail, paint }) {

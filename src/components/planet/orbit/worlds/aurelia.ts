@@ -89,7 +89,7 @@ const GOLD = /* glsl */ `
 const aurelia: OrbitWorld = {
   describe:
     'Aurelia Prime from orbit: a world banded in gold and violet cloud, inside broad gold rings. A level gold crown set with white spires hangs above them, and white liners pass on their way round.',
-  framing: { fit: [17.8, 11.8], yaw: 0, pitch: 0.24 },
+  framing: { fit: [18.1, 11.8], yaw: 0, pitch: 0.24 },
   sun: SUN,
   stillAt: STILL,
   build({ kit, style, detail, paint }) {
