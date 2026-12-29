@@ -79,11 +79,11 @@ From the update of 29 December (#158) there is more on the road and beside it. A
 
 | Measured over all 72 roads, 60 trips each | Before | After |
 |---|---|---|
-| Trips that meet a lane shut | 19% | 47% |
+| Trips that meet a lane shut | 19% | 49% |
 | Most lanes-shut events on one trip | 2 | 3 |
-| Scenes beside the road on a trip | 0 | 4.1 (5.2 where there is 15 km of open road or more) |
+| Scenes beside the road on a trip | 0 | 4.2 (5.2 where there is 15 km of open road or more) |
 
-**In the way.** A trip now draws how many lanes-shut events it meets: none 38, one 38, two 17, three 7 in a hundred; a short road has no room for some of them, which is how 62 becomes 47. Each is roadworks (40 in a hundred), a breakdown (34), an incident (16) or a closure (10). Each has work lights, a crew in suits, tools and, at works, a weld, all inside the lanes that are shut. Every one is still warned 1,500 m ahead, leaves a lane open and clears by itself.
+**In the way.** A trip now draws how many lanes-shut events it meets: none 30, one 42, two 20, three 8 in a hundred; a short road has no room for some of them, which is how 70 becomes 49. Each is roadworks (40 in a hundred), a breakdown (34), an incident (16) or a closure (10). Each has work lights, a crew in suits, tools and, at works, a weld, all inside the lanes that are shut. Every one is still warned 1,500 m ahead, leaves a lane open and clears by itself. None is on the last 3.2 km of open road before the port, so a ship that runs dry short of one still finds a shoulder beyond it, as the fuel warning says.
 
 **Where nothing ever stands.** Neither a scene nor an event is within 2.6 km before or 2.4 km after an exit (4 km before, for an event), in a tunnel, on a ramp, under or on a crossing, beside a port, or within 500 m of a patrol or a camera. The hard shoulder is the player's first: a patrol does not pull a ship over anywhere its way off the road and back would cross a scene; and a scene is taken away the moment the ship leaves its lanes for the shoulder within 2.6 km short of it (a dry tank stops where the fuel warning said it would), or a collision shuts the road there.
 
@@ -91,13 +91,13 @@ From the update of 29 December (#158) there is more on the road and beside it. A
 
 | | Before | After |
 |---|---|---|
-| Mean time behind the timetable | 26.0 s | 24.0 s |
-| Median | 21.9 s | 19.3 s |
+| Mean time behind the timetable | 26.0 s | 23.6 s |
+| Median | 21.9 s | 17.9 s |
 | Worst | 93.2 s | 93.2 s |
 | Later than the most the booking screen said | 0 of 144 | 0 of 144 |
-| Sooner than the least it said | 2 of 144 | 4 of 144 |
+| Sooner than the least it said | 2 of 144 | 5 of 144 |
 
-The same 72 trips flown with their lanes-shut events and with none: the events cost 4.6 s less than nothing on average (from 34 s saved to 36 s lost). A shut slow lane sends the autopilot out past the hauler it was following. The booking screen's figures are worked out as before, so its least is now and then a little high. A delay never changes the day of arrival, so no delivery date moves.
+The same 77 trips flown with their lanes-shut events and with none: the events cost 5.2 s less than nothing on average (from 34 s saved to 36 s lost). A shut slow lane sends the autopilot out past the hauler it was following. The booking screen's figures are worked out as before, so its least is now and then a little high. A delay never changes the day of arrival, so no delivery date moves.
 
 **Port traffic.** On journeys of the new edition a vehicle bound for the port leaves the slow lane only if the apron will take it: nobody else on the way there and fewer than two berthed. Before, one that found the apron full ran on down the slip and through the berth: 30 of 128 trips had one (37 vehicles); now none in 128.
 
