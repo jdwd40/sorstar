@@ -1,7 +1,14 @@
 import {
   AdditiveBlending,
+  BufferGeometry,
   Color,
+  DoubleSide,
+  Float32BufferAttribute,
+  Group,
   MeshStandardMaterial,
+  Points,
+  PointsMaterial,
+  RingGeometry,
   ShaderMaterial,
   SphereGeometry,
   Vector3,
@@ -10,6 +17,7 @@ import {
   type MeshStandardMaterialParameters,
 } from 'three'
 import type { Kit } from '../../flight/highway/kit'
+import { NOISE } from './noise'
 
 /**
  * A surface whose `emissive` lights come on only where it is night, so towns
@@ -73,6 +81,89 @@ export function airRim(kit: Kit, radius: number, color: string, sun: readonly [n
     }),
   )
   return new Mesh(kit.own(new SphereGeometry(top, 64, 48)), air)
+}
+
+export interface Rings {
+  inner: number
+  outer: number
+  /** Radians the rings lean over, the right side up. Give what goes round with them the same `rotation.z`. */
+  tilt: number
+  sun: readonly [number, number, number]
+  /** GLSL holding `vec4 ring(vec3 p)`: colour as linear light, and how solid. p lies in the rings, y being 0. */
+  glsl: string
+}
+
+/** Flat rings round a ball, with the ball's shadow across them and theirs across the ball. */
+export function rings(kit: Kit, radius: number, { inner, outer, tilt, sun, glsl }: Rings): Group {
+  const uniforms = {
+    sun: { value: new Vector3(...sun).normalize() },
+    axis: { value: new Vector3(-Math.sin(tilt), Math.cos(tilt), 0) },
+  }
+  const shared = /* glsl */ `
+    precision highp int;
+    uniform vec3 sun, axis;
+    varying vec3 place;
+    ${NOISE}
+    ${glsl}
+    vec4 at(vec3 p) {
+      float r = length(p), edge = fwidth(r);
+      vec4 c = ring(vec3(p.x * axis.y - p.y * axis.x, 0.0, p.z));
+      c.a *= smoothstep(${inner.toFixed(3)}, ${inner.toFixed(3)} + edge, r) * smoothstep(${outer.toFixed(3)}, ${outer.toFixed(3)} - edge, r);
+      return c;
+    }`
+  const vertexShader = /* glsl */ `
+    varying vec3 place;
+    void main() {
+      place = (modelMatrix * vec4(position, 1.0)).xyz;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`
+  const look = { uniforms, vertexShader, transparent: true, depthWrite: false }
+  const face = kit.own(
+    new ShaderMaterial({
+      ...look,
+      side: DoubleSide,
+      fragmentShader: /* glsl */ `
+        ${shared}
+        void main() {
+          vec4 c = at(place);
+          float along = dot(place, sun);
+          float lit = along > 0.0 ? 1.0 : smoothstep(${(radius * 0.97).toFixed(3)}, ${(radius * 1.03).toFixed(3)}, length(place - sun * along));
+          // From the far side only the light that comes through is seen.
+          float through = dot(axis, sun) * dot(axis, cameraPosition) > 0.0 ? 1.0 : 0.4;
+          gl_FragColor = vec4(c.rgb * (0.03 + lit * through), c.a);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  )
+  const shade = kit.own(
+    new ShaderMaterial({
+      ...look,
+      fragmentShader: /* glsl */ `
+        ${shared}
+        void main() {
+          // Back towards the sun, to where the light came through the rings.
+          float far = -dot(place, axis) / dot(sun, axis);
+          float dark = at(place + sun * far).a * 0.75;
+          gl_FragColor = vec4(0.0, 0.0, 0.0, far > 0.0 && dot(place, sun) > 0.0 ? dark : 0.0);
+        }`,
+    }),
+  )
+  const flat = new Mesh(kit.own(new RingGeometry(inner, outer, 160, 1).rotateX(-Math.PI / 2)), face)
+  flat.rotation.z = tilt
+  // Over the clouds and the air, which are as far away as it is.
+  flat.renderOrder = 2
+  const cast = new Mesh(kit.own(new SphereGeometry(radius * 1.02, 64, 48)), shade)
+  cast.renderOrder = 1
+  const both = new Group()
+  both.add(cast, flat)
+  return both
+}
+
+/** The soft glow round lamps, at the places given. */
+export function lampGlow(kit: Kit, color: string, size: number, places: readonly (readonly [number, number, number])[], opacity = 0.55): Points {
+  const at = kit.own(new BufferGeometry())
+  at.setAttribute('position', new Float32BufferAttribute(places.flat(), 3))
+  return new Points(at, kit.own(new PointsMaterial({ map: kit.glow, color, size, opacity, transparent: true, blending: AdditiveBlending, depthWrite: false })))
 }
 
 /**
