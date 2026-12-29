@@ -10,6 +10,7 @@ import TravelPanel from '../components/TravelPanel'
 import ArrivalReport, { REPORT_VIEW_ID } from '../components/ArrivalReport'
 import PlanetOverview from '../components/planet/PlanetOverview'
 import ViewPlanetButton from '../components/planet/ViewPlanetButton'
+import OrbitView from '../components/planet/orbit/OrbitView'
 import { planetOverview } from '../planets/overview'
 import { PLANET_PROFILES } from '../planets/profiles'
 import FlightDeck from '../components/flight/FlightDeck'
@@ -735,6 +736,7 @@ export default function GamePage() {
           facts={planetOverview(game)}
           credits={game.credits}
           freeBays={cargoFree(game)}
+          scene={<OrbitView planet={planet} />}
           onMarket={() => leaveOverview('market')}
           onContracts={() => leaveOverview('contracts')}
           onBack={lookBack}
