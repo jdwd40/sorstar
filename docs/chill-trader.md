@@ -101,6 +101,28 @@ The same 77 trips flown with their lanes-shut events and with none: the events c
 
 **Port traffic.** On journeys of the new edition a vehicle bound for the port leaves the slow lane only if the apron will take it: nobody else on the way there and fewer than two berthed. Before, one that found the apron full ran on down the slip and through the berth: 30 of 128 trips had one (37 vehicles); now none in 128.
 
+### Short roads (#166)
+
+Before this, eighteen of the 72 roads never had a lane shut: the six of 8.6 km and all but one of the twelve of 15.8 km, Eden Prime to Ironreach Colony among them. The cause is room. An event keeps 4.0 km short of an exit and its first board stands 2.4 km past it, it ends 3.2 km before the end of the open road and its first board stands 300 m after the start. On 12.7 km of open road with an exit in the middle that leaves 560 m, on the port's side of the exit, and only a breakdown is that short; on 5.5 km it leaves nothing.
+
+From the fourth edition of the road (`SHORT_EDITION`), on roads with less than 20 km of open road:
+
+- A journey that draws events gets them half as often as on a long road (`SHORT_SHARE`), so that a trip of a minute or two meets a lane shut about one time in three.
+- An event that finds no room at its drawn length is made shorter until it fits: roadworks and closed lanes down to 400 m, an incident to 300 m, a breakdown to 200 m. It may stand before the road gains a lane; never before it loses one.
+- Every clearance is as it was: exits, stations, tunnels, ports, the 1,500 m of warning, a lane left open.
+- A place for a scene is always used, a kind that does not fit there gives way to one that does, and works beside the other carriageway may stand from 1,000 m past an exit (beyond the station and its berth) to 300 m short of the end of the open road, and need not mind a patrol's lay-by or a camera, which are on the ship's side. Scenes on the ship's own shoulder keep every clearance they had.
+
+| Roads | Trips with a lane shut, before | After | Scenes a trip, before | After |
+| --- | --- | --- | --- | --- |
+| 8.6 km (6) | 0% | 0% | 0 | 1.0 |
+| 15.8 km (12) | 3% (one road at 31%) | 9% (three roads at 34%) | 1.6 | 2.0 |
+| 30 km and longer (54) | 58 to 68% | the same | 3.2 to 6.8 | 3.3 to 6.8 |
+
+Eden Prime to Ironreach Colony, Nextera to Ironreach Colony and Nextera to Straton Core now meet a lane shut on 34% of trips. Fifteen roads still never have one, because nowhere on them is safe:
+
+- The six roads of 8.6 km: the exit's clearances alone (7.9 km) are longer than the open road.
+- Nine of 15.8 km, where the one 560 m window has a tunnel in it or the road loses a lane just beyond it: Eden Prime to Drax-7 and back (one lane), Korbant Reach to Aurelia Prime and back, Aurelia Prime to Vorgon Foundry and back, Ironreach Colony to Eden Prime, Ironreach Colony to Nextera, Straton Core to Nextera.
+
 ## When things go wrong
 
 These happen only when you fly by hand. The autopilot is never fined and does not crash or run dry on a booked trip.

@@ -16,6 +16,7 @@ import {
   MOST_SCENES,
   MOST_SHUT_EVENTS,
   ROAD_EDITION,
+  SHORT_EDITION,
   SLIP_LENGTH,
   WORKS_EDITION,
   advanceFlight,
@@ -174,6 +175,51 @@ export function verifyRoadside(check: Check): void {
         'roadside: an event past its time stays in place for up to 30 s more, until the ship is 1,200 m beyond it, so nothing is taken off the road beside a late ship, and a pilot stopped behind it still sees it cleared; on an older journey it clears by the clock alone',
       )
     }
+    // Short roads get their share from their own edition (#166), and nothing else moves.
+    {
+      const shutOn = (from: string, to: string, edition: number) => {
+        const route = road(from, to, edition)
+        const events: RoadEvent[] = []
+        let trips = 0
+        for (let seed = 1; seed <= 200; seed++) {
+          const found = routeConditions(route, seed * 7919 + 13).events.filter((e) => e.shut[0] + e.shut[1] > 0)
+          if (found.length > 0) trips++
+          events.push(...found)
+        }
+        return { route, events, trips }
+      }
+      const first = shutOn('eden', 'ironreach', SHORT_EDITION)
+      const open = first.route.profile[2]
+      const safe = first.events.every((e) => {
+        const clearOfExits = first.route.exits.every((exit) => e.end <= exit.distance - 4000 || e.warnAt >= exit.distance + 2400)
+        let plain = true
+        for (let d = e.warnAt; d <= e.end + 1500; d += 50) {
+          const at = sectionAt(first.route.road, d)
+          if (at.slip !== 'none' || at.tunnel || !at.shoulder || at.feature === 'narrowing' || at.lanes < sectionAt(first.route.road, e.start).lanes) plain = false
+        }
+        return clearOfExits && plain && e.warnAt === e.start - 1500 && e.warnAt >= open.startDistance + 300 && e.end <= open.endDistance - 3200 && e.end - e.start >= 200 && e.shut[0] + e.shut[1] < sectionAt(first.route.road, e.start).lanes
+      })
+      const before = shutOn('eden', 'ironreach', SHORT_EDITION - 1)
+      const long = [3, 11, 42, 77].every(
+        (seed) => JSON.stringify(routeConditions(road('telos', 'straton', SHORT_EDITION - 1), seed).events) === JSON.stringify(routeConditions(road('telos', 'straton', SHORT_EDITION), seed).events),
+      )
+      check(
+        before.trips === 0 && first.trips >= 50 && first.trips <= 80 && safe && long,
+        `roadside: Eden Prime to Ironreach Colony meets a lane shut on ${first.trips} of 200 trips (it was ${before.trips}), each with its full 1,500 m of warning, clear of the exit, the tunnel and the ports and leaving a lane open; a long road's events are what they were`,
+      )
+      let least = Infinity
+      let none = ''
+      for (const [from, to] of pairs) {
+        const route = road(from, to, SHORT_EDITION)
+        let scenes = 0
+        for (let seed = 1; seed <= 100; seed++) scenes += routeConditions(route, seed * 7919 + 13).scenes.length
+        if (scenes / 100 < least) {
+          least = scenes / 100
+          none = `${from} to ${to}`
+        }
+      }
+      check(least >= 0.6, `roadside: every road has scenes beside it on a normal trip: the fewest is ${least.toFixed(1)} a trip, on ${none}`)
+    }
     // A journey booked between two updates is on an edition of its own, and keeps the works of the one before.
     const between = [3, 11, 42, 77].every((seed) => {
       const [was, mid] = [routeConditions(road('telos', 'straton', 1), seed), routeConditions(road('telos', 'straton', WORKS_EDITION - 1), seed)]
@@ -238,10 +284,12 @@ export function verifyRoadside(check: Check): void {
           if (!plain(d)) why.push('not plain road')
           if (crossingAt(route.road, d)) why.push('crossing')
         }
-        if (route.exits.some((e) => s.end > e.distance - 2500 && s.start < e.distance + 2300)) why.push('exit')
+        // On a short road works across the median need only be past the station and its berth (#166).
+        const across = s.side === 'far' && open.endDistance - open.startDistance < 20_000
+        if (route.exits.some((e) => s.end > e.distance - 2500 && s.start < e.distance + (across ? 1000 : 2300))) why.push('exit')
         if (evs.some((e) => s.end > e.warnAt && s.start < e.end + 300)) why.push('event')
-        if (patrols.some((p) => Math.abs(p.distance - (s.start + s.end) / 2) < 500)) why.push('patrol')
-        if (cameras.some((c) => c.distance > s.start - 200 && c.distance < s.end + 200)) why.push('camera')
+        if (!across && patrols.some((p) => Math.abs(p.distance - (s.start + s.end) / 2) < 500)) why.push('patrol')
+        if (!across && cameras.some((c) => c.distance > s.start - 200 && c.distance < s.end + 200)) why.push('camera')
         if (scs.some((o) => o !== s && o.end > s.start - 1000 && o.start < s.end + 1000)) why.push('another scene')
         if (why.length) bad.push(`${route.id} ${seed} ${s.id}: ${[...new Set(why)].join(', ')}`)
       }
