@@ -65,13 +65,13 @@ export default function ArrivalReport({ game, info, note, onClose, onGo, onView,
   const rim = planetStyle(dest).rim
   const { fuel } = info
   // With one more button in it, a long report keeps the ways on in view.
-  const stay = onView ? 'sticky -bottom-6 -mx-6 -mb-6 border-t border-slate-700/60 bg-slate-900 px-6 py-3' : ''
+  const stay = onView ? 'arrival-ways -mx-[24px] -mb-[24px] border-t border-slate-700/60 bg-slate-900 px-[24px] py-[12px]' : ''
   const reveal = onView && !seen && !readViewPrefs().calm
 
   return (
     <Modal onClose={onClose} labelledBy="arrival-title">
       {/* The world, big, with its own light behind it. */}
-      <div className="relative -mx-6 -mt-6 mb-4 overflow-hidden px-6 pb-2 pt-6 text-center">
+      <div className="relative -mx-[24px] -mt-[24px] mb-4 overflow-hidden px-[24px] pb-2 pt-[24px] text-center">
         <div
           className="pointer-events-none absolute inset-0"
           style={{
@@ -83,7 +83,7 @@ export default function ArrivalReport({ game, info, note, onClose, onGo, onView,
         <div className="relative mt-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-indigo-300/90">
           {info.recovery ? 'Towed to' : 'Arrived'}
         </div>
-        <h2 id="arrival-title" className="relative text-2xl font-black tracking-wide text-white">
+        <h2 id="arrival-title" className="relative text-[length:min(1.5rem,10vw)] font-black leading-tight tracking-wide text-white">
           {dest?.name}
         </h2>
         {dest && (
@@ -97,7 +97,7 @@ export default function ArrivalReport({ game, info, note, onClose, onGo, onView,
         )}
       </div>
 
-      <div className="mb-4 grid grid-cols-3 gap-2">
+      <div className="mb-4 grid grid-cols-3 gap-2 max-[19.9em]:grid-cols-1">
         <StatTile
           label="Flight"
           value={`${fmt(info.days ?? info.distanceLy ?? 0)} d`}
@@ -307,11 +307,11 @@ export default function ArrivalReport({ game, info, note, onClose, onGo, onView,
       )}
 
       {onGo ? (
-        <div className={`flex gap-3 ${stay}`}>
-          <button onClick={() => onGo('contracts')} className="btn-ghost min-h-11 flex-1 !px-2">
+        <div className={`flex flex-wrap gap-[12px] ${stay}`}>
+          <button onClick={() => onGo('contracts')} className="btn-ghost min-h-11 min-w-min flex-1 !px-2">
             {deliveries.length > 0 ? 'Deliver cargo' : 'Contracts'}
           </button>
-          <button onClick={() => onGo('market')} className="btn-primary min-h-11 flex-1 !px-2">
+          <button onClick={() => onGo('market')} className="btn-primary min-h-11 min-w-min flex-1 !px-2">
             Open market
           </button>
         </div>

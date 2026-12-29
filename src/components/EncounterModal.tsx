@@ -39,7 +39,7 @@ export default function EncounterModal({ game, onChoose, onResolved }: Encounter
 
   return (
     <Modal onClose={() => {}} labelledBy="encounter-title" dismissable={false} tone="alert">
-      <div className="relative -mx-6 -mt-6 mb-4 overflow-hidden border-b border-amber-400/20 bg-gradient-to-b from-amber-500/15 to-transparent px-6 pb-4 pt-5">
+      <div className="relative -mx-[24px] -mt-[24px] mb-4 overflow-hidden border-b border-amber-400/20 bg-gradient-to-b from-amber-500/15 to-transparent px-[24px] pb-4 pt-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <GameBadge tone="warn" pulse icon={<IconWarning className="h-3 w-3" />}>
             Jump interrupted

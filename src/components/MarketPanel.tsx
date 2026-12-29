@@ -51,7 +51,7 @@ const ARROW_COLOR: Record<'up' | 'down' | 'flat', string> = {
 
 // The goods column stays put while a phone swipes across to Buy and Sell. The
 // wrapper's 1rem padding counts against `left`, so -1rem pins it to the edge.
-const STICKY_CELL = 'sticky -left-4 z-10 bg-slate-900 pl-2 sm:static sm:bg-transparent'
+const STICKY_CELL = 'min-[20em]:sticky -left-4 z-10 bg-slate-900 pl-2 sm:static sm:bg-transparent'
 
 type View = 'cards' | 'table'
 const VIEW_KEY = 'sorstar.marketview'
