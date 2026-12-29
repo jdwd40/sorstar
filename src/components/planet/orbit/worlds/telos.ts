@@ -30,6 +30,7 @@ const SEA = /* glsl */ `
     // Pens in the shallows: rings of a size, in shoals.
     vec3 q = p * 14.0, home = floor(q);
     float shoal = smoothstep(0.12, 0.3, noise(p * 3.1 + 61.0)) * smoothstep(-0.03, -0.07, s.floor_) * smoothstep(-0.5, -0.3, s.floor_);
+    if (shoal <= 0.0) return s;
     for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
       vec3 c = home + vec3(x, y, z);
       vec3 middle = c + 0.3 + 0.4 * scatter(c);
