@@ -1,10 +1,14 @@
 import { Group, Matrix4, Object3D } from 'three'
 import {
+  WORKS_EDITION,
+  editionOf,
+  eventsNow,
   laneCentre,
   offRoad,
   opposingCentre,
   scenesStanding,
   sectionAt,
+  shutLanes,
   type FlightRoute,
   type Road,
   type RoadEvent,
@@ -69,7 +73,7 @@ export function sceneProps(scene: RoadsideScene, seed: number): SceneProp[] {
       cones(12, 236)
       add('tower', 40, 27)
       // Up the ramp and onto the deck: the truck's rear is at 105.
-      add('ramp', 94, 15)
+      add('ramp', 94, 12.5)
       add('crew', 96, 27, 1)
       add('crew', 60, 26, 2)
       add('crates', 190, 22, 1)
@@ -110,6 +114,73 @@ export function sceneProps(scene: RoadsideScene, seed: number): SceneProp[] {
   return props
 }
 
+export interface EventProp {
+  kind: PropKind
+  distance: number
+  /** Metres across the road, inside a shut lane. */
+  lateral: number
+  nth: number
+}
+
+/**
+ * What stands inside the shut lanes of something in the way, besides the cones, the arrow board and
+ * the vehicles it always had: work lights, a crew, their tools, a weld. All of it at least four metres
+ * inside the lane's own edges, so nothing reaches into a lane that is open.
+ */
+export function eventProps({ road }: FlightRoute, event: RoadEvent, seed: number): EventProp[] {
+  const lanes = shutLanes(road, event)
+  if (lanes.length === 0) return []
+  const props: EventProp[] = []
+  const pick = (what: string, among: number): number => hashString(`props:${seed}:${event.id}:${what}`) % among
+  // The lane furthest from the traffic going by, and the side of it that is.
+  const centres = lanes.map((lane) => laneCentre(road, lane))
+  const open = event.shut[0] > 0 ? -road.outward : road.outward
+  const lane = open > 0 ? Math.min(...centres) : Math.max(...centres)
+  const add = (kind: PropKind, along: number, across: number, nth = 0) => {
+    if (event.start + along < event.end - 30) props.push({ kind, distance: event.start + along, lateral: lane - open * across, nth })
+  }
+  switch (event.kind) {
+    case 'roadworks':
+      // Round each dig (`RoadHazards.dig`: every 180 m from 160): lamps, two or three people, and a weld at every other one.
+      for (let at = 160, n = 0; at < event.end - event.start - 40; at += 180, n++) {
+        add('tower', at - 52, 11)
+        add('crew', at - 44, 3, pick(`a${n}`, 4))
+        add('crew', at + 46, -4, pick(`b${n}`, 4))
+        add('crates', at - 60, -2, n)
+        if (n % 2 === 0) {
+          add('welder', at + 52, 6, n)
+          add('sparks', at + 52, 8.6, n)
+        }
+      }
+      break
+    case 'closure':
+      for (let at = 150, n = 0; at < event.end - event.start - 60; at += 260, n++) {
+        add('tower', at, 11)
+        add('crew', at + 14, 4, pick(`a${n}`, 4))
+        add('welder', at + 40, 2, n)
+        add('sparks', at + 40, 4.6, n)
+        add('crates', at + 26, -5, n)
+        add('crew', at + 70, -3, pick(`b${n}`, 4))
+      }
+      break
+    case 'breakdown':
+      // Behind the vehicle: a triangle, and whoever was in it.
+      add('triangle', 4, 6)
+      add('crew', 22, 10, pick('driver', 4))
+      add('crates', 24, -8, pick('kit', 2))
+      break
+    case 'incident':
+      // Beyond the patrol and the rescue tender (30 to about 110): lamps on it, and the crews.
+      add('tower', 122, 10)
+      add('crew', 132, 2, 0)
+      add('crew', 146, -6, 2)
+      add('crates', 138, 8, 1)
+      add('crew', 170, 4, 1)
+      break
+  }
+  return props
+}
+
 /** Lateral of a place `out` metres outside the slow lane's edge, on the ship's side or the other carriageway's. */
 export function besideRoad(road: Road, distance: number, out: number, far: boolean): number {
   const edge = road.laneWidth / 2 + out
@@ -119,8 +190,13 @@ export function besideRoad(road: Road, distance: number, out: number, far: boole
 
 /** One scene, welded: what stands still, what flashes, and each weld's sparks. */
 interface Staged {
-  scene: RoadsideScene
-  /** Where the whole of it hangs from: the scene's start, ten metres out. */
+  /** One of the two: a scene beside the road, or the dressing of something in the way. */
+  scene?: RoadsideScene
+  event?: RoadEvent
+  start: number
+  end: number
+  far: boolean
+  /** Where the whole of it hangs from, at its start. */
   lateral: number
   model: Group
   flash: Object3D
@@ -139,52 +215,63 @@ export class RoadsideScenes {
   constructor(
     private readonly route: FlightRoute,
     private readonly path: RoadPath,
-    private readonly conditions: Pick<RouteConditions, 'scenes'>,
+    private readonly conditions: Pick<RouteConditions, 'scenes' | 'events'>,
     seed: number,
   ) {
-    const { kit } = this
     for (const scene of conditions.scenes) {
       const far = scene.side === 'far'
-      const lateral = besideRoad(route.road, scene.start, ANCHOR_OUT, far)
-      const home = this.pose(scene.start, lateral, far).invert()
-      const still = new Group()
-      const flash = new Group()
-      const sparks: Staged['sparks'] = []
-      /** Hangs a part where the road is at its own place, so a long scene follows a bend. */
-      const hang = (parent: Group, part: Object3D, { distance, out }: SceneProp, lift = 0): Object3D => {
-        part.matrixAutoUpdate = false
-        part.matrix.copy(home).multiply(this.pose(distance, besideRoad(route.road, distance, out, far), far, lift))
-        parent.add(part)
-        return part
-      }
-      sceneProps(scene, seed).forEach((prop, i) => {
-        if (prop.kind === 'cone') {
-          hang(still, this.cone(), prop)
-          // Every other cone has a lamp.
-          if (i % 2 === 0) hang(flash, this.lamp(), prop)
-          return
-        }
-        hang(still, this.build(prop.kind, prop.nth), prop)
-        if (prop.kind === 'triangle' || prop.kind === 'board') hang(flash, this.lit(prop.kind), prop)
-        if (prop.kind === 'sparks') {
-          const fly = new Group()
-          fly.add(kit.bake(this.flying()))
-          sparks.push({ model: hang(new Group(), fly, prop), nth: i + Math.round(prop.distance) })
-        }
-      })
-      const model = new Group()
-      const lit = kit.bake(flash)
-      model.add(kit.bake(still), lit)
-      for (const spark of sparks) {
-        // Its place is in its matrix; what flickers is the model inside it.
-        model.add(spark.model)
-        spark.model = spark.model.children[0]
-      }
-      model.traverse((part) => (part.frustumCulled = false))
-      model.visible = false
-      this.staged.push({ scene, lateral, model, flash: lit, sparks })
-      this.group.add(model)
+      const props = sceneProps(scene, seed).map((prop) => ({ ...prop, lateral: besideRoad(route.road, prop.distance, prop.out, far) }))
+      this.stage({ scene, start: scene.start, end: scene.end, far, lateral: besideRoad(route.road, scene.start, ANCHOR_OUT, far) }, props)
     }
+    // A journey of the first edition keeps its works as bare as it set out with.
+    for (const event of editionOf(route) >= WORKS_EDITION ? conditions.events : []) {
+      const props = eventProps(route, event, seed)
+      if (props.length > 0) this.stage({ event, start: event.start, end: event.end, far: false, lateral: props[0].lateral }, props)
+    }
+  }
+
+  /** Welds one scene's parts into a model that hangs from its start. */
+  private stage(what: Pick<Staged, 'scene' | 'event' | 'start' | 'end' | 'far' | 'lateral'>, props: readonly EventProp[]): void {
+    const { kit } = this
+    const { far } = what
+    const home = this.pose(what.start, what.lateral, far).invert()
+    const still = new Group()
+    const flash = new Group()
+    const sparks: Staged['sparks'] = []
+    /** Hangs a part where the road is at its own place, so a long scene follows a bend. */
+    const hang = (parent: Group, part: Object3D, { distance, lateral }: EventProp): Object3D => {
+      part.matrixAutoUpdate = false
+      part.matrix.copy(home).multiply(this.pose(distance, lateral, far))
+      parent.add(part)
+      return part
+    }
+    props.forEach((prop, i) => {
+      if (prop.kind === 'cone') {
+        hang(still, this.cone(), prop)
+        // Every other cone has a lamp.
+        if (i % 2 === 0) hang(flash, this.lamp(), prop)
+        return
+      }
+      hang(still, this.build(prop.kind, prop.nth), prop)
+      if (prop.kind === 'triangle' || prop.kind === 'board') hang(flash, this.lit(prop.kind), prop)
+      if (prop.kind === 'sparks') {
+        const fly = new Group()
+        fly.add(kit.bake(this.flying()))
+        sparks.push({ model: hang(new Group(), fly, prop), nth: i + Math.round(prop.distance) })
+      }
+    })
+    const model = new Group()
+    const lit = kit.bake(flash)
+    model.add(kit.bake(still), lit)
+    for (const spark of sparks) {
+      // Its place is in its matrix; what flickers is the model inside it.
+      model.add(spark.model)
+      spark.model = spark.model.children[0]
+    }
+    model.traverse((part) => (part.frustumCulled = false))
+    model.visible = false
+    this.staged.push({ ...what, model, flash: lit, sparks })
+    this.group.add(model)
   }
 
   /** How many scenes there are to draw. */
@@ -193,8 +280,8 @@ export class RoadsideScenes {
   }
 
   /** Where a thing beside the road stands and which way it faces, as `HighwayScene.place` has it. */
-  private pose(distance: number, lateral: number, far: boolean, lift = 0): Matrix4 {
-    const p = this.path.offset(distance, lateral, far ? this.path.shape.otherHeight + lift : lift)
+  private pose(distance: number, lateral: number, far: boolean): Matrix4 {
+    const p = this.path.offset(distance, lateral, far ? this.path.shape.otherHeight : 0)
     const at = new Object3D()
     at.position.set(p.x, p.y, p.z)
     at.rotation.set(far ? -p.pitch : p.pitch, (far ? Math.PI : 0) - p.heading, 0, 'YXZ')
@@ -430,12 +517,15 @@ export class RoadsideScenes {
     still: boolean,
   ): void {
     const ship = { distance: now.distance, offRoad: offRoad(this.route.road, now) }
-    const standing = new Set(scenesStanding(this.conditions.scenes, events, ship, this.gone))
+    const standing = new Set<RoadsideScene | RoadEvent>([
+      ...scenesStanding(this.conditions.scenes, events, ship, this.gone),
+      ...eventsNow(this.conditions.events, now.elapsedMs),
+    ])
     const beat = Math.floor(now.elapsedMs / 70)
-    for (const { scene, lateral, model, flash, sparks } of this.staged) {
-      model.visible = standing.has(scene) && scene.end > now.distance - RANGE && scene.start < now.distance + RANGE
+    for (const { scene, event, start, end, far, lateral, model, flash, sparks } of this.staged) {
+      model.visible = standing.has((scene ?? event)!) && end > now.distance - RANGE && start < now.distance + RANGE
       if (!model.visible) continue
-      place(model, scene.start, lateral, 0, scene.side === 'far' ? 'back' : 'on')
+      place(model, start, lateral, 0, far ? 'back' : 'on')
       flash.visible = blink
       for (const spark of sparks) {
         // A new throw of sparks every beat, and now and then none.

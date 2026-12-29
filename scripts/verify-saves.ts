@@ -56,7 +56,7 @@ function asV7(state: GameState): GameState {
   const old = copy(state) as unknown as Record<string, unknown> & { ship: Record<string, unknown> }
   for (const key of ['voyage', 'ledger', 'debts']) delete old[key]
   for (const key of ['engineStep', 'cargoStep']) delete old.ship[key]
-  if (old.journey) delete (old.journey as Record<string, unknown>).rules
+  if (old.journey) for (const key of ['rules', 'edition']) delete (old.journey as Record<string, unknown>)[key]
   return { ...old, version: 7, revision: 0 } as unknown as GameState
 }
 

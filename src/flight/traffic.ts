@@ -1255,7 +1255,7 @@ export function offRoad(road: Road, ship: Pick<ShipBody, 'distance' | 'lateral' 
 }
 
 /** Clear road left between the slow lane's edge and the side of a vehicle standing on the hard shoulder. */
-export const SHOULDER_GAP = 3.5
+export const SHOULDER_GAP = 5
 
 /** Lateral of the centre line of a vehicle this wide standing on the hard shoulder: the ship's own, or the other carriageway's. */
 export function shoulderCentre(road: Road, distance: number, far = false, width = 18): number {

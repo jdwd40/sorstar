@@ -128,7 +128,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       // The same conditions the traffic was given: both come from the journey's seed.
       const { events, scenes } = routeConditions(route, seed)
       const ahead = (hazards = new RoadHazards(route, road.path, { events }))
-      const scenery = (beside = new RoadsideScenes(route, road.path, { scenes }, seed))
+      const scenery = (beside = new RoadsideScenes(route, road.path, { scenes, events }, seed))
       road.traffic.add(scenery.group)
       const lights = (crashed = new CrashLights(route, road.path))
       road.traffic.add(cars.group, sides.group, ahead.group, lights.group)
