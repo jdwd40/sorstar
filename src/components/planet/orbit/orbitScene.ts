@@ -156,7 +156,7 @@ export class OrbitScene {
     }
     await on(() => renderer.compileAsync(sheet, eye))
     target.scissorTest = true
-    for (let from = 0; from < target.height && !this.closed; from += STRIP) {
+    for (let from = 0; from < target.height && !this.over(); from += STRIP) {
       target.scissor.set(0, from, target.width, STRIP)
       // The smaller copies are made once, from the finished map.
       target.texture.generateMipmaps = from + STRIP >= target.height
@@ -165,13 +165,18 @@ export class OrbitScene {
     }
   }
 
+  /** Closed, or the graphics context gone: there is nothing left to draw with. */
+  private over(): boolean {
+    return this.closed || this.renderer.getContext().isContextLost()
+  }
+
   /** When the graphics chip has done all it has been given. */
   private async settled(): Promise<void> {
     const gl = this.renderer.getContext() as WebGL2RenderingContext
     const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
     gl.flush()
     do await new Promise((done) => setTimeout(done))
-    while (mark && !this.closed && !gl.isContextLost() && gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED)
+    while (mark && !this.over() && gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED)
     gl.deleteSync(mark)
   }
 
@@ -223,8 +228,11 @@ export class OrbitScene {
 
   /** Everything slow, done while something else is on show. */
   async prepare(): Promise<void> {
-    for (const map of this.unpainted.splice(0)) await this.fill(map)
-    if (this.closed) return
+    for (const map of this.unpainted.splice(0)) {
+      if (this.over()) return
+      await this.fill(map)
+    }
+    if (this.over()) return
     this.aim()
     await this.renderer.compileAsync(this.scene, this.camera)
   }
