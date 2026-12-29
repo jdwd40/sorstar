@@ -1,5 +1,6 @@
-import { Group, InstancedMesh, Matrix4, Mesh, Quaternion, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three'
+import { Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three'
 import type { Kit } from '../../../flight/highway/kit'
+import type { PlanetStyle } from '../../../ui/planetStyle'
 import { airRim, nightLit } from '../globe'
 import type { OrbitWorld } from '../world'
 
@@ -28,6 +29,7 @@ const PLAN = /* glsl */ `
     float border;  // to the next district
     vec2 block;    // which ring, which spoke
     vec2 edge;     // to the nearest street of each kind
+    vec2 street;   // which streets those are
   };
   Plan survey(vec3 p) {
     Plan c;
@@ -50,6 +52,7 @@ const PLAN = /* glsl */ `
     float spokes = near < 0.09 ? 16.0 : near < 0.19 ? 32.0 : near < 0.38 ? 64.0 : 128.0;
     vec2 at = vec2(near * 36.0, round * spokes);
     c.block = floor(at) + vec2(which * 60.0, 0.0);
+    c.street = floor(at + 0.5);
     vec2 in_ = 0.5 - abs(fract(at) - 0.5);
     c.edge = vec2(in_.x / 36.0, in_.y * 6.283185 * near / spokes);
     return c;
@@ -73,26 +76,30 @@ const ROOFS = /* glsl */ `
   }
 `
 
-const STREETS = /* glsl */ `
+/** `thick` is how wide a main street is drawn; the side streets are left out where they would only shimmer. */
+const streets = (thick: number, sides: boolean) => /* glsl */ `
   ${PLAN}
   vec4 paint(vec3 p) {
     Plan c = survey(p);
     vec3 roll = scatter(vec3(c.block, 11.0));
     float busy = built(p) * (0.08 + 0.92 * smoothstep(-0.12, 0.3, fbm(p * 5.0 + 40.0, 4)));
     float heart = exp(-c.out_ * 5.5);
-    float ring = smoothstep(0.0036, 0.0006, c.edge.x) * (mod(c.block.x, 5.0) < 1.0 ? 1.0 : 0.12);
-    float spoke = smoothstep(0.0036, 0.0006, c.edge.y) * (mod(c.block.y, 4.0) < 1.0 ? 0.9 : 0.1);
-    // Windows: whole blocks are lit or not, and speckled within.
-    float windows = 0.03 + step(0.25, roll.x) * 3.2 * smoothstep(0.25, 0.6, noise(p * 150.0));
-    vec3 cool = mix(vec3(0.22, 0.3, 1.0), vec3(0.75, 0.82, 1.0), roll.y * roll.y);
-    vec3 tone = roll.z > 0.86 ? vec3(1.0, 0.55, 0.28) : roll.z < 0.07 ? vec3(0.95, 0.3, 0.75) : cool;
-    vec3 light = tone * windows * (0.35 + 2.4 * heart) + vec3(0.5, 0.58, 1.0) * max(ring, spoke) * (0.6 + 3.0 * heart);
+    vec2 line = smoothstep(${thick.toFixed(4)}, ${(thick * 0.25).toFixed(4)}, c.edge);
+    // Every fifth ring and every fourth spoke is a main street: amber round, pink or white out.
+    float ring = line.x * (mod(c.street.x, 5.0) < 1.0 ? 1.0 : 0.0);
+    float spoke = line.y * (mod(c.street.y, 4.0) < 1.0 ? 1.0 : 0.0);
+    vec3 out_ = scatter(vec3(floor(c.street.y / 4.0 + 0.5), 5.0, 2.0)).x < 0.45 ? vec3(1.0, 0.26, 0.6) : vec3(0.75, 0.8, 1.0);
+    vec3 light = max(vec3(1.0, 0.56, 0.2) * ring, out_ * spoke) * (${sides ? '0.9' : '0.45'} + 3.2 * heart);
+    ${sides ? 'light += vec3(0.4, 0.48, 1.0) * max(line.x, line.y) * (0.08 + 0.4 * heart);' : ''}
+    // Windows, speckled within each block.
+    vec3 tone = roll.z > 0.8 ? vec3(1.0, 0.6, 0.3) : mix(vec3(0.22, 0.3, 1.0), vec3(0.75, 0.82, 1.0), roll.y * roll.y);
+    light += tone * step(0.25, roll.x) * ${sides ? '3.0' : '1.6'} * smoothstep(0.25, 0.6, noise(p * ${sides ? '110.0' : '60.0'})) * (0.3 + 2.0 * heart);
     // The glow over a downtown, which is what is left of it from far off.
     light += vec3(0.2, 0.24, 1.0) * (0.05 + 0.75 * heart);
     light *= busy;
     // The avenues between districts, and the bright square in the middle of each.
-    light += vec3(0.85, 0.88, 1.0) * smoothstep(0.009, 0.002, c.border) * busy * 0.8;
-    light += vec3(0.8, 0.85, 1.0) * smoothstep(0.045, 0.0, c.out_) * 1.5;
+    light += vec3(0.6, 0.64, 1.0) * smoothstep(${(thick * 1.6).toFixed(4)}, ${(thick * 0.4).toFixed(4)}, c.border) * busy * 0.6;
+    light += vec3(1.0, 0.86, 0.7) * smoothstep(0.05, 0.0, c.out_) * 1.5;
     return vec4(light, 1.0);
   }
 `
@@ -144,7 +151,7 @@ const straton: OrbitWorld = {
           map: paint({ width: 1024, glsl: ROOFS, uniforms, color: true }),
           emissive: '#ffffff',
           emissiveIntensity: 1.5,
-          emissiveMap: paint({ width: 2048, glsl: STREETS, uniforms, color: true }),
+          emissiveMap: paint({ width: 1024, glsl: fine ? streets(0.0065, true) : streets(0.01, false), uniforms, color: true }),
         }),
       ),
     )
@@ -153,7 +160,7 @@ const straton: OrbitWorld = {
     group.add(airRim(kit, 10, style.core, [-SUN[0], -SUN[1], -SUN[2]], 0.13))
 
     const roads = crossings(middles)
-    const towers = raiseTowers(kit, [style.shade, style.night, style.detail, style.rim], middles, roads, fine, random)
+    const towers = raiseTowers(kit, style, middles, roads, random)
     towers.name = 'towers'
     const decks = new Group()
     for (const road of roads) layCrossing(kit, decks, [style.shade, style.rim], road, fine)
@@ -199,19 +206,29 @@ const straton: OrbitWorld = {
   },
 }
 
-/** Towers over the whole city, tallest near the middle of a district, with a great one there that holds the crossings up. */
-function raiseTowers(
-  kit: Kit,
-  [shade, night, window, strip]: string[],
-  middles: Vector3[],
-  roads: Crossing[],
-  fine: boolean,
-  random: () => number,
-): Group {
-  const walls = [kit.paint(shade), kit.paint(night)]
-  const lit = [kit.light(window), kit.light(strip)]
+/** A wall of windows, most of them lit. Seen from far off it is one warm or cool glow. */
+function windows(kit: Kit, style: PlanetStyle, random: () => number, warm: boolean): MeshBasicMaterial {
+  const lit = warm ? ['#ffd9a0', '#ffb866', '#fff1d6', '#ff9ec4'] : ['#ffffff', style.detail, style.rim, '#ffd9a0']
+  const map = kit.draw(64, 128, (g) => {
+    g.fillStyle = style.night
+    g.fillRect(0, 0, 64, 128)
+    for (let floor = 0; floor < 10; floor++) {
+      for (let i = 0; i < 4; i++) {
+        g.fillStyle = random() < 0.72 ? lit[Math.floor(random() * lit.length)] : style.shade
+        g.fillRect(4 + i * 15, 4 + floor * 12.4, 10, 5.5)
+      }
+    }
+  })
+  return kit.own(new MeshBasicMaterial({ map }))
+}
+
+/** Every other district has a cluster of towers, and each a great one in the middle that holds the crossings up. */
+function raiseTowers(kit: Kit, style: PlanetStyle, middles: Vector3[], roads: Crossing[], random: () => number): Group {
+  const walls = [windows(kit, style, random, true), windows(kit, style, random, false)]
+  const roof = kit.light(style.shade)
+  const beacon = kit.light(style.rim)
   const up = new Vector3(0, 1, 0)
-  // Some thousands of boxes, all copies of one: far quicker to set up than to `bake`.
+  // All copies of one box: far quicker to set up than to `bake`.
   const boxes = new Map<Material, Matrix4[]>()
   const [lean, spin, at] = [new Quaternion(), new Quaternion(), new Vector3()]
   /** A box on the tower that stands along `lean`, its middle `high` from the middle of the world. */
@@ -224,39 +241,37 @@ function raiseTowers(
 
   const tower = (way: Vector3, wide: number, tall: number, turn: number) => {
     lean.setFromUnitVectors(up, way).multiply(spin.setFromAxisAngle(up, turn))
-    box(walls[random() < 0.6 ? 0 : 1], 9.9 + tall / 2, wide, tall + 0.2)
-    const step = fine ? 0.17 : 0.26
-    for (let y = 10.14; y < 10 + tall - 0.05; y += step * (0.8 + random() * 0.5)) {
-      box(lit[random() < 0.7 ? 0 : 1], y, wide + 0.02, fine ? 0.045 : 0.07)
+    const wall = walls[random() < 0.5 ? 0 : 1]
+    // Tall ones step in on the way up.
+    const step = tall > 0.9 ? tall * 0.62 : tall
+    box(wall, 9.9 + step / 2, wide, step + 0.2)
+    if (step < tall) box(wall, 10 + (step + tall) / 2, wide * 0.66, tall - step)
+    box(roof, 10 + tall + 0.02, step < tall ? wide * 0.7 : wide * 1.04, 0.05)
+    if (step < tall) {
+      box(roof, 10 + step + 0.02, wide * 1.04, 0.05)
+      box(beacon, 10 + tall + 0.12, 0.05, 0.2)
     }
-    box(lit[1], 10 + tall + 0.12, 0.035, 0.24)
   }
-
-  middles.forEach((way, i) => {
-    const held = roads.filter((road) => road.from === i || road.to === i).map((road) => road.out)
-    tower(way, 0.46, Math.max(1, ...held.map((out) => out - 10 + 0.25)), i)
-  })
 
   const way = new Vector3()
-  const count = fine ? 330 : 170
-  for (let i = 0; i < count; i++) {
-    const height = 1 - ((i + 0.5) / count) * 2
-    const round = i * 2.39996 + random() * 0.5
-    const wide = Math.sqrt(1 - height * height)
-    way.set(Math.cos(round) * wide, height, Math.sin(round) * wide)
-    // Most crowd in towards the middle of the nearest district.
-    const middle = middles.reduce((best, one) => (one.dot(way) > best.dot(way) ? one : best))
-    way.lerp(middle, random() * 0.72).normalize()
-    const away = way.angleTo(middle)
-    if (away < 0.075) continue
-    let tall = 0.22 + 1.15 * Math.exp(-away * 3.4) * (0.45 + 0.55 * random()) + 0.2 * random()
-    // Under a crossing, no higher than leaves it clear.
-    for (const road of roads) {
-      const along = Math.atan2(way.dot(road.on), way.dot(road.start))
-      if (Math.abs(way.dot(road.square)) < 0.05 && along > -0.05 && along < road.long + 0.05) tall = Math.min(tall, road.out - 10 - 0.42)
+  middles.forEach((middle, i) => {
+    const held = roads.filter((road) => road.from === i || road.to === i).map((road) => road.out)
+    tower(middle, 0.5, Math.max(1, ...held.map((out) => out - 10 + 0.3)), i)
+    if (i % 2 === 0) return
+    const aside = new Vector3().crossVectors(middle, up).normalize()
+    const beside = new Vector3().crossVectors(middle, aside)
+    for (let n = 1; n <= 26; n++) {
+      const away = 0.052 * Math.sqrt(n) + 0.03
+      const round = n * 2.39996 + i
+      way.copy(middle).addScaledVector(aside, Math.cos(round) * away).addScaledVector(beside, Math.sin(round) * away).normalize()
+      // None under a crossing or right beside one.
+      const under = roads.some((road) => {
+        const along = Math.atan2(way.dot(road.on), way.dot(road.start))
+        return Math.abs(way.dot(road.square)) < 0.062 && along > -0.06 && along < road.long + 0.06
+      })
+      if (!under) tower(way, 0.34 + random() * 0.2, 0.45 + 1.7 * Math.exp(-away * 5) * (0.5 + 0.5 * random()), round)
     }
-    tower(way, 0.2 + random() * 0.17, tall, random() * 3)
-  }
+  })
 
   const towers = new Group()
   for (const [material, places] of boxes) {

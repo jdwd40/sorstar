@@ -118,8 +118,8 @@ function verifyEdenTraffic(check: Check, world: OrbitWorld): void {
 }
 
 /** Straton's towers stop short of the crossings over them, and crossings meet only at a tower. */
-function verifyStratonCrossings(check: Check, world: OrbitWorld): void {
-  const { kit, group, pose } = raise(world, 'straton', 'full')
+function verifyStratonCrossings(check: Check, world: OrbitWorld, detail: OrbitContext['detail']): void {
+  const { kit, group, pose } = raise(world, 'straton', detail)
   pose(0)
   group.updateMatrixWorld(true)
   const towers = group.getObjectByName('towers')!
@@ -146,8 +146,8 @@ function verifyStratonCrossings(check: Check, world: OrbitWorld): void {
       }
     }
   }
-  check(roads.length > 8 && hit === 0, `orbit: no tower on Straton reaches into any of its ${roads.length} crossings`)
-  check(near > 0.15, 'orbit: no two crossings on Straton run into each other away from a tower')
+  check(roads.length > 8 && hit === 0, `orbit: no tower on Straton (${detail}) reaches into any of its ${roads.length} crossings`)
+  check(near > 0.15, `orbit: no two crossings on Straton (${detail}) run into each other away from a tower`)
   kit.dispose()
 }
 
@@ -286,7 +286,8 @@ export async function verifyOrbit(check: Check): Promise<void> {
     }
   }
   verifyEdenTraffic(check, eden)
-  verifyStratonCrossings(check, straton)
+  verifyStratonCrossings(check, straton, 'full')
+  verifyStratonCrossings(check, straton, 'low')
   verifyTelosBoats(check, telos)
   verifyClear(check, 'aurelia', aurelia, ['crown', 'liner'], [12.3, 16.8])
   verifyClear(check, 'nextera', nextera, ['gantry', 'dish', 'array'])
