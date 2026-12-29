@@ -3,16 +3,19 @@
  * stands still for a still picture, fits its frame, frees what it makes and is
  * the same on every visit. Run as part of `npm run verify`.
  */
-import { BufferGeometry, InstancedMesh, Material, Matrix4, Mesh, PerspectiveCamera, Texture, Vector3, type Object3D } from 'three'
+import { Box3, BufferGeometry, InstancedMesh, Material, Matrix4, Mesh, PerspectiveCamera, Sphere, Texture, Vector3, type Object3D } from 'three'
 import { Kit, sequence } from '../src/components/flight/highway/kit'
 import { LENS, aimCamera } from '../src/components/planet/orbit/orbitScene'
 import type { OrbitContext, OrbitWorld } from '../src/components/planet/orbit/world'
 import { ORBIT_WORLDS } from '../src/components/planet/orbit/worlds'
+import aurelia from '../src/components/planet/orbit/worlds/aurelia'
 import eden from '../src/components/planet/orbit/worlds/eden'
 import straton from '../src/components/planet/orbit/worlds/straton'
 import telos from '../src/components/planet/orbit/worlds/telos'
+import nextera from '../src/components/planet/orbit/worlds/nextera'
 import rock from '../src/components/planet/orbit/worlds/test/rock'
 import sphere from '../src/components/planet/orbit/worlds/test/sphere'
+import vorgon from '../src/components/planet/orbit/worlds/vorgon'
 import { planetStyle } from '../src/components/ui/planetStyle'
 import { PLANET_MAP } from '../src/data/gameData'
 
@@ -169,6 +172,41 @@ function verifyTelosBoats(check: Check, world: OrbitWorld): void {
   kit.dispose()
 }
 
+/** What goes round a world, by name, for an hour and a half: clear of the air, the rings, each other and the player. */
+function verifyClear(check: Check, planet: string, world: OrbitWorld, names: string[], ring?: [inner: number, outer: number]): void {
+  const { kit, group, pose } = raise(world, planet, 'low')
+  const afloat: Object3D[] = []
+  group.traverse((part) => void (names.includes(part.name) && afloat.push(part)))
+  const camera = new PerspectiveCamera(LENS, 2.2, 1, 1000)
+  aimCamera(camera, world.framing, world.framing)
+  const lean = -((planetStyle(PLANET_MAP[planet]).ringTilt ?? 0) * Math.PI) / 180
+  let [inAir, inRing, touching, close] = [0, 0, 0, Infinity]
+  for (let at = 0; at < 5400; at += 3) {
+    pose(at)
+    group.updateMatrixWorld(true)
+    const room = afloat.map((part) => {
+      const box = new Box3()
+      for (const corner of cornersOf(part)) {
+        box.expandByPoint(corner)
+        // The air ends at 10.6.
+        if (corner.length() < 10.6) inAir++
+        const above = corner.y * Math.cos(lean) - corner.x * Math.sin(lean)
+        const out = Math.sqrt(corner.lengthSq() - above * above)
+        if (ring && Math.abs(above) < 0.3 && out > ring[0] && out < ring[1]) inRing++
+        close = Math.min(close, corner.distanceTo(camera.position))
+      }
+      const ball = new Sphere(box.getCenter(new Vector3()), 0)
+      for (const corner of cornersOf(part)) ball.radius = Math.max(ball.radius, corner.distanceTo(ball.center))
+      return ball
+    })
+    room.forEach((one, i) => room.slice(i + 1).forEach((other) => void (one.intersectsSphere(other) && touching++)))
+  }
+  check(afloat.length >= names.length && inAir === 0 && inRing === 0, `orbit: nothing round ${planet} goes into its air or its rings (${afloat.length} things)`)
+  check(touching === 0, `orbit: nothing round ${planet} runs into anything else`)
+  check(close > 20, `orbit: nothing round ${planet} comes close to the player (${close.toFixed(0)} at the nearest)`)
+  kit.dispose()
+}
+
 export async function verifyOrbit(check: Check): Promise<void> {
   const bare = globalThis.document === undefined
   if (bare) Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => null }) } })
@@ -200,7 +238,8 @@ export async function verifyOrbit(check: Check): Promise<void> {
 
       const camera = new PerspectiveCamera(LENS, 1, 1, 1000)
       let furthest = 0
-      for (let at = 0; at < 600; at += 7.3) {
+      // Longer than anything takes to go round, at moments that fall differently on each lap.
+      for (let at = 0; at < 1200; at += 3.7) {
         pose(world.stillAt + at)
         for (const aspect of ASPECTS) {
           camera.aspect = aspect
@@ -226,5 +265,8 @@ export async function verifyOrbit(check: Check): Promise<void> {
   verifyEdenTraffic(check, eden)
   verifyStratonCrossings(check, straton)
   verifyTelosBoats(check, telos)
+  verifyClear(check, 'aurelia', aurelia, ['crown', 'liner'], [12.3, 16.8])
+  verifyClear(check, 'nextera', nextera, ['gantry', 'dish', 'array'])
+  verifyClear(check, 'vorgon', vorgon, ['yard'], [12.8, 15.6])
   if (bare) Reflect.deleteProperty(globalThis, 'document')
 }
