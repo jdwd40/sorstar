@@ -73,7 +73,7 @@ Nothing below was tuned. Each is a figure that looks wrong, with what it would t
 | Career to 100,000 cr | Flying min | Legs |
 | --- | ---: | ---: |
 | calm autopilot, no costs | 129 | 111 |
-| calm, comprehensive cover bought once (it lapses on day 31) | 129 | 113 |
+| calm, comprehensive cover kept up | 129 | 113 |
 | manual at 300 m/s, no costs | 103 | 113 |
 | manual, worn out and serviced every leg | 86 | 97 |
 | manual, uninsured, a hard at-fault crash every 20 legs | 101 | 115 |
