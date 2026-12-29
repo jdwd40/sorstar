@@ -89,7 +89,16 @@ function spec(part: PartId, ship: Ship, used: number): { fitted: string; conditi
 }
 
 /** The ship in its bay: turn it, open it up, and see what each part is. */
-export default function HangarBay({ game, preview }: { game: GameState; preview?: { ship: Ship; part: PartId } | null }) {
+export default function HangarBay({
+  game,
+  preview,
+  covered = false,
+}: {
+  game: GameState
+  preview?: { ship: Ship; part: PartId } | null
+  /** Behind another 3D view: the picture gives up the graphics chip, and the rest stays as it was. */
+  covered?: boolean
+}) {
   const { ship, cargo, planetId } = game
   // Under way there is no hangar to stand in, and the flight has the graphics chip.
   const away = game.journey !== null
@@ -167,7 +176,7 @@ export default function HangarBay({ game, preview }: { game: GameState; preview?
         onKeyDown={onKeyDown}
         className="relative h-64 overflow-hidden rounded-xl border border-indigo-400/20 bg-[#070b18] outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 sm:h-80"
       >
-        {flat ? (
+        {flat || covered ? (
           drawing
         ) : (
           <Boundary onFail={() => onFail('broken')}>

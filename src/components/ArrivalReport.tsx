@@ -9,6 +9,8 @@ import { fmt, fmtMoney, fmtUnits } from '../utils/format'
 import { rulesNow } from '../utils/expansion'
 import Modal from './Modal'
 import RecoveryStatement from './RecoveryStatement'
+import { readViewPrefs } from './flight/highway/viewPrefs'
+import ViewPlanetButton from './planet/ViewPlanetButton'
 import PlanetVisual from './ui/PlanetVisual'
 import { planetStyle } from './ui/planetStyle'
 import GameBadge from './ui/GameBadge'
@@ -28,7 +30,14 @@ interface ArrivalReportProps {
   onClose: () => void
   /** Set after a highway flight: closes the report and opens that part of the port. */
   onGo?: (tab: 'market' | 'contracts') => void
+  /** Set where the world has an overview to look at. */
+  onView?: () => void
+  /** Back from that overview, so the world is not revealed again. */
+  seen?: boolean
 }
+
+/** On the report's way into the overview, for coming back to. */
+export const REPORT_VIEW_ID = 'report-view-planet'
 
 /**
  * What the player gets when a jump ends.
@@ -43,7 +52,7 @@ interface ArrivalReportProps {
  * my contracts can I hand over. Everything below the header is shown only when
  * it has something to say.
  */
-export default function ArrivalReport({ game, info, note, onClose, onGo }: ArrivalReportProps) {
+export default function ArrivalReport({ game, info, note, onClose, onGo, onView, seen = false }: ArrivalReportProps) {
   const dest = PLANET_MAP[info.toId ?? game.planetId]
   const goods = useMemo(() => carriedGoods(game), [game])
   const leads = useMemo(
@@ -55,6 +64,9 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
   const deliveries = activeContracts(game).filter((c) => c.destinationPlanetId === dest?.id)
   const rim = planetStyle(dest).rim
   const { fuel } = info
+  // With one more button in it, a long report keeps the ways on in view.
+  const stay = onView ? 'sticky -bottom-6 -mx-6 -mb-6 border-t border-slate-700/60 bg-slate-900 px-6 py-3' : ''
+  const reveal = onView && !seen && !readViewPrefs().calm
 
   return (
     <Modal onClose={onClose} labelledBy="arrival-title">
@@ -67,7 +79,7 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
           }}
           aria-hidden="true"
         />
-        <PlanetVisual planet={dest} size="xl" label={dest?.name} className="relative my-2" />
+        <PlanetVisual planet={dest} size="xl" label={dest?.name} className={`relative ${onView ? '' : 'my-2'} ${reveal ? 'world-reveal' : ''}`} />
         <div className="relative mt-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-indigo-300/90">
           {info.recovery ? 'Towed to' : 'Arrived'}
         </div>
@@ -75,11 +87,12 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
           {dest?.name}
         </h2>
         {dest && (
-          <div className="relative mt-1 flex justify-center">
+          <div className="relative mt-1 flex flex-wrap items-center justify-center gap-x-3">
             <GameBadge tone="info" title={`${dest.type} world`}>
               <IconPlanetType type={dest.type} className="h-3 w-3" />
               {dest.type}
             </GameBadge>
+            {onView && <ViewPlanetButton id={REPORT_VIEW_ID} name={dest.name} onClick={onView} />}
           </div>
         )}
       </div>
@@ -294,7 +307,7 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
       )}
 
       {onGo ? (
-        <div className="flex gap-3">
+        <div className={`flex gap-3 ${stay}`}>
           <button onClick={() => onGo('contracts')} className="btn-ghost min-h-11 flex-1 !px-2">
             {deliveries.length > 0 ? 'Deliver cargo' : 'Contracts'}
           </button>
@@ -303,9 +316,11 @@ export default function ArrivalReport({ game, info, note, onClose, onGo }: Arriv
           </button>
         </div>
       ) : (
-        <button onClick={onClose} className="btn-primary w-full py-2.5">
-          Dock &amp; trade
-        </button>
+        <div className={stay}>
+          <button onClick={onClose} className="btn-primary w-full py-2.5">
+            Dock &amp; trade
+          </button>
+        </div>
       )}
     </Modal>
   )
