@@ -124,14 +124,15 @@ export function bookJourney(
   const departure = rules === 'chill' ? departMetered(state, destId, fuel) : depart(state, destId)
   if ('error' in departure) return { state, error: departure.error }
   const { from, to, days, cost } = departure
-  const edition = rules === 'chill' ? ROAD_EDITION : 1
+  // The save's word for it is the voyage's, which an older build passes on whole.
+  const edition = rules === 'chill' ? cleanEdition(departure.state.voyage?.edition ?? ROAD_EDITION) : 1
   const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules, edition })
   const id = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
   return {
     state: {
       ...departure.state,
       receipts: [],
-      voyage: rules === 'classic' ? null : (departure.state.voyage ?? { tripId: id, rules }),
+      voyage: rules === 'classic' ? null : (departure.state.voyage ?? { tripId: id, rules, edition }),
       journey: {
         id,
         seed: hashString(id),
@@ -170,7 +171,7 @@ function departMetered(state: GameState, destId: string, choice?: FuelChoice): R
   const fuel: VoyageFuel = { need: plan.need, filled: plan.aboard + plan.buy, effort: 0, spare: 0, stops: plan.stops }
   const leave = (s: GameState): GameState =>
     withFuel(
-      { ...s, voyage: { tripId, rules: 'chill' }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
+      { ...s, voyage: { tripId, rules: 'chill', edition: ROAD_EDITION }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
       fuel,
       journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules: 'chill' }),
       0,
@@ -267,7 +268,7 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
   // Fields this build does not know are a later one's, and are handed on.
-  const { tripId, rules, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  const { tripId, rules, edition, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
   const metered = cleanVoyageFuel(fuel)
@@ -276,6 +277,7 @@ export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | nu
     ...later,
     tripId,
     rules,
+    ...(cleanEdition(edition) > 1 ? { edition: cleanEdition(edition) } : {}),
     ...(planned === undefined ? {} : { reserved: planned }),
     ...(metered ? { fuel: metered } : {}),
     ...(crash ? { incident: crash } : {}),
@@ -583,8 +585,10 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     typeof saved.id === 'string' && saved.id
       ? saved.id
       : journeyId(origin, destination, departureDay, Math.max(0, (state.stats.tripsMade || 0) - 1))
-  const rules = cleanVoyage(state.voyage, id)?.rules
-  const edition = rules === 'chill' ? cleanEdition(saved.edition) : 1
+  const voyage = cleanVoyage(state.voyage, id)
+  const rules = voyage?.rules
+  // Read from the voyage, never from the journey itself: an older build puts a journey back without it.
+  const edition = rules === 'chill' ? cleanEdition(voyage?.edition) : 1
   const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination, rules, edition })
   const { flight, roadside } = restoreRoadside(
     route,

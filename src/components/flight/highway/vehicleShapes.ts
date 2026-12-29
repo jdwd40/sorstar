@@ -479,7 +479,209 @@ const slab: Design = (b, size) => {
   return sidePanel(size, 0.42, 0.2, l * 0.18, l * 0.18)
 }
 
+/** Two open decks of small cars between posts. */
+const carTransporter: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  chassis(b, size)
+  const from = cab(b, size, 12, 0.72)
+  const to = l / 2 - 0.6
+  const long = to - from
+  const mid = (from + to) / 2
+  for (const y of [0.18, 0.57]) b.box('stripe', [0, h * y, mid], [w, h * 0.04, long])
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) b.box('hull', [side * w * 0.47, h * 0.18, from + 0.8 + (i * (long - 1.6)) / 3], [w * 0.05, h * 0.62, 1.2])
+    b.box('hull', [side * w * 0.47, h * 0.8, mid], [w * 0.05, h * 0.05, long])
+    // The ramps, stowed up the back.
+    b.box('fixed', [side * w * 0.3, h * 0.18, to - 0.2], [w * 0.1, h * 0.1, 0.8], STEEL)
+  }
+  const bay = long / 3
+  const paints = ['#ef4444', '#facc15', '#22d3ee', '#a855f7', '#f8fafc', '#22c55e']
+  for (let deck = 0; deck < 2; deck++) {
+    for (let i = 0; i < 3; i++) {
+      const z = from + bay * (i + 0.5)
+      const y = h * (deck ? 0.61 : 0.22)
+      const tone = paints[deck * 3 + i]
+      b.box('fixed', [0, y + h * 0.03, z], [w * 0.74, h * 0.13, bay * 0.82], tone)
+      b.cabin('fixed', [0, y + h * 0.16, z + bay * 0.06], [w * 0.62, h * 0.12, bay * 0.46], [0.74, bay * 0.1, bay * 0.08], GLASS)
+      b.box('fixed', [0, y + h * 0.27, z + bay * 0.08], [w * 0.42, h * 0.025, bay * 0.22], tone)
+    }
+  }
+  sill(b, w, h, from, to)
+  // The name goes along the top rail, clear of the cars.
+  return { ...sidePanel(size, 0.46, 0.16, mid, long * 0.6), stern: { y: h * 0.86 + KEEL, height: h * 0.1, width: w * 0.62 } }
+}
+
+/** A short truck under an open bin that flares to the top, heaped. */
+const tipper: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  chassis(b, size)
+  const from = cab(b, size, 13, 0.88)
+  const to = l / 2 - 0.5
+  const long = to - from - 4
+  const mid = (from + to) / 2
+  b.cabin('hull', [0, h * 0.26, mid], [w * 0.64, h * 0.52, long], [1.52, -1.8, -1.8])
+  b.box('stripe', [0, h * 0.77, mid], [w, h * 0.07, long + 3.8])
+  b.box('fixed', [0, h * 0.16, mid], [w * 0.5, h * 0.1, long], STEEL)
+  b.ball('fixed', [0, h * 0.77, mid], h * 0.23, '#8a5a38', long * 0.4)
+  // The ram that tips it, and its mud flaps.
+  b.box('fixed', [0, h * 0.16, from + 0.4], [w * 0.16, h * 0.66, 1], '#cbd5e1')
+  for (const side of [-1, 1]) b.box('fixed', [side * w * 0.4, 0.2, to - 0.6], [w * 0.16, h * 0.2, 0.5], SOOT)
+  sill(b, w, h, from, to)
+  b.near.box('hull', [0, h * 0.5, mid + long / 2 + 1], [w * 0.6, h * 0.04, 0.3], '#777777')
+  return sidePanel(size, 0.55, 0.2, mid, long * 0.7)
+}
+
+/** Two tanks side by side: two circles from behind. */
+const twinTanker: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  chassis(b, size)
+  const from = cab(b, size, 15, 0.82)
+  const to = l / 2 - 0.5
+  const long = to - from
+  const mid = (from + to) / 2
+  const r = w * 0.245
+  for (const side of [-1, 1]) {
+    const x = side * w * 0.25
+    b.tube('hull', [x, h * 0.55, mid], r, long - 1, '#ffffff', h * 0.3)
+    for (const z of [0.18, 0.5, 0.82]) b.tube('stripe', [x, h * 0.55, from + long * z], r + 0.08, 2.4, '#ffffff', h * 0.3 + 0.08)
+    b.tube('fixed', [x, h * 0.55, to - 0.4], r * 0.62, 0.5, '#334155', h * 0.19)
+    b.near.tube('fixed', [x, h * 0.55, to - 0.1], r * 0.4, 0.2, '#cbd5e1', h * 0.12)
+    // A rail along the top of each.
+    b.box('fixed', [side * w * 0.1, h * 0.82, mid], [0.5, h * 0.18, long * 0.8], STEEL)
+  }
+  b.box('fixed', [0, h * 0.16, mid], [w * 0.3, h * 0.3, long - 2], DARK)
+  sill(b, w * 0.98, h, from, to)
+  return { ...sidePanel(size, 0.55, 0.2, mid, long * 0.6), stern: { y: h * 0.2 + KEEL, height: h * 0.12, width: w * 0.5 } }
+}
+
+/** Great open-ended pipes, three with two nested on them, between stakes. */
+const pipeCarrier: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  chassis(b, size)
+  const from = cab(b, size, 16, 0.86)
+  const to = l / 2 - 0.4
+  const long = to - from
+  const mid = (from + to) / 2
+  b.box('hull', [0, h * 0.14, mid], [w, h * 0.08, long])
+  const r = w * 0.155
+  const stack: [number, number][] = [[-2, 0], [0, 0], [2, 0], [-1, 1], [1, 1]]
+  for (const [across, up] of stack) {
+    const x = across * r * 1.02
+    const y = h * 0.22 + r + up * r * 1.74
+    b.tube('fixed', [x, y, mid], r, long - 2, up ? '#9ca3af' : '#b08968')
+    b.tube('fixed', [x, y, to - 0.9], r * 0.68, 0.4, SOOT)
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) b.box('stripe', [side * w * 0.485, h * 0.2, from + 2 + (i * (long - 5)) / 3], [w * 0.04, h * 0.62, 1.4])
+  }
+  sill(b, w, h, from, to)
+  return { ...sidePanel(size, 0.18, 0.12, mid, long * 0.5), stern: { y: h * 0.17 + KEEL, height: h * 0.1, width: w * 0.5 } }
+}
+
+/** A bonnet out in front, a tall sleeper cab and two stacks. */
+const longNose: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  chassis(b, size)
+  const front = -l / 2
+  b.box('hull', [0, h * 0.14, front + 7.5], [w * 0.62, h * 0.34, 13], '#ffffff', 0.9)
+  b.box('stripe', [0, h * 0.48, front + 8], [w * 0.14, h * 0.035, 11])
+  b.box('fixed', [0, h * 0.16, front + 0.9], [w * 0.4, h * 0.3, 0.4], '#cbd5e1')
+  for (const side of [-1, 1]) {
+    b.box('stripe', [side * w * 0.4, h * 0.14, front + 6], [w * 0.19, h * 0.2, 7])
+    b.box('fixed', [side * w * 0.42, h * 0.3, front + 25], [w * 0.07, h * 0.7, 1.4], '#cbd5e1')
+  }
+  b.box('hull', [0, h * 0.14, front + 19], [w * 0.88, h * 0.76, 10])
+  b.box('hull', [0, h * 0.9, front + 20], [w * 0.7, h * 0.08, 7])
+  b.box('fixed', [0, h * 0.58, front + 13.9], [w * 0.76, h * 0.22, 0.4], GLASS)
+  b.box('stripe', [0, h * 0.36, front + 19], [w * 0.9, h * 0.08, 10.2])
+  b.box('fixed', [0, h * 0.14, l / 2 - 5], [w, h * 0.2, 9], STEEL)
+  for (let i = 0; i < 4; i++) b.near.box('fixed', [0, h * (0.2 + i * 0.06), front + 0.6], [w * 0.36, h * 0.018, 0.2], DARK)
+  headlamps(b, size)
+  return sidePanel(size, 0.58, 0.18, front + 19, 8)
+}
+
+/** A soft-sided body under a rounded roof, strapped down. */
+const curtainSider: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  chassis(b, size)
+  const from = cab(b, size, 13, 0.8)
+  const to = l / 2 - 0.5
+  const long = to - from
+  const mid = (from + to) / 2
+  b.box('hull', [0, h * 0.14, mid], [w, h * 0.68, long])
+  b.tube('stripe', [0, h * 0.8, mid], w / 2, long, '#ffffff', h * 0.2)
+  for (let i = 0; i < 6; i++) {
+    const z = from + ((i + 0.5) / 6) * long
+    for (const side of [-1, 1]) b.box('fixed', [side * (w / 2 + 0.01), h * 0.16, z], [0.14, h * 0.62, 0.9], DARK)
+  }
+  b.box('fixed', [0, h * 0.34, to - 0.1], [w * 0.08, h * 0.44, 0.3], DARK)
+  doors(b, size, to, 0.2, 0.78, 2)
+  return sidePanel(size, 0.48, 0.24, mid, long * 0.7)
+}
+
+/** A snub cab and a tall square box, for town. */
+const cityTruck: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  chassis(b, size)
+  const from = cab(b, size, 6.5, 0.7)
+  const to = l / 2 - 0.3
+  const mid = (from + to) / 2
+  b.box('hull', [0, h * 0.2, mid], [w, h * 0.8, to - from])
+  b.box('stripe', [0, h * 0.46, mid], [w + 0.14, h * 0.14, to - from - 0.8])
+  // A roller door.
+  b.box('fixed', [0, h * 0.24, to + 0.05], [w * 0.7, h * 0.66, 0.14], '#94a3b8')
+  for (let i = 1; i < 6; i++) b.near.box('fixed', [0, h * (0.24 + i * 0.11), to + 0.14], [w * 0.7, h * 0.012, 0.08], '#475569')
+  sill(b, w, h, from, to)
+  return sidePanel(size, 0.74, 0.2, mid, (to - from) * 0.8)
+}
+
+/** A bonnet, a small cab and an open bed with a load strapped in it. */
+const pickup: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  b.box('fixed', [0, 0, 0], [w * 0.7, h * 0.18, l - 0.6], SOOT)
+  b.box('hull', [0, h * 0.14, -l * 0.34], [w * 0.92, h * 0.38, l * 0.31], '#ffffff', 0.8)
+  b.cabin('hull', [0, h * 0.14, -l * 0.07], [w * 0.94, h * 0.84, l * 0.25], [0.8, l * 0.07, 0.2])
+  b.box('fixed', [0, h * 0.58, -l * 0.07], [w * 0.84, h * 0.24, l * 0.15], GLASS)
+  b.box('hull', [0, h * 0.14, l * 0.27], [w, h * 0.14, l * 0.45])
+  for (const side of [-1, 1]) b.box('hull', [side * w * 0.47, h * 0.28, l * 0.27], [w * 0.07, h * 0.3, l * 0.45])
+  b.box('stripe', [0, h * 0.28, l * 0.485], [w * 0.9, h * 0.22, l * 0.02])
+  b.box('stripe', [0, h * 0.2, -l * 0.14], [w + 0.1, h * 0.1, l * 0.4])
+  b.box('fixed', [-w * 0.14, h * 0.28, l * 0.22], [w * 0.42, h * 0.38, l * 0.18], '#a16207')
+  b.box('fixed', [w * 0.2, h * 0.28, l * 0.36], [w * 0.28, h * 0.26, l * 0.12], '#0f766e')
+  headlamps(b, size)
+  return { ...sidePanel(size, 0.4, 0.14, -l * 0.07, l * 0.2), stern: { y: h * 0.19 + KEEL, height: h * 0.14, width: w * 0.5 } }
+}
+
+/** One seat under a bubble, on a little egg of a hull with stubby fins. */
+const spaceCar: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  b.tube('hull', [0, h * 0.32, l * 0.08], w * 0.36, l * 0.62, '#ffffff', h * 0.24)
+  b.point('hull', [0, h * 0.32, -l * 0.36], w * 0.36, l * 0.27, '#ffffff', h * 0.24)
+  b.ball('fixed', [0, h * 0.62, -l * 0.04], w * 0.3, '#a5e8ff', l * 0.22)
+  // The pilot's helmet, just showing through the top of the bubble.
+  b.ball('fixed', [0, h * 0.86, l * 0.02], w * 0.11, '#f8fafc')
+  // A headrest fairing running back into a small fin.
+  b.cabin('stripe', [0, h * 0.5, l * 0.25], [w * 0.34, h * 0.24, l * 0.32], [0.5, l * 0.1, l * 0.04])
+  b.box('stripe', [0, h * 0.64, l * 0.38], [w * 0.06, h * 0.22, l * 0.12])
+  for (const side of [-1, 1]) {
+    b.box('stripe', [side * w * 0.42, h * 0.2, l * 0.2], [w * 0.16, h * 0.12, l * 0.34])
+    b.box('fixed', [side * w * 0.3, h * 0.06, l * 0.3], [w * 0.16, h * 0.2, l * 0.2], SOOT)
+  }
+  b.box('fixed', [0, 0, l * 0.08], [w * 0.3, h * 0.12, l * 0.5], SOOT)
+  for (const side of [-1, 1]) b.box('lamp', [side * w * 0.14, h * 0.24, -l * 0.36], [w * 0.14, h * 0.1, 0.5], HEAD)
+  return { ...sidePanel(size, 0.34, 0.14, l * 0.1, l * 0.35), stern: { y: h * 0.2 + KEEL, height: h * 0.12, width: w * 0.36 } }
+}
+
 const DESIGNS: Record<VehicleModelId, Design> = {
+  'car-transporter': carTransporter,
+  tipper,
+  'twin-tanker': twinTanker,
+  'pipe-carrier': pipeCarrier,
+  'long-nose': longNose,
+  'curtain-sider': curtainSider,
+  'city-truck': cityTruck,
+  pickup,
+  'space-car': spaceCar,
   runabout: car(0.7, 0.42, false),
   coupe: car(0.5, 0.36, true),
   shuttle: (b, size) => {
@@ -619,10 +821,11 @@ const DESIGNS: Record<VehicleModelId, Design> = {
   'pilot-boat': car(0.6, 0.5, false),
 }
 
-const LIGHT: ReadonlySet<VehicleModelId> = new Set(['runabout', 'coupe', 'shuttle', 'courier', 'patrol-cruiser', 'van', 'yacht', 'pilot-boat'])
+const LIGHT: ReadonlySet<VehicleModelId> = new Set(['runabout', 'coupe', 'shuttle', 'courier', 'patrol-cruiser', 'van', 'yacht', 'pilot-boat', 'pickup', 'space-car'])
 /** How high the back of it is, as a share of its height, for those that are not built up to the top there. */
 const LOW_BACK: Partial<Record<VehicleModelId, number>> = {
   flatbed: 0.3, 'rescue-tender': 0.8, 'bulk-carrier': 0.76, tanker: 0.2, 'oversize-load': 0.3, 'maintenance-rig': 0.48, 'armoured-transport': 0.8, tug: 0.6,
+  'car-transporter': 0.62, tipper: 0.8, 'twin-tanker': 0.2, 'pipe-carrier': 0.2, 'curtain-sider': 0.84,
 }
 const COACHES: ReadonlySet<VehicleModelId> = new Set(['liner', 'coach', 'commuter-bus'])
 
@@ -638,8 +841,9 @@ export function buildUnit(id: VehicleModelId, trailer: boolean): UnitShape {
     drawbar(b, size, hitch)
     if (cargo === 'ore') loads.ore(b, size, from, to, 2)
     else if (cargo === 'gas') loads.tank(b, size, from, to, 1)
+    else if (cargo === 'produce') loads.box(b, size, from, to)
     else loads.containers(b, size, from, to, 3)
-    panel = sidePanel(size, cargo === 'gas' ? 0.58 : 0.46, 0.26, 0, size.length * 0.7)
+    panel = sidePanel(size, cargo === 'gas' ? 0.58 : cargo === 'produce' ? 0.62 : 0.46, 0.26, 0, size.length * 0.7)
   } else {
     panel = DESIGNS[id](b, size)
   }
