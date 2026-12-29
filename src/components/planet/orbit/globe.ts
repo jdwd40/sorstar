@@ -1,6 +1,5 @@
 import {
   AdditiveBlending,
-  BackSide,
   Color,
   MeshStandardMaterial,
   ShaderMaterial,
@@ -31,9 +30,12 @@ export function nightLit(kit: Kit, look: MeshStandardMaterialParameters): MeshSt
   return material
 }
 
-/** The thin bright edge of a world with air. It hugs the lit side and fades round the back. */
+/**
+ * The air of a world: a thin bright edge outside its limb and a haze that
+ * thickens towards it. It is brightest on the lit side and fades round the back.
+ */
 export function airRim(kit: Kit, radius: number, color: string, sun: readonly [number, number, number], strength = 1): Mesh {
-  const depth = 1.06
+  const top = radius * 1.06
   const air = kit.own(
     new ShaderMaterial({
       uniforms: {
@@ -44,7 +46,7 @@ export function airRim(kit: Kit, radius: number, color: string, sun: readonly [n
       vertexShader: /* glsl */ `
         varying vec3 place;
         void main() {
-          place = (modelMatrix * vec4(position, 0.0)).xyz;
+          place = (modelMatrix * vec4(position, 1.0)).xyz;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       // How close the line of sight comes to the middle says how much air it goes through.
@@ -52,21 +54,25 @@ export function airRim(kit: Kit, radius: number, color: string, sun: readonly [n
         uniform vec3 tone, sun;
         uniform float strength;
         varying vec3 place;
+        const float R = ${radius.toFixed(3)};
         void main() {
           vec3 along = normalize(place - cameraPosition);
-          vec3 closest = cameraPosition - along * dot(cameraPosition, along);
-          float high = clamp((length(closest) / ${radius.toFixed(3)} - 1.0) / ${(depth - 1).toFixed(3)}, 0.0, 1.0);
-          float day = smoothstep(-0.35, 0.5, dot(normalize(closest), sun));
-          gl_FragColor = vec4(tone * strength * day * pow(1.0 - high, 3.0), 1.0);
+          float middle = -dot(cameraPosition, along);
+          vec3 closest = cameraPosition + along * middle;
+          float near = length(closest);
+          // Over the ground, the light is that of the spot seen through the haze.
+          vec3 spot = near < R ? cameraPosition + along * (middle - sqrt(R * R - near * near)) : closest;
+          float thick = near < R ? 0.015 + 0.985 * pow(near / R, 16.0) : pow(1.0 - clamp((near - R) / ${(top - radius).toFixed(3)}, 0.0, 1.0), 3.0);
+          float day = smoothstep(-0.3, 0.5, dot(normalize(spot), sun));
+          gl_FragColor = vec4(tone * strength * day * thick, 1.0);
           #include <colorspace_fragment>
         }`,
-      side: BackSide,
       blending: AdditiveBlending,
       transparent: true,
       depthWrite: false,
     }),
   )
-  return new Mesh(kit.own(new SphereGeometry(radius * depth, 64, 48)), air)
+  return new Mesh(kit.own(new SphereGeometry(top, 64, 48)), air)
 }
 
 /**
