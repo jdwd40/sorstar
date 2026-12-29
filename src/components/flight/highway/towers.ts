@@ -30,7 +30,7 @@ import { worldLook } from './worlds'
  * with distance from it, and now and then a small group on the open road.
  *
  * Where they stand is worked out once, from the route alone. What is near the
- * ship is drawn in five calls: one for each shape there is, and one each for the
+ * ship is drawn in five calls at most: one for each shape there is, and one each for the
  * plainer rounds and domes that do further off.
  */
 
@@ -70,6 +70,8 @@ const FINE = 1500
 /** Rounds and domes have fewer sides from here on, where nobody can count them. */
 const PLAIN = 1000
 const THIN_PLAIN = 500
+/** Unless there are no more of them than this, which is not worth a draw call to save. */
+const FEW = 24
 /** What is drawn is chosen again each time the ship has gone this far. */
 const STEP = 200
 
@@ -386,12 +388,14 @@ export class Towers {
     this.origin.set(x, y, z)
     const from = distance - (turned ? BEHIND : STEP)
     const to = distance + (thin ? THIN_REACH : REACH) + STEP
+    const shown = this.laid.filter(({ block }) => block.distance >= from && block.distance <= to && (!thin || block.keep))
+    const plainFrom = thin ? THIN_PLAIN : PLAIN
+    const far = (block: Block) => Math.abs(block.distance - distance) > plainFrom
+    const many = shown.reduce((sum, { block, pieces }) => sum + (far(block) ? pieces.round.length + pieces.dome.length : 0), 0) > FEW
     const count: Record<Form, number> = { box: 0, round: 0, dome: 0, 'plain round': 0, 'plain dome': 0 }
-    for (const { block, at, pieces } of this.laid) {
-      if (block.distance < from || block.distance > to || (thin && !block.keep)) continue
-      const away = Math.abs(block.distance - distance)
-      const near = !thin && away < FINE
-      const plain = away > (thin ? THIN_PLAIN : PLAIN)
+    for (const { block, at, pieces } of shown) {
+      const near = !thin && Math.abs(block.distance - distance) < FINE
+      const plain = many && far(block)
       for (const shape of SHAPES) {
         const form = plain ? PLAINER[shape] : shape
         const mesh = this.meshes[form]
