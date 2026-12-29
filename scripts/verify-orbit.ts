@@ -260,7 +260,10 @@ export async function verifyOrbit(check: Check): Promise<void> {
   ]
   for (const [id, load] of Object.entries(ORBIT_WORLDS)) {
     check(id in PLANET_MAP, `orbit: ${id} is a planet in the game`)
-    if (load) worlds.push([id, (await load()).default])
+    if (!load) continue
+    const world = (await load()).default
+    check(world.describe.startsWith(`${PLANET_MAP[id]?.name} from orbit: `), `orbit: the picture of ${id} is described by the world's name`)
+    worlds.push([id, world])
   }
 
   for (const [planet, world] of worlds) {
