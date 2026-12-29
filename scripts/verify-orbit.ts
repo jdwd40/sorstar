@@ -3,13 +3,17 @@
  * stands still for a still picture, fits its frame, frees what it makes and is
  * the same on every visit. Run as part of `npm run verify`.
  */
-import { Box3, BufferGeometry, Material, Mesh, PerspectiveCamera, Sphere, Texture, Vector3, type Object3D } from 'three'
+import { Box3, BufferGeometry, InstancedMesh, Material, Matrix4, Mesh, PerspectiveCamera, Sphere, Texture, Vector3, type Object3D } from 'three'
 import { Kit, sequence } from '../src/components/flight/highway/kit'
 import { LENS, aimCamera } from '../src/components/planet/orbit/orbitScene'
 import type { OrbitContext, OrbitWorld } from '../src/components/planet/orbit/world'
 import { ORBIT_WORLDS } from '../src/components/planet/orbit/worlds'
 import aurelia from '../src/components/planet/orbit/worlds/aurelia'
+import drax from '../src/components/planet/orbit/worlds/drax'
 import eden from '../src/components/planet/orbit/worlds/eden'
+import korbant from '../src/components/planet/orbit/worlds/korbant'
+import straton from '../src/components/planet/orbit/worlds/straton'
+import telos from '../src/components/planet/orbit/worlds/telos'
 import nextera from '../src/components/planet/orbit/worlds/nextera'
 import rock from '../src/components/planet/orbit/worlds/test/rock'
 import sphere from '../src/components/planet/orbit/worlds/test/sphere'
@@ -36,6 +40,16 @@ function places(group: Object3D): string {
   return all.join('\n')
 }
 
+/** Where a part stands, or each of its copies if it has any. */
+function standings(part: Mesh): Matrix4[] {
+  if (!(part instanceof InstancedMesh)) return [part.matrixWorld]
+  return Array.from({ length: part.count }, (_, i) => {
+    const place = new Matrix4()
+    part.getMatrixAt(i, place)
+    return place.premultiply(part.matrixWorld)
+  })
+}
+
 /** The furthest any corner, but those of craft passing by, reaches towards the edge of the picture, where 1 is the edge. */
 function reach(group: Object3D, camera: PerspectiveCamera): number {
   camera.updateMatrixWorld()
@@ -46,9 +60,11 @@ function reach(group: Object3D, camera: PerspectiveCamera): number {
     if (!(part instanceof Mesh)) return
     for (let up: Object3D | null = part; up; up = up.parent) if (!up.visible || up.name === 'passing') return
     const corners = (part.geometry as BufferGeometry).getAttribute('position')
-    for (let i = 0; i < corners.count; i += 3) {
-      at.fromBufferAttribute(corners, i).applyMatrix4(part.matrixWorld).project(camera)
-      far = Math.max(far, Math.abs(at.x), Math.abs(at.y))
+    for (const place of standings(part)) {
+      for (let i = 0; i < corners.count; i += 3) {
+        at.fromBufferAttribute(corners, i).applyMatrix4(place).project(camera)
+        far = Math.max(far, Math.abs(at.x), Math.abs(at.y))
+      }
     }
   })
   return far
@@ -61,9 +77,11 @@ function* cornersOf(part: Object3D, space?: Object3D): Generator<Vector3> {
   part.traverse((piece) => void (piece instanceof Mesh && !(piece.material as Material).transparent && pieces.push(piece)))
   for (const piece of pieces) {
     const corners = (piece.geometry as BufferGeometry).getAttribute('position')
-    for (let i = 0; i < corners.count; i += 2) {
-      at.fromBufferAttribute(corners, i).applyMatrix4(piece.matrixWorld)
-      yield space ? space.worldToLocal(at) : at
+    for (const place of standings(piece)) {
+      for (let i = 0; i < corners.count; i += 2) {
+        at.fromBufferAttribute(corners, i).applyMatrix4(place)
+        yield space ? space.worldToLocal(at) : at
+      }
     }
   }
 }
@@ -99,6 +117,63 @@ function verifyEdenTraffic(check: Check, world: OrbitWorld): void {
   kit.dispose()
 }
 
+/** Straton's towers stop short of the crossings over them, and crossings meet only at a tower. */
+function verifyStratonCrossings(check: Check, world: OrbitWorld): void {
+  const { kit, group, pose } = raise(world, 'straton', 'full')
+  pose(0)
+  group.updateMatrixWorld(true)
+  const towers = group.getObjectByName('towers')!
+  const { roads } = towers.userData as {
+    roads: { start: Vector3; on: Vector3; square: Vector3; long: number; out: number }[]
+  }
+  let hit = 0
+  const way = new Vector3()
+  for (const corner of cornersOf(towers, towers)) {
+    way.copy(corner).normalize()
+    for (const { start, on, square, long, out } of roads) {
+      const along = Math.atan2(way.dot(on), way.dot(start))
+      // A great tower stands at each end, and a deck is 0.18 to a side.
+      if (along > 0.06 && along < long - 0.06 && Math.abs(corner.dot(square)) < 0.25 && corner.length() > out - 0.06) hit++
+    }
+  }
+  let near = Infinity
+  for (const [i, a] of roads.entries()) {
+    for (const b of roads.slice(i + 1)) {
+      for (let s = 0.08; s < a.long - 0.08; s += 0.01) {
+        way.copy(a.start).multiplyScalar(Math.cos(s)).addScaledVector(a.on, Math.sin(s))
+        const along = Math.atan2(way.dot(b.on), way.dot(b.start))
+        if (along > 0.08 && along < b.long - 0.08 && Math.abs(way.dot(b.square)) < 0.03) near = Math.min(near, Math.abs(a.out - b.out))
+      }
+    }
+  }
+  check(roads.length > 8 && hit === 0, `orbit: no tower on Straton reaches into any of its ${roads.length} crossings`)
+  check(near > 0.15, 'orbit: no two crossings on Straton run into each other away from a tower')
+  kit.dispose()
+}
+
+/** Telos's boats go between the pens and never into one, and neither touches the sea below. */
+function verifyTelosBoats(check: Check, world: OrbitWorld): void {
+  const { kit, group, pose } = raise(world, 'telos', 'full')
+  const [pens, boats]: Object3D[][] = [[], []]
+  group.traverse((part) => void (part.name === 'pen' ? pens.push(part) : part.name === 'boat' && boats.push(part)))
+  let [apart, low] = [Infinity, Infinity]
+  const middle = new Vector3()
+  for (let at = 0; at < 300; at += 0.5) {
+    pose(at)
+    group.updateMatrixWorld(true)
+    for (const boat of boats) {
+      for (const corner of cornersOf(boat)) {
+        low = Math.min(low, corner.length())
+        for (const pen of pens) apart = Math.min(apart, corner.distanceTo(pen.getWorldPosition(middle)) - 1.95 * pen.scale.x)
+      }
+    }
+  }
+  for (const pen of pens) for (const corner of cornersOf(pen)) low = Math.min(low, corner.length())
+  check(pens.length > 0 && boats.length > 0 && apart > 0, `orbit: no boat on Telos goes into a pen (${apart.toFixed(2)} between them at the nearest)`)
+  check(low > 10.6, `orbit: the pens and boats of Telos stay clear of its air (${low.toFixed(2)}, the air ends at 10.6)`)
+  kit.dispose()
+}
+
 /** What goes round a world, by name, for an hour and a half: clear of the air, the rings, each other and the player. */
 function verifyClear(check: Check, planet: string, world: OrbitWorld, names: string[], ring?: [inner: number, outer: number]): void {
   const { kit, group, pose } = raise(world, planet, 'low')
@@ -131,6 +206,27 @@ function verifyClear(check: Check, planet: string, world: OrbitWorld, names: str
   check(afloat.length >= names.length && inAir === 0 && inRing === 0, `orbit: nothing round ${planet} goes into its air or its rings (${afloat.length} things)`)
   check(touching === 0, `orbit: nothing round ${planet} runs into anything else`)
   check(close > 20, `orbit: nothing round ${planet} comes close to the player (${close.toFixed(0)} at the nearest)`)
+  kit.dispose()
+}
+
+/** Korbant's trains pass under the arch and the loading arms, all the way round, touching nothing. */
+function verifyKorbantLine(check: Check, world: OrbitWorld): void {
+  const { kit, group, pose } = raise(world, 'korbant', 'full')
+  pose(world.stillAt)
+  group.updateMatrixWorld(true)
+  const line = group.getObjectByName('line')!
+  // The line runs round its own x axis, so height is the distance from that axis.
+  let [half, top, low] = [0, 0, Infinity]
+  const over: Vector3[] = []
+  for (const part of line.children) {
+    for (const corner of cornersOf(part, line)) {
+      const up = Math.hypot(corner.y, corner.z)
+      if (part.name === 'train') [half, top] = [Math.max(half, Math.abs(corner.x)), Math.max(top, up)]
+      else if (part.name) over.push(corner.clone())
+    }
+  }
+  for (const { x, y, z } of over) if (Math.abs(x) < half + 0.05) low = Math.min(low, Math.hypot(y, z))
+  check(half > 0 && over.length > 0 && low > top + 0.05, `orbit: Korbant's trains clear the arch and the arms (${(low - top).toFixed(2)} to spare)`)
   kit.dispose()
 }
 
@@ -190,8 +286,12 @@ export async function verifyOrbit(check: Check): Promise<void> {
     }
   }
   verifyEdenTraffic(check, eden)
+  verifyStratonCrossings(check, straton)
+  verifyTelosBoats(check, telos)
   verifyClear(check, 'aurelia', aurelia, ['crown', 'liner'], [12.3, 16.8])
   verifyClear(check, 'nextera', nextera, ['gantry', 'dish', 'array'])
+  verifyClear(check, 'drax', drax, ['berth', 'beacon'])
+  verifyKorbantLine(check, korbant)
   verifyClear(check, 'vorgon', vorgon, ['yard'], [12.8, 15.6])
   if (bare) Reflect.deleteProperty(globalThis, 'document')
 }
