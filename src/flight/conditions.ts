@@ -130,8 +130,8 @@ export interface RoadEvent {
   /** Flight time at which it is cleared away by itself; null for congestion, which shuts nothing. Never before a ship on the timetable has passed it. */
   clearsAtMs: number | null
   /**
-   * True from the works edition on: it is not cleared away in sight of the ship. Whatever the clock
-   * says, it stays until the ship is `HELD_PAST` beyond its end. See `eventsNow`.
+   * True from the works edition on: it is not cleared away beside a ship that is a little late. Past
+   * its time it stays for up to `HELD_MS` more, until the ship is `HELD_PAST` beyond its end. See `eventsNow`.
    */
   holds?: true
   /** What it usually costs a ship on the timetable, in seconds. */
@@ -563,15 +563,23 @@ export const sceneSpans = (scenes: readonly RoadsideScene[]): [number, number][]
 
 /** How far past its end the ship has to be before an event that `holds` is cleared away: out of sight behind. */
 const HELD_PAST = 1200
+/**
+ * And the longest it is held past its time. Not for ever: a pilot who stops behind it and does
+ * nothing has to see it cleared and the lane opened, and waits this much longer for it. With the 45 s
+ * or 90 s an event already stays after the timetable has passed it, this covers a ship 75 s late at a
+ * breakdown and 120 s late at works; the latest an autopilot ran over a whole trip in 144 flights was 93 s.
+ */
+const HELD_MS = 30_000
 
 /**
  * The events still in place once a flight has run for `elapsedMs`. With the ship at `ship` metres, one
- * that `holds` also stays until the ship is well past it, so that nothing is taken off the road beside
- * a ship that is running late. Both only ever go one way, so an event never comes back.
+ * that `holds` also stays for up to `HELD_MS` longer, until the ship is well past it, so that nothing is
+ * taken off the road beside a ship that is running late. Time and distance only ever go one way, so an
+ * event never comes back.
  */
 export function eventsNow(events: readonly RoadEvent[], elapsedMs: number, ship?: number): RoadEvent[] {
   return events.filter(
-    (event) => event.clearsAtMs === null || elapsedMs < event.clearsAtMs || (event.holds === true && ship !== undefined && ship < event.end + HELD_PAST),
+    (event) => event.clearsAtMs === null || elapsedMs < event.clearsAtMs || (event.holds === true && ship !== undefined && ship < event.end + HELD_PAST && elapsedMs < event.clearsAtMs + HELD_MS),
   )
 }
 

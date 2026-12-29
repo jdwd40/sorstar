@@ -169,9 +169,9 @@ export function verifyRoadside(check: Check): void {
       const late = now.event.clearsAtMs! + 1
       const stays = (at: number) => eventsNow(now.events, late, at).includes(now.event)
       check(
-        stays(now.event.start - 500) && stays(now.event.end + 1000) && !stays(now.event.end + 1300) && !eventsNow(now.events, late).includes(now.event) &&
+        stays(now.event.start - 500) && stays(now.event.end + 1000) && !stays(now.event.end + 1300) && !eventsNow(now.events, late).includes(now.event) && !eventsNow(now.events, late + 30_000, now.event.start - 500).includes(now.event) &&
           eventsNow(now.events, late - 2, now.event.end + 5000).includes(now.event) && !eventsNow(old.events, old.event.clearsAtMs! + 1, old.event.start).includes(old.event),
-        'roadside: an event past its time stays in place until the ship is 1,200 m beyond it, so nothing is taken off the road beside a late ship; on an older journey it still clears by the clock',
+        'roadside: an event past its time stays in place for up to 30 s more, until the ship is 1,200 m beyond it, so nothing is taken off the road beside a late ship, and a pilot stopped behind it still sees it cleared; on an older journey it clears by the clock alone',
       )
     }
     // A journey booked between two updates is on an edition of its own, and keeps the works of the one before.
