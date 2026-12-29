@@ -89,7 +89,7 @@ const streets = (thick: number, sides: boolean) => /* glsl */ `
     float ring = line.x * (mod(c.street.x, 5.0) < 1.0 ? 1.0 : 0.0);
     float spoke = line.y * (mod(c.street.y, 4.0) < 1.0 ? 1.0 : 0.0);
     vec3 out_ = scatter(vec3(floor(c.street.y / 4.0 + 0.5), 5.0, 2.0)).x < 0.45 ? vec3(1.0, 0.26, 0.6) : vec3(0.75, 0.8, 1.0);
-    vec3 light = max(vec3(1.0, 0.56, 0.2) * ring, out_ * spoke) * (0.9 + 3.0 * heart);
+    vec3 light = max(vec3(1.0, 0.56, 0.2) * ring, out_ * spoke) * (${sides ? '0.9' : '0.45'} + 3.2 * heart);
     ${sides ? 'light += vec3(0.4, 0.48, 1.0) * max(line.x, line.y) * (0.08 + 0.4 * heart);' : ''}
     // Windows, speckled within each block.
     vec3 tone = roll.z > 0.8 ? vec3(1.0, 0.6, 0.3) : mix(vec3(0.22, 0.3, 1.0), vec3(0.75, 0.82, 1.0), roll.y * roll.y);
@@ -151,7 +151,7 @@ const straton: OrbitWorld = {
           map: paint({ width: 1024, glsl: ROOFS, uniforms, color: true }),
           emissive: '#ffffff',
           emissiveIntensity: 1.5,
-          emissiveMap: paint({ width: 1024, glsl: fine ? streets(0.0065, true) : streets(0.013, false), uniforms, color: true }),
+          emissiveMap: paint({ width: 1024, glsl: fine ? streets(0.0065, true) : streets(0.01, false), uniforms, color: true }),
         }),
       ),
     )
