@@ -48,7 +48,7 @@ const ACROSS = 0.78
 const ironreach: OrbitWorld = {
   describe:
     'A dark, cratered rock with stepped mine cuts and amber work lights, inside a ring of ore docks and gantries. A tug tows an ore barge slowly round it.',
-  framing: { fit: [18.6, 9.4], yaw: 0.55, pitch: 0.3 },
+  framing: { fit: [18, 9.5], yaw: 0.55, pitch: 0.2 },
   sun: [0.85, 0.42, 0.55],
   stillAt: 38,
   build({ kit, style, detail, random, paint }) {
@@ -326,6 +326,8 @@ const ironreach: OrbitWorld = {
     // --- The tug and its barge ----------------------------------------------------
     // Built facing +x, then carried round the lane.
     const tow = new Group()
+    // Craft passing by may leave the picture; the checks know them by this name.
+    tow.name = 'passing'
     const bargeParts = new Group()
     kit.add(bargeParts, kit.box, rust, [-1.0, 0, 0], [1.9, 0.36, 0.62])
     kit.add(bargeParts, kit.box, iron, [-1.0, -0.2, 0], [2.0, 0.08, 0.7])
