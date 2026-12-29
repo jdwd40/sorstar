@@ -222,6 +222,8 @@ export const WORKS_EDITION = 3
 export const SHORT_EDITION = 4
 /** A short road has less open road than this, in metres: the two shortest lengths of road there are, 5.5 km and 12.7 km of it. */
 const SHORT_ROAD = 20_000
+/** Of the journeys on a short road that draw an event, how many in a hundred get it. */
+const SHORT_SHARE = 50
 /** The least an event is shortened to, in metres: still a coned-off stretch with something standing in it. */
 const SHORTEST_EVENT: Record<RoadEventKind, number> = { roadworks: 400, breakdown: 200, incident: 300, closure: 400, congestion: 2000 }
 
@@ -386,6 +388,8 @@ export function routeConditions(route: FlightRoute, seed: number, options: Condi
       const drawn = roll(seed, 'shut:count') * 100
       let count = 0
       for (let most = SHUT_COUNT_ODDS[0]; count < MOST_SHUT_EVENTS && drawn >= most; most += SHUT_COUNT_ODDS[count]) count++
+      // A short trip is over in a minute or two: it meets one half as often as a long one, about one trip in three.
+      if (editionOf(route) >= SHORT_EDITION && span < SHORT_ROAD && roll(seed, 'shut:short') * 100 >= SHORT_SHARE) count = 0
       for (let i = 0; i < count; i++) {
         const pick = roll(seed, `shut:kind:${i}`) * 100
         let upTo = 0
@@ -484,12 +488,15 @@ const FAR_SCENE_BEFORE_PORT = 300
 /** And how far past an exit they have to start: beyond the station and its berth, which are 2,600 m before to here. */
 const FAR_SCENE_EXIT_AFTER = 1000
 
+/** A stretch a scene keeps off, and whether only the ship's own side of the road is taken there. */
+type KeepOff = [from: number, to: number, own?: boolean]
+
 /** Whether a scene of this kind fits beside the road from `start`, and on which side. */
 function sceneFits(
   route: FlightRoute,
   kind: SceneKind,
   start: number,
-  keepOff: readonly (readonly [number, number])[],
+  keepOff: readonly KeepOff[],
 ): boolean {
   const open = route.profile[2]
   const end = start + SCENE_LENGTH[kind]
@@ -508,15 +515,16 @@ function sceneFits(
   // The way back out of an exit is on the ship's own side: works across the median need only be past the berth.
   const after = across ? FAR_SCENE_EXIT_AFTER : SCENE_EXIT_AFTER
   if (route.exits.some((exit) => end > exit.distance - SCENE_EXIT_BEFORE && start < exit.distance + after)) return false
-  return !keepOff.some(([from, to]) => end > from && start < to)
+  // A patrol's lay-by and a camera are on the ship's own side: works across the median on a short road need not mind them.
+  return !keepOff.some(([from, to, own]) => !(own && across) && end > from && start < to)
 }
 
 /** Everything a scene has to keep away from on this journey: what shuts lanes, patrols and cameras. */
-function sceneKeepOff(route: FlightRoute, seed: number, events: readonly RoadEvent[]): [number, number][] {
+function sceneKeepOff(route: FlightRoute, seed: number, events: readonly RoadEvent[]): KeepOff[] {
   return [
-    ...events.map((event): [number, number] => [event.warnAt - 400, event.end + 600]),
-    ...placePatrols(route, seed).map((patrol): [number, number] => [patrol.distance - 700, patrol.distance + 700]),
-    ...placeCameras(route, seed).map((camera): [number, number] => [camera.distance - 400, camera.distance + 400]),
+    ...events.map((event): KeepOff => [event.warnAt - 400, event.end + 600]),
+    ...placePatrols(route, seed).map((patrol): KeepOff => [patrol.distance - 700, patrol.distance + 700, true]),
+    ...placeCameras(route, seed).map((camera): KeepOff => [camera.distance - 400, camera.distance + 400, true]),
   ]
 }
 

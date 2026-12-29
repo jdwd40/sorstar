@@ -204,7 +204,7 @@ export function verifyRoadside(check: Check): void {
         (seed) => JSON.stringify(routeConditions(road('telos', 'straton', SHORT_EDITION - 1), seed).events) === JSON.stringify(routeConditions(road('telos', 'straton', SHORT_EDITION), seed).events),
       )
       check(
-        before.trips === 0 && first.trips > 80 && first.trips < 160 && safe && long,
+        before.trips === 0 && first.trips >= 50 && first.trips <= 80 && safe && long,
         `roadside: Eden Prime to Ironreach Colony meets a lane shut on ${first.trips} of 200 trips (it was ${before.trips}), each with its full 1,500 m of warning, clear of the exit, the tunnel and the ports and leaving a lane open; a long road's events are what they were`,
       )
       let least = Infinity
@@ -288,8 +288,8 @@ export function verifyRoadside(check: Check): void {
         const across = s.side === 'far' && open.endDistance - open.startDistance < 20_000
         if (route.exits.some((e) => s.end > e.distance - 2500 && s.start < e.distance + (across ? 1000 : 2300))) why.push('exit')
         if (evs.some((e) => s.end > e.warnAt && s.start < e.end + 300)) why.push('event')
-        if (patrols.some((p) => Math.abs(p.distance - (s.start + s.end) / 2) < 500)) why.push('patrol')
-        if (cameras.some((c) => c.distance > s.start - 200 && c.distance < s.end + 200)) why.push('camera')
+        if (!across && patrols.some((p) => Math.abs(p.distance - (s.start + s.end) / 2) < 500)) why.push('patrol')
+        if (!across && cameras.some((c) => c.distance > s.start - 200 && c.distance < s.end + 200)) why.push('camera')
         if (scs.some((o) => o !== s && o.end > s.start - 1000 && o.start < s.end + 1000)) why.push('another scene')
         if (why.length) bad.push(`${route.id} ${seed} ${s.id}: ${[...new Set(why)].join(', ')}`)
       }
