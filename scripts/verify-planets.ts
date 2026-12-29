@@ -63,6 +63,17 @@ export function verifyPlanets(check: (ok: boolean, label: string) => void): void
   check(due({ ...bought, contracts: [contract] })[0]?.ready === true, 'planets: a loaded delivery is ready')
   check(planetOverview(owing).deliveries.length === 0, 'planets: a delivery shows only at its destination')
 
+  const load = (quantity: number, destinationPlanetId: string) =>
+    planetOverview({ ...hauled, contracts: [{ ...contract, quantity, destinationPlanetId }] })
+  const line = (f: ReturnType<typeof load>) => f.listings.find((l) => l.commodityId === 'food')!
+  for (const port of ['ironreach', 'telos']) {
+    const f = load(6, port)
+    check(line(f).promised === 6 && f.spareValue === 0 && f.holdValue > 0, `planets: a load promised to ${port} is not spare`)
+  }
+  const part = load(4, 'telos')
+  check(line(part).promised === 4 && part.spareValue === sellCommodity(hauled, 'food', 2).state.credits - hauled.credits, 'planets: the rest of a part-promised load is valued as a sale of the rest')
+  check(load(20, 'telos').listings.find((l) => l.commodityId === 'food')!.promised === 6, 'planets: no more is promised than is aboard')
+
   const state = { ...bought, activeEvents: [event], contracts: [contract] }
   const before = JSON.stringify(state)
   const first = JSON.stringify(planetOverview(state))
