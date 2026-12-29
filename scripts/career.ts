@@ -11,6 +11,7 @@ import { crossGate, quoteGate } from '../src/services/gateService'
 import { createNewGame, netWorth } from '../src/services/gameService'
 import { buyCommodity, sellCommodity } from '../src/services/marketService'
 import { cargoStep, costToStep, engineStep, holdCapacity, withStep } from '../src/services/shipService'
+import { billBeforeLeaving } from '../src/services/insuranceService'
 import { arrive } from '../src/services/travelService'
 import type { CommodityId, GameState } from '../src/types/game'
 
@@ -25,7 +26,9 @@ type Flight = { state: GameState; seconds: number } | null
  * A highway leg. `pace` above 1 is a pilot who overtakes all the way: fuel goes
  * by its square and the time by the pace itself. Traffic and patrols are left out.
  */
-export function highway(state: GameState, to: string, pace = 1): (Flight & { fuel: number }) | null {
+export function highway(docked: GameState, to: string, pace = 1): (Flight & { fuel: number }) | null {
+  // As the game does on leaving port: a premium still owed is taken first, or the cover lapses.
+  const state = billBeforeLeaving(docked)
   const plan = tripPlan(state, to, 'enough')
   if (plan.refusal) return null
   const distance = distanceBetween(PLANET_MAP[state.planetId], PLANET_MAP[to])

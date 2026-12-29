@@ -549,7 +549,8 @@ export function sellCommodity(
   if (remaining === 0) delete nextCostBasis[commodityId]
 
   return {
-    state: {
+    // A premium that fell due while this money was cargo is taken now that it is money (#145).
+    state: billPremiums({
       ...state,
       credits: state.credits + proceeds,
       cargo: { ...state.cargo, [commodityId]: remaining },
@@ -560,7 +561,7 @@ export function sellCommodity(
         tradingProfit: state.stats.tradingProfit + profit,
         goodsSold: state.stats.goodsSold + qty,
       },
-    },
+    }),
   }
 }
 

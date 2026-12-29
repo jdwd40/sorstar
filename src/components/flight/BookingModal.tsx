@@ -8,6 +8,7 @@ import { tripPlan, type FuelChoice } from '../../services/fuelService'
 import { PLANNED_STOP_MS } from '../../services/pumpService'
 import { tripFuel } from '../../services/travelService'
 import { quoteGate } from '../../services/gateService'
+import { billBeforeLeaving, policyInForce, premiumOwed } from '../../services/insuranceService'
 import GateCompare, { type Way } from '../gate/GateCompare'
 import { rulesNow } from '../../utils/expansion'
 import { fmt, fmtClock, fmtMoney } from '../../utils/format'
@@ -45,7 +46,11 @@ function roadAhead(game: GameState, destId: string) {
  * days, fuel, and what the arrival day does to each delivery promised. Closing
  * it costs nothing.
  */
-export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }: BookingModalProps) {
+export default function BookingModal({ game: shown, dest, onCancel, onLaunch, onGate }: BookingModalProps) {
+  // A premium still owed is taken as the ship leaves, before the fuel: every figure here is what is left after it.
+  const game = useMemo(() => billBeforeLeaving(shown), [shown])
+  const owed = premiumOwed(shown)
+  const lapses = owed !== null && policyInForce(game) === null
   const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id, rules: rulesNow })
   const trip = tripFuel(game, dest.id)
   // On the new rules the player says how much to take. Until they do, the plan does.
@@ -112,6 +117,14 @@ export default function BookingModal({ game, dest, onCancel, onLaunch, onGate }:
           hint={<Hint>you have {fmtMoney(game.credits)}</Hint>}
         />
       </div>
+
+      {owed && (
+        <p className={`num mb-4 text-sm ${lapses ? 'text-rose-300' : 'text-slate-200'}`}>
+          {lapses
+            ? `Your insurance premium of ${fmtMoney(owed.premium)} is due and cannot be paid. If you leave now, the cover lapses.`
+            : `Your insurance premium of ${fmtMoney(owed.premium)} is taken as you leave.`}
+        </p>
+      )}
 
       {!byGate && conditions && <RoadConditionsLine conditions={conditions} />}
 

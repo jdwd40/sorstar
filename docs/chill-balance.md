@@ -25,11 +25,22 @@ Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything her
 - **Kept as they are:** upgrade step prices, the 1,200 cr start, the 100,000 cr target.
 - **To decide later:** the starting cash buys about nine steps before any trade. Nextera to Ironreach with electronics (481 cr a minute) is still far above everything else, as it was before. A full single-good load often loses on order impact from about step 25, so the top hold steps are poor value unless goods are mixed.
 
+## Changed on 29 December (#145)
+
+The operator approved three changes found by these runs. Each has its figures before and after.
+
+### 1. A premium that falls due in flight is taken in port, not on the way
+
+- **Before.** A premium fell due on a game day, and game days pass in flight, when the money is cargo. The trader who buys Beacon once and loads all it can lost the cover in 5 of 5 starts: at the first renewal in 3, the second in 1 and the third in 1 (days 31, 66, 101, 46 and 51 for starts on days 1, 6, 11, 16 and 21). The first read "145 cr was due and could not be paid". At the next dock the trader was worth 4,950 to 19,341 cr. It was covered at the first crash in 5 of 5 starts, at the second in 1 and at the third in none. A pilot who held back three premiums kept Aegis in 5 of 5 starts and Beacon in 4 of 5.
+- **The rule now.** Nothing is asked for while days pass in flight. On docking the premium is taken if free money covers it and still leaves the fare out of port. If not, the pilot is told once, the cover holds in port, and the premium is taken out of the next sale or delivery that covers it. Still unpaid when the ship leaves, by road or by gate, the policy lapses and says so. Every period that fell due is asked for, so waiting in port earns no free cover, and cancelling with a premium owed pays it first. Nothing is borrowed.
+- **After.** The same trader kept the cover in 5 of 5 starts and was covered at all three crashes in 5 of 5. The pilot who holds premiums back kept Beacon in 5 of 5 as well. No cover ended in any career.
+- **What it costs.** The second crash now takes a median 927 cr of net worth from the trader with all cash in the hold, against 2,376 cr before; the third 2,882 against 4,119. The career's minutes to 100,000 cr moved from 74 (60 to 122) to 98 (74 to 122): inside the 20 minutes these tables can be read to, and this career now pays its premiums all the way.
+
 ## Found, and not changed
 
 Nothing below was tuned. Each is a figure that looks wrong, with what it would take to put right.
 
-1. **Cover lapses at a renewal for a trader whose cash is in the hold.** A premium falls due on a game day, and game days pass in flight, when the money is cargo. The trader who buys cover once and loads all it can lost it in 5 of 5 starts: at the first renewal in 3, the second in 1 and the third in 1 (days 31, 66, 101, 46 and 51 for starts on days 1, 6, 11, 16 and 21). The first read "145 cr was due and could not be paid". At the next dock the trader was worth 4,950 to 19,341 cr. It was covered at the first crash in 5 of 5 starts, at the second in 1 and at the third in none. A pilot who holds back three premiums kept Aegis in 5 of 5 starts and Beacon in 4 of 5. The rule is as written and the player is told. A fix would be to take a premium that falls due in flight at the next dock after the load is sold, or to give a few days' grace.
+1. **Cover lapsed at a renewal for a trader whose cash was in the hold. Changed in #145, see "Changed on 29 December".**
 2. **Engine steps do not pay for themselves on fuel.** Steps 0 to 10 cost 600 cr and save 6 cr on the three-minute round trip: 100 trips, five hours of flying. Steps 40 to 50 cost 17,000 cr and save 2 cr a trip. On the 20-minute round trip the first ten steps take 29 trips. What an engine buys is speed by hand (300 to 360 m/s top speed) and pull under load, which these tables do not price. The whole engine ladder is 31,200 cr of the 73,400 cr of steps. Options: cheaper engine steps, dearer fuel, or a faster autopilot cruise with a better engine.
 3. **The first hold purchase is 132 cr, not about 100.** Steps 1 and 6 add no bay, so the yard sells each with the next. One bay for 132 cr takes 8.8 round trips to earn back; the next costs 71 cr and takes 2.6.
 4. **Company work costs game days and no flying time.** That is how it is built. It means a debt changes nothing a player can feel in minutes: 18 deliveries to clear 3,790 cr are 18 presses.
@@ -96,13 +107,13 @@ Net worth in cr, median of 5 starting days (hold step / engine step from day 1)
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | calm automatic | 9267 (24/13) | 23981 (34/24) | 40962 (41/31) | 90602 (50/41) | 140092 (50/50) | 96 min (83..129) |
 | frequent manual, 300 m/s | 8071 (26/16) | 29034 (37/27) | 55210 (47/37) | 125448 (50/50) | 167055 (50/50) | 81 min (66..103) |
-| manual, crashes, Beacon bought once, all cash in the hold | 7729 (25/15) | 28643 (41/31) | 67311 (50/47) | 117847 (50/50) | 166136 (50/50) | 74 min (60..122) |
+| manual, crashes, Beacon bought once, all cash in the hold | 7729 (25/15) | 30386 (41/31) | 55904 (50/48) | 86652 (50/50) | 132950 (50/50) | 98 min (74..122) |
 | manual, crashes, Beacon, premium kept in hand | 7625 (23/13) | 19304 (34/24) | 52185 (48/38) | 86802 (50/50) | 134371 (50/50) | 96 min (80..119) |
 | manual, crashes, Aegis, premium kept in hand | 7520 (24/14) | 27041 (38/28) | 58508 (50/41) | 114340 (50/50) | 156705 (50/50) | 83 min (77..92) |
 | manual, crashes, no cover, trades on while owing | 6868 (26/15) | 17817 (35/25) | 37068 (43/33) | 76482 (50/46) | 123246 (50/50) | 103 min (69..119) |
 | manual, crashes, no cover, company work until clear | 8106 (26/16) | 25992 (39/29) | 55583 (49/39) | 92466 (50/50) | 161037 (50/50) | 98 min (93..100) |
 
-- **Every career keeps growing well past 20 minutes**, and the median of each reaches 100,000 cr in 74 to 103 flying minutes.
+- **Every career keeps growing well past 20 minutes**, and the median of each reaches 100,000 cr in 81 to 103 flying minutes.
 - **Do not rank the careers by their minutes.** The ranges overlap, and a tow or a company delivery passes game days in which the markets recover, so a career with crashes can come out ahead. Read what a crash costs from the next table.
 
 ### What each crash did, median of the starting days
@@ -110,11 +121,11 @@ Net worth in cr, median of 5 starting days (hold step / engine step from day 1)
 | Career | Crash | Bill cr | of it cargo | Cover in force | Cover paid | Pilot paid | Owed | Net worth lost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | manual, crashes, Beacon bought once, all cash in the hold | 1 | 996 | 20 | 5 of 5 | 916 | 80 | 0 | 63 |
-| manual, crashes, Beacon bought once, all cash in the hold | 2 | 2340 | 129 | 1 of 5 | 0 | 218 | 972 | 2376 |
-| manual, crashes, Beacon bought once, all cash in the hold | 3 | 4264 | 163 | 0 of 5 | 0 | 4151 | 0 | 4119 |
+| manual, crashes, Beacon bought once, all cash in the hold | 2 | 1996 | 96 | 5 of 5 | 1103 | 505 | 320 | 927 |
+| manual, crashes, Beacon bought once, all cash in the hold | 3 | 4177 | 136 | 5 of 5 | 1143 | 1598 | 0 | 2882 |
 | manual, crashes, Beacon, premium kept in hand | 1 | 982 | 32 | 5 of 5 | 902 | 80 | 0 | 59 |
 | manual, crashes, Beacon, premium kept in hand | 2 | 1564 | 75 | 5 of 5 | 1082 | 476 | 0 | 529 |
-| manual, crashes, Beacon, premium kept in hand | 3 | 3803 | 136 | 4 of 5 | 1123 | 1598 | 0 | 2857 |
+| manual, crashes, Beacon, premium kept in hand | 3 | 3803 | 136 | 5 of 5 | 1143 | 1598 | 0 | 2857 |
 | manual, crashes, Aegis, premium kept in hand | 1 | 955 | 24 | 5 of 5 | 925 | 30 | 0 | 14 |
 | manual, crashes, Aegis, premium kept in hand | 2 | 2491 | 667 | 5 of 5 | 2461 | 30 | 0 | 142 |
 | manual, crashes, Aegis, premium kept in hand | 3 | 4255 | 111 | 5 of 5 | 2668 | 1594 | 0 | 1618 |
@@ -128,13 +139,9 @@ Net worth in cr, median of 5 starting days (hold step / engine step from day 1)
 
 - **Without cover the first crash is the one that hurts:** about 1,000 cr against a pilot worth 2,400 cr. Later bills are bigger, because repairs grow with what has been spent on the ship, and matter less.
 - **Aegis takes nearly all of it** until the bill passes its limits at the third crash. Beacon's 500 cr hull limit leaves 480 to 1,600 cr to the pilot from the second crash on.
-- **Cover is only cover while the premium can be paid.** See "Found, and not changed".
+- **Cover is only cover while the premium can be paid.** Since #145 a premium that falls due in flight waits for the ship to dock and sell: see "Changed on 29 December".
 
-Cover that ended:
-
-- manual, crashes, Beacon bought once, all cash in the hold: in 5 of 5 starts. First: day 31: Beacon Mutual cover lapsed: 145 cr was due and could not be paid.
-  - by start: day 31, worth 4950 cr at the next dock; day 66, worth 9631 cr; day 101, worth 19341 cr; day 46, worth 8581 cr; day 51, worth 9782 cr
-- manual, crashes, Beacon, premium kept in hand: in 1 of 5 starts. First: day 151: Beacon Mutual cover lapsed: 157 cr was due and could not be paid.
+Cover that ended: none, in any career or start. Before #145 the trader with all cash in the hold lost it in 5 of 5 starts and the pilot who kept premiums in hand in 1 of 5.
 
 The uninsured pilot who works for the company, from day 1:
 
