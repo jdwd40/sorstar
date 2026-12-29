@@ -1,0 +1,211 @@
+import {
+  AmbientLight,
+  BufferGeometry,
+  Color,
+  DirectionalLight,
+  Float32BufferAttribute,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Mesh,
+  NoColorSpace,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Points,
+  PointsMaterial,
+  RepeatWrapping,
+  SRGBColorSpace,
+  Scene,
+  ShaderMaterial,
+  Vector3,
+  WebGLRenderTarget,
+  WebGLRenderer,
+  type Texture,
+} from 'three'
+import { Kit, sequence } from '../../flight/highway/kit'
+import type { PlanetStyle } from '../../ui/planetStyle'
+import { NOISE } from './noise'
+import type { OrbitContext, OrbitModel, OrbitWorld, PaintedMap } from './world'
+
+const LENS = 30
+/** As far over the poles as the player can look. */
+const TILT = 1.3
+
+/**
+ * One world, its sun and its stars. It is told where to look and what time it
+ * is; it draws only when asked, and never changes the game.
+ */
+export class OrbitScene {
+  private readonly renderer: WebGLRenderer
+  private readonly scene = new Scene()
+  private readonly camera = new PerspectiveCamera(LENS, 1, 1, 1000)
+  private readonly kit = new Kit()
+  private readonly sun = new DirectionalLight('#fff7ea', 3)
+  private readonly world: OrbitWorld
+  private readonly model: OrbitModel
+  private readonly look: { yaw: number; pitch: number }
+  private readonly goal: { yaw: number; pitch: number }
+  private readonly low: boolean
+  private sharpness = 1
+
+  constructor(canvas: HTMLCanvasElement, world: OrbitWorld, style: PlanetStyle, detail: OrbitContext['detail']) {
+    // First, so a device without WebGL throws before anything needs freeing.
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' })
+    const { renderer, scene, kit, sun } = this
+    // A world that cannot be drawn is not shown as a black ball.
+    renderer.debug.onShaderError = (gl, program) => {
+      throw new Error(`Orbit shader: ${gl.getProgramInfoLog(program)}`)
+    }
+    this.world = world
+    this.low = detail === 'low'
+    this.look = { yaw: world.framing.yaw, pitch: world.framing.pitch }
+    this.goal = { ...this.look }
+    try {
+      scene.background = new Color('#050814')
+      // The sun is the first light in the scene: `nightLit` depends on it.
+      sun.position.set(...world.sun).normalize().multiplyScalar(100)
+      scene.add(sun, new AmbientLight('#9db4e0', 0.14), stars(kit))
+      if (!this.low) {
+        const reach = Math.hypot(...world.framing.fit)
+        renderer.shadowMap.enabled = true
+        sun.castShadow = true
+        sun.shadow.mapSize.set(2048, 2048)
+        sun.shadow.bias = -0.0005
+        sun.shadow.normalBias = 0.05
+        Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 100 - reach * 1.5, far: 100 + reach * 1.5 })
+      }
+      this.model = world.build({ kit, style, detail, random: sequence(29), paint: (map) => this.paint(map) })
+      scene.add(this.model.group)
+      this.model.pose(world.stillAt)
+    } catch (err) {
+      this.dispose()
+      throw err
+    }
+  }
+
+  private paint({ width, glsl, uniforms, color }: PaintedMap): Texture {
+    const { renderer, kit } = this
+    const across = Math.min(this.low ? width / 2 : width, renderer.capabilities.maxTextureSize)
+    const target = kit.own(
+      new WebGLRenderTarget(across, across / 2, {
+        depthBuffer: false,
+        generateMipmaps: true,
+        magFilter: LinearFilter,
+        minFilter: LinearMipmapLinearFilter,
+        wrapS: RepeatWrapping,
+        anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
+        colorSpace: color ? SRGBColorSpace : NoColorSpace,
+      }),
+    )
+    const brush = new ShaderMaterial({
+      uniforms: uniforms ?? {},
+      depthTest: false,
+      vertexShader: 'varying vec2 spot; void main() { spot = uv; gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }',
+      // The point on the ball that three.js's SphereGeometry gives this uv.
+      fragmentShader: `precision highp float; precision highp int; varying vec2 spot;
+        ${NOISE}
+        ${glsl}
+        void main() {
+          float round = spot.x * 6.283185307, down = (1.0 - spot.y) * 3.141592654;
+          gl_FragColor = paint(vec3(-cos(round) * sin(down), cos(down), sin(round) * sin(down)));
+        }`,
+    })
+    const sheet = new Mesh(kit.sheet, brush)
+    sheet.frustumCulled = false
+    try {
+      renderer.setRenderTarget(target)
+      renderer.render(sheet, new OrthographicCamera())
+    } finally {
+      renderer.setRenderTarget(null)
+      brush.dispose()
+    }
+    return target.texture
+  }
+
+  /** Radians round and up. The view glides there: see `glide`. */
+  turn(yaw: number, pitch: number): void {
+    this.goal.yaw += yaw
+    this.goal.pitch = Math.min(TILT, Math.max(-TILT, this.goal.pitch + pitch))
+  }
+
+  /** Back to where the view started, the short way round. */
+  reset(): void {
+    const { yaw, pitch } = this.world.framing
+    const lap = Math.PI * 2
+    this.goal.yaw = yaw + Math.round((this.look.yaw - yaw) / lap) * lap
+    this.goal.pitch = pitch
+  }
+
+  /** Moves the view on by some seconds, and is true while it has further to go. */
+  glide(seconds: number): boolean {
+    const { look, goal } = this
+    const left = Math.hypot(goal.yaw - look.yaw, goal.pitch - look.pitch)
+    const share = left < 0.001 ? 1 : 1 - Math.exp(-seconds * 12)
+    look.yaw += (goal.yaw - look.yaw) * share
+    look.pitch += (goal.pitch - look.pitch) * share
+    return share < 1
+  }
+
+  pose(at: number): void {
+    this.model.pose(at)
+  }
+
+  /** For a device that cannot keep up: a coarser picture without shadows. */
+  soften(): void {
+    this.sharpness = 2 / 3
+    this.sun.castShadow = false
+  }
+
+  resize(width: number, height: number): void {
+    if (width < 1 || height < 1) return
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.low ? 1.5 : 2) * this.sharpness)
+    this.renderer.setSize(width, height, false)
+    this.camera.aspect = width / height
+    this.camera.updateProjectionMatrix()
+  }
+
+  private aim(): void {
+    const { camera, look } = this
+    const [wide, high] = this.world.framing.fit
+    const half = Math.tan((LENS * Math.PI) / 360)
+    const back = Math.max(wide / (half * camera.aspect), high / half)
+    camera.position.set(Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), Math.cos(look.yaw) * Math.cos(look.pitch)).multiplyScalar(back)
+    camera.lookAt(0, 0, 0)
+  }
+
+  async prepare(): Promise<void> {
+    this.aim()
+    await this.renderer.compileAsync(this.scene, this.camera)
+  }
+
+  draw(): void {
+    this.aim()
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  dispose(): void {
+    this.kit.dispose()
+    this.sun.dispose()
+    this.scene.clear()
+    this.renderer.dispose()
+    this.renderer.forceContextLoss()
+  }
+}
+
+function stars(kit: Kit): Points {
+  const random = sequence(83)
+  const places: number[] = []
+  const tones: number[] = []
+  const at = new Vector3()
+  for (let i = 0; i < 900; i++) {
+    const up = random() * 2 - 1
+    const round = random() * Math.PI * 2
+    at.set(Math.cos(round) * Math.sqrt(1 - up * up), up, Math.sin(round) * Math.sqrt(1 - up * up)).multiplyScalar(500)
+    places.push(...at.toArray())
+    const bright = 0.15 + 0.6 * random() ** 3
+    tones.push(bright, bright, bright * (0.9 + 0.3 * random()))
+  }
+  const sky = kit.own(new BufferGeometry())
+  sky.setAttribute('position', new Float32BufferAttribute(places, 3))
+  sky.setAttribute('color', new Float32BufferAttribute(tones, 3))
+  return new Points(sky, kit.own(new PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false })))
+}
