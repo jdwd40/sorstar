@@ -41,6 +41,8 @@ import { IconCargo, IconShip, IconTravel } from './ui/Icons'
 
 interface ShipPanelProps {
   game: GameState
+  /** Another screen with a 3D view is over this one. */
+  covered?: boolean
   /** `toStep` buys the small step shown; without it, a whole tier. */
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
   resetGame: () => void
@@ -199,7 +201,7 @@ function UpgradeCard({
   )
 }
 
-export default function ShipPanel({ game, travelUpgrade, resetGame, outfit, tradeShip }: ShipPanelProps) {
+export default function ShipPanel({ game, covered, travelUpgrade, resetGame, outfit, tradeShip }: ShipPanelProps) {
   const [hull, setHull] = useState<HullId | null>(null)
   const trade = useMemo(() => hull && hull !== (game.ship.hull ?? 'starhopper') ? shipOffer(game, hull) : null, [game, hull])
   const [preview, setPreview] = useState<OutfitOffer | null>(null)
@@ -248,7 +250,7 @@ export default function ShipPanel({ game, travelUpgrade, resetGame, outfit, trad
           </div>
         </div>
 
-        <HangarBay game={game} preview={shownPart} />
+        <HangarBay game={game} preview={shownPart} covered={covered} />
 
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <StatTile
