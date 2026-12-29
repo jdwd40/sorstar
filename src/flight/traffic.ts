@@ -62,6 +62,7 @@ import {
   editionOf,
   standardMsAtDistance,
   standardSpeedAtMs,
+  cruiseOf,
   type FlightRoute,
   type RouteStage,
   type StageKind,
@@ -401,6 +402,13 @@ const SHIP_REACTION = 0.5
 /** It starts a pass when it would catch the ship ahead within this many seconds. */
 const PASS_SECONDS = 6
 const PASS_MARGIN = 8
+/**
+ * On a keep-left road the autopilot leaves the left lane only for something this much slower than
+ * its own cruise, in m/s. The slowest hauler is 35 below the standard ship, so that ship passes
+ * nothing, as before; a better engine passes bulk haulers from 245 m/s, freighters from 258 and
+ * liners from 270 (engine steps 3, 10 and 20).
+ */
+export const KEEP_LEFT_PASS_MARGIN = 40
 /** No pass is started, and any pass is ended, this close to the approach. */
 const EXIT_PREP = 1500
 /** How far behind the timetable earns the full legal cruise speed. */
@@ -554,7 +562,7 @@ function layRails(
   const half = (m.openStart + m.openEnd) / 2
   // A ship laid `behind` metres back of another is met this much sooner by a ship on the timetable.
   const sooner = (kind: VehicleKind, behind: number): number =>
-    (behind * CRUISE_SPEED) / (CRUISE_SPEED - roadSpeed(kind, road))
+    (behind * cruiseOf(route)) / (cruiseOf(route) - roadSpeed(kind, road))
   // Nothing may trail back into a quiet stage: a group whose tail would be met there starts further on.
   const clearOfQuiet = (at: number, kind: VehicleKind, behind: number): number => {
     const back = at - sooner(kind, behind)
@@ -1629,7 +1637,12 @@ export function autopilot(
   const steady = road.rules !== 'v7'
   const cruiseSpeed =
     !steady && readout.delayMs > 200 ? Math.min(CRUISE_LIMIT, CRUISE_SPEED * (1 + readout.delayMs / CATCH_UP_MS)) : undefined
-  const free = cruiseSpeed ?? CRUISE_SPEED
+  const free = cruiseSpeed ?? cruiseOf(route)
+  // A ship whose engine cruises faster than the standard one passes what would hold it well below
+  // that speed (#145), and comes back to the left as the rules of the road ask. The standard ship
+  // cruises less than `KEEP_LEFT_PASS_MARGIN` above everything here, so for it nothing changes.
+  const quick = steady && free > CRUISE_SPEED
+  const passMargin = quick ? KEEP_LEFT_PASS_MARGIN : PASS_MARGIN
 
   // The nearest vehicle ahead in a lane, and how much clear road there is to it.
   const ahead = (inLane: number): { gap: number; speed: number } | null => {
@@ -1642,7 +1655,7 @@ export function autopilot(
   }
   const slowAhead = (inLane: number): boolean => {
     const lead = ahead(inLane)
-    return !!lead && lead.speed < free - PASS_MARGIN && lead.gap < Math.max(300, (free - lead.speed) * PASS_SECONDS)
+    return !!lead && lead.speed <= free - passMargin && lead.gap < Math.max(300, (free - lead.speed) * PASS_SECONDS)
   }
 
   // Where the road wants the ship: the slip at a port, the cruising lane between.
@@ -1660,7 +1673,7 @@ export function autopilot(
       : steadyLane(road, Math.max(cruiseLane(readout.distance), cruiseLane(lookTo)), readout.distance, lookTo)
   // The fastest lane that stays open for the length of a pass.
   const fastest = fastLaneBetween(road, readout.distance, Math.min(route.length, readout.distance + NARROWING_LOOK))
-  const passing = !steady && phase === 'cruise' && toApproach > EXIT_PREP
+  const passing = (!steady || quick) && phase === 'cruise' && toApproach > EXIT_PREP
   const base =
     phase === 'departure' || phase === 'approach' || phase === 'docking' ? slip : toApproach < 400 ? slow : cruising
   let want = lane
