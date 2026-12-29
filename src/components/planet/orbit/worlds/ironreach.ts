@@ -1,12 +1,12 @@
-import { Color, Group, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type BufferGeometry } from 'three'
+import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Points, PointsMaterial, TorusGeometry, Vector3 } from 'three'
 import { nightLit, unevenBall } from '../globe'
 import { noise3 } from '../noise'
 import type { OrbitWorld } from '../world'
 
-/** Radius of the loading ring. The rock reaches 11 at its longest, so the ring clears it all the way round. */
-const RING = 15
+/** Radius of the loading ring. The rock reaches about 11 at its longest, so the ring clears it all the way round. */
+const RING = 14
 /** The barge's lane, outside the tip of every gantry jib. */
-const LANE = 18.4
+const LANE = 17.3
 /** Seconds for the barge to go once round. */
 const LAP = 260
 /** Seconds between shift changes, and when in each the three flashes come. */
@@ -48,7 +48,7 @@ const ACROSS = 0.78
 const ironreach: OrbitWorld = {
   describe:
     'A dark, cratered rock with stepped mine cuts and amber work lights, inside a ring of ore docks and gantries. A tug tows an ore barge slowly round it.',
-  framing: { fit: [20, 11.5], yaw: 0.55, pitch: 0.3 },
+  framing: { fit: [18.6, 9.4], yaw: 0.55, pitch: 0.3 },
   sun: [0.85, 0.42, 0.55],
   stillAt: 38,
   build({ kit, style, detail, random, paint }) {
@@ -87,7 +87,7 @@ const ironreach: OrbitWorld = {
       return 1 - Math.hypot(long / (r * LONG), across / (r * ACROSS))
     }
     const towns: Spot[] = cuts.flatMap(([x, y, z, r], i) =>
-      Array.from({ length: i === 0 ? 3 : 2 }, () => {
+      Array.from({ length: i === 0 ? 5 : 4 }, () => {
         const [a, b, c] = anywhere()
         return [...unit(x + a * r * 1.9, y + b * r * 1.9, z + c * r * 1.9), 0.06 + random() * 0.05] as const
       }),
@@ -100,7 +100,7 @@ const ironreach: OrbitWorld = {
     }
     // A service road is the short way over the rock between two places.
     const roads: [readonly number[], readonly number[]][] = [
-      ...towns.map((town, i) => [town, cuts[Math.min(cuts.length - 1, i < 3 ? 0 : 1 + Math.floor((i - 3) / 2))]] as [Spot, Spot]),
+      ...towns.map((town, i) => [town, cuts[Math.min(cuts.length - 1, i < 5 ? 0 : 1 + Math.floor((i - 5) / 4))]] as [Spot, Spot]),
       ...footings.map((round) => {
         const foot = onRing(round)
         const nearest = [...cuts].sort((a, b) => angle(a, ...foot) - angle(b, ...foot))[0]
@@ -149,13 +149,13 @@ const ironreach: OrbitWorld = {
         return into;
       }`
     const surface = paint({
-      width: 2048,
+      width: 1024,
       color: true,
       glsl: /* glsl */ `
         ${places}
         vec4 paint(vec3 p) {
-          vec3 rock = mix(${tone(style.shade)}, ${tone(style.core)}, 0.55 + 0.45 * fbm(p * 3.0, 5));
-          rock *= 0.82 + 0.3 * fbm(p * 14.0 + 3.0, 4);
+          vec3 rock = mix(${tone(style.shade)}, ${tone('#a08a6c')}, clamp(0.5 + 0.9 * fbm(p * 3.0, 5), 0.0, 1.0));
+          rock *= 1.25 * (0.8 + 0.45 * fbm(p * 14.0 + 3.0, 4));
           // Old cracks in the rock, darker.
           rock *= 0.78 + 0.22 * smoothstep(0.0, 0.07, cells(p * 9.0).x);
           for (int i = 0; i < ${craters.length}; i++) {
@@ -166,12 +166,12 @@ const ironreach: OrbitWorld = {
           }
           // Seams of ore, bright where the rock is bare.
           float seam = smoothstep(0.76, 0.82, ridges(p * 3.0 + 5.0, 4)) * smoothstep(0.0, 0.3, noise(p * 1.7 + 9.0));
-          rock = mix(rock, ${tone('#9a5a2a')}, 0.5 * seam);
+          rock = mix(rock, ${tone('#b5652a')}, 0.55 * seam);
           float into = cut(p);
           if (into > 0.0) {
             float bench = fract(into * ${glsl(BENCHES)});
             // Each bench is swept ground, its wall in shadow and its lip pale with dust. The seam shows in the walls.
-            vec3 cutRock = mix(${tone('#85725a')}, ${tone('#a8662e')}, 0.75 * smoothstep(0.55, 0.85, ridges(p * 7.0, 3)));
+            vec3 cutRock = mix(${tone('#b9a17c')}, ${tone('#c2742f')}, 0.75 * smoothstep(0.55, 0.85, ridges(p * 7.0, 3)));
             cutRock *= 0.8 + 0.25 * fbm(p * 40.0, 3);
             // The wall of each bench is at its low edge: dark. Its lip is pale with dust.
             cutRock *= 0.5 + 0.5 * smoothstep(0.0, 0.3, bench);
@@ -182,7 +182,7 @@ const ironreach: OrbitWorld = {
         }`,
     })
     const relief = paint({
-      width: 2048,
+      width: 1024,
       glsl: /* glsl */ `
         vec4 paint(vec3 p) {
           float high = 0.5 + 0.3 * fbm(p * 22.0, 5) + 0.12 * smoothstep(0.0, 0.05, cells(p * 9.0).x);
@@ -194,7 +194,7 @@ const ironreach: OrbitWorld = {
     })
     // Work lights: lamps on the mine benches, a few windows in each settlement, and the roads between.
     const lights = paint({
-      width: 2048,
+      width: 1024,
       glsl: /* glsl */ `
         ${places}
         vec4 paint(vec3 p) {
@@ -215,12 +215,15 @@ const ironreach: OrbitWorld = {
             // Lamp posts along the road, not a painted line.
             lit += along * smoothstep(0.006, 0.002, off) * (0.12 + 0.8 * smoothstep(0.25, 0.5, noise(p * 30.0)));
           }
+          // Prospectors' camps, a lamp or two each, anywhere on the rock.
+          vec2 camp = cells(p * 34.0);
+          lit += step(0.94, camp.y) * smoothstep(0.42, 0.6, camp.x) * 0.7;
           return vec4(vec3(min(lit, 1.0)), 1.0);
         }`,
     })
     const body = new Mesh(
       shape,
-      nightLit(kit, { map: surface, bumpMap: relief, bumpScale: full ? 7 : 4, emissive: style.detail, emissiveMap: lights, emissiveIntensity: 1.6 }),
+      nightLit(kit, { map: surface, bumpMap: relief, bumpScale: full ? 7 : 4, emissive: style.detail, emissiveMap: lights, emissiveIntensity: 2.4 }),
     )
     body.castShadow = body.receiveShadow = true
 
@@ -256,12 +259,19 @@ const ironreach: OrbitWorld = {
 
     // Lamps are in groups, so that the light can travel round the docks.
     const amber = new Color(style.rim)
-    const lampGroups = Array.from({ length: LAMP_GROUPS }, () => ({ material: kit.own(new MeshBasicMaterial({ color: amber })), parts: new Group() }))
-    const beacon = { material: kit.own(new MeshBasicMaterial({ color: amber })), parts: new Group() }
+    const glowing = (size: number) => ({
+      material: kit.own(new MeshBasicMaterial({ color: amber })),
+      parts: new Group(),
+      // A soft glow round each lamp, so that the docks read as lit from far off and on a phone.
+      glow: kit.own(new PointsMaterial({ map: kit.glow, color: amber, size, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false })),
+      at: [] as number[],
+    })
+    const lampGroups = Array.from({ length: LAMP_GROUPS }, () => glowing(1.15))
+    const beacon = glowing(1.9)
     let lampCount = 0
     const lamp = (round: number, out: number, up: number, size = 0.15): void => {
-      const { material, parts } = lampGroups[lampCount++ % LAMP_GROUPS]
-      part(parts, material, round, out, up, [size, size, size])
+      const group = lampGroups[lampCount++ % LAMP_GROUPS]
+      group.at.push(...part(group.parts, group.material, round, out, up, [size, size, size]).position.toArray())
     }
 
     // Four ore docks: a deck, hoppers heaped with ore, and gantries with their jibs out over the barge lane.
@@ -289,7 +299,7 @@ const ironreach: OrbitWorld = {
         const heap = part(fixed, plate, round, RING - 0.9, 0.3, [0.3, 0.22, 0.3], kit.rock)
         heap.rotation.y = random() * 3
         // The oldest gantry, on the first dock, gives the shift signal. Every other one carries loading lights.
-        if (d === 0 && g === 0) part(beacon.parts, beacon.material, round, RING + 0.45, tall + 0.2, [0.3, 0.3, 0.3])
+        if (d === 0 && g === 0) beacon.at.push(...part(beacon.parts, beacon.material, round, RING + 0.45, tall + 0.2, [0.3, 0.3, 0.3]).position.toArray())
         else lamp(round, RING + 0.45, tall + 0.12)
         lamp(round, RING + 2.15, tall - 0.12)
       }
@@ -302,7 +312,12 @@ const ironreach: OrbitWorld = {
     ring.traverse((piece) => void (piece.castShadow = piece.receiveShadow = true))
     const ringPlane = new Group()
     ringPlane.rotation.z = tilt
-    ringPlane.add(ring, ...lampGroups.map((group) => kit.bake(group.parts)), kit.bake(beacon.parts))
+    ringPlane.add(ring)
+    for (const group of [...lampGroups, beacon]) {
+      const glows = kit.own(new BufferGeometry())
+      glows.setAttribute('position', new Float32BufferAttribute(group.at, 3))
+      ringPlane.add(kit.bake(group.parts), new Points(glows, group.glow))
+    }
 
     // --- The tug and its barge ----------------------------------------------------
     // Built facing +x, then carried round the lane.
@@ -339,15 +354,17 @@ const ironreach: OrbitWorld = {
         // The ring is bolted to the rock: the two turn as one.
         group.rotation.y = at * 0.018
         // The loading lights travel slowly round the docks; no lamp ever goes dark.
-        lampGroups.forEach(({ material }, k) => {
+        lampGroups.forEach(({ material, glow }, k) => {
           const turn = at / (CHASE_S * LAMP_GROUPS) - k / LAMP_GROUPS
           const near = Math.cos((turn - Math.floor(turn)) * Math.PI * 2)
           material.color.copy(dim.copy(amber).multiplyScalar(0.42 + 0.58 * Math.max(0, near) ** 2))
+          glow.color.copy(dim)
         })
         // Shift change: three slow amber flashes from the oldest gantry.
         const within = ((at % SHIFT) + SHIFT) % SHIFT
         const flash = Math.max(...FLASHES.map((start) => Math.sin(Math.PI * Math.min(1, Math.max(0, (within - start) / FLASH_S))) ** 2))
         beacon.material.color.copy(dim.copy(amber).multiplyScalar(0.3 + 1.1 * flash))
+        beacon.glow.color.copy(dim)
         // The tug goes the other way round from the turning of the rock, so it is seen to cross.
         const round = 2.2 - (at / LAP) * Math.PI * 2
         place.set(Math.cos(round) * LANE, 0.55, Math.sin(round) * LANE)
