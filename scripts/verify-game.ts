@@ -56,6 +56,7 @@ import { verifyTrafficDrawing } from './verify-traffic-drawing'
 import { verifyYards } from './verify-yards'
 import { verifyRecoveryScene } from './verify-recovery-scene'
 import { verifyJourney } from './verify-journey'
+import { verifyRoundTrip } from './verify-round-trip'
 import { verifySaves } from './verify-saves'
 import { verifyMass } from './verify-mass'
 import { verifyMetered } from './verify-metered'
@@ -2164,6 +2165,7 @@ verifyRecoveryScene(check)
 
 // The same flight as part of the save: reloads, tabs, settlement, old saves.
 await verifyJourney(check)
+await verifyRoundTrip(check)
 
 // Careers from the build before, the ledger and the steps (save version 8).
 await verifySaves(check)
