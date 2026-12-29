@@ -134,6 +134,8 @@ export class RoadSections {
     private readonly path: RoadPath,
     private readonly scatterAt: { from: Scatter; to: Scatter },
     private readonly tones: { from: string; to: string },
+    /** Whether something else stands there: how far along, how far across, and how much room is wanted. */
+    private readonly taken: (distance: number, lateral: number, size: number) => boolean = () => false,
   ) {
     this.seed = hashString(`scatter:${route.id}`)
     const { shape } = path
@@ -588,6 +590,7 @@ export class RoadSections {
       }
       const at = put(along, lateral, -120 + random() * 220)
       const bulk = 7 + random() * 20
+      if (this.taken(along, lateral, bulk + 12)) continue
       if (kind === 'rock') {
         turn.setFromEuler(new Euler(random() * 6, random() * 6, 0))
         size.set(bulk, bulk * (0.6 + random() * 0.4), bulk * (0.7 + random() * 0.6))

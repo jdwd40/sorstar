@@ -5,7 +5,7 @@
  * part of `npm run verify`.
  */
 import { Box3, Color, Group, InstancedMesh, Matrix4, Mesh, Object3D, Triangle, Vector3 } from 'three'
-import { NIGHT, moodOf } from '../src/components/flight/highway/horizon'
+import { Horizon, NIGHT, lightOf } from '../src/components/flight/highway/horizon'
 import { Kit } from '../src/components/flight/highway/kit'
 import { buildPort } from '../src/components/flight/highway/ports'
 import { arrowsOn } from '../src/components/flight/highway/roadMarks'
@@ -15,8 +15,9 @@ import { hazardBoards } from '../src/components/flight/highway/roadHazards'
 import { roadWorks, routeBoards, routeBoardSpots } from '../src/components/flight/highway/roadWorks'
 import { safetyBoards } from '../src/components/flight/highway/safetyBoards'
 import { approachPlaces } from '../src/components/flight/highway/stationYard'
-import { townsWithSkylines } from '../src/components/flight/highway/skylines'
+import { townsWithTowers } from '../src/components/flight/highway/skylines'
 import { stageScenery } from '../src/components/flight/highway/stages'
+import { ROADSIDE, Towers, headroom, sightOf, worldAhead } from '../src/components/flight/highway/towers'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
 import {
   LARGEST_HULL,
@@ -35,6 +36,7 @@ import { journeyEnforcement } from '../src/services/patrolService'
 import { stationsOn } from '../src/services/stationService'
 
 type Check = (cond: boolean, label: string) => void
+type Spot = { x: number; y: number; z: number }
 
 /** Half the largest hull. In the lane beside a berth it passes its wall with nothing to spare, which is clear. */
 const HALF = LARGEST_HULL.width / 2 - 0.05
@@ -255,13 +257,9 @@ export function verifyRoadDrawing(check: Check): void {
   let moved = 0
   let furthest = 0
   for (const route of routes) {
-    const mood = moodOf(route, createRoadPath(route).shape)
-    const [start, middle, end] = [mood(0), mood(route.length / 2), mood(route.length)]
-    if (start.from < 0.99 || end.to < 0.99 || end.light < 0.99 || middle.light >= end.light || middle.to >= end.to || end.from > 0.01) moods++
-    for (let s = 0; s < route.length; s += 25) {
-      const [a, b] = [mood(s), mood(s + 25)]
-      if (Math.abs(a.light - b.light) > 0.02 || Math.abs(a.to - b.to) > 0.02 || Math.abs(a.from - b.from) > 0.02) jumps++
-    }
+    const light = lightOf(route, createRoadPath(route).shape)
+    if (light(0) < 0.99 || light(route.length) < 0.99 || light(route.length / 2) > 0.95) moods++
+    for (let s = 0; s < route.length; s += 25) if (Math.abs(light(s) - light(s + 25)) > 0.02) jumps++
     const stations = stationsOn(route)
     for (const station of stations) for (const { board, at } of approachPlaces(route, station)) furthest = Math.max(furthest, board.distance - at)
     for (let seed = 1; seed <= 60; seed++) {
@@ -282,8 +280,8 @@ export function verifyRoadDrawing(check: Check): void {
     }
   }
   check(
-    moods === 0 && jumps === 0 && PLANETS.every(({ id }) => townsWithSkylines.includes(id)),
-    `road drawing: every world has a skyline that grows toward its port, and nothing on the horizon jumps (${moods}, ${jumps})`,
+    moods === 0 && jumps === 0,
+    `road drawing: the air is brightest at a port, and never jumps (${moods}, ${jumps})`,
   )
   check(unnamed === 0 && crowded === 0, `road drawing: ${names} boards name the road over 60 flights of every route, clear of every other sign (${unnamed}, ${crowded})`)
   check(
@@ -291,10 +289,160 @@ export function verifyRoadDrawing(check: Check): void {
     `road drawing: no board that only names the road moves another: the last one before each of ${warnings} hazards stands as far off as it says (${moved} moved; ${early} first warnings; stops by up to ${furthest} m)`,
   )
 
+  verifyTowers(check, kit, routes)
+
   const first = planFlight('eden', 'ironreach')
   check(
     first.ok && roadWorks(kit, first.route, createRoadPath(first.route)).length === 0 && arrowsOn(first.route, 0, 1e6).length === 0,
     'road drawing: the first road has none of this',
   )
   kit.dispose()
+}
+
+/** The towns beside the road: clear of everything on it and near it, and of the world ahead, on every direction there is. */
+function verifyTowers(check: Check, kit: Kit, keepLeft: readonly FlightRoute[]): void {
+  const old = planFlight('eden', 'ironreach')
+  const routes = old.ok ? [...keepLeft, old.route] : keepLeft
+  /** Further off than this the air has all but hidden a tower. */
+  const SEEN = 4000
+  let near = Infinity
+  let stops = 0
+  let holes = 0
+  let hidden = 0
+  let looked = 0
+  let thinning = 0
+  let empty = Infinity
+  let overlaps = 0
+  let ports = 0
+  let most = 0
+  let fewest = 0
+  let turnedMost = 0
+  let calls = 0
+  let blocks = 0
+  const portsOf = new Map<string, Object3D>()
+  for (const route of routes) {
+    const { road, length } = route
+    const path = createRoadPath(route)
+    const { shape } = path
+    const towers = new Towers(kit, route, path, new Horizon(kit, route, shape).sky)
+    calls = Math.max(calls, towers.group.children.length)
+    blocks += towers.blocks.length
+    const world = worldAhead(route, path)
+    for (const block of towers.blocks) {
+      const at = path.offset(block.distance, block.lateral, 0)
+      const [cos, sin] = [Math.cos(at.heading), Math.sin(at.heading)]
+      // Its footprint, cranes and all, against the road as it bends past.
+      const wide = Math.max(...block.parts.map((part) => Math.abs(part.at[0]) + part.size[0] / 2))
+      const long = Math.max(...block.parts.map((part) => Math.abs(part.at[2]) + part.size[2] / 2))
+      for (const x of [-wide, 0, wide]) {
+        for (const z of [-long, 0, long]) {
+          const corner = { x: at.x + cos * x - sin * z, z: at.z + sin * x + cos * z }
+          for (let s = block.distance - 900; s <= block.distance + 900; s += 60) {
+            const p = path.at(s)
+            const [dx, dz] = [corner.x - p.x, corner.z - p.z]
+            const along = dx * Math.sin(p.heading) - dz * Math.cos(p.heading)
+            if (Math.abs(along) > 31) continue
+            const lateral = dx * Math.cos(p.heading) + dz * Math.sin(p.heading)
+            const edges = [...shape.own(s), ...shape.other(s)]
+            near = Math.min(near, Math.max(Math.min(...edges) - lateral, lateral - Math.max(...edges)))
+          }
+        }
+      }
+      const [from, to] = [block.distance - block.long / 2, block.distance + block.long / 2]
+      const beside = block.lateral * shape.outward > 0
+      if (beside && route.exits.some((exit) => to > exit.distance - 100 && from < exit.distance + 2300) && Math.abs(block.lateral) - block.deep / 2 < 235) stops++
+      if (road.sections.some((section) => section.tunnel && to > section.start && from < section.end)) holes++
+      if (road.crossings.some((crossing) => Math.abs(crossing.distance - block.distance) < 1300)) holes++
+      // From the lanes at either side of the road, all the way in.
+      for (const part of block.parts) {
+        if (part.at[1] < 0) continue
+        const [x, , z] = part.at
+        const foot = { x: at.x + cos * x - sin * z, y: path.at(block.distance).y + block.height, z: at.z + sin * x + cos * z }
+        for (let s = Math.max(0, length - 15_000, block.distance - SEEN); s < Math.min(length, block.distance - 60); s += 230) {
+          for (const lane of [road.slow, fastLane(road, s)]) {
+            looked++
+            const eye = path.offset(s, laneCentre(road, lane), 2)
+            const top = part.at[1] + part.size[1]
+            // Only the middle of a limb along the horizon is kept clear.
+            if (world.clear < 1) hidden += Number(top > headroom(sightOf({ ...world, clear: 0.4 }, eye), foot, part.size[0]))
+            else {
+              for (const side of [-0.5, 0.5]) {
+                for (const up of [part.at[1], top]) if (strikes(world, eye, foot, side * part.size[0], up)) hidden++
+              }
+            }
+          }
+        }
+      }
+    }
+    // A town at each end, and long stretches of nothing on any road of some length.
+    const inside = (a: number, b: number) => towers.blocks.filter((block) => Math.min(block.distance, length - block.distance) >= a && Math.min(block.distance, length - block.distance) < b).length
+    if (length > 40_000 && !(inside(1400, 4400) > 2 * inside(8000, 11_000))) thinning++
+    if (length > 40_000) {
+      const stands = [...towers.blocks.map((block) => block.distance), length].filter((s) => s > 0).sort((a, b) => a - b)
+      empty = Math.min(empty, Math.max(...stands.slice(1).map((s, i) => s - stands[i])))
+    }
+    for (const [i, a] of towers.blocks.entries()) {
+      for (const b of towers.blocks.slice(i + 1)) {
+        if (Math.abs(a.distance - b.distance) < (a.long + b.long) / 2 - 1 && Math.abs(a.lateral - b.lateral) < (a.deep + b.deep) / 2 - 1) overlaps++
+      }
+    }
+    // What is drawn at once, with all of the detail and with little of it.
+    const shown = (turned: boolean, thin: boolean) => {
+      let count = 0
+      for (let s = 0; s <= length; s += 400) {
+        towers.update(s, path.at(s), turned, thin)
+        const meshes = towers.group.children as InstancedMesh[]
+        count = Math.max(count, meshes.reduce((sum, mesh) => sum + mesh.count, 0))
+        if (meshes.some((mesh) => mesh.count > mesh.instanceMatrix.count)) count = Infinity
+      }
+      return count
+    }
+    const [ahead, round, thin] = [shown(false, false), shown(true, false), shown(false, true)]
+    most = Math.max(most, ahead)
+    turnedMost = Math.max(turnedMost, round)
+    fewest = Math.max(fewest, thin)
+    // Against the port itself, whose yards reach well out from the road.
+    if (route.rules !== 'keep-left') continue
+    for (const [id, arriving] of [[route.fromId, false], [route.toId, true]] as const) {
+      const key = `${id}${arriving}`
+      if (!portsOf.has(key)) portsOf.set(key, buildPort(kit, PLANET_MAP[id], arriving, worldLanes(id)).model)
+      const model = portsOf.get(key)!
+      const slip = laneCentre(road, road.slip)
+      for (const block of towers.blocks) {
+        const z = (arriving ? length : 0) - block.distance
+        if (Math.abs(z) > 1800) continue
+        const middle = block.lateral - slip
+        ports += solid(model, [middle - block.deep / 2, middle + block.deep / 2], z + block.long / 2, z - block.long / 2)
+      }
+    }
+  }
+  check(
+    PLANETS.every(({ id }) => townsWithTowers.includes(id)) && thinning === 0 && empty > 4000,
+    `road towers: every world has its own, ${blocks} blocks on ${routes.length} roads, thickest by the ports, with at least ${(empty / 1000).toFixed(1)} km of nothing on every long road (${thinning})`,
+  )
+  check(near >= ROADSIDE - 12, `road towers: none comes within ${Math.floor(near)} m of a lane or a shoulder on either road, however it bends`)
+  check(stops === 0 && holes === 0, `road towers: none stands in a service stop, a tunnel or a crossing (${stops}, ${holes})`)
+  check(ports === 0 && overlaps === 0, `road towers: none stands in a port, or in another block (${ports}, ${overlaps})`)
+  check(hidden === 0, `road towers: none comes before the world ahead, from ${looked} looks at it on the way in (${hidden})`)
+  check(calls === 3 && most < 2800 && turnedMost < 3800 && fewest < 1000, `road towers: ${calls} draw calls, ${most} pieces at the most looking ahead, ${turnedMost} looking about and ${fewest} with low detail`)
+}
+
+/** Whether a look past a point on something, so far to its side and so high up it, ends on the world. */
+function strikes(world: { at: Vector3; radius: number }, eye: Spot, foot: Spot, side: number, up: number): boolean {
+  const flat = Math.hypot(foot.x - eye.x, foot.z - eye.z)
+  const x = foot.x - eye.x - ((foot.z - eye.z) / flat) * side
+  const y = foot.y + up - eye.y
+  const z = foot.z - eye.z + ((foot.x - eye.x) / flat) * side
+  const [wx, wy, wz] = [world.at.x - eye.x, world.at.y - eye.y, world.at.z - eye.z]
+  // How near the look passes to the middle of it.
+  return Math.hypot(y * wz - z * wy, z * wx - x * wz, x * wy - y * wx) / Math.hypot(x, y, z) < world.radius
+}
+
+/** Triangles of a port's solid parts inside an upright box, whatever its height. Sheets of light do not count. */
+function solid(model: Object3D, across: [number, number], from: number, to: number): number {
+  let hits = 0
+  for (const part of model.children) {
+    if (part instanceof Mesh && !(part.material as { transparent?: boolean }).transparent) hits += blocked(part, across, [-60, 700], from, to)
+  }
+  return hits
 }
