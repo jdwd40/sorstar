@@ -46,7 +46,7 @@ import {
   type SceneKind,
 } from '../src/flight'
 import { createNewGame } from '../src/services/gameService'
-import { bookJourney, cleanJourney, journeyRoute } from '../src/services/journeyService'
+import { bookJourney, cleanJourney, cleanVoyage, journeyRoute } from '../src/services/journeyService'
 import { hashString } from '../src/utils/hash'
 
 type Check = (cond: boolean, label: string) => void
@@ -144,8 +144,8 @@ export function verifyRoadside(check: Check): void {
     const odd = [reload('2'), reload(1.5), reload(-3), reload(null)]
     const later = reload(ROAD_EDITION + 5)
     check(
-      kept?.edition === ROAD_EDITION && throughOld?.edition === ROAD_EDITION && chill.voyage?.edition === ROAD_EDITION && unmarked !== null && unmarked.edition === undefined && odd.every((j) => j !== null && j.edition === undefined) && later?.edition === ROAD_EDITION,
-      'roadside: after a reload a journey keeps its mark, also when an older build has had the save and dropped it from the journey; a save from before the update has none and stays on the first edition, and so does one with nonsense for a mark',
+      kept?.edition === ROAD_EDITION && throughOld?.edition === ROAD_EDITION && chill.voyage?.edition === ROAD_EDITION && unmarked !== null && unmarked.edition === undefined && odd.every((j) => j !== null && j.edition === undefined) && later?.edition === ROAD_EDITION + 5 && cleanVoyage({ ...chill.voyage, edition: ROAD_EDITION + 5 }, chill.voyage!.tripId)?.edition === ROAD_EDITION + 5 && editionOf(journeyRoute(later!)) === ROAD_EDITION,
+      'roadside: after a reload a journey keeps its mark, also when an older build has had the save and dropped it from the journey; a save from before the update has none and stays on the first edition, and so does one with nonsense for a mark; a mark from a later build is kept in the save and only the road drawn is lowered',
     )
     const before = routeConditions(journeyRoute(unmarked!), unmarked!.seed)
     const after = routeConditions(journeyRoute(kept!), kept!.seed)

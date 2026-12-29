@@ -91,7 +91,7 @@ export function journeyRoute(
   journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'> & { rules?: Rules; edition?: number },
 ): FlightRoute {
   const road: RoadRules = journey.rules === 'chill' ? 'keep-left' : 'v7'
-  const edition = road === 'v7' ? 1 : cleanEdition(journey.edition)
+  const edition = road === 'v7' ? 1 : Math.min(cleanEdition(journey.edition), ROAD_EDITION)
   const key = `${journey.originPlanetId}>${journey.destinationPlanetId}@${road}#${edition}`
   let route = routes.get(key)
   if (!route) {
@@ -105,8 +105,13 @@ export function journeyRoute(
 }
 
 /** A saved edition, or the first for anything that is not one this build knows. */
+/**
+ * The edition as saved. A number this build does not know yet is kept as it is, so that an older tab
+ * left open does not write a newer flight back onto an older road for good; only `journeyRoute`
+ * lowers it, and only for the road it draws.
+ */
 const cleanEdition = (raw: unknown): number =>
-  typeof raw === 'number' && Number.isInteger(raw) && raw > 1 ? Math.min(raw, ROAD_EDITION) : 1
+  typeof raw === 'number' && Number.isInteger(raw) && raw > 1 && raw < 10_000 ? raw : 1
 
 const journeyId = (from: string, to: string, day: number, trip: number): string =>
   `jrn@${from}>${to}@${day}#${trip}`
