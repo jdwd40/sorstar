@@ -101,6 +101,14 @@ The **Ship** tab opens on the ship in its bay. Drag it, or use the arrow keys, t
 - The 3D bay (`HangarView.tsx`, `hangarScene.ts`, `shipModel.ts`) is fetched when the Ship tab is opened. It stops drawing when it is out of sight, and with less motion it draws only when something changes.
 - `SideView.tsx` draws the same ship from the side when 3D is missing, too slow or lost, and while the ship is under way.
 
+## Planets from orbit
+
+`src/components/planet/orbit/OrbitView.tsx` fills the box it is given with a world seen from orbit. It shows the CSS portrait until the 3D view is ready, and keeps it if that world has no 3D view, WebGL is missing, or anything fails. three.js is fetched only when a view is opened.
+
+- `viewer.ts` runs one view at a time: it draws nothing while hidden, scrolled away, paused or in less motion, and a device that cannot keep up gets a coarser picture, then a still one. Closing it frees the graphics context.
+- `orbitScene.ts` holds the camera, the sun and the stars. `noise.ts` and `globe.ts` have what worlds are made with.
+- To add a world, write a file in `worlds/` with an `OrbitWorld` as its default export (the rules are in `world.ts`, and `worlds/test/` has a planet and a rock to copy) and list it by planet id in `worlds/index.ts`. Make everything through the `kit` it is given: the viewer frees that when the view closes. `scripts/verify-orbit.ts` checks that each world fits the picture, looks the same at the same moment and leaves nothing behind.
+
 ## PocketBase persistence
 
 Production uses browser-local saves by default: progress stays in that browser and clearing site data loses it. PocketBase is an optional, separately configured service. When enabled, saves are stored on that server instead of the browser's localStorage. Each browser gets its own anonymous PocketBase account on first use, so every device keeps its own save. The pilot's generated credentials are kept in localStorage (never a real account password) so an expired session resumes the same pilot — and its save — instead of silently starting over. Use **Log in / Sign up** in the header (also available while playing) to bind that save to an email — a new account adopts the browser's current game, and signing in on another device pulls up your account's save.

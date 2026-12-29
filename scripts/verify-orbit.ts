@@ -1,0 +1,108 @@
+/**
+ * Checks for the planets seen from orbit that need no browser: that a world
+ * stands still for a still picture, fits its frame, frees what it makes and is
+ * the same on every visit. Run as part of `npm run verify`.
+ */
+import { BufferGeometry, Material, Mesh, PerspectiveCamera, Texture, Vector3, type Object3D } from 'three'
+import { Kit, sequence } from '../src/components/flight/highway/kit'
+import { LENS, aimCamera } from '../src/components/planet/orbit/orbitScene'
+import type { OrbitContext, OrbitWorld } from '../src/components/planet/orbit/world'
+import { ORBIT_WORLDS } from '../src/components/planet/orbit/worlds'
+import rock from '../src/components/planet/orbit/worlds/test/rock'
+import sphere from '../src/components/planet/orbit/worlds/test/sphere'
+import { planetStyle } from '../src/components/ui/planetStyle'
+import { PLANET_MAP } from '../src/data/gameData'
+
+type Check = (cond: boolean, label: string) => void
+
+/** The shapes the picture comes in: a phone's strip, half a laptop, and half a tall window. */
+const ASPECTS = [2.2, 1.55, 1.1, 0.85]
+
+function raise(world: OrbitWorld, planet: string, detail: OrbitContext['detail']) {
+  const kit = new Kit()
+  const paint = () => kit.own(new Texture())
+  return { kit, ...world.build({ kit, detail, paint, style: planetStyle(PLANET_MAP[planet]), random: sequence(29) }) }
+}
+
+/** Where every part of a world is, as text. */
+function places(group: Object3D): string {
+  group.updateMatrixWorld(true)
+  const all: string[] = []
+  group.traverse((part) => all.push(`${part.visible} ${part.matrixWorld.elements.map((v) => v.toFixed(4)).join()}`))
+  return all.join('\n')
+}
+
+/** The furthest any corner, but those of craft passing by, reaches towards the edge of the picture, where 1 is the edge. */
+function reach(group: Object3D, camera: PerspectiveCamera): number {
+  camera.updateMatrixWorld()
+  group.updateMatrixWorld(true)
+  let far = 0
+  const at = new Vector3()
+  group.traverse((part) => {
+    if (!(part instanceof Mesh)) return
+    for (let up: Object3D | null = part; up; up = up.parent) if (!up.visible || up.name === 'passing') return
+    const corners = (part.geometry as BufferGeometry).getAttribute('position')
+    for (let i = 0; i < corners.count; i += 3) {
+      at.fromBufferAttribute(corners, i).applyMatrix4(part.matrixWorld).project(camera)
+      far = Math.max(far, Math.abs(at.x), Math.abs(at.y))
+    }
+  })
+  return far
+}
+
+export async function verifyOrbit(check: Check): Promise<void> {
+  const bare = globalThis.document === undefined
+  if (bare) Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => null }) } })
+
+  const worlds: [string, OrbitWorld][] = [
+    ['eden', sphere],
+    ['ironreach', rock],
+  ]
+  for (const [id, load] of Object.entries(ORBIT_WORLDS)) {
+    check(id in PLANET_MAP, `orbit: ${id} is a planet in the game`)
+    if (load) worlds.push([id, (await load()).default])
+  }
+
+  for (const [planet, world] of worlds) {
+    const name = world === sphere ? 'test planet' : world === rock ? 'test rock' : planet
+    for (const detail of ['full', 'low'] as const) {
+      const { kit, group, pose } = raise(world, planet, detail)
+      pose(world.stillAt)
+      const still = places(group)
+      for (const at of [world.stillAt + 1, 0, 7000.5]) pose(at)
+      const moved = places(group) !== still
+      pose(world.stillAt)
+      check(moved && places(group) === still, `orbit: ${name} (${detail}) moves, and the same moment always looks the same`)
+
+      const again = raise(world, planet, detail)
+      again.pose(world.stillAt)
+      check(places(again.group) === still, `orbit: ${name} (${detail}) is the same world on every visit`)
+      again.kit.dispose()
+
+      const camera = new PerspectiveCamera(LENS, 1, 1, 1000)
+      let furthest = 0
+      for (let at = 0; at < 600; at += 7.3) {
+        pose(world.stillAt + at)
+        for (const aspect of ASPECTS) {
+          camera.aspect = aspect
+          camera.updateProjectionMatrix()
+          aimCamera(camera, world.framing, world.framing)
+          furthest = Math.max(furthest, reach(group, camera))
+        }
+      }
+      check(furthest < 1, `orbit: ${name} (${detail}) stays inside the picture (${furthest.toFixed(2)} of the way to the edge)`)
+
+      const kept = new Set<object>()
+      group.traverse((part) => {
+        if (!(part instanceof Mesh)) return
+        for (const thing of [part.geometry as BufferGeometry, ...[part.material as Material | Material[]].flat()]) {
+          kept.add(thing)
+          thing.addEventListener('dispose', () => kept.delete(thing))
+        }
+      })
+      kit.dispose()
+      check(kept.size === 0, `orbit: ${name} (${detail}) leaves nothing behind when it is closed`)
+    }
+  }
+  if (bare) Reflect.deleteProperty(globalThis, 'document')
+}
