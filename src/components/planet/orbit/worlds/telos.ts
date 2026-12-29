@@ -104,7 +104,7 @@ const telos: OrbitWorld = {
     const body = new Mesh(
       ball,
       nightLit(kit, {
-        map: paint({ width: 2048, glsl: WATER, color: true }),
+        map: paint({ width: 1024, glsl: WATER, color: true }),
         roughness: 0.42,
         emissive: '#ffffff',
         emissiveMap: paint({ width: 1024, glsl: LAMPS, color: true }),
