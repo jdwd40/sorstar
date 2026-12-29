@@ -20,6 +20,8 @@ interface ModalProps {
    * only: the encounter's behaviour does not depend on it.
    */
   tone?: 'default' | 'alert'
+  /** Fills the screen and lays itself out with this class, in place of the usual card. */
+  fullClass?: string
 }
 
 const FOCUSABLE =
@@ -31,6 +33,7 @@ export default function Modal({
   labelledBy,
   dismissable = true,
   tone = 'default',
+  fullClass,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
@@ -79,7 +82,7 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 !m-0 flex items-center justify-center p-4"
+      className={`fixed inset-0 z-50 !m-0 flex items-center justify-center ${fullClass ? '' : 'p-4'}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={labelledBy}
@@ -92,11 +95,15 @@ export default function Modal({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className={`relative card modal-pop max-h-[85vh] w-full max-w-lg overflow-y-auto p-6 outline-none ${
-          tone === 'alert'
-            ? '!border-amber-400/50 shadow-[0_0_60px_-12px_rgba(251,191,36,0.45)]'
-            : ''
-        }`}
+        className={
+          fullClass
+            ? `modal-fade relative outline-none ${fullClass}`
+            : `relative card modal-pop max-h-[85vh] w-full max-w-lg overflow-y-auto p-6 outline-none ${
+                tone === 'alert'
+                  ? '!border-amber-400/50 shadow-[0_0_60px_-12px_rgba(251,191,36,0.45)]'
+                  : ''
+              }`
+        }
       >
         {children}
       </div>
