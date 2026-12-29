@@ -39,6 +39,7 @@ import {
 import { resumableIdentity } from '../src/services/pocketBaseStore'
 import { migrate } from '../src/services/migrate'
 import { verifyFlight } from './verify-flight'
+import { verifyPlanets } from './verify-planets'
 import { verifyTraffic } from './verify-traffic'
 import { verifyRoads } from './verify-roads'
 import { verifyAutopilot } from './verify-autopilot'
@@ -80,6 +81,7 @@ import { verifyLongCareers } from './long-careers'
 import { verifyGates } from './verify-gates'
 import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
+import { verifyOrbit } from './verify-orbit'
 import { verifyEnforcement } from './verify-enforcement'
 import { verifyCameraDrawing } from './verify-camera-drawing'
 import { verifyOutfitting } from './verify-outfitting'
@@ -2204,6 +2206,9 @@ verifyHold(check)
 // Daily prices for the market's trend charts.
 verifyPriceHistory(check)
 
+// The docked planet facts.
+verifyPlanets(check)
+
 // Patrols, pull-overs and stops: the rules, then the same in the game. The long
 // version of the rules (`npm run verify -- --long`) tries every route and more traffic.
 const long = process.argv.includes('--long')
@@ -2218,6 +2223,7 @@ await verifyGarage(check)
 verifyView(check)
 verifyInsurance(check)
 verifyHangar(check)
+await verifyOrbit(check)
 verifyEnforcement(check)
 verifyCameraDrawing(check)
 verifyOutfitting(check)

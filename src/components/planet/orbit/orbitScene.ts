@@ -24,11 +24,27 @@ import {
 import { Kit, sequence } from '../../flight/highway/kit'
 import type { PlanetStyle } from '../../ui/planetStyle'
 import { NOISE } from './noise'
-import type { OrbitContext, OrbitModel, OrbitWorld, PaintedMap } from './world'
+import type { Framing, OrbitContext, OrbitModel, OrbitWorld, PaintedMap } from './world'
 
-const LENS = 30
+export const LENS = 30
+/** Rows of a map painted at a time. */
+const STRIP = 64
+
+interface Unpainted {
+  target: WebGLRenderTarget
+  brush: ShaderMaterial
+}
+
 /** As far over the poles as the player can look. */
 const TILT = 1.3
+
+/** Stands the camera off as far as it takes to fit the world in, whatever the picture's shape. */
+export function aimCamera(camera: PerspectiveCamera, { fit: [wide, high] }: Framing, { yaw, pitch }: { yaw: number; pitch: number }): void {
+  const half = Math.tan((camera.fov * Math.PI) / 360)
+  const back = Math.max(wide / (half * camera.aspect), high / half)
+  camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(back)
+  camera.lookAt(0, 0, 0)
+}
 
 /**
  * One world, its sun and its stars. It is told where to look and what time it
@@ -45,7 +61,9 @@ export class OrbitScene {
   private readonly look: { yaw: number; pitch: number }
   private readonly goal: { yaw: number; pitch: number }
   private readonly low: boolean
+  private readonly unpainted: Unpainted[] = []
   private sharpness = 1
+  private closed = false
 
   constructor(canvas: HTMLCanvasElement, world: OrbitWorld, style: PlanetStyle, detail: OrbitContext['detail']) {
     // First, so a device without WebGL throws before anything needs freeing.
@@ -82,6 +100,7 @@ export class OrbitScene {
     }
   }
 
+  /** Makes the map, blank for now: `prepare` paints it. */
   private paint({ width, glsl, uniforms, color }: PaintedMap): Texture {
     const { renderer, kit } = this
     const across = Math.min(this.low ? width / 2 : width, renderer.capabilities.maxTextureSize)
@@ -96,29 +115,64 @@ export class OrbitScene {
         colorSpace: color ? SRGBColorSpace : NoColorSpace,
       }),
     )
-    const brush = new ShaderMaterial({
-      uniforms: uniforms ?? {},
-      depthTest: false,
-      vertexShader: 'varying vec2 spot; void main() { spot = uv; gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }',
-      // The point on the ball that three.js's SphereGeometry gives this uv.
-      fragmentShader: `precision highp float; precision highp int; varying vec2 spot;
-        ${NOISE}
-        ${glsl}
-        void main() {
-          float round = spot.x * 6.283185307, down = (1.0 - spot.y) * 3.141592654;
-          gl_FragColor = paint(vec3(-cos(round) * sin(down), cos(down), sin(round) * sin(down)));
-        }`,
-    })
-    const sheet = new Mesh(kit.sheet, brush)
-    sheet.frustumCulled = false
-    try {
-      renderer.setRenderTarget(target)
-      renderer.render(sheet, new OrthographicCamera())
-    } finally {
-      renderer.setRenderTarget(null)
-      brush.dispose()
-    }
+    const brush = kit.own(
+      new ShaderMaterial({
+        uniforms: uniforms ?? {},
+        depthTest: false,
+        vertexShader: 'varying vec2 spot; void main() { spot = uv; gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }',
+        // The point on the ball that three.js's SphereGeometry gives this uv.
+        fragmentShader: `precision highp float; precision highp int; varying vec2 spot;
+          ${NOISE}
+          ${glsl}
+          void main() {
+            float round = spot.x * 6.283185307, down = (1.0 - spot.y) * 3.141592654;
+            gl_FragColor = paint(vec3(-cos(round) * sin(down), cos(down), sin(round) * sin(down)));
+          }`,
+      }),
+    )
+    this.unpainted.push({ target, brush })
     return target.texture
+  }
+
+  /**
+   * Paints one map a strip at a time, waiting for the graphics chip after each,
+   * so the rest of the page is never held up behind a big one.
+   */
+  private async fill({ target, brush }: Unpainted): Promise<void> {
+    const { renderer } = this
+    const sheet = new Mesh(this.kit.sheet, brush)
+    sheet.frustumCulled = false
+    const eye = new OrthographicCamera()
+    /** Does some work on the map, leaving the renderer as it was. */
+    const on = <T>(work: () => T): T => {
+      renderer.setRenderTarget(target)
+      renderer.autoClear = false
+      try {
+        return work()
+      } finally {
+        renderer.setRenderTarget(null)
+        renderer.autoClear = true
+      }
+    }
+    await on(() => renderer.compileAsync(sheet, eye))
+    target.scissorTest = true
+    for (let from = 0; from < target.height && !this.closed; from += STRIP) {
+      target.scissor.set(0, from, target.width, STRIP)
+      // The smaller copies are made once, from the finished map.
+      target.texture.generateMipmaps = from + STRIP >= target.height
+      on(() => renderer.render(sheet, eye))
+      await this.settled()
+    }
+  }
+
+  /** When the graphics chip has done all it has been given. */
+  private async settled(): Promise<void> {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext
+    const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    gl.flush()
+    do await new Promise((done) => setTimeout(done))
+    while (mark && !this.closed && !gl.isContextLost() && gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED)
+    gl.deleteSync(mark)
   }
 
   /** Radians round and up. The view glides there: see `glide`. */
@@ -164,15 +218,13 @@ export class OrbitScene {
   }
 
   private aim(): void {
-    const { camera, look } = this
-    const [wide, high] = this.world.framing.fit
-    const half = Math.tan((LENS * Math.PI) / 360)
-    const back = Math.max(wide / (half * camera.aspect), high / half)
-    camera.position.set(Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), Math.cos(look.yaw) * Math.cos(look.pitch)).multiplyScalar(back)
-    camera.lookAt(0, 0, 0)
+    aimCamera(this.camera, this.world.framing, this.look)
   }
 
+  /** Everything slow, done while something else is on show. */
   async prepare(): Promise<void> {
+    for (const map of this.unpainted.splice(0)) await this.fill(map)
+    if (this.closed) return
     this.aim()
     await this.renderer.compileAsync(this.scene, this.camera)
   }
@@ -183,6 +235,7 @@ export class OrbitScene {
   }
 
   dispose(): void {
+    this.closed = true
     this.kit.dispose()
     this.sun.dispose()
     this.scene.clear()

@@ -52,7 +52,7 @@ export interface OrbitContext {
  * points on the sphere, so it has no seam and no pinched poles.
  */
 export interface PaintedMap {
-  /** Pixels round the equator, half as many from pole to pole. */
+  /** Pixels round the equator, half as many from pole to pole. 1024 is plenty for most; `low` halves it. */
   width: number
   /**
    * GLSL holding `vec4 paint(vec3 p)`, where p is the point on a unit sphere.
@@ -65,6 +65,10 @@ export interface PaintedMap {
 }
 
 export interface OrbitModel {
+  /**
+   * Everything in it must stay inside the picture at the starting view, but for
+   * craft that come and go: put those in a group named `passing`.
+   */
   group: Group
   /**
    * Puts everything that moves where it is at a moment, in seconds. Work it out
