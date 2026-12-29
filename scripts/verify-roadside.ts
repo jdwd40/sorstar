@@ -26,6 +26,7 @@ import {
   createRoadside,
   crossingAt,
   editionOf,
+  eventsNow,
   laneCentre,
   laneNeighbours,
   offRoad,
@@ -153,6 +154,26 @@ export function verifyRoadside(check: Check): void {
       before.scenes.length === 0 && JSON.stringify(before.events) === JSON.stringify(routeConditions(road('eden', 'ironreach', 1), unmarked!.seed).events) && after.scenes.length >= 0,
       'roadside: a journey saved before the update meets exactly what it set out to meet, and nothing beside the road',
     )
+    // Nothing is cleared away beside a ship that is running late: an event of the works edition stays
+    // until the ship is well past it, and one of an older journey still goes by the clock alone.
+    {
+      const shutting = (edition: number) => {
+        for (let seed = 1; seed < 400; seed++) {
+          const events = routeConditions(road('telos', 'straton', edition), seed).events
+          const event = events.find((e) => e.clearsAtMs !== null)
+          if (event) return { events, event }
+        }
+        throw new Error('no event found')
+      }
+      const [now, old] = [shutting(WORKS_EDITION), shutting(1)]
+      const late = now.event.clearsAtMs! + 1
+      const stays = (at: number) => eventsNow(now.events, late, at).includes(now.event)
+      check(
+        stays(now.event.start - 500) && stays(now.event.end + 1000) && !stays(now.event.end + 1300) && !eventsNow(now.events, late).includes(now.event) &&
+          eventsNow(now.events, late - 2, now.event.end + 5000).includes(now.event) && !eventsNow(old.events, old.event.clearsAtMs! + 1, old.event.start).includes(old.event),
+        'roadside: an event past its time stays in place until the ship is 1,200 m beyond it, so nothing is taken off the road beside a late ship; on an older journey it still clears by the clock',
+      )
+    }
     // A journey booked between two updates is on an edition of its own, and keeps the works of the one before.
     const between = [3, 11, 42, 77].every((seed) => {
       const [was, mid] = [routeConditions(road('telos', 'straton', 1), seed), routeConditions(road('telos', 'straton', WORKS_EDITION - 1), seed)]

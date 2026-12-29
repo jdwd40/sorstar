@@ -129,6 +129,11 @@ export interface RoadEvent {
   warnAt: number
   /** Flight time at which it is cleared away by itself; null for congestion, which shuts nothing. Never before a ship on the timetable has passed it. */
   clearsAtMs: number | null
+  /**
+   * True from the works edition on: it is not cleared away in sight of the ship. Whatever the clock
+   * says, it stays until the ship is `HELD_PAST` beyond its end. See `eventsNow`.
+   */
+  holds?: true
   /** What it usually costs a ship on the timetable, in seconds. */
   delayS: number
   /** For a board or a radio line. */
@@ -295,6 +300,7 @@ function place(route: FlightRoute, kind: RoadEventKind, at: number, length: numb
       clearsAtMs: kind === 'congestion' ? null : Math.round(standardMsAtDistance(route, end) + CLEAR_AFTER_MS[kind]),
       delayS: costOf(kind, length, lanes, shut),
       label: EVENT_LABEL[kind],
+      ...(kind !== 'congestion' && editionOf(route) >= WORKS_EDITION ? { holds: true as const } : {}),
     }
   }
   return null
@@ -555,14 +561,23 @@ export function scenesStanding(
 export const sceneSpans = (scenes: readonly RoadsideScene[]): [number, number][] =>
   scenes.filter((scene) => scene.side === 'near').map((scene) => [scene.start, scene.end])
 
-/** The events still in place once a flight has run for `elapsedMs`. */
-export function eventsNow(events: readonly RoadEvent[], elapsedMs: number): RoadEvent[] {
-  return events.filter((event) => event.clearsAtMs === null || elapsedMs < event.clearsAtMs)
+/** How far past its end the ship has to be before an event that `holds` is cleared away: out of sight behind. */
+const HELD_PAST = 1200
+
+/**
+ * The events still in place once a flight has run for `elapsedMs`. With the ship at `ship` metres, one
+ * that `holds` also stays until the ship is well past it, so that nothing is taken off the road beside
+ * a ship that is running late. Both only ever go one way, so an event never comes back.
+ */
+export function eventsNow(events: readonly RoadEvent[], elapsedMs: number, ship?: number): RoadEvent[] {
+  return events.filter(
+    (event) => event.clearsAtMs === null || elapsedMs < event.clearsAtMs || (event.holds === true && ship !== undefined && ship < event.end + HELD_PAST),
+  )
 }
 
 /** The lanes shut once a flight has run for `elapsedMs`, for `withClosures`. */
-export function closuresNow(events: readonly RoadEvent[], elapsedMs: number): LaneClosure[] {
-  return eventsNow(events, elapsedMs)
+export function closuresNow(events: readonly RoadEvent[], elapsedMs: number, ship?: number): LaneClosure[] {
+  return eventsNow(events, elapsedMs, ship)
     .filter((event) => event.shut[0] + event.shut[1] > 0)
     .map((event) => ({ start: event.start, end: event.end, shut: event.shut }))
 }
@@ -582,7 +597,7 @@ const ETA_PACE_MOST = 1.7
 
 /** The next event ahead whose first board the ship has reached, for a warning. */
 export function eventAhead(events: readonly RoadEvent[], distance: number, elapsedMs: number): RoadEvent | null {
-  return eventsNow(events, elapsedMs).find((event) => distance >= event.warnAt && distance < event.end) ?? null
+  return eventsNow(events, elapsedMs, distance).find((event) => distance >= event.warnAt && distance < event.end) ?? null
 }
 
 /**
@@ -596,7 +611,7 @@ export function liveEtaMs(
   // What is left takes as much longer than the timetable as the trip has so far.
   const late = Math.max(0, readout.delayMs ?? 0)
   const pace = readout.elapsedMs > ETA_SETTLE_MS && late < readout.elapsedMs ? Math.min(ETA_PACE_MOST, readout.elapsedMs / (readout.elapsedMs - late)) : 1
-  const ahead = eventsNow(conditions.events, readout.elapsedMs).filter((event) => event.end > readout.distance)
+  const ahead = eventsNow(conditions.events, readout.elapsedMs, readout.distance).filter((event) => event.end > readout.distance)
   const cost = ahead.reduce((sum, event) => {
     const left = Math.min(1, (event.end - Math.max(readout.distance, event.start)) / (event.end - event.start))
     return sum + event.delayS * left

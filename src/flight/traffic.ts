@@ -834,11 +834,11 @@ function wantedSpeed(route: FlightRoute, m: Marks, v: LiveVehicle): number {
 function roadNow(route: FlightRoute, traffic: Traffic): Road {
   const events = traffic.conditions?.events
   if (!events || events.length === 0) return traffic.road ?? route.road
-  const now = eventsNow(events, traffic.elapsedMs)
+  const now = eventsNow(events, traffic.elapsedMs, traffic.ship.distance)
   const key = now.map((event) => event.id).join('|')
   if (key !== traffic.shutKey || !traffic.road) {
     traffic.shutKey = key
-    traffic.road = withClosures(route.road, closuresNow(events, traffic.elapsedMs))
+    traffic.road = withClosures(route.road, closuresNow(events, traffic.elapsedMs, traffic.ship.distance))
   }
   return traffic.road
 }
@@ -1285,6 +1285,8 @@ interface SceneActor {
  */
 export function sceneCast(scene: RoadsideScene, seed: number): SceneActor[] {
   const pick = (what: string): number => (hashString(`scene:${seed}:${scene.id}:${what}`) % 1000) / 1000
+  // A named design is of its own kind, whatever the fleet it is drawn from.
+  const of = (model: VehicleModelId) => ({ kind: VEHICLE_MODELS[model].kind, model })
   switch (scene.kind) {
     case 'stranded':
       // A haulier of one kind or another, with its hazards on.
@@ -1292,15 +1294,15 @@ export function sceneCast(scene: RoadsideScene, seed: number): SceneActor[] {
     case 'recovery':
       // Something small going up the ramp of a recovery truck. Seen from behind: the casualty, then the truck.
       return [
-        { kind: 'courier', model: pick('casualty') < 0.5 ? 'van' : 'shuttle', at: scene.start + 70, lift: 0 },
-        { kind: 'freighter', model: 'flatbed', at: scene.start + 140, lift: 0 },
+        { ...of(pick('casualty') < 0.5 ? 'van' : 'shuttle'), at: scene.start + 70, lift: 0 },
+        { ...of('flatbed'), at: scene.start + 140, lift: 0 },
       ]
     case 'crew':
-      return [{ kind: 'bulk', model: 'maintenance-rig', at: scene.start + 60, lift: 0 }]
+      return [{ ...of('maintenance-rig'), at: scene.start + 60, lift: 0 }]
     case 'far-works':
       return [
-        { kind: 'bulk', model: 'maintenance-rig', at: scene.start + 80, lift: 0 },
-        { kind: 'freighter', model: 'flatbed', at: scene.start + 330, lift: 0 },
+        { ...of('maintenance-rig'), at: scene.start + 80, lift: 0 },
+        { ...of('flatbed'), at: scene.start + 330, lift: 0 },
       ]
   }
 }
@@ -1387,8 +1389,11 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
   }
   // Whatever stands at the head of a shut lane: an arrow truck, the broken-down vehicle, whoever is attending.
   if (traffic.conditions) {
-    eventsNow(traffic.conditions.events, traffic.elapsedMs).forEach((event, nth) => {
+    const all = traffic.conditions.events
+    eventsNow(all, traffic.elapsedMs, ship.distance).forEach((event, place) => {
       if (event.start > to || event.end < from || event.attended) return
+      // From the works edition a vehicle keeps its number when another event is cleared away.
+      const nth = event.holds ? all.indexOf(event) : place
       const crew: VehicleModelId[] =
         event.kind === 'incident' ? ['patrol-cruiser', 'rescue-tender'] : event.kind === 'breakdown' ? [] : ['maintenance-rig']
       shutLanes(road, event).forEach((lane, row) => {

@@ -148,7 +148,7 @@ export class RoadHazards {
   }
 
   update(distance: number, elapsedMs: number, place: Place, blink: boolean): void {
-    const standing = new Set(eventsNow(this.conditions.events, elapsedMs))
+    const standing = new Set(eventsNow(this.conditions.events, elapsedMs, distance))
     for (const thing of this.things) {
       thing.model.visible = standing.has(thing.event) && Math.abs(thing.distance - distance) < RANGE
       if (thing.model.visible) place(thing.model, thing.distance, thing.lateral, 0)

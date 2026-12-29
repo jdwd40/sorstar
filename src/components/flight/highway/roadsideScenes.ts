@@ -561,7 +561,7 @@ export class RoadsideScenes {
     const ship = { distance: now.distance, offRoad: offRoad(this.route.road, now) }
     const standing = new Set<RoadsideScene | RoadEvent>([
       ...scenesStanding(this.conditions.scenes, events, ship, this.gone),
-      ...eventsNow(this.conditions.events, now.elapsedMs),
+      ...eventsNow(this.conditions.events, now.elapsedMs, now.distance),
     ])
     const beat = Math.floor(now.elapsedMs / 70)
     for (const { scene, event, start, end, far, lateral, model, flash, sparks } of this.staged) {
