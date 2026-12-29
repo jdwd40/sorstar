@@ -80,6 +80,7 @@ import { verifyLongCareers } from './long-careers'
 import { verifyGates } from './verify-gates'
 import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
+import { verifyOrbit } from './verify-orbit'
 import { verifyEnforcement } from './verify-enforcement'
 import { verifyCameraDrawing } from './verify-camera-drawing'
 import { verifyOutfitting } from './verify-outfitting'
@@ -2218,6 +2219,7 @@ await verifyGarage(check)
 verifyView(check)
 verifyInsurance(check)
 verifyHangar(check)
+await verifyOrbit(check)
 verifyEnforcement(check)
 verifyCameraDrawing(check)
 verifyOutfitting(check)

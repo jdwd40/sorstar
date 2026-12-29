@@ -65,6 +65,10 @@ export interface PaintedMap {
 }
 
 export interface OrbitModel {
+  /**
+   * Everything in it must stay inside the picture at the starting view, but for
+   * craft that come and go: put those in a group named `passing`.
+   */
   group: Group
   /**
    * Puts everything that moves where it is at a moment, in seconds. Work it out

@@ -24,11 +24,19 @@ import {
 import { Kit, sequence } from '../../flight/highway/kit'
 import type { PlanetStyle } from '../../ui/planetStyle'
 import { NOISE } from './noise'
-import type { OrbitContext, OrbitModel, OrbitWorld, PaintedMap } from './world'
+import type { Framing, OrbitContext, OrbitModel, OrbitWorld, PaintedMap } from './world'
 
-const LENS = 30
+export const LENS = 30
 /** As far over the poles as the player can look. */
 const TILT = 1.3
+
+/** Stands the camera off as far as it takes to fit the world in, whatever the picture's shape. */
+export function aimCamera(camera: PerspectiveCamera, { fit: [wide, high] }: Framing, { yaw, pitch }: { yaw: number; pitch: number }): void {
+  const half = Math.tan((camera.fov * Math.PI) / 360)
+  const back = Math.max(wide / (half * camera.aspect), high / half)
+  camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(back)
+  camera.lookAt(0, 0, 0)
+}
 
 /**
  * One world, its sun and its stars. It is told where to look and what time it
@@ -164,12 +172,7 @@ export class OrbitScene {
   }
 
   private aim(): void {
-    const { camera, look } = this
-    const [wide, high] = this.world.framing.fit
-    const half = Math.tan((LENS * Math.PI) / 360)
-    const back = Math.max(wide / (half * camera.aspect), high / half)
-    camera.position.set(Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), Math.cos(look.yaw) * Math.cos(look.pitch)).multiplyScalar(back)
-    camera.lookAt(0, 0, 0)
+    aimCamera(this.camera, this.world.framing, this.look)
   }
 
   async prepare(): Promise<void> {
