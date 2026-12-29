@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Matrix4, Mesh, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { Group, InstancedMesh, Matrix4, Mesh, Quaternion, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three'
 import type { Kit } from '../../../flight/highway/kit'
 import { airRim, nightLit } from '../globe'
 import type { OrbitWorld } from '../world'
@@ -153,9 +153,7 @@ const straton: OrbitWorld = {
     group.add(airRim(kit, 10, style.core, [-SUN[0], -SUN[1], -SUN[2]], 0.13))
 
     const roads = crossings(middles)
-    const city = new Group()
-    raiseTowers(kit, city, [style.shade, style.night, style.detail, style.rim], middles, roads, fine, random)
-    const towers = kit.bake(city)
+    const towers = raiseTowers(kit, [style.shade, style.night, style.detail, style.rim], middles, roads, fine, random)
     towers.name = 'towers'
     const decks = new Group()
     for (const road of roads) layCrossing(kit, decks, [style.shade, style.rim], road, fine)
@@ -204,30 +202,34 @@ const straton: OrbitWorld = {
 /** Towers over the whole city, tallest near the middle of a district, with a great one there that holds the crossings up. */
 function raiseTowers(
   kit: Kit,
-  city: Group,
   [shade, night, window, strip]: string[],
   middles: Vector3[],
   roads: Crossing[],
   fine: boolean,
   random: () => number,
-): void {
+): Group {
   const walls = [kit.paint(shade), kit.paint(night)]
   const lit = [kit.light(window), kit.light(strip)]
   const up = new Vector3(0, 1, 0)
+  // Some thousands of boxes, all copies of one: far quicker to set up than to `bake`.
+  const boxes = new Map<Material, Matrix4[]>()
+  const [lean, spin, at] = [new Quaternion(), new Quaternion(), new Vector3()]
+  /** A box on the tower that stands along `lean`, its middle `high` from the middle of the world. */
+  const box = (material: Material, high: number, wide: number, tall: number) => {
+    const place = new Matrix4().compose(at.set(0, high, 0).applyQuaternion(lean), lean, new Vector3(wide, tall, wide))
+    const same = boxes.get(material)
+    if (same) same.push(place)
+    else boxes.set(material, [place])
+  }
 
   const tower = (way: Vector3, wide: number, tall: number, turn: number) => {
-    const stand = new Group()
-    stand.quaternion.setFromUnitVectors(up, way)
-    const body = new Group()
-    body.rotation.y = turn
-    stand.add(body)
-    city.add(stand)
-    kit.add(body, kit.box, walls[random() < 0.6 ? 0 : 1], [0, 9.9 + tall / 2, 0], [wide, tall + 0.2, wide])
+    lean.setFromUnitVectors(up, way).multiply(spin.setFromAxisAngle(up, turn))
+    box(walls[random() < 0.6 ? 0 : 1], 9.9 + tall / 2, wide, tall + 0.2)
     const step = fine ? 0.17 : 0.26
     for (let y = 10.14; y < 10 + tall - 0.05; y += step * (0.8 + random() * 0.5)) {
-      kit.add(body, kit.box, lit[random() < 0.7 ? 0 : 1], [0, y, 0], [wide + 0.02, fine ? 0.045 : 0.07, wide + 0.02])
+      box(lit[random() < 0.7 ? 0 : 1], y, wide + 0.02, fine ? 0.045 : 0.07)
     }
-    kit.add(body, kit.box, lit[1], [0, 10 + tall + 0.12, 0], [0.035, 0.24, 0.035])
+    box(lit[1], 10 + tall + 0.12, 0.035, 0.24)
   }
 
   middles.forEach((way, i) => {
@@ -255,6 +257,14 @@ function raiseTowers(
     }
     tower(way, 0.2 + random() * 0.17, tall, random() * 3)
   }
+
+  const towers = new Group()
+  for (const [material, places] of boxes) {
+    const copies = kit.own(new InstancedMesh(kit.box, material, places.length))
+    places.forEach((place, i) => copies.setMatrixAt(i, place))
+    towers.add(copies)
+  }
+  return towers
 }
 
 /** A deck between two great towers, lit along both edges. */

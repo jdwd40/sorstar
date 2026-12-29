@@ -3,7 +3,7 @@
  * stands still for a still picture, fits its frame, frees what it makes and is
  * the same on every visit. Run as part of `npm run verify`.
  */
-import { BufferGeometry, Material, Mesh, PerspectiveCamera, Texture, Vector3, type Object3D } from 'three'
+import { BufferGeometry, InstancedMesh, Material, Matrix4, Mesh, PerspectiveCamera, Texture, Vector3, type Object3D } from 'three'
 import { Kit, sequence } from '../src/components/flight/highway/kit'
 import { LENS, aimCamera } from '../src/components/planet/orbit/orbitScene'
 import type { OrbitContext, OrbitWorld } from '../src/components/planet/orbit/world'
@@ -35,6 +35,16 @@ function places(group: Object3D): string {
   return all.join('\n')
 }
 
+/** Where a part stands, or each of its copies if it has any. */
+function standings(part: Mesh): Matrix4[] {
+  if (!(part instanceof InstancedMesh)) return [part.matrixWorld]
+  return Array.from({ length: part.count }, (_, i) => {
+    const place = new Matrix4()
+    part.getMatrixAt(i, place)
+    return place.premultiply(part.matrixWorld)
+  })
+}
+
 /** The furthest any corner, but those of craft passing by, reaches towards the edge of the picture, where 1 is the edge. */
 function reach(group: Object3D, camera: PerspectiveCamera): number {
   camera.updateMatrixWorld()
@@ -45,9 +55,11 @@ function reach(group: Object3D, camera: PerspectiveCamera): number {
     if (!(part instanceof Mesh)) return
     for (let up: Object3D | null = part; up; up = up.parent) if (!up.visible || up.name === 'passing') return
     const corners = (part.geometry as BufferGeometry).getAttribute('position')
-    for (let i = 0; i < corners.count; i += 3) {
-      at.fromBufferAttribute(corners, i).applyMatrix4(part.matrixWorld).project(camera)
-      far = Math.max(far, Math.abs(at.x), Math.abs(at.y))
+    for (const place of standings(part)) {
+      for (let i = 0; i < corners.count; i += 3) {
+        at.fromBufferAttribute(corners, i).applyMatrix4(place).project(camera)
+        far = Math.max(far, Math.abs(at.x), Math.abs(at.y))
+      }
     }
   })
   return far
@@ -60,9 +72,11 @@ function* cornersOf(part: Object3D, space?: Object3D): Generator<Vector3> {
   part.traverse((piece) => void (piece instanceof Mesh && !(piece.material as Material).transparent && pieces.push(piece)))
   for (const piece of pieces) {
     const corners = (piece.geometry as BufferGeometry).getAttribute('position')
-    for (let i = 0; i < corners.count; i += 2) {
-      at.fromBufferAttribute(corners, i).applyMatrix4(piece.matrixWorld)
-      yield space ? space.worldToLocal(at) : at
+    for (const place of standings(piece)) {
+      for (let i = 0; i < corners.count; i += 2) {
+        at.fromBufferAttribute(corners, i).applyMatrix4(place)
+        yield space ? space.worldToLocal(at) : at
+      }
     }
   }
 }
