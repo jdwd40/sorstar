@@ -16,6 +16,8 @@ import {
   createRoadside,
   isManoeuvreStop,
   planFlight,
+  cruiseOf,
+  withCruise,
   type RoadRules,
   readFlight,
   readRoadside,
@@ -86,7 +88,7 @@ const routes = new Map<string, FlightRoute>()
  * to its dock, and one under the expansion's flies a keep-left road.
  */
 export function journeyRoute(
-  journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'> & { rules?: Rules },
+  journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'> & { rules?: Rules; cruise?: number },
 ): FlightRoute {
   const road: RoadRules = journey.rules === 'chill' ? 'keep-left' : 'v7'
   const key = `${journey.originPlanetId}>${journey.destinationPlanetId}@${road}`
@@ -97,8 +99,23 @@ export function journeyRoute(
     route = plan.route
     routes.set(key, route)
   }
-  return route
+  // A better engine flies the same road on a shorter timetable, under the expansion's rules only.
+  return road === 'keep-left' ? withCruise(route, journey.cruise) : route
 }
+
+/**
+ * What this ship's autopilot would hold on open road if it left now, for a journey record or a
+ * quote: the engine's cruise under the expansion's rules, and nothing to say on the old ones or
+ * for the standard engine.
+ */
+export function cruiseFor(ship: Ship, rules: Rules): number | undefined {
+  const { cruise } = engineSpec(ship)
+  return rules === 'chill' && cruise > CRUISE_SPEED ? Math.min(cruise, CRUISE_LIMIT) : undefined
+}
+
+/** The road a ship docked here would fly to `destId` if it left now, on its own timetable. */
+export const routeFrom = (state: Pick<GameState, 'planetId' | 'ship'>, destId: string, rules: Rules): FlightRoute =>
+  journeyRoute({ originPlanetId: state.planetId, destinationPlanetId: destId, rules, cruise: cruiseFor(state.ship, rules) })
 
 const journeyId = (from: string, to: string, day: number, trip: number): string =>
   `jrn@${from}>${to}@${day}#${trip}`
@@ -117,7 +134,8 @@ export function bookJourney(
   const departure = rules === 'chill' ? departMetered(state, destId, fuel) : depart(state, destId)
   if ('error' in departure) return { state, error: departure.error }
   const { from, to, days, cost } = departure
-  const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules })
+  const cruise = cruiseFor(state.ship, rules)
+  const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules, cruise })
   const id = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
   return {
     state: {
@@ -141,6 +159,7 @@ export function bookJourney(
         radio: [],
         roadside: createRoadside(),
         ...(rules === 'classic' ? {} : { rules }),
+        ...(cruise === undefined ? {} : { cruise }),
       },
     },
   }
@@ -235,8 +254,8 @@ function journeyClosures(route: FlightRoute, { seed }: Journey): LaneClosure[] {
 }
 
 /** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
-function throughWorn(input: FlightInput, ship: Ship, pace: number): FlightInput {
-  const asked = throughEngine(input, engineSpec(ship))
+function throughWorn(input: FlightInput, ship: Ship, pace: number, route: FlightRoute): FlightInput {
+  const asked = throughEngine(input, { ...engineSpec(ship), cruise: cruiseOf(route) })
   return { ...asked, paceGain: paceGain(asked.paceGain!, pace, ship.engineCondition) }
 }
 
@@ -323,7 +342,7 @@ export function syncJourney(
   // Traffic steers the autopilot too, but only while something is watching it:
   // a lane, a ceiling on speed, and a cruise speed never above the limit.
   const watched = elapsed <= MANUAL_GAP_MS
-  const pilot = manual ? throughWorn({ ...input, lane }, state.ship, journey.flight.pace) : undefined
+  const pilot = manual ? throughWorn({ ...input, lane }, state.ship, journey.flight.pace, route) : undefined
   const autopilot: FlightInput = watched
     ? {
         speedCap: input?.speedCap,
@@ -338,7 +357,7 @@ export function syncJourney(
   // the rest of the plan can spare.
   const fuel = rulesOf(journey) === 'chill' ? fuelOf(state, journey) : null
   const gauge = fuel && readFuel(fuel, route, state.ship, journey.flight.distance)
-  if (fuel && autopilot.cruiseSpeed !== undefined) autopilot.cruiseSpeed = Math.min(autopilot.cruiseSpeed, CRUISE_SPEED)
+  if (fuel && autopilot.cruiseSpeed !== undefined) autopilot.cruiseSpeed = Math.min(autopilot.cruiseSpeed, cruiseOf(route))
   const start = fuel ? { ...journey.flight, effort: fuel.effort } : journey.flight
   // Time nobody watched is flown through the same traffic as time on screen (#49): on a keep-left road
   // a ship left behind an ore train is still behind it when the tab comes back.
@@ -386,7 +405,8 @@ export function syncJourney(
   readout.handling = handling
   readout.roadside = readRoadside(route, patrols, step.flight, step.roadside, closures)
   const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
-  const load = manual && byHand ? engineLoad(step.flight.pace, MAX_PACE.cruise) : 0
+  // Load is counted from the speed the road's timetable holds up to the most any ship can do.
+  const load = manual && byHand ? engineLoad(step.flight.pace, (MAX_PACE.cruise * CRUISE_SPEED) / cruiseOf(route)) : 0
   // On the expansion's rules each fine is a receipt in the ledger, charged once whatever replays.
   const billed =
     route.rules === 'v7'
@@ -575,7 +595,12 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
       ? saved.id
       : journeyId(origin, destination, departureDay, Math.max(0, (state.stats.tripsMade || 0) - 1))
   const rules = cleanVoyage(state.voyage, id)?.rules
-  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination, rules })
+  // The cruise the flight left with, not what the engine would give it today.
+  const cruise =
+    rules === 'chill' && typeof saved.cruise === 'number' && saved.cruise > CRUISE_SPEED && saved.cruise <= CRUISE_LIMIT
+      ? saved.cruise
+      : undefined
+  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination, rules, cruise })
   const { flight, roadside } = restoreRoadside(
     route,
     restoreFlight(route, saved.flight, saved.roadLength),
@@ -598,5 +623,6 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     radio: cleanRadio(saved.radio),
     roadside,
     ...(rules ? { rules } : {}),
+    ...(cruise === undefined ? {} : { cruise }),
   }
 }

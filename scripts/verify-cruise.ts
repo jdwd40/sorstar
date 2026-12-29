@@ -1,0 +1,206 @@
+/**
+ * Checks for the faster autopilot cruise a better engine gives (#145). Run as
+ * part of `npm run verify`, or alone: `npx tsx scripts/verify-cruise.ts`.
+ */
+import { pathToFileURL } from 'node:url'
+import { ENGINE_UPGRADES, PLANETS } from '../src/data/gameData'
+import {
+  CRUISE_LIMIT,
+  CRUISE_SPEED,
+  KEEP_LEFT_PASS_MARGIN,
+  KEEP_LEFT_SPEED,
+  TICK_MS,
+  advanceFlight,
+  createFlight,
+  cruiseOf,
+  distanceAtStandardMs,
+  planFlight,
+  readFlight,
+  segmentAt,
+  standardMsAtDistance,
+  withCruise,
+} from '../src/flight'
+import { createNewGame } from '../src/services/gameService'
+import { tripPlan } from '../src/services/fuelService'
+import { bookJourney, cruiseFor, journeyRoute, routeFrom, syncJourney } from '../src/services/journeyService'
+import { migrate } from '../src/services/migrate'
+import { MAX_STEP, engineSpec, engineSpecAt, withStep } from '../src/services/shipService'
+import type { GameState } from '../src/types/game'
+
+type Check = (cond: boolean, label: string) => void
+
+const START = 1_700_000_000_000
+const reload = (s: GameState): GameState => migrate(JSON.parse(JSON.stringify(s)) as GameState)
+
+/** A trader docked at `from` with the engine at `step` and money for any fuel. */
+function trader(from: string, step: number, seed = 1): GameState {
+  const game = createNewGame()
+  return { ...game, credits: 50_000, day: seed, planetId: from, ship: withStep(game.ship, 'engine', step), stats: { ...game.stats, tripsMade: seed } }
+}
+
+/** Flies a booked journey with nobody watching, a look a second. */
+function fly(booked: GameState): { state: GameState; ms: number; fines: number; top: number; over: number } {
+  let state = booked
+  let now = START
+  let fines = 0
+  let top = 0
+  let over = 0
+  while (state.journey && now < START + 3_600_000) {
+    now += 1_000
+    const sync = syncJourney(state, now)
+    fines += sync.events.filter((e) => e.type === 'fine').length
+    if (sync.readout) {
+      top = Math.max(top, sync.readout.speed)
+      over = Math.max(over, sync.readout.speed - sync.readout.speedLimit)
+    }
+    state = sync.state
+  }
+  return { state, ms: now - START, fines, top, over }
+}
+
+export function verifyCruise(check: Check): void {
+  // --- The curve -----------------------------------------------------------
+  const curve = Array.from({ length: MAX_STEP + 1 }, (_, step) => engineSpecAt(step).cruise)
+  const rises = curve.map((v, i) => (i === 0 ? 0 : v - curve[i - 1]))
+  check(
+    curve[0] === CRUISE_SPEED && curve.every((v) => v <= CRUISE_LIMIT) && rises.slice(1).every((d) => d > 0 && d <= 2) && curve[MAX_STEP] === ENGINE_UPGRADES[5].cruise,
+    `cruise: the autopilot's speed rises with every engine step, never by more than 2 m/s a step, from ${curve[0]} to ${curve[MAX_STEP]} m/s, under the ${CRUISE_LIMIT} limit`,
+  )
+  check(
+    rises.slice(1, 11).reduce((a, b) => a + b, 0) > rises.slice(41).reduce((a, b) => a + b, 0) * 3,
+    `cruise: the first ten steps give the most (${curve[10] - curve[0]} m/s against ${(curve[50] - curve[40]).toFixed(0)} for the last ten)`,
+  )
+  const slowest = Math.min(...Object.values(KEEP_LEFT_SPEED))
+  check(
+    CRUISE_SPEED - slowest < KEEP_LEFT_PASS_MARGIN && Object.values(KEEP_LEFT_SPEED).every((v) => curve[MAX_STEP] - v >= KEEP_LEFT_PASS_MARGIN),
+    'cruise: the standard ship is not fast enough to pass anything on autopilot, and the best engine passes every hauler',
+  )
+
+  // --- The timetable -------------------------------------------------------
+  let same = true
+  let quicker = true
+  let joined = true
+  let inverse = true
+  let roads = 0
+  for (const from of PLANETS) {
+    for (const to of PLANETS) {
+      if (from.id === to.id) continue
+      const plan = planFlight(from.id, to.id, 'keep-left')
+      if (!plan.ok) throw new Error(plan.reason)
+      const base = plan.route
+      const fast = withCruise(base, 288)
+      roads++
+      same &&= fast.length === base.length && fast.road === base.road && fast.exits === base.exits && fast.stages === base.stages && fast.segments === base.segments
+      same &&= fast.profile.every((p, i) => p.startDistance === base.profile[i].startDistance && p.endDistance === base.profile[i].endDistance && p.phase === base.profile[i].phase)
+      same &&= [0, 4, 5, 6].every((i) => Math.abs(fast.profile[i].endMs - fast.profile[i].startMs - (base.profile[i].endMs - base.profile[i].startMs)) < 1e-6)
+      quicker &&= fast.scheduledMs < base.scheduledMs && withCruise(base, 264).scheduledMs > fast.scheduledMs && withCruise(base, CRUISE_SPEED) === base && withCruise(base, undefined) === base
+      for (const p of fast.profile) {
+        joined &&= Math.abs(distanceAtStandardMs(fast, p.endMs - 1e-6) - p.endDistance) < 0.01
+        const mid = (p.startDistance + p.endDistance) / 2
+        inverse &&= Math.abs(distanceAtStandardMs(fast, standardMsAtDistance(fast, mid)) - mid) < 0.01
+      }
+    }
+  }
+  check(roads === 72 && same, 'cruise: on all 72 roads the faster timetable is the same road: length, lanes, exits, stages and the port ends, to the metre and the millisecond')
+  check(quicker && joined && inverse, 'cruise: it is shorter the faster the cruise, joins up at every change of speed, and the standard speed gives the standard road back')
+
+  // An empty road, flown by the model alone: on time, at the cruise, inside every limit, on no extra fuel.
+  let onTime = true
+  let legal = true
+  const notes: string[] = []
+  for (const [from, to] of [['eden', 'ironreach'], ['nextera', 'telos'], ['drax', 'aurelia']] as const) {
+    const plan = planFlight(from, to, 'keep-left')
+    if (!plan.ok) throw new Error(plan.reason)
+    for (const speed of [258, 288, CRUISE_LIMIT]) {
+      const route = withCruise(plan.route, speed)
+      let flight = { ...createFlight(route), effort: 0 }
+      let top = 0
+      for (let ms = 0; !flight.docked && ms < 3_600_000; ms += 100) {
+        flight = advanceFlight(route, flight, 100).state as typeof flight
+        const now = readFlight(route, flight)
+        top = Math.max(top, now.speed)
+        legal &&= now.speed <= segmentAt(route, flight.distance).speedLimit + 1e-6
+      }
+      onTime &&= flight.docked && Math.abs(flight.elapsedMs - route.scheduledMs) <= TICK_MS && flight.effort === 0 && Math.abs(top - speed) < 1e-6
+      if (speed === 288) notes.push(`${from} to ${to} ${(plan.route.scheduledMs / 1000).toFixed(0)} s to ${(route.scheduledMs / 1000).toFixed(0)} s`)
+    }
+  }
+  check(onTime && legal, `cruise: alone on the road the ship docks on its own timetable, tops out at its cruise, breaks no limit in any phase and burns nothing extra (${notes.join(', ')})`)
+
+  // --- Booking, quoting and saves -----------------------------------------
+  const starter = bookJourney(trader('nextera', 0), 'telos', START, 'chill').state
+  const mid = trader('nextera', 20)
+  const booked = bookJourney(mid, 'telos', START, 'chill').state
+  const classic = bookJourney(trader('nextera', 50), 'telos', START, 'classic').state
+  check(
+    starter.journey!.cruise === undefined && cruiseOf(journeyRoute(starter.journey!)) === CRUISE_SPEED && classic.journey!.cruise === undefined && journeyRoute(classic.journey!).rules === 'v7' &&
+      journeyRoute(classic.journey!).scheduledMs === journeyRoute(starter.journey!).scheduledMs,
+    'cruise: the starter engine and every flight on the old rules keep the standard timetable, and say nothing new in the save',
+  )
+  check(
+    booked.journey!.cruise === engineSpec(mid.ship).cruise && booked.journey!.scheduledMs === routeFrom(mid, 'telos', 'chill').scheduledMs && booked.journey!.scheduledMs < starter.journey!.scheduledMs &&
+      cruiseFor(mid.ship, 'chill') === 270 && cruiseFor(mid.ship, 'classic') === undefined,
+    `cruise: a booking records the cruise it leaves with, and is flown on the timetable that was quoted (${(booked.journey!.scheduledMs / 1000).toFixed(0)} s against ${(starter.journey!.scheduledMs / 1000).toFixed(0)} s)`,
+  )
+  const partWay = syncJourney(booked, START + 120_000).state
+  const better = reload({ ...partWay, ship: withStep(partWay.ship, 'engine', 50) })
+  const worse = reload({ ...partWay, ship: withStep(partWay.ship, 'engine', 0) })
+  const old = reload({ ...partWay, journey: { ...partWay.journey!, cruise: undefined } })
+  check(
+    reload(partWay).journey!.cruise === 270 && better.journey!.cruise === 270 && worse.journey!.cruise === 270 &&
+      Math.abs(better.journey!.flight.distance - partWay.journey!.flight.distance) < 1e-6 && better.journey!.scheduledMs === booked.journey!.scheduledMs,
+    'cruise: a flight under way reloads with the cruise it left with, whatever the engine is now',
+  )
+  check(
+    old.journey !== null && old.journey.cruise === undefined && cruiseOf(journeyRoute(old.journey)) === CRUISE_SPEED && Math.abs(old.journey.flight.distance - partWay.journey!.flight.distance) < 1 &&
+      reload({ ...partWay, journey: { ...partWay.journey!, cruise: 999 } }).journey!.cruise === undefined,
+    'cruise: a save from before this, with no cruise in it, carries on at the standard speed from the same place; a cruise that cannot be is ignored',
+  )
+
+  // Fuel: the same units for the trip whatever the cruise, so range and price are what the engine's own figure says.
+  const frugal = { ...mid, ship: { ...mid.ship, engineStep: 0, engineLevel: 0 } }
+  let fuelSame = true
+  for (const to of ['telos', 'eden', 'drax', 'aurelia']) {
+    const withCruiseNeed = tripPlan(mid, to)
+    const perLy = engineSpec(mid.ship).fuelPerLy / engineSpec(frugal.ship).fuelPerLy
+    fuelSame &&= Math.abs(withCruiseNeed.need - tripPlan(frugal, to).need * perLy) <= 1
+  }
+  check(fuelSame, 'cruise: a faster cruise asks for no more fuel: the units for a trip follow the engine\'s fuel a light year and nothing else')
+
+  // --- Real flights, through the traffic -----------------------------------
+  const rows: string[] = []
+  let clean = true
+  let docked = true
+  let ordered = true
+  let near = true
+  let onPlan = true
+  for (const [from, to, seed] of [['nextera', 'telos', 1], ['eden', 'ironreach', 2], ['korbant', 'aurelia', 3]] as const) {
+    const times: number[] = []
+    for (const step of [0, 10, 20, 50]) {
+      const start = bookJourney(trader(from, step, seed), to, START, 'chill').state
+      const plan = tripPlan(trader(from, step, seed), to)
+      const quoted = start.journey!.scheduledMs
+      const flown = fly(start)
+      times.push(flown.ms)
+      clean &&= flown.fines === 0 && flown.over <= 0.5
+      docked &&= flown.state.planetId === to && flown.state.journey === null
+      near &&= flown.ms >= quoted - 1_000 && flown.ms <= quoted * 1.2
+      // No stop was needed, so what was bought at the port is all that was paid, and the tank holds what the plan said.
+      onPlan &&= plan.stops.length > 0 || Math.abs(flown.state.ship.propulsionUnits - plan.arrival) <= 1
+      if (step === 50) rows.push(`${from} to ${to} ${(times[0] / 1000).toFixed(0)} s to ${(flown.ms / 1000).toFixed(0)} s, quoted ${(quoted / 1000).toFixed(0)} s`)
+    }
+    ordered &&= times[3] < times[0] && times[1] <= times[0] + 2_000 && times[2] <= times[1] + 2_000 && times[3] <= times[2] + 2_000
+  }
+  check(clean && docked, 'cruise: through traffic, at engine steps 0, 10, 20 and 50, the autopilot is never over a limit, is never fined and docks')
+  check(ordered && near, `cruise: a better engine gets there sooner through the same traffic, and within a fifth of its quote (${rows.join('; ')})`)
+  check(onPlan, 'cruise: the fuel left on docking is what the plan said, at every step')
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let failures = 0
+  verifyCruise((cond, label) => {
+    console.log(`${cond ? 'PASS' : 'FAIL'} - ${label}`)
+    if (!cond) failures++
+  })
+  process.exit(failures === 0 ? 0 : 1)
+}

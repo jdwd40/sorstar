@@ -3,7 +3,7 @@ import { UNLADEN } from './handling'
 import type { FlightInput, FlightReadout, FlightState } from './progress'
 import { fastLane, laneEnd, laneOpen, outerLane, type Road } from './road'
 import { reachesLane } from './vehicles'
-import { segmentAt, standardMsAtDistance, type FlightRoute } from './route'
+import { cruiseOf, segmentAt, standardMsAtDistance, type FlightRoute } from './route'
 import { COMFORT_BRAKING, HULL_WIDTH, SHIP_LENGTH, STANDSTILL_GAP, safeSpeed, type TrafficVehicle } from './traffic'
 
 /**
@@ -22,6 +22,8 @@ export interface EngineHandling {
   acceleration: number
   /** m/s in open cruise */
   topSpeed: number
+  /** m/s the road's timetable holds, where that is not the standard speed. See `withCruise`. */
+  cruise?: number
 }
 
 /** The autopilot takes the ship back this far before the approach, in metres. */
@@ -221,8 +223,8 @@ export function timeLeftByHand(route: FlightRoute, flight: Pick<FlightState, 'st
 export function throughEngine(input: FlightInput, engine: EngineHandling): FlightInput {
   return {
     ...input,
-    cruiseSpeed: Math.min(input.cruiseSpeed ?? CRUISE_SPEED, engine.topSpeed),
-    paceGain: engine.acceleration / CRUISE_SPEED,
+    cruiseSpeed: Math.min(input.cruiseSpeed ?? engine.cruise ?? CRUISE_SPEED, engine.topSpeed),
+    paceGain: engine.acceleration / (engine.cruise ?? CRUISE_SPEED),
   }
 }
 
@@ -332,8 +334,9 @@ export function flyByHand(
   } else {
     if (helm.speedHold) {
       if (Math.abs(speed - speedLimit) <= LIMIT_SNAP) speed = speedLimit
-    } else if (speed > CRUISE_SPEED) {
-      speed = Math.max(CRUISE_SPEED, speed - PILOT_COASTING * seconds)
+    } else if (speed > cruiseOf(route)) {
+      // Left alone, the ship coasts down to the speed its engine cruises at.
+      speed = Math.max(cruiseOf(route), speed - PILOT_COASTING * seconds)
     }
     asked = speed
   }
