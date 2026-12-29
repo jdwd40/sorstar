@@ -55,7 +55,7 @@ export class OrbitScene {
   private readonly scene = new Scene()
   private readonly camera = new PerspectiveCamera(LENS, 1, 1, 1000)
   private readonly kit = new Kit()
-  private readonly sun = new DirectionalLight('#fff7ea', 3)
+  private readonly sun = new DirectionalLight('#fff7ea', 3.5)
   private readonly world: OrbitWorld
   private readonly model: OrbitModel
   private readonly look: { yaw: number; pitch: number }

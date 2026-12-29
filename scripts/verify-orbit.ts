@@ -8,6 +8,7 @@ import { Kit, sequence } from '../src/components/flight/highway/kit'
 import { LENS, aimCamera } from '../src/components/planet/orbit/orbitScene'
 import type { OrbitContext, OrbitWorld } from '../src/components/planet/orbit/world'
 import { ORBIT_WORLDS } from '../src/components/planet/orbit/worlds'
+import eden from '../src/components/planet/orbit/worlds/eden'
 import rock from '../src/components/planet/orbit/worlds/test/rock'
 import sphere from '../src/components/planet/orbit/worlds/test/sphere'
 import { planetStyle } from '../src/components/ui/planetStyle'
@@ -48,6 +49,51 @@ function reach(group: Object3D, camera: PerspectiveCamera): number {
     }
   })
   return far
+}
+
+/** Every corner of a part and of what hangs from it, but for soft lights, as seen from `space`. */
+function* cornersOf(part: Object3D, space?: Object3D): Generator<Vector3> {
+  const at = new Vector3()
+  const pieces: Mesh[] = []
+  part.traverse((piece) => void (piece instanceof Mesh && !(piece.material as Material).transparent && pieces.push(piece)))
+  for (const piece of pieces) {
+    const corners = (piece.geometry as BufferGeometry).getAttribute('position')
+    for (let i = 0; i < corners.count; i += 2) {
+      at.fromBufferAttribute(corners, i).applyMatrix4(piece.matrixWorld)
+      yield space ? space.worldToLocal(at) : at
+    }
+  }
+}
+
+/** Eden's traffic for longer than its list of carriers lasts: nothing goes through anything, or in the player's face. */
+function verifyEdenTraffic(check: Check, world: OrbitWorld): void {
+  const { kit, group, pose } = raise(world, 'eden', 'low')
+  const [wheel, relay, passing] = ['wheel', 'relay', 'passing'].map((name) => group.getObjectByName(name)!)
+  const carrier = passing.children[0]
+  // As near as the camera comes, in a wide picture.
+  const camera = new PerspectiveCamera(LENS, 2.2, 1, 1000)
+  aimCamera(camera, world.framing, world.framing)
+  let [trips, inAir, inRim, relayInRim, close] = [0, 0, 0, 0, Infinity]
+  let flying = false
+  const inWheel = ({ x, y, z }: Vector3) => Math.abs(z) < 0.45 && Math.abs(Math.hypot(x, y) - 2.7) < 0.55
+  for (let at = 0; at < 9000; at += 0.5) {
+    pose(at)
+    group.updateMatrixWorld(true)
+    if (wheel.position.distanceTo(relay.position) < 5) for (const corner of cornersOf(relay, wheel)) if (inWheel(corner)) relayInRim++
+    if (carrier.visible && !flying) trips++
+    flying = carrier.visible
+    if (!flying) continue
+    for (const corner of cornersOf(carrier)) {
+      // The air ends at 10.6.
+      if (corner.length() < 10.6) inAir++
+      close = Math.min(close, corner.distanceTo(camera.position))
+      if (inWheel(wheel.worldToLocal(corner))) inRim++
+    }
+  }
+  check(trips > 60 && inAir === 0, `orbit: none of ${trips} carriers from Eden goes into its air or its ground`)
+  check(inRim === 0 && relayInRim === 0, 'orbit: no carrier and no relay goes through the rim of the wheel')
+  check(close > 20, `orbit: no carrier comes close to the player (${close.toFixed(0)} at the nearest, the wheel 26)`)
+  kit.dispose()
 }
 
 export async function verifyOrbit(check: Check): Promise<void> {
@@ -104,5 +150,6 @@ export async function verifyOrbit(check: Check): Promise<void> {
       check(kept.size === 0, `orbit: ${name} (${detail}) leaves nothing behind when it is closed`)
     }
   }
+  verifyEdenTraffic(check, eden)
   if (bare) Reflect.deleteProperty(globalThis, 'document')
 }
