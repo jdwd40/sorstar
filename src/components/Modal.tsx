@@ -110,7 +110,7 @@ export default function Modal({
         className={
           fullClass
             ? `modal-fade relative outline-none ${fullClass}`
-            : `relative card modal-pop max-h-[85vh] w-full max-w-lg overflow-y-auto p-6 outline-none ${
+            : `relative card modal-pop max-h-[85vh] w-full max-w-lg overflow-y-auto p-[24px] outline-none ${
                 tone === 'alert'
                   ? '!border-amber-400/50 shadow-[0_0_60px_-12px_rgba(251,191,36,0.45)]'
                   : ''
