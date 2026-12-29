@@ -76,11 +76,12 @@ const ironreach: OrbitWorld = {
       const along = a * x + b * y + c * z
       return unit(a - x * along, b - y * along, c - z * along)
     })
+    const cutEdge = cuts.map((cut) => Math.cos(cut[3] * LONG * 1.1))
     /** How far into cut `i` a place is: under 0 outside it, 1 at the middle. The same sum is painted, below. */
     const into = (i: number, x: number, y: number, z: number): number => {
       const [cx, cy, cz, r] = cuts[i]
       const facing = x * cx + y * cy + z * cz
-      if (facing <= 0) return -1
+      if (facing < cutEdge[i]) return -1
       const [qx, qy, qz] = [x - cx * facing, y - cy * facing, z - cz * facing]
       const long = qx * grain[i][0] + qy * grain[i][1] + qz * grain[i][2]
       const across = Math.sqrt(Math.max(0, qx * qx + qy * qy + qz * qz - long * long))
@@ -110,12 +111,15 @@ const ironreach: OrbitWorld = {
 
     // --- The rock ----------------------------------------------------------------
     const lump = noise3(11)
+    const craterEdge = craters.map((crater) => Math.cos(crater[3] * 1.6))
     const reach = (x: number, y: number, z: number): number => {
       const long = 1 / Math.hypot(x / 1.22, y / 0.84, z / 0.98)
-      let r = long * (8.6 + 1.5 * lump(x * 1.4, y * 1.4, z * 1.4) + 0.55 * lump(x * 4.5, y * 4.5, z * 4.5) + 0.14 * lump(x * 15, y * 15, z * 15))
-      for (const crater of craters) {
+      // Bumps finer than these are left to the painted relief: this is asked three times for every corner.
+      let r = long * (8.6 + 1.5 * lump(x * 1.4, y * 1.4, z * 1.4) + 0.55 * lump(x * 4.5, y * 4.5, z * 4.5))
+      for (let i = 0; i < craters.length; i++) {
+        const crater = craters[i]
+        if (crater[0] * x + crater[1] * y + crater[2] * z < craterEdge[i]) continue
         const t = angle(crater, x, y, z) / crater[3]
-        if (t > 1.6) continue
         const deep = crater[3] * 2.4
         r += -deep * (1 - smooth(0.25, 1, t)) + deep * 0.28 * Math.exp(-(((t - 1.05) / 0.16) ** 2))
       }
@@ -125,7 +129,7 @@ const ironreach: OrbitWorld = {
       }
       return r
     }
-    const shape = unevenBall(kit, full ? 288 : 128, reach)
+    const shape = unevenBall(kit, full ? 224 : 112, reach)
 
     const places = /* glsl */ `
       ${list('vec4', 'CRATERS', craters.map((c) => `vec4(${c.map(glsl).join(', ')})`))}
