@@ -75,24 +75,32 @@ export function airRim(kit: Kit, radius: number, color: string, sun: readonly [n
  * fits it as it fits a ball, and the shading has no seam.
  */
 export function unevenBall(kit: Kit, around: number, reach: (x: number, y: number, z: number) => number): SphereGeometry {
-  const shape = kit.own(new SphereGeometry(1, around, Math.round(around / 2)))
+  const down = Math.round(around / 2)
+  const shape = kit.own(new SphereGeometry(1, around, down))
   const corners = shape.getAttribute('position') as BufferAttribute
   const normals = shape.getAttribute('normal') as BufferAttribute
-  const step = (Math.PI * 2) / around
-  const [out, east, north, a, b, c] = Array.from({ length: 6 }, () => new Vector3())
-  const surface = (into: Vector3) => into.normalize().multiplyScalar(reach(into.x, into.y, into.z))
+  const [a, b, c, d] = Array.from({ length: 4 }, () => new Vector3())
   for (let i = 0; i < corners.count; i++) {
-    out.fromBufferAttribute(corners, i).normalize()
-    east.set(out.z, 0, -out.x)
-    if (east.lengthSq() < 1e-6) east.set(1, 0, 0)
-    east.normalize()
-    north.crossVectors(out, east)
-    surface(a.copy(out))
-    surface(b.copy(out).addScaledVector(east, step)).sub(a)
-    surface(c.copy(out).addScaledVector(north, step)).sub(a)
+    a.fromBufferAttribute(corners, i).normalize()
+    a.multiplyScalar(reach(a.x, a.y, a.z))
     corners.setXYZ(i, a.x, a.y, a.z)
-    b.cross(c).normalize()
-    normals.setXYZ(i, b.x, b.y, b.z)
+  }
+  // Rows from pole to pole, the last corner of each being the first again.
+  const corner = (row: number, along: number) => row * (around + 1) + ((along + around) % around)
+  for (let row = 1; row < down; row++) {
+    for (let along = 0; along <= around; along++) {
+      a.fromBufferAttribute(corners, corner(row, along + 1)).sub(b.fromBufferAttribute(corners, corner(row, along - 1)))
+      c.fromBufferAttribute(corners, corner(row - 1, along)).sub(d.fromBufferAttribute(corners, corner(row + 1, along)))
+      a.cross(c).normalize()
+      normals.setXYZ(row * (around + 1) + along, a.x, a.y, a.z)
+    }
+  }
+  // A pole faces the way the corners round it do, on the whole.
+  for (const [pole, beside] of [[0, 1], [down, down - 1]]) {
+    a.set(0, 0, 0)
+    for (let along = 0; along < around; along++) a.add(b.fromBufferAttribute(normals, corner(beside, along)))
+    a.normalize()
+    for (let along = 0; along <= around; along++) normals.setXYZ(pole * (around + 1) + along, a.x, a.y, a.z)
   }
   shape.computeBoundingSphere()
   return shape

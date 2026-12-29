@@ -229,7 +229,7 @@ export default function OrbitView({
               // This button goes: keep the player's place.
               group.current?.focus()
             }}
-            className="pointer-events-auto ml-auto min-h-11 rounded-lg bg-slate-950/60 px-3 font-semibold text-slate-100 hover:bg-slate-800/80"
+            className="pointer-events-auto ml-auto min-h-[44px] rounded-lg bg-slate-950/60 px-3 font-semibold text-slate-100 hover:bg-slate-800/80"
           >
             3D view
           </button>
