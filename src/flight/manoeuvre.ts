@@ -186,7 +186,7 @@ export interface RoadsideInput {
   effortLimit?: number
   /** The lanes shut on this trip. No ship is pulled over just before them, or put into them. */
   closures?: readonly LaneClosure[]
-  /** Stretches of hard shoulder with something standing on them (#158). No ship is pulled over across one. */
+  /** Stretches of hard shoulder with something standing on them (#158). A patrol pulls no ship over across one. */
   keepClear?: readonly (readonly [number, number])[]
   /** Lets a pilot fly past `effortLimit`. The autopilot never does. */
   mayRunDry?: boolean
@@ -286,7 +286,11 @@ export function shoulderToStop(route: FlightRoute, slipStart: number): boolean {
 const clearOfWorks = (closures: readonly LaneClosure[], slipStart: number): boolean =>
   closures.every((c) => c.end <= slipStart || c.start >= slipStart + SLIP_LENGTH + MERGE_LENGTH + CLOSURE_ROOM)
 
-/** Whether the shoulder is empty from where a ship leaves its lane at `slipStart` to where it is back in one. */
+/**
+ * Whether the shoulder is empty from where a ship leaves its lane at `slipStart` to where it is back in one.
+ * Asked for a patrol's stop only. A dry tank stops where the fuel warning said it would, and whatever
+ * stood on the shoulder there is taken away as the ship leaves its lane (`scenesStanding`).
+ */
 const clearOfScenes = (keepClear: readonly (readonly [number, number])[] | undefined, slipStart: number): boolean =>
   !keepClear || keepClear.every(([from, to]) => to <= slipStart - 300 || from >= slipStart + SLIP_LENGTH + MERGE_LENGTH + 300)
 
@@ -844,7 +848,7 @@ export function advanceRoadside(
         if (m.owner !== 'service') {
           if (!roomToStop(route, w.flight.distance)) enter(w, m.owner, m.refId, 'to-port')
           // Where there is no shoulder here, the patrol follows until there is.
-          else if (across && m.stageMs >= PATROL_SIGNAL_MS && shoulderToStop(route, w.flight.distance) && clearOfWorks(closures, w.flight.distance) && clearOfScenes(input.keepClear, w.flight.distance)) {
+          else if (across && m.stageMs >= PATROL_SIGNAL_MS && shoulderToStop(route, w.flight.distance) && clearOfWorks(closures, w.flight.distance) && (m.owner !== 'patrol' || clearOfScenes(input.keepClear, w.flight.distance))) {
             slipOff(route, w, m, w.flight.distance + SLIP_LENGTH, handling)
           }
         } else if (!exit || exit.id !== m.refId) {

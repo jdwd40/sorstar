@@ -216,7 +216,7 @@ const MOST_EVENTS = 2
  * each is. In a hundred journeys: none, one, two, three. Not every one drawn finds room on a short
  * road, so about half of all journeys meet at least one (measured: see docs/chill-trader.md).
  */
-const SHUT_COUNT_ODDS = [38, 38, 17, 7] as const
+const SHUT_COUNT_ODDS = [30, 42, 20, 8] as const
 /** What each is, in a hundred. */
 const SHUT_KIND_ODDS: readonly [RoadEventKind, number][] = [
   ['roadworks', 40],
@@ -226,6 +226,8 @@ const SHUT_KIND_ODDS: readonly [RoadEventKind, number][] = [
 ]
 /** Never more than this many lanes-shut events on one journey that the seed draws. */
 export const MOST_SHUT_EVENTS = 3
+/** How far short of the end of the open road an event of the second edition has to end: the room a ship needs to pull off and merge back (2,200 m), and 1,000 m to do it in. */
+const LAST_PULL_OFF = 3200
 /**
  * Room kept between an event and a service exit, so no exit is ever shut by one: an event ends before
  * a ship starts lining up for the exit, and its first board stands beyond the berth and the way back out.
@@ -256,7 +258,10 @@ function costOf(kind: RoadEventKind, length: number, lanes: number, shut: [numbe
 function place(route: FlightRoute, kind: RoadEventKind, at: number, length: number, taken: readonly RoadEvent[]): RoadEvent | null {
   const open = route.profile[2]
   const from = open.startDistance + EVENT_WARNING + 300
-  const to = open.endDistance - 1500
+  // From the second edition nothing shuts a lane on the last stretch a ship can still pull off the road
+  // in: one that runs dry short of works glides on past them, and must still find a shoulder to stop on,
+  // as the fuel warning says it will.
+  const to = open.endDistance - (editionOf(route) >= WORKS_EDITION ? LAST_PULL_OFF : 1500)
   const plain = (d: number): boolean => {
     const s = sectionAt(route.road, d)
     return s.slip === 'none' && !s.tunnel && s.height[0] === s.height[1] && s.shoulder
