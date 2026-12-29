@@ -1,4 +1,5 @@
-import { Group, Matrix4, Object3D } from 'three'
+import { BufferAttribute, type BufferGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, type Material } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {
   WORKS_EDITION,
   editionOf,
@@ -211,6 +212,9 @@ export class RoadsideScenes {
   private readonly kit = new Kit()
   private readonly staged: Staged[] = []
   private readonly gone = new Set<string>()
+  /** The two surfaces everything is welded into: painted and lit. The colours are in the geometry. */
+  private readonly paint = this.kit.own(new MeshLambertMaterial({ vertexColors: true, flatShading: true }))
+  private readonly glow = this.kit.own(new MeshBasicMaterial({ vertexColors: true }))
 
   constructor(
     private readonly route: FlightRoute,
@@ -232,7 +236,6 @@ export class RoadsideScenes {
 
   /** Welds one scene's parts into a model that hangs from its start. */
   private stage(what: Pick<Staged, 'scene' | 'event' | 'start' | 'end' | 'far' | 'lateral'>, props: readonly EventProp[]): void {
-    const { kit } = this
     const { far } = what
     const home = this.pose(what.start, what.lateral, far).invert()
     const still = new Group()
@@ -256,13 +259,13 @@ export class RoadsideScenes {
       if (prop.kind === 'triangle' || prop.kind === 'board') hang(flash, this.lit(prop.kind), prop)
       if (prop.kind === 'sparks') {
         const fly = new Group()
-        fly.add(kit.bake(this.flying()))
+        fly.add(this.fuse(this.flying()))
         sparks.push({ model: hang(new Group(), fly, prop), nth: i + Math.round(prop.distance) })
       }
     })
     const model = new Group()
-    const lit = kit.bake(flash)
-    model.add(kit.bake(still), lit)
+    const lit = this.fuse(flash)
+    model.add(this.fuse(still), lit)
     for (const spark of sparks) {
       // Its place is in its matrix; what flickers is the model inside it.
       model.add(spark.model)
@@ -277,6 +280,45 @@ export class RoadsideScenes {
   /** How many scenes there are to draw. */
   get count(): number {
     return this.conditions.scenes.length
+  }
+
+  /**
+   * Welds parts that never move apart into as few meshes as there are kinds of surface: everything
+   * painted into one, everything lit into another, each carrying its colours in its corners. A crew
+   * of twenty colours then costs two draw calls, not twenty. Hazes keep their own material.
+   */
+  private fuse(parts: Object3D): Group {
+    parts.updateMatrixWorld(true)
+    const painted: BufferGeometry[] = []
+    const lit: BufferGeometry[] = []
+    const other = new Map<Material, BufferGeometry[]>()
+    parts.traverse((part) => {
+      if (!(part instanceof Mesh)) return
+      const source = part.geometry as BufferGeometry
+      const piece = (source.index ? source.toNonIndexed() : source.clone()).applyMatrix4(part.matrixWorld)
+      const material = part.material as Material
+      const plain = (material instanceof MeshLambertMaterial || material instanceof MeshBasicMaterial) && !material.map && !material.transparent
+      if (!plain) {
+        other.set(material, [...(other.get(material) ?? []), piece])
+        return
+      }
+      const { r, g, b } = material.color
+      const corners = piece.getAttribute('position').count
+      const colours = new Float32Array(corners * 3)
+      for (let i = 0; i < corners; i++) colours.set([r, g, b], i * 3)
+      piece.setAttribute('color', new BufferAttribute(colours, 3))
+      ;(material instanceof MeshLambertMaterial ? painted : lit).push(piece)
+    })
+    const welded = new Group()
+    const add = (pieces: BufferGeometry[], material: Material) => {
+      const merged = pieces.length > 0 ? mergeGeometries(pieces) : null
+      if (merged) welded.add(new Mesh(this.kit.own(merged), material))
+      for (const piece of pieces) piece.dispose()
+    }
+    add(painted, this.paint)
+    add(lit, this.glow)
+    for (const [material, pieces] of other) add(pieces, material)
+    return welded
   }
 
   /** Where a thing beside the road stands and which way it faces, as `HighwayScene.place` has it. */

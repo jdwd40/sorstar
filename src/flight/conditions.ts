@@ -214,7 +214,7 @@ const MOST_EVENTS = 2
 /**
  * From the second edition (#158) a journey first draws how many lanes-shut events it meets, then what
  * each is. In a hundred journeys: none, one, two, three. Not every one drawn finds room on a short
- * road, so about half of all journeys meet at least one (measured: see docs/road-conditions.md).
+ * road, so about half of all journeys meet at least one (measured: see docs/chill-trader.md).
  */
 const SHUT_COUNT_ODDS = [38, 38, 17, 7] as const
 /** What each is, in a hundred. */
