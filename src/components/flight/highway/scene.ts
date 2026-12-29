@@ -470,7 +470,7 @@ export class HighwayScene {
     }
     for (const { distance, life } of this.lives) {
       life.group.visible = Math.abs(distance - now.distance) < LIFE_RANGE
-      if (life.group.visible) life.update(now.elapsedMs, this.calm || this.thin)
+      if (life.group.visible) life.update(now.elapsedMs, this.calm || this.thin, now.distance - distance, this.calm)
     }
     this.place(this.ship.model, now.distance, now.lateral, 0)
     this.ship.model.rotateZ(drawn.roll)

@@ -16,6 +16,7 @@ import {
 import type { Planet } from '../../../types/game'
 import { planetStyle, type PlanetStyle } from '../../ui/planetStyle'
 import { sequence, type Kit } from './kit'
+import { BAY, buildBay } from './bay'
 import { CRANE, CRANES, PortLife } from './portLife'
 import { keepLeftAcross, reshape } from './reshape'
 import { worldLook } from './worlds'
@@ -50,7 +51,8 @@ export function buildPort(kit: Kit, planet: Planet, arriving: boolean, keepLeft?
   const model = new Group()
 
   const station = new Group()
-  buildBerth(kit, station, style, look.hall ?? true)
+  buildLeadIn(kit, station, style)
+  if (look.hall ?? true) buildHall(kit, station, style)
   buildYard(kit, station)
   buildTown(kit, station, style, planet.id.length * 7 + planet.name.length)
   look.build(kit, station, style)
@@ -60,7 +62,11 @@ export function buildPort(kit: Kit, planet: Planet, arriving: boolean, keepLeft?
   const baked = kit.bake(station)
   model.add(keepLeft ? reshape(baked, keepLeftAcross(keepLeft)) : baked)
 
-  const life = new PortLife(kit, style.rim, keepLeft ? keepLeftAcross(keepLeft) : (x) => x, arriving ? 1 : -1, look.hall ?? true)
+  // The same on either side, so it needs no fitting to the road.
+  const bay = buildBay(kit, planet.name, style, look.bay, arriving)
+  model.add(bay.model)
+
+  const life = new PortLife(kit, style.rim, keepLeft ? keepLeftAcross(keepLeft) : (x) => x, arriving ? 1 : -1, look.hall ?? true, bay)
   model.add(life.group)
 
   const [x, y, z, radius] = look.sky[arriving ? 'arriving' : 'leaving']
@@ -69,28 +75,21 @@ export function buildPort(kit: Kit, planet: Planet, arriving: boolean, keepLeft?
   return { model, world, hangs: new Vector3(keepLeft ? -x : x, y, arriving ? z : -z), scatter: look.scatter, life }
 }
 
-/** The docking cradle: an open-topped slip with lights that run in to the berth. */
-function buildBerth(kit: Kit, station: Group, style: PlanetStyle, hall: boolean): void {
+/** Lights that run in to the mouth of the bay, set in the edge of the lane. */
+function buildLeadIn(kit: Kit, station: Group, style: PlanetStyle): void {
+  const lamp = kit.light(style.rim, true)
+  for (const side of [-1, 1]) {
+    for (let z = BAY.mouth + 28; z <= 420; z += 40) kit.add(station, kit.box, lamp, [side * 15, -3.7, z], [1.2, 0.5, 6])
+  }
+}
+
+/** The hall behind the bay, and the way through to it. */
+function buildHall(kit: Kit, station: Group, style: PlanetStyle): void {
   const steel = kit.paint('#475569', true)
   const lamp = kit.light(style.rim, true)
-  kit.add(station, kit.box, steel, [0, -8, 0], [33, 2, 110])
-  for (const side of [-1, 1]) {
-    kit.add(station, kit.box, steel, [side * 16.2, -3.5, 0], [1.6, 8, 90])
-    for (let z = -40; z <= 40; z += 16) kit.add(station, kit.box, lamp, [side * 15.2, -0.6, z], [0.5, 0.8, 5])
-    // Lead-in lights, set in the edge of the lane.
-    for (let z = 80; z <= 400; z += 40) kit.add(station, kit.box, lamp, [side * 15, -3.7, z], [1.2, 0.5, 6])
-  }
-  if (!hall) return
-  // The arch the ship stops short of, and the hall behind it.
-  for (const side of [-1, 1]) kit.add(station, kit.box, steel, [side * 16, 11, -70], [2, 42, 6])
-  kit.add(station, kit.box, steel, [0, 34, -70], [34, 5, 6])
-  kit.add(station, kit.box, lamp, [0, 31, -66.8], [30, 1, 0.6])
   kit.add(station, kit.box, kit.paint('#1e293b', true), [44, 10, -130], [116, 64, 80])
+  kit.add(station, kit.box, kit.paint('#273244', true), [0, 6, -72], [28, 30, 37])
   for (let x = 34; x <= 94; x += 15) kit.add(station, kit.box, lamp, [x, 26, -89.6], [7, 3, 0.6])
-  // Its doors: ribbed, with a lit frame.
-  kit.add(station, kit.box, lamp, [0, 6, -89.8], [27, 25, 0.6])
-  kit.add(station, kit.box, steel, [0, 6, -89.4], [25, 23, 0.8])
-  for (let y = -3; y <= 15; y += 4.5) kit.add(station, kit.box, kit.paint('#1e293b', true), [0, y, -88.9], [23, 1, 0.6])
   // Offices over the hall, some of them still at work, and the plant on its roof.
   const window = kit.light('#fde68a', true)
   const dark = kit.light('#33415c', true)
@@ -99,9 +98,6 @@ function buildBerth(kit: Kit, station: Group, style: PlanetStyle, hall: boolean)
   }
   kit.add(station, kit.box, steel, [44, 42.8, -130], [118, 1.6, 82])
   for (const [x, w] of [[2, 14], [36, 22], [78, 12]] as const) kit.add(station, kit.box, steel, [x, 47, -124], [w, 8, 26])
-  // Floodlights over the doors, and a warm deck under them.
-  for (const x of [-10, 10]) kit.add(station, kit.box, kit.light('#fef9e7', true), [x, 28.6, -66.6], [5, 1.4, 1])
-  kit.add(station, kit.box, kit.light('#2a3350', true), [0, -6.9, -36], [29, 0.2, 34])
 }
 
 /** The working side of the port, across the apron from the berth: the frames of its cranes, and the stack they feed. */

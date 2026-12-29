@@ -990,6 +990,7 @@ input[type='number'] {
 .planet-facts > section + section {
   margin-top: 1.25rem;
 }
+.planet-receipt > :last-child { margin-bottom: 0; }
 .planet-pairs {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1026,7 +1027,7 @@ input[type='number'] {
     overflow-y: auto;
   }
   .planet-facts { overflow: visible; }
-  .planet-head { gap: 8px; padding-inline: 8px; }
+  .planet-head { flex-wrap: wrap; gap: 8px; padding-inline: 8px; }
   .planet-head > button { padding-inline: 8px; }
   .planet-actions > * { min-width: min-content; flex-basis: auto; padding-block: 0; font-size: 0.875rem; line-height: 1.1; }
   .planet-actions { position: sticky; bottom: 0; }

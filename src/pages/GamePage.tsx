@@ -7,6 +7,7 @@ import { IconPlanetType } from '../components/ui/Icons'
 import Layout from '../components/Layout'
 import MarketPanel from '../components/MarketPanel'
 import TravelPanel from '../components/TravelPanel'
+import ArrivalReceipt from '../components/ArrivalReceipt'
 import ArrivalReport, { REPORT_VIEW_ID } from '../components/ArrivalReport'
 import PlanetOverview from '../components/planet/PlanetOverview'
 import ViewPlanetButton from '../components/planet/ViewPlanetButton'
@@ -269,6 +270,14 @@ export default function GamePage() {
     return () => window.clearTimeout(timer)
   }, [shielded])
 
+  // A ship that has just flown in looks out at the world first, with what the trip cost beside it.
+  // One that was towed in gets its statement first.
+  const flownIn = journeyArrival !== null && !journeyArrival.recovery
+  // Nor may a tap meant for the cab land on what has just replaced it.
+  useEffect(() => {
+    if (flownIn) setShielded(true)
+  }, [flownIn])
+
   if (!ready) {
     return (
       <Layout>
@@ -358,7 +367,7 @@ export default function GamePage() {
   }
 
   const hasOverview = !game.journey && PLANET_PROFILES[game.planetId] !== undefined
-  const looking = hasOverview && look === 'out'
+  const looking = hasOverview && (look === 'out' || (look === null && flownIn))
   const lookOut = () => {
     setLook('out')
     setShielded(true)
@@ -737,6 +746,7 @@ export default function GamePage() {
           credits={game.credits}
           freeBays={cargoFree(game)}
           scene={<OrbitView planet={planet} />}
+          receipt={flownIn && <ArrivalReceipt game={game} info={journeyArrival} note={journeyArrival.notes?.join(' ')} />}
           onMarket={() => leaveOverview('market')}
           onContracts={() => leaveOverview('contracts')}
           onBack={lookBack}

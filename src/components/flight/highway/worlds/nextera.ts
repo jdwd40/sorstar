@@ -1,10 +1,27 @@
 import { Group, TorusGeometry } from 'three'
+import { RIBS } from '../bay'
 import type { WorldLook } from './look'
 
 /** Nextera: clean white gantries square over the road, and fields of blue research arrays all turned the same way. */
 export const nextera: WorldLook = {
   // High and whole on the right.
   sky: { arriving: [3300, 2100, -9500, 2100], leaving: [-5600, 1500, 7000, 2300] },
+  bay: {
+    wall: '#c9d6e4', shell: '#aebccd', rib: '#f1f5f9', floor: '#26364d', door: '#dbe4ee',
+    // Clean white, with screens along the wall and rings of light to fly through.
+    dress(kit, bay, style) {
+      const line = kit.light(style.rim, true)
+      const screen = kit.light('#0c2a4a', true)
+      for (const z of RIBS) {
+        for (const side of [-1, 1]) {
+          kit.add(bay, kit.box, screen, [side * 14.2, 14.6, z - 8.2], [0.4, 5.4, 9])
+          for (let i = 0; i < 4; i++) kit.add(bay, kit.box, line, [side * 13.95, 12.8 + i * 1.2, z - 8.2 + ((i * 5) % 3) - 1], [0.1, 0.4, 7 - ((i * 3 + Math.round(z)) & 3) * 1.4])
+          kit.add(bay, kit.box, line, [side * 13.9, 16.4, z], [0.3, 9, 0.5])
+        }
+        kit.add(bay, kit.box, line, [0, 21.6, z], [22, 0.3, 0.5])
+      }
+    },
+  },
   scatter: 'farm',
   build(kit, station, style) {
     const white = kit.paint('#f1f5f9', true)

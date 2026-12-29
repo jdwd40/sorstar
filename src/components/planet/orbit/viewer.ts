@@ -29,6 +29,50 @@ let struggled = false
 /** Only one overview is ever drawn. A second one takes over from the first. */
 let current: ((reason: string) => void) | null = null
 
+const detailHere = () => (struggled || window.matchMedia('(pointer: coarse)').matches ? 'low' : 'full')
+
+// A canvas per scene: a context that was given up cannot be had again from the same element.
+const newCanvas = () => {
+  const canvas = document.createElement('canvas')
+  canvas.className = 'absolute inset-0 h-full w-full'
+  canvas.setAttribute('aria-hidden', 'true')
+  return canvas
+}
+
+/** A world made ready before anyone has asked to see it. */
+interface Waiting {
+  world: OrbitWorld
+  canvas: HTMLCanvasElement
+  scene: OrbitScene
+  ready: Promise<void>
+}
+let waiting: Waiting | null = null
+
+/**
+ * Builds a world out of sight, for the next `openViewer` that wants it. What
+ * comes back throws it away again, if nobody has taken it by then.
+ */
+export function warmUp(world: OrbitWorld, style: PlanetStyle): () => void {
+  if (struggled || current || waiting) return () => {}
+  const canvas = newCanvas()
+  const scene = new OrbitScene(canvas, world, style, detailHere())
+  // Drawn once, small, so that everything is on the graphics chip.
+  const ready = scene.prepare().then(() => {
+    if (waiting === mine) scene.draw()
+  })
+  const mine: Waiting = { world, canvas, scene, ready }
+  waiting = mine
+  const discard = () => {
+    if (waiting !== mine) return
+    waiting = null
+    scene.dispose()
+  }
+  canvas.addEventListener('webglcontextlost', discard)
+  // Whoever opens it is told; until then the portrait would do.
+  ready.catch(() => {})
+  return discard
+}
+
 /**
  * Draws a world into `holder` until it is closed. It makes no frames while it
  * is hidden or scrolled away, nor while nothing is moving.
@@ -36,13 +80,12 @@ let current: ((reason: string) => void) | null = null
 export function openViewer(holder: HTMLElement, world: OrbitWorld, style: PlanetStyle, events: Events): OrbitViewer {
   current?.('another planet view was opened')
 
-  // A canvas per opening: a context that was given up cannot be had again from the same element.
-  const canvas = document.createElement('canvas')
-  canvas.className = 'absolute inset-0 h-full w-full'
-  canvas.setAttribute('aria-hidden', 'true')
+  const made = waiting?.world === world ? waiting : null
+  if (made) waiting = null
+  const canvas = made?.canvas ?? newCanvas()
   holder.prepend(canvas)
 
-  const detail = struggled || window.matchMedia('(pointer: coarse)').matches ? 'low' : 'full'
+  const detail = detailHere()
   let scene: OrbitScene | null = null
   let frame = 0
   let started = false
@@ -149,10 +192,10 @@ export function openViewer(holder: HTMLElement, world: OrbitWorld, style: Planet
   const fit = new ResizeObserver(refit)
 
   const begin = async () => {
-    scene = new OrbitScene(canvas, world, style, detail)
+    scene = made?.scene ?? new OrbitScene(canvas, world, style, detail)
     if (struggled) soften()
     else refit()
-    await scene.prepare()
+    await (made?.ready ?? scene.prepare())
     if (closed) return
     scene.draw()
     started = true
