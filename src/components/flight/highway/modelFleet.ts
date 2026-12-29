@@ -16,6 +16,7 @@ import {
   PlaneGeometry,
   Vector3,
   type BufferGeometry,
+  type IUniform,
   type Material,
   type Texture,
 } from 'three'
@@ -43,8 +44,8 @@ import type { Place, Way } from './vehicles'
 /** Nothing can be made out through the fog further off than this. */
 const HAZE = 2700
 /** Full shapes to here, as a rule, and names to a shorter distance. */
-export const DETAIL = 1300
-export const LOW_DETAIL = 650
+const DETAIL = 1300
+const LOW_DETAIL = 650
 const NAMES = 0.35
 /** Seams, ribs and hinges, as a share of the same: they are finer than a pixel further off. */
 const FINE = 0.26
@@ -106,11 +107,12 @@ interface Drawn {
  * Paint for a welded vehicle: `coat` says whose colour a point takes. 0 is the
  * owner's hull colour, 1 their stripe, 2 its own, 3 its own and lit, and 4 is
  * the glass of a cab with somebody in it. Close by, the bodywork has panels,
- * and dirt towards the road.
+ * and dirt towards the road, unless `finely` is 0.
  */
-function vehiclePaint(): MeshLambertMaterial {
+function vehiclePaint(finely: IUniform<number>): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true })
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.finely = finely
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', 'attribute float coat; attribute vec3 hullPaint; attribute vec3 stripePaint; varying float vLit; varying vec3 vBody;\n#include <common>')
       .replace(
@@ -121,7 +123,7 @@ function vehiclePaint(): MeshLambertMaterial {
         vBody = position;`,
       )
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `varying float vLit; varying vec3 vBody;\n#include <common>`)
+      .replace('#include <common>', 'uniform float finely; varying float vLit; varying vec3 vBody;\n#include <common>')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -132,7 +134,7 @@ function vehiclePaint(): MeshLambertMaterial {
         } else if (vLit > 2.5) {
           totalEmissiveRadiance += diffuseColor.rgb;
           diffuseColor.rgb = vec3(0.0);
-        } else {
+        } else if (finely > 0.5) {
           vec3 facing = abs(cross(dFdx(vBody), dFdy(vBody)));
           vec2 on = facing.y >= facing.x && facing.y >= facing.z ? vBody.xz : facing.x > facing.z ? vBody.zy : vBody.xy;
           vec2 pixel = max(fwidth(on), vec2(0.0005));
@@ -180,7 +182,8 @@ export class ModelFleet {
   private readonly lamps: InstancedMesh
   private readonly plates = new Map<string, InstancedMesh>()
   private readonly paints = new Map<string, [Color, Color]>()
-  private readonly paint = vehiclePaint()
+  private readonly finely: IUniform<number> = { value: 1 }
+  private readonly paint = vehiclePaint(this.finely)
   private readonly jets: InstancedMesh
   private readonly halos: InstancedMesh
   private readonly shades: InstancedMesh
@@ -201,7 +204,7 @@ export class ModelFleet {
   private keeping = { full: new Set<number>(), fine: new Set<number>() }
   detail = DETAIL
   /** The soft light round lamps is the first thing a slow device does without. */
-  glow = true
+  private glow = true
 
   constructor(
     private readonly kit: Kit,
@@ -310,6 +313,13 @@ export class ModelFleet {
     stripe.toArray(painted.stripe.array, painted.used * 3)
     painted.used++
     return true
+  }
+
+  /** A slow device goes without distant shapes, the light round lamps, and panels and dirt. */
+  setDetail(full: boolean): void {
+    this.detail = full ? DETAIL : LOW_DETAIL
+    this.glow = full
+    this.finely.value = full ? 1 : 0
   }
 
   begin(): void {

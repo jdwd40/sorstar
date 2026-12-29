@@ -2,7 +2,7 @@ import { BoxGeometry, Group, InstancedMesh, Matrix4, Object3D, Vector3, type Buf
 import { VEHICLE_KINDS, type VehicleKind } from '../../../flight'
 import type { Lifted } from '../recoveryScene'
 import { Kit } from './kit'
-import { DETAIL, LOW_DETAIL, ModelFleet } from './modelFleet'
+import { ModelFleet } from './modelFleet'
 import type { RoadShape } from './roadShape'
 
 /**
@@ -172,9 +172,7 @@ export class Fleet {
 
   /** Distant shapes go first on a slow device. Nobody leaves the road for it, and nobody's signals do. */
   setDetail(full: boolean): void {
-    if (!this.models) return
-    this.models.detail = full ? DETAIL : LOW_DETAIL
-    this.models.glow = full
+    this.models?.setDetail(full)
   }
 
   /** What the designs came to last time, for the checks. */
