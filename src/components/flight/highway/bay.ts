@@ -90,12 +90,12 @@ export function buildBay(kit: Kit, name: string, style: PlanetStyle, look: BayLo
   }
   const random = sequence(name.length * 13 + name.charCodeAt(0))
   for (const side of [-1, 1]) {
-    kit.add(parts, kit.box, rib, [side * 13.7, 7.4, middle], [1.8, 0.4, long - 2])
-    kit.add(parts, kit.box, trim, [side * 12.76, 7.4, middle], [0.1, 0.34, long - 2])
-    kit.add(parts, kit.box, rib, [side * 12.85, 9.1, middle], [0.12, 0.14, long - 2])
-    for (let z = BAY.end + 4; z < BAY.mouth - 2; z += 4.1) kit.add(parts, kit.box, rib, [side * 12.85, 8.3, z], [0.12, 1.5, 0.12])
+    kit.add(parts, kit.box, rib, [side * 13.85, 7.4, middle], [1.5, 0.4, long - 2])
+    kit.add(parts, kit.box, trim, [side * 13.04, 7.4, middle], [0.1, 0.34, long - 2])
+    kit.add(parts, kit.box, rib, [side * 13.1, 9.1, middle], [0.12, 0.14, long - 2])
+    for (let z = BAY.end + 4; z < BAY.mouth - 2; z += 4.1) kit.add(parts, kit.box, rib, [side * 13.1, 8.3, z], [0.12, 1.5, 0.12])
     // Whoever is on shift, which is what shows how big it all is.
-    for (let i = 0; i < 6; i++) crew(kit, parts, side * 13.5, 7.6, BAY.end + 8 + (i + random() * 0.8) * 26, i % 3 === 0 ? '#f8fafc' : '#f97316')
+    for (let i = 0; i < 6; i++) crew(kit, parts, side * 13.8, 7.6, BAY.end + 8 + (i + random() * 0.8) * 26, i % 3 === 0 ? '#f8fafc' : '#f97316')
   }
   look.dress?.(kit, parts, style)
   model.add(kit.bake(parts))

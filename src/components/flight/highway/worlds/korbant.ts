@@ -24,7 +24,7 @@ export const korbant: WorldLook = {
             const tall = y < 0 ? 1.8 : 2.7
             kit.add(bay, kit.rock, stone[(i + j * 2 + (j >> 2)) % 3], [side * 14.75, y, z - 1.6 - (j >> 2) * 3.2 - (j % 2) * 1.5], [1.5, tall, 2.9])
           }
-          kit.add(bay, kit.box, lamp, [side * 13, 12.4, z], [0.5, 1.4, 0.9])
+          kit.add(bay, kit.box, lamp, [side * 13.3, 12.8, z], [0.5, 1.4, 0.9])
         }
       })
     },

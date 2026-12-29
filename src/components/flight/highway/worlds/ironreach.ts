@@ -23,7 +23,7 @@ export const ironreach: WorldLook = {
             kit.add(bay, kit.box, lamp, [x, 17.4, z - 3.9], [3, 0.5, 0.2])
           }
         }
-        for (const side of [-1, 1]) for (let j = 0; j < 3; j++) kit.add(bay, kit.rock, j % 2 ? iron : ore, [side * 13.9, -3.2, z - 4 - j * 3.4], [1, 0.9 + j * 0.4, 1.5])
+        for (const side of [-1, 1]) for (let j = 0; j < 3; j++) kit.add(bay, kit.rock, j % 2 ? iron : ore, [side * 14.1, -3.2, z - 4 - j * 3.4], [1, 0.9 + j * 0.4, 1.5])
       })
     },
   },

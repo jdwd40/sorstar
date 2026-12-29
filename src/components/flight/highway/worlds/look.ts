@@ -10,7 +10,7 @@ export type SkyPlace = readonly [x: number, y: number, z: number, radius: number
 /**
  * The inside of a world's docking bay: see `bay.ts`, which sets its size.
  * What `dress` adds must leave the middle clear for the ship and its camera:
- * further than 12.6 across, or higher than 15.
+ * further than 13 across, for the widest hull, or higher than 15.
  */
 export interface BayLook {
   /** The walls inside, and their panels from the roof down if they are not all one colour. */
