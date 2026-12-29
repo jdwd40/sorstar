@@ -10,7 +10,8 @@ import { Kit } from '../src/components/flight/highway/kit'
 import { buildPort } from '../src/components/flight/highway/ports'
 import { arrowsOn } from '../src/components/flight/highway/roadMarks'
 import { createRoadPath } from '../src/components/flight/highway/roadPath'
-import { RoadSections, SURFACE } from '../src/components/flight/highway/roadSections'
+import { RoadSections, SECTION, SURFACE } from '../src/components/flight/highway/roadSections'
+import { OTHER_ROAD, OWN_ROAD } from '../src/components/flight/highway/roadSurface'
 import { hazardBoards } from '../src/components/flight/highway/roadHazards'
 import { roadWorks, routeBoards, routeBoardSpots } from '../src/components/flight/highway/roadWorks'
 import { safetyBoards } from '../src/components/flight/highway/safetyBoards'
@@ -200,7 +201,7 @@ export function verifyRoadDrawing(check: Check): void {
   const bore = bored.road.sections.find((s) => s.tunnel && s.lanes > 1)!
   const laid = (route: FlightRoute, at: number): Object3D => {
     const path = createRoadPath(route)
-    const sections = new RoadSections(kit, route, path, { from: 'rock', to: 'rock' }, { from: '#ffffff', to: '#ffffff' })
+    const sections = new RoadSections(kit, route, path, { from: 'rock', to: 'rock' }, { from: '#ffffff', to: '#ffffff' }, new Horizon(kit, route, path.shape).sky)
     sections.update(at, path.at(at), true)
     const here = path.at(at)
     const frame = new Group().add(sections.model)
@@ -289,6 +290,7 @@ export function verifyRoadDrawing(check: Check): void {
     `road drawing: no board that only names the road moves another: the last one before each of ${warnings} hazards stands as far off as it says (${moved} moved; ${early} first warnings; stops by up to ${furthest} m)`,
   )
 
+  verifyMarkings(check, kit, routes)
   verifyTowers(check, kit, routes)
 
   const first = planFlight('eden', 'ironreach')
@@ -445,4 +447,42 @@ function solid(model: Object3D, across: [number, number], from: number, to: numb
     if (part instanceof Mesh && !(part.material as { transparent?: boolean }).transparent) hits += blocked(part, across, [-60, 700], from, to)
   }
   return hits
+}
+
+/**
+ * The road's surface draws its own lines, from what each point of the ribbon
+ * says of itself. They must be the lines the lanes are really between.
+ */
+function verifyMarkings(check: Check, kit: Kit, routes: FlightRoute[]): void {
+  const old = planFlight('eden', 'ironreach', 'v7')
+  let looked = 0
+  let wrong = 0
+  let lamps = 0
+  for (const route of old.ok ? [...routes, old.route] : routes) {
+    const path = createRoadPath(route)
+    const { shape } = path
+    const sections = new RoadSections(kit, route, path, { from: 'none', to: 'none' }, { from: '#ffffff', to: '#ffffff' }, new Horizon(kit, route, shape).sky)
+    for (let at = 0; at < route.length; at += SECTION * 9) {
+      sections.update(at, path.at(at), true)
+      for (const { index, ribbon } of sections['sections']) {
+        const [ground, bounds, lamplight] = ['ground', 'bounds', 'lamplight'].map((name) => ribbon.getAttribute(name))
+        for (let v = 0; v < ground.count; v += 2) {
+          const kind = ground.getX(v)
+          if (kind !== OWN_ROAD && kind !== OTHER_ROAD) continue
+          const s = index * SECTION + ground.getZ(v)
+          const [left, right, from] = [bounds.getX(v), bounds.getY(v), bounds.getZ(v)]
+          const drawn: number[] = []
+          for (let line = from + Math.ceil((left + 18 - from) / 30 - 1e-4) * 30; line <= right - 18 + 1e-3; line += 30) drawn.push(line)
+          const meant = (kind === OWN_ROAD ? shape.lines(s) : shape.otherLines(s)).toSorted((a, b) => a - b)
+          // Within a metre of where a lane begins or ends, either answer is right.
+          const near = [...drawn, ...meant].some((line) => Math.min(Math.abs(line - left - 18), Math.abs(right - 18 - line)) < 1)
+          looked++
+          if (!near && (drawn.length !== meant.length || drawn.some((line, i) => Math.abs(line - meant[i]) > 0.05))) wrong++
+          if (kind === OWN_ROAD && (lamplight.getX(v) === 40) !== shape.section(s).tunnel) lamps++
+        }
+      }
+    }
+  }
+  check(looked > 50_000 && wrong === 0, `road surface: the lines painted are the lines between lanes, on both roads, at ${looked} places (${wrong} wrong)`)
+  check(lamps === 0, `road surface: tunnel lamps shine in tunnels and nowhere else (${lamps})`)
 }

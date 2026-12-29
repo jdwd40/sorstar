@@ -115,7 +115,7 @@ function signBoard(kit: Kit, name: string): Group {
 
 export class Roadside {
   readonly group = new Group()
-  private readonly kit = new Kit()
+  private readonly kit = new Kit(true)
   private readonly spots: Spot[] = []
   private readonly escort: Group
   /** One lamp each, along both edges of every slip road. */

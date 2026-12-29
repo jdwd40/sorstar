@@ -19,6 +19,7 @@ import {
   Texture,
   type Object3D,
 } from 'three'
+import { plate } from './plating'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /**
@@ -39,6 +40,17 @@ export class Kit {
   /** A round soft light, for sprites and points. */
   readonly glow = this.own(softDot())
 
+  /** 1 while painted surfaces show their panels and seams. */
+  private readonly plated = { value: 1 }
+
+  /** `built` for ports, stations and bridges, whose painted surfaces are plated. */
+  constructor(private readonly built = false) {}
+
+  /** Leaves the plates out, where detail is dear. */
+  setFine(fine: boolean): void {
+    this.plated.value = fine ? 1 : 0
+  }
+
   own<T extends { dispose(): void }>(resource: T): T {
     this.owned.add(resource)
     return resource
@@ -55,7 +67,10 @@ export class Kit {
 
   /** A painted surface. `far` things are not dimmed by distance. */
   paint(color: string, far = false): MeshLambertMaterial {
-    return this.cached(`p${color}${far}`, () => new MeshLambertMaterial({ color, flatShading: true, fog: !far }))
+    return this.cached(`p${color}${far}`, () => {
+      const material = new MeshLambertMaterial({ color, flatShading: true, fog: !far })
+      return this.built ? plate(material, this.plated) : material
+    })
   }
 
   /** A lit surface: the same brightness whatever the sun does. */

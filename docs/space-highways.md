@@ -32,6 +32,10 @@ Less motion follows the device's reduced-motion setting until it is pressed.
 
 The 3D view covers every road. Each of the nine worlds has its own port, one file each in `src/components/flight/highway/worlds/`, and its own towers beside the road: what it builds is in `skylines.ts`, and where it stands in `towers.ts`. They are thickest near a port and rare on the open road, and none stands in front of the world ahead. Low detail draws fewer of them.
 
+The road's surface is worked out for each pixel in `roadSurface.ts`: plates, joints, wear, lines, studs and the lamps thrown back off it. Ports, stations and bridges get their panels and seams the same way, in `plating.ts`. Neither adds a shape or a file to load, and low detail leaves out all but the lines.
+
+The two worlds in the sky are pictures of the same models the planet view draws, taken by `worldPicture.ts` a few seconds into a flight, once the device has shown it keeps up. Until then, and on a device that does not, they are plain balls.
+
 Until you choose a view, a browser without graphics acceleration starts on the simple view, and a 3D view running under about 17 frames a second is made smaller and then replaced by the simple view. A view you chose yourself is kept.
 
 **For testing:** headless browsers usually draw in software, so they get the simple view. Open `?view=3d` to force 3D, `?view=simple` for the road view, or `?view=auto` to forget the choice.

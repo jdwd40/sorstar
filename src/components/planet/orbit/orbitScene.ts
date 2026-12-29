@@ -27,6 +27,8 @@ import { NOISE } from './noise'
 import type { Framing, OrbitContext, OrbitModel, OrbitWorld, PaintedMap } from './world'
 
 export const LENS = 30
+/** The radius a world's body is made to, or near it. */
+const BODY = 10
 /** Rows of a map painted at a time. */
 const STRIP = 64
 
@@ -240,6 +242,41 @@ export class OrbitScene {
   draw(): void {
     this.aim()
     this.renderer.render(this.scene, this.camera)
+  }
+
+  /**
+   * Draws the world by itself, to hang in the sky of another picture: on black
+   * in the left half of the canvas and on white in the right. What differs
+   * between them is what shows through. It is seen from `away` times its radius,
+   * and from `pitch` above its equator. Returns half the width of the picture,
+   * over how far off the middle of the world is.
+   */
+  portrait(size: number, away: number, pitch: number): number {
+    const { renderer, scene, camera, world } = this
+    const [wide, high] = world.framing.fit
+    // What reaches out towards the eye looks larger than what is as far off as the middle.
+    const reach = Math.max(wide, high) / BODY
+    const half = Math.max(1.1 / Math.sqrt(away * away - 1.21), reach / Math.max(1, away - reach * 0.3))
+    renderer.setPixelRatio(1)
+    renderer.setSize(size * 2, size, false)
+    camera.fov = (Math.atan(half) * 360) / Math.PI
+    camera.aspect = 1
+    camera.updateProjectionMatrix()
+    const { yaw } = world.framing
+    camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(away * BODY)
+    camera.lookAt(0, 0, 0)
+    scene.getObjectsByProperty('isPoints', true).forEach((points) => (points.visible = points.parent !== scene))
+    const passing = scene.getObjectByName('passing')
+    if (passing) passing.visible = false
+    renderer.setScissorTest(true)
+    ;['#000000', '#ffffff'].forEach((behind, i) => {
+      scene.background = new Color(behind)
+      renderer.setViewport(i * size, 0, size, size)
+      renderer.setScissor(i * size, 0, size, size)
+      renderer.render(scene, camera)
+    })
+    renderer.setScissorTest(false)
+    return half
   }
 
   dispose(): void {
