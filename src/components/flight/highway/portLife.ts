@@ -1,4 +1,5 @@
 import { Color, Group, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D } from 'three'
+import { BAY, doorsOpen, type Bay } from './bay'
 import { sequence, type Kit } from './kit'
 
 /**
@@ -46,9 +47,10 @@ export class PortLife {
     private readonly across: (x: number) => number,
     private readonly end: 1 | -1,
     private readonly hall: boolean,
+    private readonly bay: Bay,
   ) {
     this.rim = new Color(rim)
-    this.lamps = kit.own(new InstancedMesh(kit.box, kit.own(new MeshBasicMaterial({ fog: false })), CHASE * 2 + 24))
+    this.lamps = kit.own(new InstancedMesh(kit.box, kit.own(new MeshBasicMaterial({ fog: false })), CHASE * 2 + 40))
     this.boxes = kit.own(new InstancedMesh(kit.box, kit.own(new MeshLambertMaterial({ flatShading: true, fog: false })), 32))
     for (const mesh of [this.lamps, this.boxes]) {
       // Coloured from the start, so that the shader is made with everyone else's.
@@ -75,18 +77,36 @@ export class PortLife {
     this.add(this.boxes, this.built++, x, y, z, ...size, color, share)
   }
 
-  update(elapsedMs: number, still: boolean): void {
+  /** `past` is how far the ship is past this berth, in metres: less than nothing on the way in. */
+  update(elapsedMs: number, still: boolean, past = 0, calm = still): void {
     const t = still ? 0 : elapsedMs / 1000
     this.lit = this.built = 0
+    const open = doorsOpen(this.end > 0, past, elapsedMs, calm)
+    this.bay.setDoors(open)
     // A pulse that runs down to the berth, or out of it, once a second and a half.
     for (let i = 0; i < CHASE; i++) {
       const phase = (((this.end > 0 ? CHASE - i : i) / CHASE - t / 1.5) % 1 + 1) % 1
       const share = still ? 0.7 : 0.25 + 0.75 * Math.max(0, 1 - phase * 3)
-      for (const side of [-1, 1]) this.lamp(side * 15, -3.7, 60 + i * 40, [0.9, 0.5, 3], this.rim, share)
+      for (const side of [-1, 1]) {
+        const z = 20 + i * 40
+        this.lamp(side * (z < BAY.mouth ? BAY.inside - 0.5 : 15), -3.6, z, [0.9, 0.5, 3], this.rim, share)
+      }
     }
     const slow = still || Math.floor(t / 1.1) % 2 === 0
     const red = RED
     for (const z of CRANES) for (const x of [CRANE.near, CRANE.far]) this.lamp(x, CRANE.beam + 4, z, [1.6, 1.6, 1.6], red, slow ? 1 : 0.25)
+    // Lamps by the mouth: amber while the doors move, green once they are open.
+    const moving = open > 0 && open < 1
+    for (const x of [-BAY.inside - 0.5, BAY.inside + 0.5]) {
+      this.lamp(x, 21.5, BAY.mouth + 2.6, [1, 2.4, 0.6], open === 1 ? GREEN : moving ? AMBER : RED, moving && !still && Math.floor(t * 3) % 2 ? 0.25 : 1)
+    }
+    // A row on the end wall that fills as the ship comes to its mark.
+    if (this.end > 0) {
+      const near = Math.min(1, Math.max(0, 1 + past / BAY.mouth))
+      for (let k = 0; k < 6; k++) {
+        for (const side of [-1, 1]) this.lamp(side * (1.4 + (5 - k) * 1.7), 17.6, BAY.end + 0.6, [1.2, 0.8, 0.3], near > 0.97 ? GREEN : AMBER, near >= (k + 0.5) / 6 ? 1 : 0.15)
+      }
+    }
     if (this.hall) for (const x of [-14, 104]) this.lamp(x, 45, -96, [2, 2, 2], red, slow ? 0.25 : 1)
 
     CRANES.forEach((z, i) => {
@@ -123,6 +143,7 @@ export class PortLife {
 }
 
 const RED = new Color('#ef4444')
+const GREEN = new Color('#4ade80')
 const AMBER = new Color('#fbbf24')
 const WHITE = new Color('#fef9e7')
 const ARC = new Color('#dbeafe')

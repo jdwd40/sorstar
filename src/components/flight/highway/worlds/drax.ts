@@ -1,4 +1,5 @@
 import { sequence } from '../kit'
+import { BAY, RIBS } from '../bay'
 import type { WorldLook } from './look'
 
 /**
@@ -8,6 +9,29 @@ import type { WorldLook } from './look'
 export const drax: WorldLook = {
   // A wide red horizon right under the road.
   sky: { arriving: [-2600, -5850, -9500, 6500], leaving: [2600, -4400, 7500, 4900] },
+  bay: {
+    wall: '#5d6873', shell: '#4b5563', rib: '#7b8794', floor: '#2f3740', door: '#64748b', open: true,
+    // The roof went long ago. Odd plates on the walls, bulbs on a wire, and stars.
+    dress(kit, bay) {
+      const plates = ['#7c4a32', '#3f6470', '#6b7280', '#8a6d3b'].map((tone) => kit.paint(tone, true))
+      const bulb = kit.light('#ffe3a3', true)
+      RIBS.forEach((z, i) => {
+        for (const side of [-1, 1]) {
+          for (let j = 0; j < 3; j++) {
+            const plate = kit.add(bay, kit.box, plates[(i * 3 + j + (side > 0 ? 1 : 0)) % 4], [side * 14.52, [1, 12.6, 17][j], z - 4 - ((i * 5 + j * 4) % 8)], [0.12, 3.4, 4.4])
+            plate.rotation.x = ((i + j) % 3) * 0.12 - 0.12
+          }
+        }
+        for (let j = 0; j < 7; j++) {
+          const x = -12 + j * 4
+          const sag = 20.6 - (1 - (x / 12) ** 2) * 2.4
+          kit.add(bay, kit.ball, bulb, [x, sag, z - 8], [0.34, 0.42, 0.34])
+          if (j < 6) kit.add(bay, kit.box, plates[2], [x + 2, 20.8 - (1 - ((x + 2) / 12) ** 2) * 2.4, z - 8], [4, 0.1, 0.1])
+        }
+        if (i % 4 === 1) kit.add(bay, kit.box, plates[i % 3], [i % 8 === 1 ? 6 : -7, BAY.roof, z - 8], [13, 0.5, 15])
+      })
+    },
+  },
   scatter: 'none',
   hall: false,
   build(kit, station, style) {

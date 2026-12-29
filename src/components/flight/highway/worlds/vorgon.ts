@@ -1,3 +1,4 @@
+import { BAY, RIBS } from '../bay'
 import type { WorldLook } from './look'
 
 /**
@@ -7,6 +8,24 @@ import type { WorldLook } from './look'
 export const vorgon: WorldLook = {
   // Grey and ringed, low on the left behind the trusses.
   sky: { arriving: [-3600, 500, -9000, 1700], leaving: [5200, 1200, 7000, 1500] },
+  bay: {
+    wall: '#4a4247', shell: '#39343a', rib: '#5b5057', floor: '#242126', door: '#7f1d1d', trim: '#fb7a3c',
+    // Pipes as thick as a truck, and channels of melt behind the grilles.
+    dress(kit, bay) {
+      const soot = kit.paint('#6b5a55', true)
+      const molten = kit.light('#ff8a3d', true)
+      const long = BAY.mouth - BAY.end
+      for (const side of [-1, 1]) {
+        for (const [y, r] of [[17.4, 1.1], [14.4, 0.8]]) kit.add(bay, kit.tube, soot, [side * 13.5, y, (BAY.mouth + BAY.end) / 2], [r, long, r]).rotation.x = Math.PI / 2
+        kit.add(bay, kit.box, molten, [side * 14.3, -2.6, (BAY.mouth + BAY.end) / 2], [0.5, 0.9, long])
+        for (const z of RIBS) {
+          kit.add(bay, kit.tube, kit.paint('#a16207', true), [side * 13.5, 17.4, z - 5], [1.35, 1.2, 1.35]).rotation.x = Math.PI / 2
+          kit.add(bay, kit.box, molten, [side * 14.4, 11.4, z - 8.2], [0.3, 1.8, 7])
+          for (let j = -3; j <= 3; j++) kit.add(bay, kit.box, soot, [side * 14.2, 11.4, z - 8.2 + j], [0.4, 2.4, 0.3])
+        }
+      }
+    },
+  },
   scatter: 'rock',
   build(kit, station, style) {
     const iron = kit.paint(style.shade, true)
