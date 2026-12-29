@@ -1,4 +1,5 @@
 import { sequence } from '../kit'
+import { RIBS } from '../bay'
 import type { WorldLook } from './look'
 
 /**
@@ -8,6 +9,26 @@ import type { WorldLook } from './look'
 export const korbant: WorldLook = {
   // Big and close, half hidden by the canyon's right wall.
   sky: { arriving: [3900, 1500, -9000, 2500], leaving: [-5200, 1500, 7000, 1900] },
+  bay: {
+    wall: '#9a6b4a', bands: ['#6f4a36', '#b98a5c', '#8a5b41', '#d2a97a', '#7a4c38', '#a87850'],
+    shell: '#80583f', rib: '#5f4a40', floor: '#4a3a31', door: '#9a3412', trim: '#ffdcae',
+    // Cut into the rock: rough stone down both sides, propped as it goes.
+    dress(kit, bay) {
+      const stone = [kit.paint('#8a5b41', true), kit.paint('#b98a5c', true), kit.paint('#6f4a36', true)]
+      const lamp = kit.light('#fde68a', true)
+      RIBS.forEach((z, i) => {
+        for (const side of [-1, 1]) {
+          // Courses of it, each boulder sunk most of the way into the wall and into its neighbours.
+          for (let j = 0; j < 20; j++) {
+            const y = [-3, 11.4, 15, 18.6][j % 4]
+            const tall = y < 0 ? 1.8 : 2.7
+            kit.add(bay, kit.rock, stone[(i + j * 2 + (j >> 2)) % 3], [side * 14.75, y, z - 1.6 - (j >> 2) * 3.2 - (j % 2) * 1.5], [1.5, tall, 2.9])
+          }
+          kit.add(bay, kit.box, lamp, [side * 13, 12.4, z], [0.5, 1.4, 0.9])
+        }
+      })
+    },
+  },
   scatter: 'rock',
   build(kit, station, style) {
     const random = sequence(23)

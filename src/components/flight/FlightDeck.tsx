@@ -36,6 +36,7 @@ import FlightStage from './FlightStage'
 import { AutopilotSwitch, HelmButtons, HelmNote, HelmSettings } from './ManualControls'
 import { cameraSigns } from '../../flight'
 import { journeyEnforcement } from '../../services/patrolService'
+import { preloadOrbit } from '../planet/orbit/preload'
 import { useHelm, type HelmControls } from './useHelm'
 import { useEngineSound } from './useEngineSound'
 
@@ -242,6 +243,11 @@ export default function FlightDeck({
     })
     return () => cancelAnimationFrame(frame)
   }, [stage])
+
+  // The planet view opens as the ship docks: have it to hand by then.
+  const { destinationPlanetId } = journey
+  const nearly = now.phase === 'approach' ? 'fetch' : now.phase === 'docking' ? 'build' : null
+  useEffect(() => (nearly ? preloadOrbit(destinationPlanetId, nearly) : undefined), [nearly, destinationPlanetId])
 
   const { paused } = journey
   const status = paused

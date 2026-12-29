@@ -1,5 +1,6 @@
 import { Group, TorusGeometry } from 'three'
 import { sequence } from '../kit'
+import { RIBS, STEP } from '../bay'
 import type { WorldLook } from './look'
 
 /**
@@ -9,6 +10,28 @@ import type { WorldLook } from './look'
 export const telos: WorldLook = {
   // Huge and close on the left, half its height above the road.
   sky: { arriving: [-4700, -900, -9000, 3300], leaving: [5600, -900, 7000, 2900] },
+  bay: {
+    wall: '#3f8492', shell: '#2f6573', rib: '#a9d6dc', floor: '#1d3f4d', door: '#0e7490',
+    // Tanks set in the wall, lit from behind, with whatever is being shipped swimming in them.
+    dress(kit, bay, style) {
+      const water = kit.light('#1aa3bd', true)
+      const deep = kit.light('#0d6f8c', true)
+      const foam = kit.light(style.rim, true)
+      RIBS.forEach((z, i) => {
+        for (const side of [-1, 1]) {
+          kit.add(bay, kit.box, i % 2 ? water : deep, [side * 14.3, 14.6, z - 8.2], [0.5, 7.4, 11])
+          kit.add(bay, kit.box, foam, [side * 14, 18.4, z - 8.2], [0.6, 0.4, 11.4])
+          for (let j = 0; j < 6; j++) {
+            const y = 12 + ((j * 7 + i * 3) % 5) * 1.2
+            const at = z - 12.4 + ((j * 5 + i) % 6) * 1.6
+            if (j % 2) kit.add(bay, kit.ball, foam, [side * 13.98, y, at], [0.1, 0.2, 0.2])
+            else kit.add(bay, kit.ball, kit.paint('#fb923c', true), [side * 13.98, y, at], [0.12, 0.35, 0.95])
+          }
+        }
+        kit.add(bay, kit.tube, kit.paint('#d6b48a', true), [0, 20.4, z - 8.2], [0.7, STEP, 0.7]).rotation.x = Math.PI / 2
+      })
+    },
+  },
   scatter: 'farm',
   build(kit, station, style) {
     const random = sequence(17)

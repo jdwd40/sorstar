@@ -1,4 +1,5 @@
 import { TorusGeometry } from 'three'
+import { RIBS } from '../bay'
 import type { WorldLook } from './look'
 
 /**
@@ -9,6 +10,25 @@ import type { WorldLook } from './look'
 export const aurelia: WorldLook = {
   // High on the right with its gold ring across half the sky.
   sky: { arriving: [3300, 2300, -9500, 1900], leaving: [-4600, 1900, 7000, 1500] },
+  bay: {
+    wall: '#e4d6c0', shell: '#cdbfa8', rib: '#d9b45a', floor: '#4b3d63', door: '#6d4fa3',
+    // Gilded arches, long banners and lanterns: even the freight comes in by the front door.
+    dress(kit, bay, style) {
+      const violet = kit.paint('#7c5cc4', true)
+      const gold = kit.paint('#f0c75e', true)
+      const lantern = kit.light('#ffe9b0', true)
+      for (const z of RIBS) {
+        for (const side of [-1, 1]) {
+          kit.add(bay, kit.box, violet, [side * 14.3, 15.4, z - 8.2], [0.3, 10, 4.6])
+          kit.add(bay, kit.box, gold, [side * 14.1, 20.6, z - 8.2], [0.6, 0.5, 5.4])
+          kit.add(bay, kit.box, kit.light(style.rim, true), [side * 14.1, 16, z - 8.2], [0.2, 3, 1.4])
+          kit.add(bay, kit.ball, lantern, [side * 12.9, 11, z], [0.8, 1, 0.8])
+        }
+        kit.add(bay, kit.box, gold, [0, 19.6, z], [0.2, 4.4, 0.2])
+        kit.add(bay, kit.ball, lantern, [0, 17, z], [1.4, 1.6, 1.4])
+      }
+    },
+  },
   scatter: 'farm',
   build(kit, station, style) {
     const ivory = kit.paint('#f5f0ff', true)
