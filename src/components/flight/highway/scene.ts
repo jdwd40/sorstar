@@ -36,6 +36,7 @@ import { LAMP_GAP, RoadSections } from './roadSections'
 import { smooth } from './roadShape'
 import { boardHeight, gantry as keepLeftGantry, roadWorks, routeBoards, BOARD_ROOM } from './roadWorks'
 import { stageScenery } from './stages'
+import { Towers } from './towers'
 import type { Way } from './vehicles'
 import { newStrain, strained, type Strain } from '../viewChoice'
 
@@ -56,7 +57,7 @@ const LAMP = 2200
 
 /**
  * Every world is drawn this far off, and as much larger or smaller: the same to
- * look at, always in range, and always behind the towns along the horizon.
+ * look at, always in range, and always behind the towns beside the road.
  */
 const WORLD_RANGE = 32_000
 const STAR_RANGE = 40_000
@@ -101,6 +102,7 @@ export class HighwayScene {
   readonly path: RoadPath
   private readonly sections: RoadSections
   private readonly horizon: Horizon
+  private readonly towers: Towers
   private readonly fog = new FogExp2(SPACE, 0.00085)
   private readonly ship: ShipModel
   private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number; scenery: boolean }[] = []
@@ -142,7 +144,8 @@ export class HighwayScene {
     scene.background = new Color(SPACE)
     scene.fog = this.fog
     this.horizon = new Horizon(kit, route, this.path.shape)
-    scene.add(this.horizon.group)
+    this.towers = new Towers(kit, route, this.path, this.horizon.sky)
+    scene.add(this.horizon.group, this.towers.group)
     this.sun.position.set(-0.7, 0.6, 0.55)
     scene.add(this.sky, this.sun)
     this.lamp = route.road.sections.some((section) => section.tunnel) ? new PointLight('#fde68a', 0, 220) : null
@@ -179,6 +182,7 @@ export class HighwayScene {
       this.path,
       { from: berth.scatter, to: dock.scatter },
       { from: planetStyle(from).core, to: planetStyle(to).core },
+      this.towers.takes,
     )
     scene.add(this.sections.model, this.traffic)
 
@@ -450,7 +454,9 @@ export class HighwayScene {
     this.stale = false
 
     this.centre = path.at(now.distance)
-    this.sections.update(now.distance, this.centre, Math.abs(this.look.yaw) > 0.2)
+    const turned = Math.abs(this.look.yaw) > 0.2
+    this.sections.update(now.distance, this.centre, turned)
+    this.towers.update(now.distance, this.centre, turned, this.thin)
     for (const { distance, model, range, lateral, scenery } of this.landmarks) {
       model.visible = Math.abs(distance - now.distance) < (scenery && this.thin ? (range > CLOUDS ? 0 : range * LATER) : range)
       if (model.visible) this.place(model, distance, lateral, 0)
