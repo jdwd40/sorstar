@@ -104,7 +104,6 @@ export function journeyRoute(
   return route
 }
 
-/** A saved edition, or the first for anything that is not one this build knows. */
 /**
  * The edition as saved. A number this build does not know yet is kept as it is, so that an older tab
  * left open does not write a newer flight back onto an older road for good; only `journeyRoute`

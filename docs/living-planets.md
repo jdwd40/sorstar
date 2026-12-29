@@ -23,6 +23,7 @@ On the return journey the greenhouse wheel comes back into view. The scenery sho
 | --- | --- |
 | Docked header | Show a recognisable planet portrait, name, economy and a clear **View planet** control. Keep cash, free bays and existing market access visible. A new game starts on the usual Market tab. |
 | Arrival report | Use a compact destination reveal in the existing report. Preserve the receipt, delivery status, incident or recovery details and quick actions. Never put a second mandatory screen between arrival and trading. |
+| Docking (added with #156) | A ship that has flown in goes straight to the full overview, with its receipt beside the world. **Open market** is one tap; Back shows the arrival report. A ship that was towed in, or came by another way, still gets the report first. |
 | Full overview | On desktop use roughly half the width for the orbital view. Give the other half to the name, economy, population, a short description, a local bulletin and trade opportunities. Put history and secondary facts below. |
 | Phone | Stack a wide orbital portrait above concise facts. Aim for about one third of the usable height for the scene. Keep a direct market action in reach. Let the details scroll and support large text. |
 | Return | Market and Contracts take the player straight to those existing screens. Back or Escape returns to the previous docked context with focus restored. No nested dialogs or duplicate settlement. |

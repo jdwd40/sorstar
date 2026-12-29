@@ -15,15 +15,17 @@ interface PlanetOverviewProps {
   freeBays: number
   /** The live view of the world. It fills its box; the portrait stands in until there is one. */
   scene?: ReactNode
+  /** What the trip here cost, for a ship that has just docked. */
+  receipt?: ReactNode
   /** These only leave the screen. Nothing is bought, sold or delivered here. */
   onMarket: () => void
   onContracts: () => void
-  /** Back and Escape. */
+  /** Back and Escape: to the arrival report, for a ship that has just docked. */
   onBack: () => void
 }
 
 /** A docked trader's look at the world outside, with the market one tap away. */
-export default function PlanetOverview({ facts, credits, freeBays, scene, onMarket, onContracts, onBack }: PlanetOverviewProps) {
+export default function PlanetOverview({ facts, credits, freeBays, scene, receipt, onMarket, onContracts, onBack }: PlanetOverviewProps) {
   // The dialog takes focus again whenever its close handler changes, so it is given one that never does.
   const back = useRef(onBack)
   useEffect(() => {
@@ -37,10 +39,10 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, onMark
   const listed = facts.listings.filter((l) => l.role !== null || l.held > 0 || l.eventScale !== 1)
 
   return (
-    <Modal onClose={close} labelledBy="planet-title" fullClass="planet-view">
+    <Modal onClose={close} labelledBy={receipt ? 'planet-arrived planet-title' : 'planet-title'} fullClass="planet-view">
       <header className="planet-head">
         <button type="button" onClick={onBack} className="btn-ghost min-h-11 text-sm">
-          Back
+          {receipt ? 'Arrival report' : 'Back'}
         </button>
         <p className="num flex flex-wrap justify-end gap-x-3 text-sm font-bold">
           <span className="whitespace-nowrap text-emerald-300">{fmtMoney(credits)}</span>
@@ -60,6 +62,11 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, onMark
 
       <div className="planet-facts" role="region" aria-labelledby="planet-title" tabIndex={0}>
         <section>
+          {receipt && (
+            <p id="planet-arrived" className="text-[10px] font-semibold uppercase tracking-[0.3em] text-indigo-300/90">
+              Docked at
+            </p>
+          )}
           <h2 id="planet-title" className="text-2xl font-black leading-tight text-white">
             {name}
           </h2>
@@ -72,8 +79,14 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, onMark
             )}
             {facts.population !== null && <span className="num">{fmt(facts.population)} residents</span>}
           </div>
-          {facts.description && <p className="mt-2 text-slate-200">{facts.description}</p>}
+          {!receipt && facts.description && <p className="mt-2 text-slate-200">{facts.description}</p>}
         </section>
+
+        {receipt && (
+          <section aria-label="Your trip" className="planet-receipt">
+            {receipt}
+          </section>
+        )}
 
         {facts.deliveries.length > 0 && (
           <section aria-labelledby="planet-due">

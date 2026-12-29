@@ -399,12 +399,6 @@ function untilFollowing(h: Highway): TrafficVehicle | null {
   return null
 }
 
-/**
- * A pass is flown on a road with nothing in the way: these pilots keep to a script that reads no
- * warning boards. What a pilot does at works is `verify-conditions`'s and `verify-works`'s.
- */
-const OPEN_ROAD = { conditions: { events: [] } }
-
 interface Pass {
   ok: boolean
   seconds: number
@@ -420,7 +414,7 @@ interface Pass {
 
 /** The same trip left alone, or with one clean pass by hand: take over, pull out, go by, come back, give it back. */
 export function passing(from: string, to: string, seed: number, byHand: boolean, loaded: boolean, takeWith: 'ArrowRight' | 'touch' = 'ArrowRight'): Pass | null {
-  const h = new Highway(from, to, seed, seed, 2, OPEN_ROAD, 'chill')
+  const h = new Highway(from, to, seed, seed, 2, {}, 'chill', {}, true)
   if (loaded) h.state = { ...h.state, cargo: { ...h.state.cargo, ...FULL } }
   const lead = untilFollowing(h)
   if (!lead) return null
@@ -473,7 +467,7 @@ export function passing(from: string, to: string, seed: number, byHand: boolean,
 
 /** A pilot who keeps the ship all the way: out to pass whatever holds it up, back left when there is room, never over the limit. */
 function byHand(from: string, to: string, seed: number): { ok: boolean; seconds: number; fuel: number; fined: number; changes: number } {
-  const h = new Highway(from, to, seed, seed, 2, OPEN_ROAD, 'chill')
+  const h = new Highway(from, to, seed, seed, 2, {}, 'chill', {}, true)
   let changes = 0
   for (let n = 0; n < 20_000 && h.state.journey; n++) {
     const now = readFlight(h.road, h.flight)
@@ -511,7 +505,7 @@ export function verifyPass(check: Check): void {
   search: for (const a of PLANETS) {
     for (const b of PLANETS) {
       if (a === b) continue
-      const probe = new Highway(a.id, b.id, 1, 1, 2, OPEN_ROAD, 'chill')
+      const probe = new Highway(a.id, b.id, 1, 1, 2, {}, 'chill', {}, true)
       if (probe.road.scheduledMs < 200_000 || !untilFollowing(probe) || probe.flight.distance > probe.road.length * 0.4) continue
       const hand = passing(a.id, b.id, 1, true, false)
       if (!hand?.ok || !hand.backLeft) continue

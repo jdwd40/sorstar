@@ -3,7 +3,8 @@
  * that nothing a port is built of stands where the ship or its camera flies.
  * Run as part of `npm run verify`.
  */
-import { DoubleSide, Group, Mesh, Raycaster, Vector3, type Material } from 'three'
+import { DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Ray, Raycaster, Vector3, type BufferGeometry, type Material } from 'three'
+import { BAY, doorsOpen } from '../src/components/flight/highway/bay'
 import { buildPort } from '../src/components/flight/highway/ports'
 import { worldsWithLooks } from '../src/components/flight/highway/worlds'
 import { STAGE_PROPS } from '../src/components/flight/highway/stages'
@@ -11,7 +12,7 @@ import { Kit } from '../src/components/flight/highway/kit'
 import { createRoadPath, type RoadPoint } from '../src/components/flight/highway/roadPath'
 import { ONCOMING_LATERAL } from '../src/components/flight/highway/roadShape'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
-import { planFlight, type FlightRoute } from '../src/flight'
+import { planFlight, standardMsAtDistance, type FlightRoute } from '../src/flight'
 
 type Check = (cond: boolean, label: string) => void
 
@@ -75,14 +76,17 @@ export function verifyHighway(check: Check): void {
   // Kit draws its textures on a canvas. Only the shapes matter here.
   Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => null }) } })
   const kit = new Kit()
+  const at = new Vector3()
   for (const { id } of PLANETS) {
     for (const arriving of [true, false]) {
       const port = new Group()
-      port.add(buildPort(kit, PLANET_MAP[id], arriving).model)
+      const { model, life } = buildPort(kit, PLANET_MAP[id], arriving)
+      port.add(model)
       port.traverse((part) => {
         if (part instanceof Mesh) (part.material as Material).side = DoubleSide
       })
       port.updateMatrixWorld(true)
+      const solid = triangles(port)
       // -z is down the road and x is measured from the slip. An arriving ship
       // comes from +z and stops at 0 with its camera behind it. A leaving one
       // starts at 0. Everyone else goes straight past.
@@ -94,17 +98,32 @@ export function verifyHighway(check: Check): void {
       ]
       if (arriving) ways.push(['apron', 80 - slip, 104 - slip, -3, 22, 400, -61])
       for (const [way, left, right, low, high, from, to] of ways) {
+        // Only what reaches into this way at all: a port is tens of thousands of triangles.
+        const near = solid.filter((t) => {
+          const [xs, ys, zs] = [t.map((p) => p.x), t.map((p) => p.y), t.map((p) => p.z)]
+          return Math.max(...xs) >= left && Math.min(...xs) <= right && Math.max(...ys) >= low && Math.min(...ys) <= high && Math.max(...zs) >= to && Math.min(...zs) <= from
+        })
         let hits = 0
-        for (let x = left; x <= right; x += 3) {
-          for (let y = low; y <= high; y += 1.5) {
-            const ray = new Raycaster(new Vector3(x, y, from), new Vector3(0, 0, -1), 0, from - to)
-            if (ray.intersectObject(port, true).length > 0) hits++
+        for (let x = left; x <= right; x += 1) {
+          for (let y = low; y <= high; y += 1) {
+            const ray = new Ray(new Vector3(x, y, from), new Vector3(0, 0, -1))
+            if (near.some(([a, b, c]) => (ray.intersectTriangle(a, b, c, false, at)?.z ?? -Infinity) >= to)) hits++
           }
         }
         check(hits === 0, `highway: ${id}, ${arriving ? 'arriving' : 'leaving'}: ${way} clear (${hits} blocked)`)
       }
+      // The same way in with the doors shut, and what shuts it off beyond the berth.
+      const meets = (from: number, to: number) =>
+        [-10, 0, 10].every((x) => [0, 6, 13].every((y) => new Raycaster(new Vector3(x, y, from), new Vector3(0, 0, Math.sign(to - from)), 0, Math.abs(to - from)).intersectObject(port, true).length > 0))
+      const way = arriving ? 1 : -1
+      check(meets(0, way * (BAY.end - 4)), `highway: ${id}, ${arriving ? 'arriving' : 'leaving'}: the bay is closed behind the berth`)
+      check([-1, 1].every((side) => new Raycaster(new Vector3(0, 12, way * 40), new Vector3(side, 0, 0), 0, 17).intersectObject(port, true).length > 0), `highway: ${id}, ${arriving ? 'arriving' : 'leaving'}: the bay has walls`)
+      life.update(0, false, arriving ? -2000 : 0, false)
+      port.updateMatrixWorld(true)
+      check(meets(way * 200, way * 60), `highway: ${id}, ${arriving ? 'arriving' : 'leaving'}: its doors shut it off`)
     }
   }
+  verifyDoors(check)
   for (const [kind, prop] of Object.entries(STAGE_PROPS)) {
     const parts = new Group()
     prop.build(kit, parts)
@@ -123,4 +142,35 @@ export function verifyHighway(check: Check): void {
     check(hits === 0, `highway: a ${kind} stretch leaves both roads and the exits clear (${hits} blocked)`)
   }
   kit.dispose()
+}
+
+/** Every triangle that is on show, where it stands. */
+function triangles(model: Group): Vector3[][] {
+  const all: Vector3[][] = []
+  const copy = new Matrix4()
+  model.traverseVisible((part) => {
+    if (!(part instanceof Mesh)) return
+    const copies = part instanceof InstancedMesh ? Array.from({ length: part.count }, (_, i) => (part.getMatrixAt(i, copy), copy.clone().premultiply(part.matrixWorld))) : [part.matrixWorld]
+    const points = (part.geometry as BufferGeometry).getAttribute('position')
+    const index = (part.geometry as BufferGeometry).index
+    for (const place of copies) {
+      const corner = (i: number) => new Vector3().fromBufferAttribute(points, index ? index.getX(i) : i).applyMatrix4(place)
+      for (let i = 0; i + 2 < (index?.count ?? points.count); i += 3) all.push([corner(i), corner(i + 1), corner(i + 2)])
+    }
+  })
+  return all
+}
+
+/** The doors are out of the way well before the ship is, and nobody else drives through the walls. */
+function verifyDoors(check: Check): void {
+  const from = PLANETS[0].id
+  for (const rules of ['v7', 'keep-left'] as const) {
+    const plan = planFlight(from, PLANETS[1].id, rules)
+    if (!plan.ok) throw new Error(plan.reason)
+    const { route } = plan
+    check(doorsOpen(true, -700, 0, false) === 0 && doorsOpen(true, -BAY.mouth - 200, 0, false) === 1, `highway: ${rules}: the doors open while the ship is on its way in, 200 m before it is there`)
+    const noseOut = standardMsAtDistance(route, BAY.mouth - 40)
+    check(doorsOpen(false, 0, 0, false) === 0 && doorsOpen(false, BAY.mouth - 40, noseOut, false) === 1, `highway: ${rules}: and are up before a ship leaving reaches them`)
+    check(doorsOpen(true, -5000, 0, true) === 1 && doorsOpen(false, 0, 0, true) === 1, `highway: ${rules}: with less motion they stand open`)
+  }
 }

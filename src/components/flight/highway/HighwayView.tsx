@@ -7,6 +7,7 @@ import { routeConditions } from '../../../flight'
 import { blinkAt } from '../blink'
 import { crashCones, crashPicture } from '../recoveryScene'
 import { yardsNear } from '../yard'
+import { goneInside } from './bay'
 import { CrashLights } from './crashLights'
 import { roadShape } from './roadShape'
 import { Roadside } from './roadside'
@@ -151,7 +152,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
         // The flight's clock stands still after a collision; the time since does not.
         const blink = blinkAt(now.elapsedMs + (crash?.ms ?? 0), still.current)
         const picture = crash ? crashPicture(route, crash, traffic.current ?? [], still.current) : null
-        const others = picture ? picture.actors.map((actor) => actor.vehicle) : (traffic.current ?? [])
+        const others = picture ? picture.actors.map((actor) => actor.vehicle) : (traffic.current ?? []).filter((v) => !goneInside(route, v))
         cars.update([...others, ...yardsNear(route, now)], eye, place, blink)
         lights.update(now, picture, () => crashCones(route, crash!).event, place, blink)
         sides.update(now, eye, place, still.current)

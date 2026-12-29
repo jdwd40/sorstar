@@ -60,6 +60,16 @@ export type VehicleModelId =
   | 'yacht'
   | 'tug'
   | 'pilot-boat'
+  // The second fleet (#157): journeys that set out before it never meet these.
+  | 'car-transporter'
+  | 'tipper'
+  | 'twin-tanker'
+  | 'pipe-carrier'
+  | 'long-nose'
+  | 'curtain-sider'
+  | 'city-truck'
+  | 'pickup'
+  | 'space-car'
 
 /** One rigid body, in metres. */
 export interface UnitSize {
@@ -87,7 +97,18 @@ export interface VehicleModel {
   beacon: 'none' | 'amber' | 'blue' | 'red'
   /** How often it turns up among its kind where no world says otherwise. 0: only where a world asks for it. */
   common: number
+  /** The first fleet it is part of. */
+  since: FleetAge
 }
+
+/**
+ * Which vehicles a journey meets: 1 is the fleet of journeys that set out
+ * before #157, kept so that they meet what they set out with; 2 is today's.
+ */
+export type FleetAge = 1 | 2
+
+/** The road edition (`ROAD_EDITION` in route.ts) from which a journey meets the second fleet. */
+export const FLEET_EDITION = 2
 
 const rigid = (length: number, width: number, height: number): UnitSize => ({ length, width, height })
 const model = (
@@ -96,7 +117,7 @@ const model = (
   kind: Kind,
   cls: VehicleClass,
   body: UnitSize,
-  rest: Partial<Pick<VehicleModel, 'trailers' | 'hitch' | 'cargo' | 'maker' | 'beacon' | 'common'>> = {},
+  rest: Partial<Pick<VehicleModel, 'trailers' | 'hitch' | 'cargo' | 'maker' | 'beacon' | 'common' | 'since'>> = {},
 ): VehicleModel => ({
   id,
   name,
@@ -109,6 +130,7 @@ const model = (
   maker: 'Halden',
   beacon: 'none',
   common: 1,
+  since: 1,
   ...rest,
 })
 
@@ -199,6 +221,24 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
   // Port craft.
   tug: model('tug', 'Port tug', 'tug', 'tug', rigid(25, 14, 10), { maker: 'Korr', beacon: 'amber', common: 3 }),
   'pilot-boat': model('pilot-boat', 'Pilot boat', 'tug', 'tug', rigid(16, 9, 6), { maker: 'Kestrel', beacon: 'amber', common: 1 }),
+  // New trucks. `common` is 0: how often each turns up is set in `SECOND_WEIGHTS`.
+  'car-transporter': model('car-transporter', 'Car transporter', 'freighter', 'truck', rigid(78, 17, 16), { cargo: 'machinery', maker: 'Korr', common: 0, since: 2 }),
+  tipper: model('tipper', 'Tipper', 'freighter', 'truck', rigid(56, 18, 14), { cargo: 'ore', maker: 'Korr', common: 0, since: 2 }),
+  'twin-tanker': model('twin-tanker', 'Twin tanker', 'bulk', 'tanker', rigid(104, 24, 17), { cargo: 'fuel', maker: 'Vorg', common: 0, since: 2 }),
+  'pipe-carrier': model('pipe-carrier', 'Pipe carrier', 'bulk', 'truck', rigid(116, 20, 17), { cargo: 'machinery', common: 0, since: 2 }),
+  'long-nose': model('long-nose', 'Long-nose rig', 'liner', 'road-train', rigid(34, 15, 14), {
+    trailers: [rigid(58, 16, 15)],
+    hitch: 4,
+    cargo: 'produce',
+    maker: 'Verdan',
+    common: 0,
+    since: 2,
+  }),
+  'curtain-sider': model('curtain-sider', 'Curtain-sider', 'liner', 'truck', rigid(64, 17, 15), { cargo: 'containers', maker: 'Nexa', common: 0, since: 2 }),
+  'city-truck': model('city-truck', 'City truck', 'courier', 'truck', rigid(22, 11, 12), { cargo: 'containers', maker: 'Pell', common: 0, since: 2 }),
+  pickup: model('pickup', 'Pickup', 'courier', 'truck', rigid(19, 10, 7), { cargo: 'machinery', maker: 'Halden', common: 0, since: 2 }),
+  // One seat under a bubble.
+  'space-car': model('space-car', 'Space car', 'courier', 'car', rigid(8, 6, 5), { maker: 'Aurel', common: 0, since: 2 }),
 }
 
 /** Bumper to bumper, trailers and hitches included. */
@@ -273,8 +313,46 @@ export const WORLD_LIVERIES: Readonly<Record<string, readonly Livery[]>> = {
   ],
 }
 
+/** One more carrier for each world, on the road since the second fleet. */
+const NEWCOMERS: Readonly<Record<string, Livery>> = {
+  eden: livery('eden-meadow', 'Meadow Milk', 'eden', ['#8fc7e8', '#f8f4e3']),
+  ironreach: livery('ironreach-anvil', 'Anvil Freight', 'ironreach', ['#7a1f1f', '#d8d2c4']),
+  straton: livery('straton-night', 'Nightline', 'straton', ['#5b2a86', '#ffd23f']),
+  nextera: livery('nextera-volt', 'Volt Parcel', 'nextera', ['#d7ff3f', '#1b2233']),
+  aurelia: livery('aurelia-ivory', 'Ivory Carriage', 'aurelia', ['#7d1f4a', '#f3d9a4']),
+  korbant: livery('korbant-redrock', 'Redrock Carriers', 'korbant', ['#d9542b', '#f6e7cb']),
+  vorgon: livery('vorgon-slag', 'Slag & Sons', 'vorgon', ['#475a3a', '#ffcf33']),
+  drax: livery('drax-frontier', 'Frontier Post', 'drax', ['#35566b', '#e6a15a']),
+  telos: livery('telos-salt', 'Saltwind Co-op', 'telos', ['#0f7c82', '#f4efe2']),
+}
+
+/** Owner-drivers, seen on every road. */
+const INDEPENDENTS: readonly Livery[] = [
+  livery('own-comet', 'Big Comet', null, ['#c4122f', '#ffd166']),
+  livery('own-mabel', 'Old Mabel', null, ['#2f6f4e', '#f1d9a0']),
+  livery('own-drift', 'Blue Drifter', null, ['#1f4fa8', '#e9eef8']),
+  livery('own-sunny', 'Sunny Side', null, ['#ffb703', '#7a3b10']),
+  livery('own-ghost', 'Grey Ghost', null, ['#6d7480', '#111418']),
+  livery('own-rosie', 'Rosie Hauls', null, ['#e86f9a', '#3b1f4a']),
+]
+
+/** Space cars are their pilots' own, and loud about it. */
+const SPORTS: readonly Livery[] = [
+  livery('car-cherry', 'Cherry', null, ['#ff2e3f', '#ffffff']),
+  livery('car-lemon', 'Zest', null, ['#ffe135', '#14181f']),
+  livery('car-lime', 'Dart', null, ['#5cff6a', '#15404a']),
+  livery('car-sky', 'Skip', null, ['#28d7ff', '#ff5ec4']),
+  livery('car-tango', 'Tango', null, ['#ff7a00', '#22264a']),
+]
+
 export const LIVERIES: Readonly<Record<string, Livery>> = Object.fromEntries(
-  [...Object.values(SERVICE_LIVERIES), ...Object.values(WORLD_LIVERIES).flat()].map((l) => [l.id, l]),
+  [
+    ...Object.values(SERVICE_LIVERIES),
+    ...Object.values(WORLD_LIVERIES).flat(),
+    ...Object.values(NEWCOMERS),
+    ...INDEPENDENTS,
+    ...SPORTS,
+  ].map((l) => [l.id, l]),
 )
 
 // --- Which world sends what -------------------------------------------------
@@ -337,6 +415,31 @@ export const FLEETS: Readonly<Record<string, Fleet>> = {
 
 const fleetOf = (world: string | null): Fleet => (world !== null && FLEETS[world]) || FLEET
 
+/** How often each design turns up in the second fleet, where no world says otherwise. */
+const SECOND_WEIGHTS: Partial<Record<VehicleModelId, number>> = {
+  // Couriers: half little trucks and half cars, the space car among them.
+  'city-truck': 3, pickup: 2.5, courier: 3, runabout: 3, coupe: 2, shuttle: 2, 'space-car': 2.5,
+  // Freight.
+  van: 2, 'box-hauler': 3, 'container-rig': 2, flatbed: 1.5, 'car-transporter': 2, tipper: 2,
+  // Heavy.
+  'bulk-carrier': 2, 'ore-train': 1, 'ore-double': 1, tanker: 1.5, 'gas-train': 1, 'twin-tanker': 1.5, 'pipe-carrier': 1.5,
+  // What runs at a liner's pace: rigs far more often than coaches.
+  'long-nose': 4, 'curtain-sider': 3.5, liner: 0.7, coach: 0.6,
+}
+
+/** What each world sends more or less of in the second fleet. */
+const SECOND_PREFERS: Readonly<Record<string, Fleet['prefers']>> = {
+  eden: { reefer: 5, 'box-hauler': 1, tipper: 1 },
+  ironreach: { 'ore-train': 5, 'ore-double': 3, tanker: 0, 'gas-train': 0, 'twin-tanker': 0, 'maintenance-rig': 0.5, tipper: 4 },
+  straton: { runabout: 6, coupe: 4, shuttle: 4, 'space-car': 4, 'commuter-bus': 2.5, coach: 1.5, van: 4, 'patrol-cruiser': 0.5 },
+  nextera: { courier: 8, 'space-car': 4, coupe: 3, 'patrol-cruiser': 0.5, van: 3, 'container-rig': 4 },
+  aurelia: { liner: 3, yacht: 1.5, coach: 1.5, coupe: 4, 'car-transporter': 4 },
+  korbant: { 'ore-train': 6, 'ore-double': 2, tanker: 0, 'gas-train': 0, 'twin-tanker': 0, 'oversize-load': 1, flatbed: 3, tipper: 4, 'pipe-carrier': 3 },
+  vorgon: { tanker: 4, 'gas-train': 3, 'twin-tanker': 4, 'ore-train': 0, 'ore-double': 0, 'rescue-tender': 0.5, 'pipe-carrier': 2 },
+  drax: { van: 6, pickup: 7, runabout: 4, 'bulk-carrier': 1, 'ore-double': 1, 'ore-train': 0, liner: 0, coach: 1 },
+  telos: { reefer: 3, flatbed: 2, van: 3, 'long-nose': 7 },
+}
+
 /** A number from 0 up to 1 for a key: the same key, the same number. */
 const chance = (key: string): number => (hashString(key) % 100_000) / 100_000
 
@@ -345,10 +448,10 @@ const chance = (key: string): number => (hashString(key) % 100_000) / 100_000
  * the vehicle for good, such as the journey seed with its place in the traffic:
  * the same key always gives the same model.
  */
-export function pickModel(kind: Kind, world: string | null, key: string): VehicleModelId {
-  const { prefers } = fleetOf(world)
-  const among = (Object.values(VEHICLE_MODELS) as VehicleModel[]).filter((m) => m.kind === kind)
-  const weights = among.map((m) => prefers[m.id] ?? m.common)
+export function pickModel(kind: Kind, world: string | null, key: string, age: FleetAge = 1): VehicleModelId {
+  const prefers = age === 1 ? fleetOf(world).prefers : ((world !== null && SECOND_PREFERS[world]) || {})
+  const among = (Object.values(VEHICLE_MODELS) as VehicleModel[]).filter((m) => m.kind === kind && m.since <= age)
+  const weights = among.map((m) => prefers[m.id] ?? (age === 2 ? SECOND_WEIGHTS[m.id] : undefined) ?? m.common)
   const total = weights.reduce((sum, w) => sum + w, 0)
   if (total <= 0) return among[0].id
   let r = chance(`model:${key}`) * total
@@ -361,13 +464,14 @@ export function pickModel(kind: Kind, world: string | null, key: string): Vehicl
 
 /** What a whole convoy from a world is made of: its trade, or now and then the military. */
 export function pickConvoyModel(kind: 'bulk' | 'freighter', world: string | null, key: string): VehicleModelId {
+  // Convoys are trucks in either fleet, and stay as they were.
   const fleet = fleetOf(world)
   if (chance(`convoy:${key}`) < fleet.military) return kind === 'bulk' ? 'armoured-transport' : 'convoy-carrier'
   return fleet.convoy[kind] ?? (kind === 'bulk' ? 'bulk-carrier' : 'box-hauler')
 }
 
 /** Who runs a vehicle: a service's own colours, or one of its world's carriers. */
-export function pickLivery(modelId: VehicleModelId, world: string | null, key: string): string {
+export function pickLivery(modelId: VehicleModelId, world: string | null, key: string, age: FleetAge = 1): string {
   const cls = VEHICLE_MODELS[modelId].class
   if (cls === 'police') return SERVICE_LIVERIES.patrol.id
   if (cls === 'rescue') return SERVICE_LIVERIES.rescue.id
@@ -375,8 +479,15 @@ export function pickLivery(modelId: VehicleModelId, world: string | null, key: s
   if (cls === 'military') return SERVICE_LIVERIES.defence.id
   const carriers = (world !== null && WORLD_LIVERIES[world]) || null
   if (!carriers) return SERVICE_LIVERIES.highways.id
-  // The best known carrier runs about half of what a world sends.
   const r = chance(`livery:${key}`)
+  if (age === 2) {
+    if (modelId === 'space-car') return SPORTS[Math.floor(r * SPORTS.length)].id
+    // The world's own three or four carriers, and one in three an owner-driver.
+    const local = [...carriers, NEWCOMERS[world!]]
+    if (r < 2 / 3) return local[Math.floor((r * 3 * local.length) / 2)].id
+    return INDEPENDENTS[Math.floor((r - 2 / 3) * 3 * INDEPENDENTS.length)].id
+  }
+  // The best known carrier runs about half of what a world sends.
   return carriers[r < 0.5 ? 0 : 1 + Math.floor(((r - 0.5) * 2) * (carriers.length - 1))].id
 }
 

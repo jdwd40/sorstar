@@ -141,7 +141,8 @@ function weld(layers: UnitShape['layers']): BufferGeometry | null {
 }
 
 /** The names, one under another on a single texture. */
-const ROW = { width: 512, height: 64 }
+// Small enough that every carrier's row fits a phone's 2048-pixel texture.
+const ROW = { width: 384, height: 46 }
 
 export class ModelFleet {
   readonly group = new Group()
@@ -235,10 +236,10 @@ export class ModelFleet {
         g.fillStyle = hull
         g.fillRect(0, top, ROW.width, ROW.height)
         g.fillStyle = stripe
-        g.fillRect(0, top, 14, ROW.height)
-        g.fillRect(ROW.width - 14, top, 14, ROW.height)
-        g.font = '800 44px system-ui, sans-serif'
-        g.fillText(name.toUpperCase(), ROW.width / 2, top + ROW.height / 2 + 3, ROW.width - 48)
+        g.fillRect(0, top, 10, ROW.height)
+        g.fillRect(ROW.width - 10, top, 10, ROW.height)
+        g.font = '800 32px system-ui, sans-serif'
+        g.fillText(name.toUpperCase(), ROW.width / 2, top + ROW.height / 2 + 2, ROW.width - 36)
       })
     })
     const material = this.kit.own(new MeshLambertMaterial({ map }))

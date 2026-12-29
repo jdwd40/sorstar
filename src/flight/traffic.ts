@@ -17,6 +17,8 @@ import {
 import { closureFor, crewAt, wreckOf, type CrashScene } from './recovery'
 import {
   VEHICLE_MODELS,
+  FLEET_EDITION,
+  type FleetAge,
   reachesLane,
   modelHeight,
   modelLength,
@@ -707,17 +709,20 @@ function layRails(
   // What each one is. Decided here, once, from the seed and its place in the traffic.
   if (road.rules !== 'v7') {
     rails.forEach((rail, i) => {
-      rail.model ??= pickModel(rail.kind, rail.home, `${seed}:${i}`)
+      rail.model ??= pickModel(rail.kind, rail.home, `${seed}:${i}`, fleetAge(route))
     })
   }
   return rails
 }
 
+/** The fleet a journey on this road meets: the one it set out with. */
+const fleetAge = (route: FlightRoute): FleetAge => (editionOf(route) >= FLEET_EDITION ? 2 : 1)
+
 /** Gives a vehicle on a keep-left road its design, its owner and its parts. `key` names it for good. */
-function dress<T extends TrafficVehicle>(vehicle: T, key: string, model?: VehicleModelId): T {
-  const design = VEHICLE_MODELS[model ?? pickModel(vehicle.kind, vehicle.home ?? null, key)]
+function dress<T extends TrafficVehicle>(vehicle: T, age: FleetAge, key: string, model?: VehicleModelId): T {
+  const design = VEHICLE_MODELS[model ?? pickModel(vehicle.kind, vehicle.home ?? null, key, age)]
   vehicle.model = design.id
-  vehicle.livery = pickLivery(design.id, vehicle.home ?? null, key)
+  vehicle.livery = pickLivery(design.id, vehicle.home ?? null, key, age)
   vehicle.length = modelLength(design)
   vehicle.width = modelWidth(design)
   vehicle.tall = modelHeight(design)
@@ -1215,7 +1220,7 @@ function recycle(route: FlightRoute, traffic: Traffic, ship: ShipBody, resume: b
       home: rail.home,
     }
     if (road.rules !== 'v7') {
-      dress(vehicle, `${traffic.seed}:${i}`, rail.model)
+      dress(vehicle, fleetAge(route), `${traffic.seed}:${i}`, rail.model)
       if (rail.convoy !== undefined) vehicle.convoy = rail.convoy
       vehicle.temper = temperOf(traffic.seed, i)
       vehicle.indicating = null
@@ -1315,7 +1320,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
   const road = route.road
   const widest = widestLanes(road)
   // On a keep-left road everything in sight is something in particular, the same each time it is looked at.
-  const wear = (v: TrafficVehicle): TrafficVehicle => (road.rules === 'v7' ? v : dress(v, `${traffic.seed}:s${v.id}`))
+  const wear = (v: TrafficVehicle): TrafficVehicle => (road.rules === 'v7' ? v : dress(v, fleetAge(route), `${traffic.seed}:s${v.id}`))
   for (let lane = 0; lane < widest; lane++) {
     // The other carriageway keeps to its own left too: its fastest lane is the one nearest the median.
     const row = widest === 1 ? 2 : Math.round((lane * 2) / (widest - 1))
@@ -1407,6 +1412,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
               level: sectionAt(road, at).level,
               height: heightAt(road, at),
             } as TrafficVehicle,
+            fleetAge(route),
             `${traffic.seed}:e${event.id}:${row}:${i}`,
             model ?? undefined,
           )
@@ -1443,6 +1449,7 @@ function scenery(route: FlightRoute, traffic: Traffic, ship: ShipBody, out: Traf
             level: sectionAt(road, at).level,
             height: heightAt(road, at) + lift,
           } as TrafficVehicle,
+          fleetAge(route),
           `${traffic.seed}:r${scene.id}:${i}`,
           model,
         )

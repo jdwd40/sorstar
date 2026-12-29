@@ -21,6 +21,7 @@ import { NOTHING_HELD, canFlyManually, flyByHand, press, takeHelm, type Helm } f
 import { createNewGame } from '../src/services/gameService'
 import { GameSession } from '../src/services/gameSession'
 import type { GameStore } from '../src/services/gameStore'
+import { onFirstRoad } from './fixtures/firstRoad'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 import { incidentUnderWay, recordContact } from '../src/services/incidentService'
 import { migrate } from '../src/services/migrate'
@@ -385,20 +386,12 @@ export const careful = (): Pilot => {
   }
 }
 
-/** The same journey as it would have been booked before the road had any edition but its first. */
-const firstEdition = (state: GameState): GameState => ({
-  ...state,
-  voyage: state.voyage && { ...state.voyage, edition: undefined },
-  journey: state.journey && { ...state.journey, edition: undefined },
-})
-
 async function verifyDrivers(check: Check): Promise<void> {
   // Trips on which somebody else drifts into one, and one on which the road takes the lane away: about 1 in 30 of each.
   const met: string[] = []
   const others: [string, string, number][] = [['telos', 'eden', 13], ['telos', 'eden', 38], ['ironreach', 'eden', 41]]
   for (const [from, to, trips] of [...others, ['nextera', 'telos', 42] as [string, string, number]]) {
-    // These four were found on the first edition of the road, and are flown on it: a journey saved before #158.
-    const tab = await new Tab(firstEdition(leaving(from, to, trips)), { density: 'busy' }).open()
+    const tab = await new Tab(onFirstRoad(leaving(from, to, trips)), { density: 'busy' }).open()
     const hit = tab.fly(20, 400_000, careful())
     met.push(hit ? `${hit.fault}: ${hit.reason}` : 'nothing')
   }
