@@ -32,6 +32,10 @@ export interface LocalListing {
   readonly held: number
   /** What selling all of `held` here would really pay; less than `held * price`. */
   readonly holdValue: number
+  /** Of `held`, the units owed to accepted contracts, for any port. */
+  readonly promised: number
+  /** What selling only the other `held - promised` units would pay. */
+  readonly spareValue: number
 }
 
 export interface LocalNews {
@@ -70,8 +74,10 @@ export interface PlanetFacts {
   readonly imports: readonly CommodityId[]
   /** Every good traded here, in the Market's usual order. */
   readonly listings: readonly LocalListing[]
-  /** What the whole hold would fetch here. */
+  /** What the whole hold would fetch here, promised goods included. */
   readonly holdValue: number
+  /** What the goods no contract is waiting for would fetch here. */
+  readonly spareValue: number
   readonly news: readonly LocalNews[]
   /** Set when `news` is empty. */
   readonly quietMessage: string | null
@@ -87,11 +93,13 @@ export function planetOverview(game: GameState): PlanetFacts {
   const exports = profile?.exports ?? []
   const imports = profile?.imports ?? []
 
+  const contracts = activeContracts(game)
   const listings: LocalListing[] = []
   for (const { id, name, icon } of COMMODITIES) {
     const listing = game.markets[planetId]?.[id]
     if (!listing) continue
     const held = game.cargo[id] ?? 0
+    const promised = Math.min(held, contracts.reduce((sum, c) => (c.commodityId === id ? sum + c.quantity : sum), 0))
     listings.push({
       commodityId: id,
       name,
@@ -103,6 +111,8 @@ export function planetOverview(game: GameState): PlanetFacts {
       role: exports.includes(id) ? 'export' : imports.includes(id) ? 'import' : null,
       held,
       holdValue: held > 0 ? saleValue(game, id, held) : 0,
+      promised,
+      spareValue: held > promised ? saleValue(game, id, held - promised) : 0,
     })
   }
 
@@ -117,7 +127,7 @@ export function planetOverview(game: GameState): PlanetFacts {
     }
   })
 
-  const deliveries = activeContracts(game)
+  const deliveries = contracts
     .filter((c) => c.destinationPlanetId === planetId)
     .map((c) => {
       const held = game.cargo[c.commodityId] ?? 0
@@ -146,6 +156,7 @@ export function planetOverview(game: GameState): PlanetFacts {
     imports,
     listings,
     holdValue: cargoSaleValue(game),
+    spareValue: listings.reduce((sum, l) => sum + l.spareValue, 0),
     news,
     quietMessage: news.length === 0 ? 'A quiet day: nothing unusual is moving this market.' : null,
     deliveries,
