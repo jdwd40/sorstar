@@ -101,6 +101,8 @@ export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps)
               ? `Half of each sale goes to it, and ${debt.rate! * 100}% is added on day ${debt.dueDay}. No upgrades, cab or trailer until it is paid.`
               : debt.kind === 'loan'
               ? `Loan. Next instalment day ${debt.dueDay}. Paying early costs only what is owed today.${debt.missed ? ` Missed ${debt.missed}.` : ''}`
+              : game.debts.some((d) => d.fromSales)
+              ? `Unpaid bill. No interest. ${LENDER} is paid first.`
               : 'Unpaid bill. No interest. Half of each sale goes to it.',
             pay.amount > 0
               ? {

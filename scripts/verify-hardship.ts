@@ -26,6 +26,7 @@ import {
   quotePayment,
   sellForDebt,
   smallLoad,
+  smallLoads,
   takeLender,
 } from '../src/services/hardshipService'
 import { outfitOffers } from '../src/services/outfittingService'
@@ -161,6 +162,15 @@ export function verifyHardship(check: Check): void {
   const clear = must(payDebt(flush, quotePayment(flush, lenderOf(flush)!.id)!))
   check(debtTotal(clear) === 0 && clear.credits === 50_000 - offered.owed && rigOffer(clear, { part: 'cab', id: 'kite' }).refusal === null, 'hardship: paid off at once for what is owed that day, and the yard opens again')
 
+  // At the ceiling a loan adds nothing to what is owed, so it must not pay off anything else.
+  const capped = { ...penniless, debts: [bill(900), { ...lenderOf(signed)!, owed: LENDER_MOST, principal: LENDER_MOST, interest: 0 }] }
+  const topped = borrow(capped)
+  check(
+    lenderOf(topped)!.owed === LENDER_MOST && topped.credits > 0 && payDebt(topped, { debtId: bill(900).id, amount: topped.credits, n: 1 }).error !== undefined &&
+      quotePayment(topped, bill(900).id)!.amount === 0 && quoteLender(topped) === null,
+    `hardship: a pilot at the ceiling of ${LENDER_MOST} cr is still lent a load, which cannot pay another bill`,
+  )
+
   // From sales: half, dearest debt first, and never the next small load.
   const three = { ...must(buyCommodity(createNewGame(), 'food', 12)), credits: 5_000, debts: [bill(30), { ...bank, owed: 20 }, { ...bank, id: 'loan/lender/1#1', fromSales: true, owed: 25 }] }
   const fetched = saleValue(three, 'food', 12)
@@ -170,9 +180,9 @@ export function verifyHardship(check: Check): void {
   check(sellCommodity(thin, 'food', 12).state.credits >= Math.min(fetched, smallLoad(sellCommodity(thin, 'food', 12).state)!.total), 'hardship: but never what the next small load costs')
   check(sellCommodity({ ...three, debts: [] }, 'food', 12).repaid === 0, 'hardship: a pilot who owes nothing keeps it all')
 
-  /** The run the lender had in mind, flown at the autopilot's cruise and sold. */
+  /** The best small load the pilot can pay for, flown at the autopilot's cruise and sold. */
   const flyLoad = (s: GameState): GameState => {
-    const load = smallLoad(s)!
+    const load = smallLoads(s).filter((r) => r.total <= s.credits).reduce((best, r) => (r.profit > best.profit ? r : best))
     let next = must(buyCommodity(s, load.commodityId, load.qty))
     const plan = tripPlan(next, load.destinationPlanetId, 'enough')
     if (plan.refusal) throw new Error(plan.refusal)
@@ -234,7 +244,7 @@ export function verifyHardship(check: Check): void {
       if (plan.refusal) s = waitDay(s).state
       else s = arrive({ ...s, credits: s.credits - plan.total, ship: withTank(s.ship, plan.arrival) }, to.id, distanceBetween(PLANET_MAP[s.planetId], to))
       if (die(3) === 0) s = sellAll(s)
-      if (die(4) === 0 && s.debts.length > 0 && s.credits > 0) s = must(payDebt(s, quotePayment(s, s.debts[die(s.debts.length)].id)!))
+      if (die(4) === 0 && s.debts.length > 0 && s.credits > 0) s = must(payDebt(s, quotePayment(s, (lenderOf(s) ?? s.debts[die(s.debts.length)]).id)!))
       if (!sound(s)) stuck2 = `${planet.id}: unsound`
     }
     if (s.stats.victory || earnedWorth(s) > 5_000) stuck2 ||= `${planet.id}: grew rich on it`

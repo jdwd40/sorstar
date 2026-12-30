@@ -77,16 +77,22 @@ export interface Payment {
   n: number
 }
 
-/** Paying early costs no more than what is owed today. */
+/**
+ * Paying early costs no more than what is owed today. Nothing else is paid while
+ * the lender is owed: at its ceiling a further loan adds nothing to the debt, and
+ * would pay every other bill for free.
+ */
 export function quotePayment(state: GameState, debtId: string): Payment | null {
   const debt = state.debts.find((d) => d.id === debtId)
   if (!debt) return null
-  return { debtId, amount: Math.max(0, Math.min(state.credits, debt.owed)), n: (debt.payments ?? 0) + 1 }
+  const waits = lenderDebt(state) !== undefined && !debt.fromSales
+  return { debtId, amount: waits ? 0 : Math.max(0, Math.min(state.credits, debt.owed)), n: (debt.payments ?? 0) + 1 }
 }
 
 export function payDebt(state: GameState, confirmed: Payment): Change {
   const now = quotePayment(state, confirmed.debtId)
   if (!now || now.n !== confirmed.n) return { state, error: 'That payment has already been made.' }
+  if (now.amount <= 0 && state.credits > 0) return { state, error: `${LENDER} has first call on your money. Pay it off first.` }
   const { amount } = confirmed
   const debt = state.debts.find((d) => d.id === confirmed.debtId)!
   if (!Number.isInteger(amount) || amount <= 0 || amount > now.amount) return { state, error: 'Not enough credits to pay that.' }
@@ -224,20 +230,18 @@ export interface SmallLoad {
   cost: number
   fuel: number
   total: number
+  /** What it should make at the low end of the forecast. */
+  profit: number
 }
 
-const loads = new WeakMap<GameState, SmallLoad | null>()
+const loads = new WeakMap<GameState, SmallLoad[]>()
 
-/**
- * The run a pilot starting again from this port could make: a starter trailer's
- * worth of something that should sell for more somewhere else. The best of those
- * that cost little, or, where nothing does, the best for the money.
- */
-export function smallLoad(state: GameState): SmallLoad | null {
+/** Every run a pilot starting again from this port could make with a starter trailer's worth of one thing. */
+export function smallLoads(state: GameState): SmallLoad[] {
   const known = loads.get(state)
-  if (known !== undefined) return known
+  if (known) return known
   const here = PLANET_MAP[state.planetId]
-  const runs: (SmallLoad & { profit: number })[] = []
+  const runs: SmallLoad[] = []
   for (const to of PLANETS) {
     if (!here || to.id === here.id) continue
     const plan = tripPlan({ ...state, credits: Number.MAX_SAFE_INTEGER }, to.id, 'enough')
@@ -254,23 +258,29 @@ export function smallLoad(state: GameState): SmallLoad | null {
       if (sold) runs.push({ commodityId: good.id, qty, destinationPlanetId: to.id, cost, fuel, total, profit: sold.low.proceeds - total })
     }
   }
-  const pick = (from: typeof runs, worth: (r: (typeof runs)[number]) => number) =>
-    from.reduce<(typeof runs)[number] | null>((best, r) => (!best || worth(r) > worth(best) ? r : best), null)
-  const best = pick(runs.filter((r) => r.total <= SMALL_LOAD_COST && r.profit > 0), (r) => r.profit) ?? pick(runs, (r) => r.profit / r.total)
-  const load = best && { commodityId: best.commodityId, qty: best.qty, destinationPlanetId: best.destinationPlanetId, cost: best.cost, fuel: best.fuel, total: best.total }
-  loads.set(state, load)
-  return load
+  loads.set(state, runs)
+  return runs
+}
+
+/** The best run that costs little or, where none does, the best for the money. */
+export function smallLoad(state: GameState): SmallLoad | null {
+  const pick = (from: SmallLoad[], worth: (r: SmallLoad) => number) =>
+    from.reduce<SmallLoad | null>((best, r) => (!best || worth(r) > worth(best) ? r : best), null)
+  const runs = smallLoads(state)
+  return pick(runs.filter((r) => r.total <= SMALL_LOAD_COST && r.profit > 0), (r) => r.profit) ?? pick(runs, (r) => r.profit / r.total)
 }
 
 /** Everything a pilot could spend here: the cash, and what the cargo would fetch. */
 const inHand = (state: GameState): number =>
   state.credits + COMMODITIES.reduce((sum, { id }) => sum + (state.cargo[id] > 0 ? saleValue(state, id, state.cargo[id]) : 0), 0)
 
-/** Docked without the price of a small load and its fuel, even after selling everything aboard. */
+/** Docked without the price of any small load that should pay and its fuel, even after selling everything aboard. */
 export function broke(state: GameState): boolean {
   if (!inPort(state)) return false
   const load = smallLoad(state)
-  return load !== null && inHand(state) < load.total
+  if (!load) return false
+  const least = Math.min(load.total, ...smallLoads(state).filter((r) => r.profit > 0).map((r) => r.total))
+  return inHand(state) < least
 }
 
 export interface LenderOffer {
