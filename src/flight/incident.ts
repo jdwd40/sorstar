@@ -92,12 +92,15 @@ export function judge({ axis, otherAhead, samples }: Pick<Contact, 'axis' | 'oth
   let clear = samples.length - 1
   while (clear >= 0 && samples[clear].beside <= 0) clear--
   const entry = samples[clear + 1]
-  if (clear < 0 || touch.ms - entry.ms > CUT_IN_MS) return { fault: against(behind), finding: 'followed-too-close' }
+  const closing = Math.max(0, entry[behind].speed - entry[lead].speed)
+  // Still a cut-in for as long as a careful driver would have been braking for it (#204): closing at
+  // 130 m/s that is over four seconds, and the one who pulled out is no less to blame for the last of them.
+  const stillBraking = (REACTION_S + closing / FAIR_BRAKING) * 1000 + 500
+  if (clear < 0 || touch.ms - entry.ms > Math.max(CUT_IN_MS, stillBraking)) return { fault: against(behind), finding: 'followed-too-close' }
   const leadMoved = movedIn(samples, lead, entry) > MOVED
   const behindMoved = movedIn(samples, behind, entry) > MOVED
   if (leadMoved && behindMoved) return { fault: 'unresolved', finding: 'both-moved' }
   if (!leadMoved) return { fault: against(behind), finding: behindMoved ? 'moved-across' : 'followed-too-close' }
-  const closing = Math.max(0, entry[behind].speed - entry[lead].speed)
   const needed = closing * REACTION_S + (closing * closing) / (2 * FAIR_BRAKING)
   if (entry.gap >= needed) return { fault: against(behind), finding: 'followed-too-close' }
   if (touch[behind].speed > entry[behind].speed + SPED_UP) return { fault: 'unresolved', finding: 'cut-in-and-sped-up' }

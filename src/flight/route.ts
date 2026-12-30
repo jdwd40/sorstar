@@ -154,9 +154,10 @@ export interface FlightRoute {
  *
  * 1: the roads as first built. 2: more kinds of vehicle (#157). 3: more breakdowns and roadworks,
  * scenes beside the road, and port traffic that keeps out of a full apron (#158). 4: short roads
- * get their share of both (#166).
+ * get their share of both (#166). 5: fast small traffic coming up from behind, and drivers who need
+ * time to see a truck that pulls out in front of them (#204).
  */
-export const ROAD_EDITION = 4
+export const ROAD_EDITION = 5
 
 /** The edition of a route's traffic and events: 1 unless the journey says otherwise. Always 1 on the first roads. */
 export const editionOf = (route: Pick<FlightRoute, 'edition' | 'rules'>): number => (route.rules === 'v7' ? 1 : (route.edition ?? 1))

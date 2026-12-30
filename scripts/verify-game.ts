@@ -63,6 +63,7 @@ import { verifyMerge } from './verify-merge'
 import { verifyWorks } from './verify-works'
 import { verifyRoadside } from './verify-roadside'
 import { verifyCruise } from './verify-cruise'
+import { verifyFast } from './verify-fast'
 import { verifyTrade } from './verify-trade'
 import { verifyRescue } from './verify-rescue'
 import { verifyRecovery } from './verify-recovery'
@@ -2079,6 +2080,7 @@ verifyWorks(check)
 // The works edition of the road: more in the way, and scenes beside it (#158).
 verifyRoadside(check)
 verifyCruise(check)
+verifyFast(check)
 verifyTrade(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
