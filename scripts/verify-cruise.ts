@@ -173,6 +173,8 @@ export function verifyCruise(check: Check): void {
       same &&= fast.profile.every((p, i) => p.startDistance === base.profile[i].startDistance && p.endDistance === base.profile[i].endDistance && p.phase === base.profile[i].phase)
       same &&= [0, 4, 5, 6].every((i) => Math.abs(fast.profile[i].endMs - fast.profile[i].startMs - (base.profile[i].endMs - base.profile[i].startMs)) < 1e-6)
       quicker &&= fast.scheduledMs < base.scheduledMs && withCruise(base, 204).scheduledMs > base.scheduledMs && withCruise(base, 100).scheduledMs === withCruise(base, SLOWEST_CRUISE).scheduledMs && withCruise(base, 264).scheduledMs > fast.scheduledMs && withCruise(base, CRUISE_SPEED) === base && withCruise(base, undefined) === base
+      // The same road in two editions is two roads, at any cruise.
+      quicker &&= withCruise({ ...base, edition: 4 }, 270).edition === 4 && withCruise({ ...base, edition: 3 }, 270).edition === 3
       for (const p of fast.profile) {
         joined &&= Math.abs(distanceAtStandardMs(fast, p.endMs - 1e-6) - p.endDistance) < 0.01
         const mid = (p.startDistance + p.endDistance) / 2

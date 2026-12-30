@@ -7,9 +7,11 @@ import { canTravel, travelCost, tripFuel } from '../services/travelService'
 import { getTradeLeads } from '../services/intelService'
 import {
   describeEventMoves,
-  eventDaysRemaining,
+  eventTiming,
   eventDefinition,
   sectorEvents,
+  newsLine,
+  sectorForecasts,
 } from '../services/marketEventService'
 import { contractDests } from '../services/contractService'
 import { fmt, fmtMoney, fmtPrice, fmtUnits } from '../utils/format'
@@ -110,6 +112,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
   }, [game])
 
   const intelEnabled = game.ship.navLevel >= 1
+  const news = useMemo(() => sectorForecasts(game.activeEvents, game.day), [game.activeEvents, game.day])
   const sectorAlerts = useMemo(
     () => (intelEnabled ? sectorEvents(game.activeEvents, game.day) : []),
     [game, intelEnabled],
@@ -189,6 +192,22 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
 
   return (
     <div className="space-y-4">
+      {/* News of what is still to come is for every trader (#183): it is announced days ahead so
+          there is time to load for it, and it sits above the chart because it is a reason to pick a
+          destination. What is already running stays with the array, below. */}
+      {news.length > 0 && (
+        <section className="card px-4 py-3 sm:px-5" aria-labelledby="sector-news">
+          <h3 id="sector-news" className="panel-heading mb-1.5 text-amber-300/90">News</h3>
+          <ul className="space-y-1 text-[13px] leading-snug text-slate-200">
+            {news.map((event) => (
+              <li key={event.id} className="border-l-2 border-amber-400/40 pl-2.5">
+                {newsLine(event, game.day)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="card p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="panel-heading text-indigo-300/90">
@@ -342,7 +361,6 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
                 <h4 className="panel-heading mb-2 text-amber-300/90">Sector market alerts</h4>
                 <div className="space-y-1.5">
                   {sectorAlerts.map((event) => {
-                    const days = eventDaysRemaining(event, game.day)
                     return (
                       <div
                         key={event.id}
@@ -357,7 +375,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
                           {describeEventMoves(event)}
                           <span className="text-slate-500">
                             {' '}
-                            · {days} day{days === 1 ? '' : 's'}
+                            · {eventTiming(event, game.day)}
                           </span>
                         </span>
                       </div>

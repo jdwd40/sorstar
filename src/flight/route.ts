@@ -483,7 +483,8 @@ export function withCruise(route: FlightRoute, speed: number | undefined): Fligh
   if (speed === undefined || !Number.isFinite(speed)) return route
   const cruise = Math.min(CRUISE_LIMIT, Math.max(SLOWEST_CRUISE, speed))
   if (cruise === cruiseOf(route)) return route
-  const key = `${route.id}@${route.rules}@${cruise}`
+  // By edition too: the same road in another edition meets other traffic and events.
+  const key = `${route.id}@${route.rules}#${editionOf(route)}@${cruise}`
   const known = faster.get(key)
   if (known) return known
   const profile: ProfilePiece[] = []

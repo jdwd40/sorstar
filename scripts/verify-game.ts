@@ -63,6 +63,7 @@ import { verifyMerge } from './verify-merge'
 import { verifyWorks } from './verify-works'
 import { verifyRoadside } from './verify-roadside'
 import { verifyCruise } from './verify-cruise'
+import { verifyTrade } from './verify-trade'
 import { verifyRescue } from './verify-rescue'
 import { verifyRecovery } from './verify-recovery'
 import { verifyManual } from './verify-manual'
@@ -1029,7 +1030,7 @@ check(
 {
   // --- the definitions themselves -------------------------------------------------
   check(
-    MARKET_EVENTS.length === 10,
+    MARKET_EVENTS.length === 16,
     `there are ${MARKET_EVENTS.length} market event definitions`,
   )
   check(
@@ -1039,8 +1040,8 @@ check(
   const swings = MARKET_EVENTS.flatMap((def) => Object.values(def.modifiers))
   check(
     swings.length === MARKET_EVENTS.length &&
-      swings.every((m) => (m <= 0.85 && m >= 0.7) || (m >= 1.2 && m <= 1.5)),
-    `every multiplier sits in the cheap (0.70-0.85) or dear (1.20-1.50) band (${swings.join(', ')})`,
+      swings.every((m) => (m <= 0.7 && m >= 0.65) || (m >= 1.45 && m <= 1.6)),
+    `every multiplier sits in the cheap (0.65-0.70) or dear (1.45-1.60) band (${swings.join(', ')})`,
   )
 
   // --- generation ------------------------------------------------------------------
@@ -1081,7 +1082,8 @@ check(
       if (span < EVENT_MIN_DAYS || span > EVENT_MAX_DAYS) badDuration++
     }
     const active = sectorEvents(walk.activeEvents, walk.day)
-    peakActive = Math.max(peakActive, active.length)
+    // Announced ones count towards the ceiling too.
+    peakActive = Math.max(peakActive, walk.activeEvents.length)
     for (let i = 0; i < active.length; i++) {
       for (let j = i + 1; j < active.length; j++) {
         const a = eventMoves(active[i])
@@ -1112,8 +1114,8 @@ check(
   check(starts > 0, `events are generated over ${WALK_DAYS} days (${starts} started)`)
   const gap = WALK_DAYS / Math.max(1, starts)
   check(
-    gap >= 2.5 && gap <= 5.5,
-    `roughly one event every 3-5 days (one every ${gap.toFixed(1)})`,
+    gap >= 1.8 && gap <= 3.5,
+    `roughly one event every 2-3 days (one every ${gap.toFixed(1)})`,
   )
   check(
     peakActive <= MAX_ACTIVE_EVENTS,
@@ -1191,7 +1193,8 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   const done = advanceDay(mid)
   check(
     eventsAt(done.activeEvents, 'eden', done.day).length === 0 &&
-      done.activeEvents.length === 0,
+      // Only news of something still to come may be there, announced that day.
+      done.activeEvents.every((e) => e.startDay > done.day),
     'an event is dropped the moment its span ends',
   )
   check(
@@ -1315,7 +1318,7 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   )
   const distant = marketEventLogEntries([], [forced('crop-failure', 'korbant', day1.day, 3)], 'eden', day1.day)
   check(
-    born.length === 1 && born[0].text.includes('Crop Failure') && born[0].text.includes('+45%'),
+    born.length === 1 && born[0].text.includes('Crop Failure') && born[0].text.includes('+60%'),
     `an event beginning at the player's planet is logged (${born[0]?.text ?? 'nothing'})`,
   )
   check(
@@ -1324,7 +1327,12 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   )
   check(
     distant.length === 0,
-    'an event elsewhere in the sector is not logged',
+    'an event already running elsewhere in the sector is not logged',
+  )
+  const news = marketEventLogEntries([], [forced('crop-failure', 'eden', day1.day + 3, 8)], 'eden', day1.day)
+  check(
+    news.length === 1 && news[0].text.startsWith('News: Crop Failure expected at Eden Prime in 3 days') && news[0].text.includes('for 8 days'),
+    `one that has only been announced here is logged as news, with the days there are to act on it (${news[0]?.text ?? 'nothing'})`,
   )
 
   // --- save state -----------------------------------------------------------------
@@ -2071,6 +2079,7 @@ verifyWorks(check)
 // The works edition of the road: more in the way, and scenes beside it (#158).
 verifyRoadside(check)
 verifyCruise(check)
+verifyTrade(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)

@@ -36,22 +36,34 @@ function randomFactor(planetId: string, commodityId: string, day: number): numbe
   )
 }
 
-const baseStockFor = (commodityId: CommodityId): number => {
-  switch (commodityId) {
-    case 'food': return 200
-    case 'water': return 220
-    case 'fuel': return 160
-    case 'metals': return 140
-    case 'electronics': return 110
-    case 'medicine': return 100
-    case 'luxury': return 70
-    case 'crystals': return 45
-  }
+/** What a market usually holds of each good, before its world's own appetite. Deep enough for a full trailer (#183). */
+export const BASE_STOCK: Record<CommodityId, number> = {
+  food: 320,
+  water: 320,
+  fuel: 260,
+  metals: 260,
+  electronics: 280,
+  medicine: 260,
+  luxury: 220,
+  crystals: 200,
 }
+const baseStockFor = (commodityId: CommodityId): number => BASE_STOCK[commodityId]
+
+/**
+ * How far a market's price moves with its stock: empty, it is this much over its usual price; half as
+ * much again as usual in store, and it is half of this under.
+ */
+export const STOCK_PRICE_SWING = 0.6
+
+/**
+ * The share of the way back to its usual stock a market goes each day (#183). Slow enough that the
+ * same short hop run again finds the seller still short and the buyer still full.
+ */
+export const STOCK_RECOVERY = 0.1
 
 function stockFactor(stock: number, baseStock: number): number {
   const s = Math.max(0, stock)
-  return 1 + ((baseStock - s) / baseStock) * 0.6
+  return 1 + ((baseStock - s) / baseStock) * STOCK_PRICE_SWING
 }
 
 /**
@@ -60,8 +72,27 @@ function stockFactor(stock: number, baseStock: number): number {
  * so a projected arrival can never drift from the stock the player lands on.
  */
 function regenerateStock(stock: number, baseStock: number, stockMax: number): number {
-  const regen = Math.max(0, stock + (baseStock - stock) * 0.2)
+  const regen = Math.max(0, stock + (baseStock - stock) * STOCK_RECOVERY)
   return Math.max(0, Math.min(stockMax, Math.round(regen)))
+}
+
+/** A world makes what it sells at this share of the usual price or under, and wants what it pays this much or more for. */
+export const MAKES_AT = 0.75
+export const WANTS_AT = 1.5
+
+/**
+ * What a world plainly makes and plainly wants (#183), read from its prices so that what the player
+ * is told is what the market does: cheapest first, and the three it pays most for.
+ */
+export function planetTrade(planet: Pick<Planet, 'priceMods'>): { makes: CommodityId[]; wants: CommodityId[] } {
+  const goods = Object.keys(COMMODITY_MAP) as CommodityId[]
+  const mod = (id: CommodityId) => planet.priceMods[id]
+  const makes = goods.filter((id) => mod(id) <= MAKES_AT).sort((a, b) => mod(a) - mod(b))
+  const wants = goods
+    .filter((id) => mod(id) >= WANTS_AT)
+    .sort((a, b) => mod(b) - mod(a) || COMMODITY_MAP[b].basePrice - COMMODITY_MAP[a].basePrice)
+    .slice(0, 3)
+  return { makes, wants }
 }
 
 /**
@@ -118,7 +149,8 @@ function marketPrice(
   day: number,
   eventScale: number,
 ): number {
-  const key = `${planet.id}|${commodity.id}|${day}|${listing.stock}|${eventScale}`
+  // The market's depth too: a save from before #183 and a new game in one session differ in it.
+  const key = `${planet.id}|${commodity.id}|${day}|${listing.stock}|${listing.baseStock}|${eventScale}`
   const hit = priceCache.get(key)
   if (hit !== undefined) return hit
   const price = Math.max(1, Math.round(rawPrice(planet, commodity, listing, day, eventScale)))
@@ -141,6 +173,47 @@ export function priceDirection(listing: MarketListing): 'up' | 'down' | 'flat' {
   return 'flat'
 }
 
+/** How deep a world's market in a good is today: what its stock settles at, and the most it holds. */
+function depthOf(planet: Planet, commodityId: CommodityId): { baseStock: number; stockMax: number } {
+  const mod = Math.max(0.4, planet.priceMods[commodityId])
+  // A world that makes a good holds more of it, one that wants it less: by the root of its appetite.
+  const baseStock = Math.max(40, Math.round(baseStockFor(commodityId) / Math.sqrt(mod)))
+  return { baseStock, stockMax: Math.min(2000, Math.round(baseStock * 1.5)) }
+}
+
+/**
+ * Brings a save's markets to the depth worlds have today (#183). A listing keeps the depth it was
+ * saved with, and nothing else ever changes it: without this a career begun before markets were
+ * deepened would trade in shallow ones for good. Stock keeps its share of the depth, so a market the
+ * player has drained is still drained, and the price is worked out again. A listing already at
+ * today's depth is returned as it is, so doing this twice changes nothing.
+ */
+export function deepenMarkets(
+  markets: GameState['markets'],
+  day: number,
+  events: readonly MarketEvent[],
+): GameState['markets'] {
+  let changed = false
+  const out: GameState['markets'] = {}
+  for (const [planetId, record] of Object.entries(markets)) {
+    const planet = PLANET_MAP[planetId]
+    const next = { ...record }
+    for (const commodity of Object.values(COMMODITY_MAP)) {
+      const listing = planet ? record[commodity.id] : undefined
+      if (!planet || !listing) continue
+      const { baseStock, stockMax } = depthOf(planet, commodity.id)
+      if (listing.baseStock === baseStock && listing.stockMax === stockMax) continue
+      const share = listing.baseStock > 0 && Number.isFinite(listing.stock / listing.baseStock) ? listing.stock / listing.baseStock : 1
+      const deeper: MarketListing = { ...listing, baseStock, stockMax, stock: Math.max(0, Math.min(stockMax, Math.round(share * baseStock))) }
+      deeper.price = marketPrice(planet, commodity, deeper, day, commodityEventScale(events, planetId, commodity.id, day))
+      next[commodity.id] = deeper
+      changed = true
+    }
+    out[planetId] = next
+  }
+  return changed ? out : markets
+}
+
 function createPlanetMarket(
   planet: Planet,
   day: number,
@@ -148,12 +221,7 @@ function createPlanetMarket(
 ): Record<CommodityId, MarketListing> {
   const result = {} as Record<CommodityId, MarketListing>
   for (const commodity of Object.values(COMMODITY_MAP)) {
-    const mod = Math.max(0.4, planet.priceMods[commodity.id])
-    const baseStock = Math.max(
-      40,
-      Math.round(baseStockFor(commodity.id) / mod),
-    )
-    const stockMax = Math.min(2000, Math.round(baseStock * 1.5))
+    const { baseStock, stockMax } = depthOf(planet, commodity.id)
     const stock = stockMax
     const listing: MarketListing = { price: 0, prevPrice: 0, stock, stockMax, baseStock }
     listing.price = marketPrice(

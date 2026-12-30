@@ -23,9 +23,11 @@ export interface Gate {
 
 /**
  * And so much for every bay loaded, contract cargo included. A flat toll made
- * going back and forth with a big hold the quickest money in the game.
+ * going back and forth with a big hold the quickest money in the game. 75 since goods began to cost
+ * more the further they are from where they are made (#183): at 30 a load of medicine through the
+ * Telos gate cleared 55 cr a bay in seconds, and a career with gates was a quarter quicker than one without.
  */
-export const TOLL_PER_BAY = 30
+export const TOLL_PER_BAY = 75
 
 export const GATES: readonly Gate[] = [
   { ends: ['nextera', 'telos'], base: 150 },

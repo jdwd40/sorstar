@@ -13,15 +13,15 @@ export function verifyPlanets(check: (ok: boolean, label: string) => void): void
 
   check(PLANETS.every((p) => PLANET_PROFILES[p.id]) && Object.keys(PLANET_PROFILES).length === PLANETS.length, 'planets: every world has a profile')
   for (const [id, out, into] of [
-    ['eden', 'food,water', 'electronics,medicine'],
-    ['korbant', 'metals,fuel', 'luxury,electronics'],
-    ['nextera', 'electronics,medicine', 'food,metals'],
-    ['aurelia', 'luxury,crystals', 'food,water'],
-    ['vorgon', 'metals,fuel', 'luxury,crystals'],
-    ['drax', '', 'luxury,electronics,medicine'],
-    ['ironreach', 'metals,fuel', 'food,water'],
-    ['straton', 'electronics,medicine', 'food,water'],
-    ['telos', 'food,water', 'electronics,luxury'],
+    ['eden', 'food,water', 'metals,luxury'],
+    ['korbant', 'metals,fuel', 'crystals,food,water'],
+    ['nextera', 'electronics,medicine', 'luxury,crystals'],
+    ['aurelia', 'luxury', 'crystals,medicine'],
+    ['vorgon', 'metals,fuel', 'medicine,electronics'],
+    ['drax', 'crystals', 'luxury,electronics,medicine'],
+    ['ironreach', 'metals', 'food,water'],
+    ['straton', 'electronics', 'food,water,crystals'],
+    ['telos', 'food,water', 'medicine,electronics,crystals'],
   ] as const) {
     const f = planetOverview(at(fresh, id))
     const p = PLANET_MAP[id]

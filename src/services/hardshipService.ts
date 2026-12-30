@@ -208,7 +208,7 @@ export function downgrade(state: GameState, confirmed: Downgrade): Change {
   if (now.refusal) return { state, error: now.refusal }
   if (now.from !== confirmed.from || now.value !== confirmed.value) return { state, error: 'That offer has changed. Please look again.' }
   const invested = Math.max(0, state.stats.upgradesInvested - costBetweenSteps(now.part, now.to, now.from))
-  const text = `${now.part === 'engine' ? 'Engine' : 'Cargo hold'} taken down to step ${now.to} for ${now.value} cr.`
+  const text = `${now.part === 'engine' ? 'Engine' : 'Trailer'} taken down to step ${now.to} for ${now.value} cr.`
   // Numbered by what has been paid on the debts: the same part can be given up again later.
   const id = `${ledgerId.portPurchase(state.planetId, state.day, `downgrade-${now.part}`, now.from)}@${debtTotal(state)}`
   const paid = settle(state, { id, kind: 'sale', amount: now.value, text }, (after) => ({
