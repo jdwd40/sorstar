@@ -1,42 +1,159 @@
 # Balance under the expansion's rules
 
-Figures for [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything here is simulated. Nobody has playtested it.** `npm run verify` runs a short version of the checks; `npx tsx scripts/verify-balance.ts` prints the first set of full tables (about a minute) and `npx tsx scripts/long-careers.ts` the careers, steps and round trips (about fifteen minutes).
+Figures for [#183](https://github.com/jdwd40/sorstar/issues/183), which carries on [#58](https://github.com/jdwd40/sorstar/issues/58). **Everything here is simulated. Nobody has playtested it.** `npm run verify` runs a short version (`scripts/verify-trade.ts`); `npx tsx scripts/trade-tables.ts` prints the tables below (about two minutes).
+
+The first part is trading as a trucker, measured on 30 December. Everything under "Before the trucker update" was measured before prices changed and has **not** been measured again.
 
 ## In short
 
 | Question | Simulated answer |
 | --- | --- |
-| Is a short run still worth it? | Yes: 74 to 128 cr a minute on the starter ship, unchanged from before the expansion within a few credits. |
-| Is a ten-minute run worth sitting back for? | With its long-haul job, Nextera to Telos earns a median 118 cr a minute. Without one, 9 (food) to 79 (electronics). |
-| Does the first run buy something? | An engine step, yes: 48 cr against 110 cr of profit. The first hold purchase is 132 cr for one bay, because the yard sells the first two steps together; the 1,200 cr start covers it, the first run's profit does not. |
-| Can a shortcut trivialise progression? | A flat gate toll did: it halved the time to 100,000 cr. With the toll per loaded bay a greedy career takes no gate at all. |
-| Fast or efficient? | Flying at 300 m/s saves a fifth of the time and costs about 60% more fuel. With the best load each way it earns 15% to 25% more a minute on every round trip measured, because fuel is a small part of the profit: 2% to 14% at cruise in the starter ship, and 0.3% to 0.6% at step 50. It loses only on a poor load, such as food on the long haul. |
-| Is calm flying viable? | Yes: a median 96 flying minutes to 100,000 cr over five starting days (83 to 129) with no speeding, insurance or contracts; 81 (66 to 103) for someone who overtakes all the way. |
-| Does a career keep going past 20 minutes? | Yes. The calm trader is worth about 9,300 cr at 20 minutes, 24,000 at 40, 41,000 at 60 and 91,000 at 90. |
-| What does a hard crash cost? | Without cover about 1,000 cr ten minutes in, which is 40% of what the pilot is worth then; 1,700 to 2,400 at 40 minutes and 3,000 to 4,200 at 75. With Aegis kept up: 14, 142 and 1,600. |
-| Can a pilot in debt recover? | Yes, and at no cost in flying time: company deliveries are settled at the desk. Three crashes took 31 deliveries and 292 game days to work off. |
-| Short hop or long haul? | There and back with the best load each way, the starter ship earns 158 to 526 cr a minute on a short hop and about 45 on the 20-minute haul; 63 to 70 with the long-haul job. |
-| Is every step worth buying? | Every hold purchase adds bays and pays for itself on the first run in 3 trips early on and 68 at step 50. Engine steps do not pay for themselves on fuel: see below. |
+| Does every world make and want something? | Yes: one or two goods made (75% of the usual price or less) and two or three wanted (150% or more) at each, shown on the market and the planet screen. Every good is made somewhere. |
+| Can one short hop be run for ever? | It sinks. The best two light year hop in a full double pays 4,950 cr the first time there and back and about 1,900 a round trip over the next four; in a 40 bay trailer 2,250 and then about 1,200. News can lift it again for a while. |
+| Do long trips pay from the goods alone? | With a good load, yes. The best road of 8 light years or more earns 0.59 of the best hop of 3 or less a minute in a 40 bay truck (1,083 against 1,830 cr) and 0.71 in a full double (2,775 against 3,929). In the starter truck 0.46 (158 against 344): 12 bays of the dear goods cost more than a new trader has. |
+| Does one road tower over the rest? | No. The best road is 2.2 to 2.9 times the road in the middle, in every truck. Before, Nextera to Ironreach and its like were 10 to 16 times. |
+| Is there news to act on? | An event is announced 3 days before it starts and runs 6 to 12 days; the longest road is 9. About one every three days, 16 kinds, at most 5 known at once. |
+| How fast is a career? | First upgrade after one run. A trader who saves for it has the long trailer at 28 flying minutes and the Kite at 36; one who buys steps first, at 37 and 48. Worth 100,000 cr at a median 89 minutes (81 to 95) and 92 (78 to 103). The simulated trader sees the price on arrival, so a player will be slower. |
 
-## Tuning
+## Tuning (30 December)
+
+- **Prices by distance.** A good is cheap where it is made and dearer the further a world is from its nearest maker: a little over the first light years, then steeply (`PLANETS` in `src/data/gameData.ts`; the table is below). Makers: food and water Eden and Telos; fuel Vorgon and Korbant; metals Korbant, Ironreach and Vorgon; electronics Nextera and Straton; medicine Nextera; luxury Aurelia; crystals Drax-7, which made nothing before.
+- **Deeper markets.** `BASE_STOCK`: food and water 320 (were 200 and 220), fuel and metals 260 (160, 140), electronics 280 (110), medicine 260 (100), luxury 220 (70), crystals 200 (45). A world's own stock is that divided by the root of its price share, not by the share itself. A save from before keeps the stocks it had.
+- **Slower recovery.** `STOCK_RECOVERY` 10% of the way back each day (was 20%). `STOCK_PRICE_SWING` stays 60%.
+- **News.** `EVENT_NOTICE_DAYS` 3, `EVENT_MIN_DAYS` 6 and `EVENT_MAX_DAYS` 12 (were 3 and 8, with no notice), `EVENT_SPAWN_CHANCE_PERCENT` 40 (25), `MAX_ACTIVE_EVENTS` 5 (3). Shortages are +45% to +60% and gluts -30% to -35% (were +35% to +45% and -20% to -25%). Six new kinds: refinery surplus, chip shortage, medicine surplus, luxury slump, crystal rush, water glut.
+- **Kept as they are:** base prices, upgrade step prices, cab and trailer prices, the 1,200 cr start, the daily price drift of 10%, gate tolls.
+
+## Found, and not changed
+
+1. **Crystals from Drax-7 are the richest load there is**: a full double of 200 pays 16,600 to 18,600 cr a trip to Nextera or Korbant. It is inside every limit above, but it is the one good a late trader will always want.
+2. **Telos sells only food and water**, so the way back from the best medicine and electronics market is poor: Nextera and Telos there and back is 13,000 cr out and about 2,300 back.
+3. **The simulated trader almost never takes a road of 6 light years or more** (1 to 3 legs in 53 to 68): it takes the best rate a minute each leg, and a fresh short hop is still better than a long road. Long roads pay at least half as well, which was the aim; they are not the best choice for a trader who only counts minutes.
+4. **The starter truck's long roads are at 0.46**, just under half. It closes by the first few hold steps.
+
+## Assumptions
+
+- Real market prices and order impact, through the game's own buying, selling and day by day markets. Mixed loads: a twenty-fourth of the hold at a time, whichever good pays most for the next lot.
+- Fuel is metered, bought to arrive, depot prices included. Time is the truck's own timetable, load included (#178): no traffic, stops or fines, and no time in port.
+- Road tables take departure days 12, 16, 20, 24, 28, 32 and 36 and give the day in the middle. News is running as in the game, so a figure can be a few percent one way or the other.
+- A career takes the best rate a second each leg and sees the price on arrival, so it does better than a player. It buys the next trailer or cab when it can pay and keep 2,500 cr, and upgrade steps while twice the price is in hand.
+
+### What each world makes and wants
+
+| World | Makes | Wants | Food | Water | Fuel | Metals | Electronics | Medicine | Luxury Goods | Rare Crystals |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Eden Prime | food, water | luxury, metals | 0.55 | 0.55 | 1.35 | 1.50 | 1.30 | 1.20 | 1.50 | 1.05 |
+| Korbant Reach | metals, fuel | crystals, food, water | 1.65 | 1.65 | 0.60 | 0.55 | 1.00 | 1.35 | 1.10 | 1.65 |
+| Nextera | electronics, medicine | luxury, crystals | 1.45 | 1.45 | 1.40 | 1.35 | 0.65 | 0.65 | 1.55 | 1.50 |
+| Aurelia Prime | luxury | crystals, medicine | 1.45 | 1.45 | 1.25 | 1.35 | 1.20 | 1.50 | 0.70 | 1.50 |
+| Vorgon Foundry | metals, fuel | medicine, electronics | 1.30 | 1.30 | 0.60 | 0.55 | 1.50 | 1.65 | 1.10 | 1.40 |
+| Drax-7 | crystals | luxury, electronics, medicine | 1.40 | 1.40 | 1.50 | 1.50 | 1.50 | 1.50 | 1.60 | 0.75 |
+| Ironreach Colony | metals | food, water | 1.50 | 1.50 | 1.35 | 0.55 | 1.00 | 1.10 | 1.20 | 1.35 |
+| Straton Core | electronics | food, water, crystals | 1.55 | 1.55 | 1.20 | 1.25 | 0.65 | 1.10 | 1.20 | 1.50 |
+| Telos | food, water | medicine, electronics, crystals | 0.55 | 0.55 | 1.20 | 1.25 | 1.85 | 2.00 | 1.20 | 1.50 |
+
+### Starter: Hopper and box trailer, 12 bays, 1,200 cr
+
+Best road 344 cr a minute, the road in the middle 159, so 2.2 times. Best of 8 light years and more against best of 3 and less: 0.46.
+
+| Roads | Count | Best a minute | Middle a minute |
+| --- | ---: | ---: | ---: |
+| 3 ly and less | 18 | 344 | 217 |
+| 4 to 7 ly | 48 | 303 | 140 |
+| 8 ly and more | 6 | 158 | 103 |
+
+| Road | ly | Minutes | Profit | A minute | Load |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Drax-7 to Eden Prime | 3 | 1.5 | 516 | 344 | 6 crystals |
+| Aurelia Prime to Vorgon Foundry | 3 | 1.5 | 462 | 308 | 10 luxury, 2 water |
+| Eden Prime to Ironreach Colony | 3 | 1.5 | 458 | 305 | 4 crystals, 8 food |
+| Aurelia Prime to Eden Prime | 5 | 3.5 | 1061 | 303 | 11 luxury, 1 fuel |
+| Aurelia Prime to Ironreach Colony | 4 | 2.5 | 745 | 298 | 11 luxury, 1 fuel |
+| Drax-7 to Korbant Reach | 8 | 8.0 | 1264 | 158 | 6 crystals, 1 water |
+| Nextera to Telos | 9 | 10.0 | 1056 | 106 | 12 medicine |
+| Straton Core to Telos | 8 | 8.0 | 820 | 103 | 12 electronics |
+
+### Mid: Hopper at engine step 10, box trailer at hold step 25, 15,000 cr
+
+Best road 1830 cr a minute, the road in the middle 628, so 2.9 times. Best of 8 light years and more against best of 3 and less: 0.59.
+
+| Roads | Count | Best a minute | Middle a minute |
+| --- | ---: | ---: | ---: |
+| 3 ly and less | 18 | 1830 | 887 |
+| 4 to 7 ly | 48 | 1595 | 525 |
+| 8 ly and more | 6 | 1083 | 344 |
+
+| Road | ly | Minutes | Profit | A minute | Load |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Drax-7 to Eden Prime | 3 | 1.5 | 2665 | 1830 | 40 crystals |
+| Eden Prime to Nextera | 4 | 2.4 | 3849 | 1595 | 40 crystals |
+| Drax-7 to Nextera | 6 | 4.8 | 7308 | 1522 | 40 crystals |
+| Ironreach Colony to Straton Core | 2 | 1.0 | 1405 | 1422 | 18 crystals, 22 metals |
+| Drax-7 to Ironreach Colony | 5 | 3.4 | 4658 | 1383 | 40 crystals |
+| Drax-7 to Korbant Reach | 8 | 7.7 | 8306 | 1083 | 40 crystals |
+| Nextera to Telos | 9 | 9.6 | 3450 | 360 | 26 medicine, 14 electronics |
+| Straton Core to Telos | 8 | 7.7 | 2639 | 344 | 40 electronics |
+
+### Late: Meridian and double at step 50, 80,000 cr
+
+Best road 3937 cr a minute, the road in the middle 1656, so 2.4 times. Best of 8 light years and more against best of 3 and less: 0.71.
+
+| Roads | Count | Best a minute | Middle a minute |
+| --- | ---: | ---: | ---: |
+| 3 ly and less | 18 | 3929 | 2460 |
+| 4 to 7 ly | 48 | 3937 | 1642 |
+| 8 ly and more | 6 | 2775 | 1319 |
+
+| Road | ly | Minutes | Profit | A minute | Load |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Drax-7 to Nextera | 6 | 4.2 | 16632 | 3937 | 200 crystals |
+| Ironreach Colony to Straton Core | 2 | 0.9 | 3591 | 3929 | 24 crystals, 176 metals |
+| Ironreach Colony to Eden Prime | 3 | 1.3 | 4566 | 3439 | 32 luxury, 152 metals, 16 electronics |
+| Vorgon Foundry to Telos | 2 | 0.9 | 2994 | 3276 | 32 electronics, 136 metals, 32 fuel |
+| Korbant Reach to Straton Core | 2 | 0.9 | 2817 | 3082 | 136 metals, 56 fuel, 8 luxury |
+| Drax-7 to Korbant Reach | 8 | 6.7 | 18615 | 2775 | 200 crystals |
+| Nextera to Telos | 9 | 8.4 | 13193 | 1578 | 136 medicine, 64 electronics |
+| Straton Core to Telos | 8 | 6.7 | 8844 | 1319 | 152 electronics, 48 medicine |
+
+### The same hop again and again, there and back (cr a round trip)
+
+| Truck | Road | Round trips 1 to 8 |
+| --- | --- | --- |
+| Mid | Ironreach Colony and Straton Core (2 ly) | 2251, 1367, 1077, 1447, 874, 1755, 1887, 2083 |
+| Mid | Nextera and Telos (9 ly) | 4968, 4030, 3657, 3916, 3409, 4806, 4276, 3576 |
+| Late | Ironreach Colony and Straton Core (2 ly) | 4950, 1879, 1018, 2341, 2166, 5038, 3697, 3707 |
+| Late | Nextera and Telos (9 ly) | 16371, 13748, 12259, 12969, 11865, 13976, 13797, 12116 |
+
+### Careers from a new game, flying minutes (starts on days 1, 6, 11, 16, 21; median)
+
+| Trader | First upgrade | Long trailer | Kite | Double | To 100,000 cr | Worth at 10 / 20 / 30 / 45 / 60 / 90 min | Legs | Legs of 6 ly and more |
+| --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: |
+| Saves for the trailer (steps under 350 cr only until it has one) | 1.5 | 28 | 36 | 58 | 89 (81 to 95) | 3862 / 10910 / 24133 / 42141 / 59139 / 100000 | 53 | 3 |
+| Buys steps first (up to 560 cr each) | 1.5 | 37 | 48 | 76 | 92 (78 to 103) | 3862 / 7792 / 14908 / 35502 / 47910 / 96187 | 68 | 1 |
+
+## Before the trucker update
+
+Measured on 29 December and earlier, on the old prices and with the job board. **Not measured again.** Jobs and long-haul jobs are gone (#179); crashes, insurance and upkeep work as they did, but the money a pilot has when they happen is now different.
+
+### Tuning then
 
 - **Gate toll:** 150 cr (Nextera to Telos) or 100 cr (Straton Core to Aurelia Prime), plus 30 cr per loaded bay.
 - **Long-haul jobs (new, expansion only):** roads of 6 ly and more; two offers at a port, one of them the farthest; a quarter of the hold; 6 days to spare; the goods at the port's usual price, plus fuel, plus 50 cr for each minute of the timetable. One at a time, and no hypergate takes the load. Fees of jobs already accepted are never changed.
 - **Kept as they are:** upgrade step prices, the 1,200 cr start, the 100,000 cr target.
 - **To decide later:** the starting cash buys about nine steps before any trade. Nextera to Ironreach with electronics (481 cr a minute) is still far above everything else, as it was before. A full single-good load often loses on order impact from about step 25, so the top hold steps are poor value unless goods are mixed.
 
-## Changed on 29 December (#145)
+
+### Changed on 29 December (#145)
 
 The operator approved three changes found by these runs. Each has its figures before and after.
 
-### 1. A premium that falls due in flight is taken in port, not on the way
+#### 1. A premium that falls due in flight is taken in port, not on the way
 
 - **Before.** A premium fell due on a game day, and game days pass in flight, when the money is cargo. The trader who buys Beacon once and loads all it can lost the cover in 5 of 5 starts: at the first renewal in 3, the second in 1 and the third in 1 (days 31, 66, 101, 46 and 51 for starts on days 1, 6, 11, 16 and 21). The first read "145 cr was due and could not be paid". At the next dock the trader was worth 4,950 to 19,341 cr. It was covered at the first crash in 5 of 5 starts, at the second in 1 and at the third in none. A pilot who held back three premiums kept Aegis in 5 of 5 starts and Beacon in 4 of 5.
 - **The rule now.** Nothing is asked for while days pass in flight. On docking the premium is taken if free money covers it and still leaves the fare out of port. If not, the pilot is told once, the cover holds in port, and the premium is taken out of the next sale or delivery that covers it. Still unpaid when the ship leaves, by road or by gate, the policy lapses and says so. Every period that fell due is asked for, so waiting in port earns no free cover, and cancelling with a premium owed pays it first. Nothing is borrowed.
 - **After.** The same trader kept the cover in 5 of 5 starts and was covered at all three crashes in 5 of 5. The pilot who holds premiums back kept Beacon in 5 of 5 as well. No cover ended in any career.
 - **What it costs.** The second crash now takes a median 927 cr of net worth from the trader with all cash in the hold, against 2,376 cr before; the third 2,882 against 4,119. The career's minutes to 100,000 cr moved from 74 (60 to 122) to 98 (74 to 122): inside the 20 minutes these tables can be read to, and this career now pays its premiums all the way.
 
-## Found, and not changed
+### Found, and not changed
 
 Nothing below was tuned. Each is a figure that looks wrong, with what it would take to put right.
 
@@ -46,7 +163,7 @@ Nothing below was tuned. Each is a figure that looks wrong, with what it would t
 4. **Company work costs game days and no flying time.** That is how it is built. It means a debt changes nothing a player can feel in minutes: 18 deliveries to clear 3,790 cr are 18 presses.
 5. **A long haul without its job earns between a tenth and a third of a short hop a minute** (about 45 against 158 to 526), and with the job less than half of the poorest short hop (63 to 70 against 158). A player who wants the ten-minute drive pays for it in income. Whether that is right is a question for playtesting.
 
-## Assumptions
+### Assumptions
 
 - Real market prices and order impact. Departure days 1 to 30, a new trader, one good a leg, full hold.
 - Fuel is metered, bought to arrive, depot prices included. Manual flying is fuel times the pace squared and time divided by the pace: no traffic, patrols or fines.
@@ -57,7 +174,7 @@ Nothing below was tuned. Each is a figure that looks wrong, with what it would t
 - A crash in a career is the game's own: a booked journey, a collision at 90 m/s into the back of a hauler half way along (0.56 on the game's scale), the tow, the bill, the claim and the debt, all from the services the game uses. What is left of the load is sold at the port the tow goes to.
 - Round trips take the best single good each way, in the quantity that pays most, with cash never the limit.
 
-## Crashes, insurance and upkeep
+### Crashes, insurance and upkeep
 
 `npx tsx scripts/running-costs.ts` prints these. The bills are for an at-fault collision towed 3 ly, cargo aside, with comprehensive cover. The autopilot never crashes.
 
@@ -85,11 +202,11 @@ Nothing below was tuned. Each is a figure that looks wrong, with what it would t
 - **Beacon stops being enough on a developed ship:** its 500 cr hull limit leaves 852 cr of a hard crash to the pilot.
 - Wear is charged here as the worst case, a service from 0% after every leg.
 
-## Not measured yet
+### Not measured yet
 
 Rush-hour traffic, service-stop shops, fuel rescue call-outs, fines, loan interest and ships for sale are in no career here. Nor are mixed loads, the other hulls, or what a better engine is worth to a pilot flying above 300 m/s or pulling a heavy load.
 
-## For playtesters
+### For playtesters
 
 Fly the first run (Eden to Ironreach with food and back with metals), then the long-haul job from Nextera to Telos, and say:
 
@@ -99,7 +216,7 @@ Fly the first run (Eden to Ironreach with food and back with metals), then the l
 4. Did the long-haul fee feel worth ten minutes?
 5. Did you overtake, and was the extra fuel noticeable?
 
-## Careers by the clock
+### Careers by the clock
 
 Net worth in cr, median of 5 starting days (hold step / engine step from day 1)
 
@@ -116,7 +233,7 @@ Net worth in cr, median of 5 starting days (hold step / engine step from day 1)
 - **Every career keeps growing well past 20 minutes**, and the median of each reaches 100,000 cr in 81 to 103 flying minutes.
 - **Do not rank the careers by their minutes.** The ranges overlap, and a tow or a company delivery passes game days in which the markets recover, so a career with crashes can come out ahead. Read what a crash costs from the next table.
 
-### What each crash did, median of the starting days
+#### What each crash did, median of the starting days
 
 | Career | Crash | Bill cr | of it cargo | Cover in force | Cover paid | Pilot paid | Owed | Net worth lost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -152,9 +269,9 @@ The uninsured pilot who works for the company, from day 1:
 - leg 80 (minute 72): hard crash, bill 3912 cr of which cargo 108; no cover in force, pilot paid 14, owed 3790; net worth 68095 -> 63824
 - worked 18 company deliveries over 162 game days to clear 3790 cr, and left with 2839 cr
 
-## Steps, pace and distance
+### Steps, pace and distance
 
-### Engine steps by ten, on fuel alone at cruise
+#### Engine steps by ten, on fuel alone at cruise
 
 | Steps | Price cr | Fuel saved a trip, Eden and Ironreach (3 min) | Trips to pay | Fuel saved a trip, Nextera and Telos (20 min) | Trips to pay | Top speed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -166,7 +283,7 @@ The uninsured pilot who works for the company, from day 1:
 
 Hold steps, trips of the first run to pay for one: step 2, 8.8; steps 3 to 10, 2.6 to 4.9; 11 to 20, 4 to 15; 21 to 30, 9 to 26; 31 to 40, 21 to 59; 41 to 50, 45 to 68. The first run fills 100 bays for 2,103 cr a trip against 474 cr for 12: order impact halves what a bay earns there, and the top steps pay faster on richer routes.
 
-### Fast against efficient, there and back with the best load each way
+#### Fast against efficient, there and back with the best load each way
 
 | Round trip | Step | Cruise: min | profit | fuel cr | per min | 300 m/s: min | profit | fuel cr | per min |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -186,7 +303,7 @@ Hold steps, trips of the first run to pay for one: step 2, 8.8; steps 3 to 10, 2
 | Nextera and Telos | 25 | 20.0 | 2597.5 | 74 | 130 | 16.0 | 2555.5 | 116 | 160 |
 | Nextera and Telos | 50 | 20.0 | 5223.5 | 32 | 261 | 16.0 | 5204.5 | 51 | 325 |
 
-### Short hop against long haul, there and back, a real minute of flying
+#### Short hop against long haul, there and back, a real minute of flying
 
 | Round trip | Step | Min | Bays out / back | Days with a load back | Profit | Per min | With the long-haul job out: profit | per min | days offered |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -201,9 +318,9 @@ Hold steps, trips of the first run to pay for one: step 2, 8.8; steps 3 to 10, 2
 | Nextera and Telos | 0 | 20.0 | 12 / 12 | 100% | 879.5 | 44 | 1254 | 63 | 30 of 30 |
 | Nextera and Telos | 25 | 20.0 | 40 / 40 | 100% | 2597.5 | 130 | 2742.5 | 137 | 30 of 30 |
 
-## Full tables
+### Full tables
 
-### today
+#### today
 
 | Run | Flight min | Profit per trip, median (range) | Per min | Fuel cr |
 | --- | ---: | ---: | ---: | ---: |
@@ -214,7 +331,7 @@ Hold steps, trips of the first run to pay for one: step 2, 8.8; steps 3 to 10, 2
 | Nextera -> Ironreach, electronics | 1.5 | 725 (610..858) | 483.3 | 18 |
 | Nextera -> Telos, electronics | 10.0 | 801.5 (620..969) | 80.2 | 54 |
 
-### chill, starter ship, autopilot
+#### chill, starter ship, autopilot
 
 | Run | Flight min | Profit per trip, median (range) | Per min | Fuel cr |
 | --- | ---: | ---: | ---: | ---: |
@@ -225,7 +342,7 @@ Hold steps, trips of the first run to pay for one: step 2, 8.8; steps 3 to 10, 2
 | Nextera -> Ironreach, electronics | 1.5 | 721 (606..854) | 480.7 | 22 |
 | Nextera -> Telos, electronics | 10.0 | 790.5 (609..958) | 79.0 | 65 |
 
-### chill, starter ship, manual at 300 m/s
+#### chill, starter ship, manual at 300 m/s
 
 | Run | Flight min | Profit per trip, median (range) | Per min | Fuel cr |
 | --- | ---: | ---: | ---: | ---: |
@@ -236,13 +353,13 @@ Hold steps, trips of the first run to pay for one: step 2, 8.8; steps 3 to 10, 2
 | Nextera -> Ironreach, electronics | 1.2 | 708 (593..841) | 590.0 | 35 |
 | Nextera -> Telos, electronics | 8.0 | 753.5 (572..921) | 94.2 | 102 |
 
-### chill, by gate where there is one
+#### chill, by gate where there is one
 
 | Run | Flight min | Profit per trip, median (range) | Per min | Fuel cr |
 | --- | ---: | ---: | ---: | ---: |
 | Nextera -> Telos, electronics | 0.1 | 308 (148..465) | 3360.0 | 0 |
 
-### chill, step 25
+#### chill, step 25
 
 | Run | Flight min | Profit per trip, median (range) | Per min | Fuel cr |
 | --- | ---: | ---: | ---: | ---: |
@@ -253,18 +370,18 @@ Hold steps, trips of the first run to pay for one: step 2, 8.8; steps 3 to 10, 2
 | Nextera -> Ironreach, electronics | 1.5 | 1887 (1566..2332) | 1258.0 | 14 |
 | Nextera -> Telos, electronics | 10.0 | 2181 (1639..2716) | 218.1 | 39 |
 
-### Long-haul jobs, rest of the hold full
+#### Long-haul jobs, rest of the hold full
 
 | Step | Legs | Min | Profit, median | Per min |
 | ---: | ---: | ---: | ---: | ---: |
 | 0 | 269 | 6.5 | 631 | 99.4 |
 | 25 | 270 | 6.5 | 1052 | 182.8 |
 
-### The ten-minute route with its long-haul job, days 1 to 30
+#### The ten-minute route with its long-haul job, days 1 to 30
 
 Offered on 30 of 30 days, median 1178 cr, 117.8 a minute.
 
-### Careers to 100,000 cr, flying minutes
+#### Careers to 100,000 cr, flying minutes
 
 | Career | Min | Legs | By gate |
 | --- | ---: | ---: | ---: |
@@ -272,7 +389,7 @@ Offered on 30 of 30 days, median 1178 cr, 117.8 a minute.
 | calm, gates open | 129 | 111 | 0 |
 | manual at 300 m/s | 103 | 113 | 0 |
 
-### Every step, on the first run there and back (Eden and Ironreach, best load each way, cash no limit)
+#### Every step, on the first run there and back (Eden and Ironreach, best load each way, cash no limit)
 
 | Step | Hold step cr | Bays | Profit a trip | Trips to pay for the step | Engine step cr | Fuel per ly | Top speed | Fuel a trip cr |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
