@@ -1016,6 +1016,8 @@ const FAST_HELD_UP = 15
 export const DRIVER_REACTION_S = 1
 export const DRIVER_BRAKING = 40
 /** It goes on flashing and sounding off for this long after the worst is over. */
+/** Only one this near to drawing level, in seconds at the speed it is closing, is cut up. */
+const CUT_UP_WITHIN_S = 3.5
 const CUT_UP_LINGER_MS = 1_500
 
 /** How thick fast traffic is near a world: its couriers and liners against its ore, and how busy it is. */
@@ -1369,7 +1371,9 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
       const room = rear(hull) - front(v) - STANDSTILL_GAP
       const caught = unseen && shipInLane && v.speed > safeSpeed(room, hull.speed, kind.headway)
       const standing = behindShip && speed < v.speed - 1.5 * COMFORT_BRAKING * dt
-      if (caught || standing) v.cutUpUntilMs = traffic.elapsedMs + CUT_UP_LINGER_MS
+      // And near: from further back it eases off or goes round, and has nothing to tell the pilot.
+      const near = v.speed > hull.speed && room < (v.speed - hull.speed) * CUT_UP_WITHIN_S
+      if ((caught || standing) && near) v.cutUpUntilMs = traffic.elapsedMs + CUT_UP_LINGER_MS
       v.cutUp = v.cutUpUntilMs !== undefined && traffic.elapsedMs < v.cutUpUntilMs && v.distance < hull.distance
     }
     speed = Math.max(0, speed, v.speed - (soft ? 2 * COMFORT_BRAKING : hardest) * dt)
