@@ -52,6 +52,8 @@ export class Mirrors {
     depthWrite: false,
   })
   private glasses: Glass[] = []
+  /** Kept here, for the panes are made again whenever the glass changes. */
+  private lit = { left: false, right: false }
   private turn = 0
   private fresh = true
 
@@ -103,6 +105,7 @@ export class Mirrors {
       this.over.add(pane, ...arms)
       this.glasses.push({ spot, camera, picture, pane, arms, wide, high })
     }
+    this.light(this.lit.left, this.lit.right)
   }
 
   /** From the housing to the edge of the glass, where the pillar covers the end of it. */
@@ -117,6 +120,7 @@ export class Mirrors {
 
   /** Lights the rim of the one on that side: somebody is right beside the truck. */
   light(left: boolean, right: boolean): void {
+    this.lit = { left, right }
     for (const { spot, pane } of this.glasses) pane.material.uniforms.lamp.value = (spot.side === 'left' && left) || (spot.side === 'right' && right) ? 1 : 0
   }
 
