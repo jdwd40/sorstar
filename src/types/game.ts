@@ -55,6 +55,9 @@ export type ShipUpgradeType = 'cargo' | 'engine' | 'nav'
 
 export type EngineMake = 'kestrel' | 'orlov'
 export type HullId = 'starhopper' | 'kite' | 'atlas'
+/** What pulls and what holds. See `data/rigs`. */
+export type CabId = 'hopper' | 'kite' | 'atlas' | 'meridian'
+export type TrailerId = 'box' | 'long' | 'double'
 
 export interface Ship {
   name: string
@@ -93,6 +96,9 @@ export interface Ship {
   hull?: HullId
   /** What of the hull's price counts towards net worth: never more than was paid. */
   hullPaid?: number
+  /** What pulls, and what is pulled. Absent means the starters. Read with `cabOf` and `trailerOf`: `data/rigs`. */
+  cab?: CabId
+  trailer?: TrailerId
 }
 
 export interface Cargo {
