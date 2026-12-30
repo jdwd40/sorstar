@@ -37,7 +37,7 @@ export const LENDER_PERIOD_DAYS = 10
 export const LENDER_MOST = 1_500
 /** Of each sale, to what is owed. */
 export const SALE_SHARE = 0.5
-/** A small load: this many bays, for no more than this much, fuel and all, where the port has one. */
+/** A small load: at most this many bays, and fewer of a dear thing, so that goods and fuel cost no more than this. */
 export const SMALL_LOAD = 12
 const SMALL_LOAD_COST = 600
 /** The least worth lending. */
@@ -236,7 +236,7 @@ export interface SmallLoad {
 
 const loads = new WeakMap<GameState, SmallLoad[]>()
 
-/** Every run a pilot starting again from this port could make with a starter trailer's worth of one thing. */
+/** Every run a pilot starting again from this port could make with a small load of one thing. */
 export function smallLoads(state: GameState): SmallLoad[] {
   const known = loads.get(state)
   if (known) return known
@@ -250,9 +250,12 @@ export function smallLoads(state: GameState): SmallLoad[] {
     const fuel = Math.max(plan.total, fuelCostBetween(here.id, to.id, state.ship.engineLevel) - state.ship.propulsionUnits)
     for (const good of COMMODITIES) {
       const listing = state.markets[here.id][good.id]
-      const qty = Math.min(SMALL_LOAD, Math.floor(listing.stock))
+      const scale = commodityEventScale(state.activeEvents, here.id, good.id, state.day)
+      const costOf = (units: number) => quoteBuy(here, good, listing, units, state.day, scale).cost
+      let qty = Math.min(SMALL_LOAD, Math.floor(listing.stock))
+      while (qty > 0 && costOf(qty) + fuel > SMALL_LOAD_COST) qty--
       if (qty <= 0) continue
-      const { cost } = quoteBuy(here, good, listing, qty, state.day, commodityEventScale(state.activeEvents, here.id, good.id, state.day))
+      const cost = costOf(qty)
       const sold = forecastSale(state, to.id, good.id, qty, distanceBetween(here, to))
       const total = cost + fuel
       if (sold) runs.push({ commodityId: good.id, qty, destinationPlanetId: to.id, cost, fuel, total, profit: sold.low.proceeds - total })
@@ -262,13 +265,15 @@ export function smallLoads(state: GameState): SmallLoad[] {
   return runs
 }
 
-/** The best run that costs little or, where none does, the best for the money. */
-export function smallLoad(state: GameState): SmallLoad | null {
-  const pick = (from: SmallLoad[], worth: (r: SmallLoad) => number) =>
-    from.reduce<SmallLoad | null>((best, r) => (!best || worth(r) > worth(best) ? r : best), null)
-  const runs = smallLoads(state)
-  return pick(runs.filter((r) => r.total <= SMALL_LOAD_COST && r.profit > 0), (r) => r.profit) ?? pick(runs, (r) => r.profit / r.total)
-}
+const pickLoad = (from: SmallLoad[], worth: (r: SmallLoad) => number): SmallLoad | null =>
+  from.reduce<SmallLoad | null>((best, r) => (!best || worth(r) > worth(best) ? r : best), null)
+
+/** The run that should make the most or, where none should pay, lose the least: at Drax, most days, it is only a way to a better port. */
+export const smallLoad = (state: GameState): SmallLoad | null => pickLoad(smallLoads(state), (r) => r.profit)
+
+/** The cheapest run that should pay or, where none should, the cheapest. */
+const leastLoad = (state: GameState): SmallLoad | null =>
+  pickLoad(smallLoads(state).filter((r) => r.profit > 0), (r) => -r.total) ?? pickLoad(smallLoads(state), (r) => -r.total)
 
 /** Everything a pilot could spend here: the cash, and what the cargo would fetch. */
 const inHand = (state: GameState): number =>
@@ -277,10 +282,8 @@ const inHand = (state: GameState): number =>
 /** Docked without the price of any small load that should pay and its fuel, even after selling everything aboard. */
 export function broke(state: GameState): boolean {
   if (!inPort(state)) return false
-  const load = smallLoad(state)
-  if (!load) return false
-  const least = Math.min(load.total, ...smallLoads(state).filter((r) => r.profit > 0).map((r) => r.total))
-  return inHand(state) < least
+  const least = leastLoad(state)
+  return least !== null && inHand(state) < least.total
 }
 
 export interface LenderOffer {
@@ -297,13 +300,21 @@ export interface LenderOffer {
   n: number
 }
 
-/** On offer to any broke pilot, whatever is owed already. Null to anyone else. */
+/**
+ * On offer to any broke pilot, whatever is owed already. Null to anyone else.
+ *
+ * What is lent is always less than what it adds to the debt, so borrowing alone
+ * never leaves a pilot better off. The one exception is at the ceiling, where
+ * the cheapest load is lent and no more, so that nobody is ever stuck.
+ */
 export function quoteLender(state: GameState): LenderOffer | null {
   if (!broke(state)) return null
-  const load = smallLoad(state)!
-  const amount = Math.max(LEAST_LENT, Math.ceil((load.total - inHand(state)) / 10) * 10)
   const debt = lenderDebt(state)
   const owedNow = debt?.owed ?? 0
+  const short = (of: SmallLoad) => Math.max(LEAST_LENT, Math.ceil((of.total - inHand(state)) / 10) * 10)
+  const best = smallLoad(state)!
+  const load = owedNow + Math.round(short(best) * (1 + LENDER_FEE)) > LENDER_MOST ? leastLoad(state)! : best
+  const amount = short(load)
   const owed = Math.max(owedNow, Math.min(LENDER_MOST, owedNow + amount + Math.round(amount * LENDER_FEE)))
   const added = owed - owedNow
   const charged = (debt?.interest ?? 0) + Math.max(0, added - amount)

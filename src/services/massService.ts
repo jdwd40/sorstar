@@ -1,6 +1,6 @@
 import type { CommodityId, GameState, Ship } from '../types/game'
 import { COMMODITIES } from '../data/gameData'
-import { SLOWEST_CRUISE, cabOf, cruiseAt, pulling, trailerOf } from '../data/rigs'
+import { SLOWEST_CRUISE, STARTER_TRAILER, TRAILERS, cabOf, cruiseAt, pulling, trailerOf } from '../data/rigs'
 import { UNLADEN, handlingFor, type Handling } from '../flight'
 import { rulesOf } from './journeyService'
 import { cargoStep, engineStep } from './shipService'
@@ -33,6 +33,13 @@ export function emptyMass(ship: Pick<Ship, 'engineLevel' | 'cargoLevel'> & Parti
   return cabOf(ship).tonnes + trailerOf(ship).tonnes + engineStep(ship) * TONNES_PER_STEP.engine + cargoStep(ship) * TONNES_PER_STEP.cargo + fitted
 }
 
+/**
+ * Tonnes the load is felt against: the cab with a box trailer, whatever is behind
+ * it. Against the weight of the whole truck, a heavier trailer, a bigger hold or
+ * shielding would make the same load feel lighter, and the truck quicker.
+ */
+export const feltAgainst = (ship: Partial<Ship>): number => cabOf(ship).tonnes + TRAILERS[STARTER_TRAILER].tonnes
+
 export const cargoMass = (cargo: GameState['cargo']): number =>
   COMMODITIES.reduce((sum, { id }) => sum + cargo[id] * TONNES_PER_BAY[id], 0)
 
@@ -63,7 +70,7 @@ export function loadedShip(state: Pick<GameState, 'ship' | 'cargo'>): LoadedShip
     empty,
     cargo,
     total: empty + cargo,
-    handling: handlingFor(cargo / empty),
+    handling: handlingFor(cargo / feltAgainst(state.ship)),
     pulled,
     pull: cab.pull,
     cruise: Math.max(SLOWEST_CRUISE, Math.round(cruiseEmpty * left.cruise)),
@@ -72,6 +79,10 @@ export function loadedShip(state: Pick<GameState, 'ship' | 'cargo'>): LoadedShip
   }
 }
 
-/** How the ship handles on the flight under way. A load weighs nothing on a flight booked before it did. */
+/**
+ * How the ship handles on the flight under way. A load weighs nothing on a flight
+ * booked before it did, and one that set out before `feltAgainst` keeps the weight
+ * of the whole truck.
+ */
 export const flightHandling = (state: GameState): Handling =>
-  rulesOf(state.journey) === 'chill' ? loadedShip(state).handling : UNLADEN
+  rulesOf(state.journey) === 'chill' ? handlingFor(cargoMass(state.cargo) / (state.voyage?.feltAgainst ?? emptyMass(state.ship))) : UNLADEN

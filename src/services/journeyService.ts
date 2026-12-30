@@ -40,7 +40,7 @@ import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { engineLoad, paceGain, wearEngine } from './engineConditionService'
 import { journeyEnforcement, journeyPatrols, logFines, measured } from './patrolService'
-import { flightHandling, loadedShip } from './massService'
+import { feltAgainst, flightHandling, loadedShip } from './massService'
 import { summariseTripFuel, type TripFuelSummary } from './propulsionService'
 import {
   cheapestWayOut,
@@ -205,7 +205,7 @@ function departMetered(state: GameState, destId: string, choice?: FuelChoice): R
   const { pullShare } = loadedShip(state)
   const leave = (s: GameState): GameState =>
     withFuel(
-      { ...s, voyage: { tripId, rules: 'chill', edition: ROAD_EDITION, ...(pullShare < 1 ? { pullShare } : {}) }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
+      { ...s, voyage: { tripId, rules: 'chill', edition: ROAD_EDITION, feltAgainst: feltAgainst(state.ship), ...(pullShare < 1 ? { pullShare } : {}) }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
       fuel,
       journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules: 'chill' }),
       0,
@@ -304,7 +304,7 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
   // Fields this build does not know are a later one's, and are handed on.
-  const { tripId, rules, edition, pullShare, cruise, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  const { tripId, rules, edition, pullShare, feltAgainst: felt, cruise, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
   const metered = cleanVoyageFuel(fuel)
@@ -315,6 +315,7 @@ export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | nu
     rules,
     ...(cleanEdition(edition) > 1 ? { edition: cleanEdition(edition) } : {}),
     ...(typeof pullShare === 'number' && pullShare > 0 && pullShare < 1 ? { pullShare } : {}),
+    ...(typeof felt === 'number' && felt >= 1 && felt <= 1_000 ? { feltAgainst: felt } : {}),
     ...(cleanCruise(cruise) === undefined ? {} : { cruise: cleanCruise(cruise) }),
     ...(planned === undefined ? {} : { reserved: planned }),
     ...(metered ? { fuel: metered } : {}),

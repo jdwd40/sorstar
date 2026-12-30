@@ -80,3 +80,38 @@ export function TruckBack({ look, load, className }: { look: ShipLook; load: rea
     </svg>
   )
 }
+
+/** One cab, or one trailer behind nothing, from the side: for telling them apart in the shop. */
+export function RigArt({ look, part, className }: { look: ShipLook; part: 'cab' | 'trailer'; className?: string }) {
+  const { front, cab, boxes } = rigOf(look)
+  // All drawn to one scale, so that a bigger one looks it.
+  const [left, wide] = part === 'cab' ? [front - 1, 15] : [boxes[0].hitch - 0.6, 26]
+  return (
+    <svg viewBox={`${left} -7.2 ${wide} 11.6`} preserveAspectRatio="xMinYMax meet" className={className} aria-hidden="true">
+      <g transform="scale(1 -1)">
+        {part === 'cab'
+          ? cab.slabs.map(({ points, tone }, i) => <polygon key={i} points={points.map(([z, y]) => `${front + z},${y}`).join(' ')} fill={tone} />)
+          : boxes.map(({ at: [, y, z], size: [, high, long], hitch }) => {
+              const start = z - long / 2
+              const ribs = Math.max(1, Math.round(long / 5)) + look.cargoStage
+              return (
+                <g key={z}>
+                  <rect x={hitch - 0.4} y={DECK - 0.65} width={start - hitch + 1} height="0.4" fill="#94a3b8" />
+                  <rect x={start + 0.13} y={y - high / 2} width={long - 0.26} height={high} fill="#1e293b" stroke="#cbd5e1" strokeWidth="0.3" />
+                  {Array.from({ length: ribs }, (_, n) => (
+                    <rect key={n} x={start + (long * (n + 1)) / (ribs + 1) - 0.12} y={DECK} width="0.24" height={high} fill="#cbd5e1" />
+                  ))}
+                  <rect x={start} y={DECK - 0.8} width={long} height="0.8" fill={cab.tone} />
+                  {[0.2, 0.82].map((at) => (
+                    <rect key={at} x={start + long * at - long * 0.09} y={KEEL} width={long * 0.18} height="0.35" fill="#67e8f9" />
+                  ))}
+                </g>
+              )
+            })}
+        {part === 'cab' && barrels(look).filter((_, i) => i % 2).map(({ at: [, y, z], radius, length }) => (
+          <rect key={y} x={z - length / 2} y={y - radius} width={length} height={radius * 2} rx="0.3" fill="#e2e8f0" />
+        ))}
+      </g>
+    </svg>
+  )
+}

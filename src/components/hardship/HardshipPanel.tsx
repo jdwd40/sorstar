@@ -129,7 +129,7 @@ export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps)
               : `Fuel rises from ${d.before} to ${d.after} ${expansionOn ? 'units' : 'cr'} a light-year, on every route, and top speed falls.`
           return row(
             `down-${d.part}`,
-            d.part === 'cargo' ? 'Downgrade the cargo hold' : 'Downgrade the engine',
+            d.part === 'cargo' ? 'Take the trailer down a level' : 'Take the engine down a level',
             d.refusal ?? `${effect} The yard pays ${fmtMoney(d.value)}.`,
             d.refusal
               ? null
@@ -145,7 +145,7 @@ export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps)
           row(
             'lender',
             `Borrow ${fmtMoney(loan.amount)}`,
-            `${LENDER}. Makes up enough for ${loan.load.qty} ${COMMODITY_MAP[loan.load.commodityId].name} and the fuel to ${PLANET_MAP[loan.load.destinationPlanetId].name}.`,
+            `${LENDER}. Makes up enough for ${loan.load.qty} ${COMMODITY_MAP[loan.load.commodityId].name} and the fuel to ${PLANET_MAP[loan.load.destinationPlanetId].name}.${loan.load.profit > 0 ? '' : ' No small load should pay from here today, but one should from there.'}`,
             {
               text: `You get ${fmtMoney(loan.amount)} and owe ${fmtMoney(loan.owed)}${loan.owedNow > 0 ? `, up from ${fmtMoney(loan.owedNow)}` : ''}. Every ${LENDER_PERIOD_DAYS} days ${LENDER_RATE * 100}% more is added, ${fmtMoney(Math.round(loan.owed * LENDER_RATE))} the first time, and it stops at ${fmtMoney(loan.most)}. Half of each sale goes to it, but you always keep enough for a small load. No upgrades, cab or trailer until it is paid.`,
               confirm: 'Borrow it',
