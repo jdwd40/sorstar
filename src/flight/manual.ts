@@ -298,8 +298,11 @@ export interface PilotOptions {
 /** A warning is given for a lane that ends this near, and for a gap that will close within this many seconds. */
 export const LANE_END_WARNING = 1_500
 export const CLOSING_WARNING_S = 6
-/** Beside the ship, or this many seconds from being so, counts as in the blind spot. */
-export const BLIND_SPOT_S = 3
+/**
+ * Beside the ship, or within this many metres of being so end to end, counts as in the blind spot.
+ * Until #203 one coming up fast lit the lamp three seconds early; that is what the mirror is for now.
+ */
+export const BLIND_SPOT_M = 5
 
 /**
  * One moment at the controls. `neighbours` is everything nearby; an empty list
@@ -392,9 +395,8 @@ export function flyByHand(
     if (next < first || next > outer) return false
     return neighbours.some((v) => {
       if (!inLane(v, next, laneCentres)) return false
-      const gap = gapTo(ship, v) + STANDSTILL_GAP
-      if (gap < 0) return true
-      return v.distance < ship.distance && v.speed > ship.speed && gap < (v.speed - ship.speed) * BLIND_SPOT_S
+      // Alongside, or within a few metres of it. One coming up fast from further back is for the mirror (#203).
+      return gapTo(ship, v) + STANDSTILL_GAP < BLIND_SPOT_M
     })
   }
   const outward = beside(1)

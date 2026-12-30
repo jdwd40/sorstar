@@ -112,7 +112,9 @@ export interface Contact {
 export const SAMPLE_MS = 100
 export const WINDOW_MS = 4_000
 /** Vehicles further off than this, end to end, are not watched. */
-const NEAR = 250
+// Far enough to have watched a fast one come up for the whole of `WINDOW_MS` (#204): closing at
+// 150 m/s it was 600 m back four seconds ago, and who pulled out in front of whom is settled back there.
+const NEAR = 700
 
 interface Track {
   boxes: HullBox[]
