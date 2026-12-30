@@ -112,7 +112,7 @@ function buyMetered(state: GameState, stopId: string, offerId: string): { state:
   const { journey } = state
   const offer = meteredOffer(state, stopId)
   const berth = berthOf(journey)
-  if (!journey || !offer || !berth) return { state, error: 'The ship is not at that counter.' }
+  if (!journey || !offer || !berth) return { state, error: 'Your truck is not at that counter.' }
   if (offerId !== offer.id) return { state, error: 'That top-up is no longer on offer.' }
   if (offer.refusal) return { state, error: offer.refusal }
   const { units, cost, price } = offer
@@ -125,7 +125,7 @@ function buyMetered(state: GameState, stopId: string, offerId: string): { state:
     },
   )
   if (!paid.applied) return { state, error: paid.error ?? 'That top-up is no longer on offer.' }
-  return { state: withLog(paid.state, '⛽', `Bought ${units} units of ship fuel at ${berth.station.name} for ${cost} cr.`) }
+  return { state: withLog(paid.state, '⛽', `Bought ${units} units of truck fuel at ${berth.station.name} for ${cost} cr.`) }
 }
 
 /** The pack on sale at this stop, with the reason if it cannot be bought. */
@@ -142,7 +142,7 @@ export function fuelOffer(state: GameState, stopId: string): FuelPackOffer | nul
 export function buyFuel(state: GameState, stopId: string, offerId: string): { state: GameState; error?: string } {
   if (rulesOf(state.journey) === 'chill') return buyMetered(state, stopId, offerId)
   const visit = depotVisit(state, stopId)
-  if (!visit) return { state, error: 'The ship is not at that counter.' }
+  if (!visit) return { state, error: 'Your truck is not at that counter.' }
   const bought = buyFuelPack(visit, offerId)
   if (!bought.ok) return { state, error: bought.reason }
   const { units, cost } = bought.receipt
@@ -153,7 +153,7 @@ export function buyFuel(state: GameState, stopId: string, offerId: string): { st
     receipts: [...state.receipts, bought.receipt],
   }
   return {
-    state: withLog(next, '⛽', `Topped up ${units} units of ship fuel for ${cost} cr (${units * ORIGIN_UNIT_PRICE} cr at a port).`),
+    state: withLog(next, '⛽', `Topped up ${units} units of truck fuel for ${cost} cr (${units * ORIGIN_UNIT_PRICE} cr at a port).`),
   }
 }
 
@@ -179,7 +179,7 @@ export function repairOffer(state: GameState, stopId: string): RepairOffer | nul
 /** Pays for the service the player was shown, on the same terms as `buyFuel`. */
 export function repairEngine(state: GameState, stopId: string, offerId: string): { state: GameState; error?: string } {
   const visit = garageVisit(state, stopId)
-  if (!visit) return { state, error: 'The ship is not at that counter.' }
+  if (!visit) return { state, error: 'Your truck is not at that counter.' }
   const paid = payForRepair(visit, offerId)
   if (!paid.ok) return { state, error: paid.reason }
   const { cost, conditionBefore, conditionAfter } = paid.receipt

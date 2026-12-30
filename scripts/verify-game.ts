@@ -923,7 +923,7 @@ check(
         `cargo Lv${res.state.ship.cargoLevel} reports "${to} units (+${to - from})" (got ${JSON.stringify(res.upgradeDetail)})`,
       )
       check(
-        line === `Installed Cargo Hold Lv${res.state.ship.cargoLevel} — ${to} units (+${to - from}).`,
+        line === `Installed Trailer Lv${res.state.ship.cargoLevel} — ${to} units (+${to - from}).`,
         `the cargo log line states the increment, not the total: ${line}`,
       )
     }

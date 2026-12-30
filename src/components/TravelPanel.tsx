@@ -321,7 +321,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
           <h3 className="panel-heading text-indigo-300/90">Market intelligence</h3>
           {!intelEnabled && (
             <span className="text-[11px] text-slate-500">
-              Install the Navigation Array (Ship tab) to unlock trade leads.
+              Install the Navigation Array (Truck tab) to unlock trade leads.
             </span>
           )}
         </div>
@@ -329,7 +329,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
         {!intelEnabled ? (
           <p className="text-sm text-slate-400">
             Without a Navigation Array your astrogation charts only plot routes, not
-            prices. Upgrade your ship to see the best buy-to-sell runs.
+            prices. Upgrade your truck to see the best buy-to-sell runs.
           </p>
         ) : (
           <div className="space-y-4">

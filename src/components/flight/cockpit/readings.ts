@@ -229,8 +229,8 @@ export function oneLine(eta: EtaReading, speed: SpeedReading, fuel: FuelReading 
   return [
     etaWords(eta),
     `${speed.speed} m/s${speed.over > 0 ? `, over limit ${speed.limit}` : `, limit ${speed.limit}`}`,
-    ...(fuel ? [`ship fuel ${units(fuel.aboard)} / ${fuel.capacity}${fuel.state === 'short' || fuel.state === 'dry' ? ' low' : ''}`] : []),
-    hold.used === 0 ? 'hold empty' : `cargo ${hold.used} / ${hold.capacity}`,
+    ...(fuel ? [`truck fuel ${units(fuel.aboard)} / ${fuel.capacity}${fuel.state === 'short' || fuel.state === 'dry' ? ' low' : ''}`] : []),
+    hold.used === 0 ? 'trailer empty' : `cargo ${hold.used} / ${hold.capacity}`,
   ]
 }
 

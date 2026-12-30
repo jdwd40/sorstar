@@ -409,7 +409,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const tradeShip = useCallback(
     (offer: ShipOffer): ActionResult =>
-      session.act((state) => exchangeShip(state, offer, rulesNow), () => [], () => ({ message: 'Ship exchanged.' })),
+      session.act((state) => exchangeShip(state, offer, rulesNow), () => [], () => ({ message: 'Truck exchanged.' })),
     [session],
   )
 

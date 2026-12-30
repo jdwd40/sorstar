@@ -396,8 +396,8 @@ export const UPGRADE_META: Record<
   { name: string; description: string; icon: string }
 > = {
   cargo: {
-    name: 'Cargo Hold',
-    description: 'Increases the ship cargo capacity.',
+    name: 'Trailer',
+    description: 'Increases what the trailer carries.',
     icon: '📦',
   },
   engine: {
@@ -631,7 +631,7 @@ export const TRAVEL_ENCOUNTERS: TravelEncounterDefinition[] = [
       {
         id: 'salvage',
         label: 'Salvage',
-        detail: 'Haul it aboard if the hold has room.',
+        detail: 'Haul it aboard if the trailer has room.',
         cost: [0, 0],
         log: 'salvaged an abandoned cargo pod',
       },
@@ -709,7 +709,7 @@ export const TRAVEL_ENCOUNTERS: TravelEncounterDefinition[] = [
         label: 'Push through',
         detail: 'Straight over, watching the plating.',
         cost: [0, 0],
-        risk: 'Something may scrape the hull.',
+        risk: 'Something may scrape the trailer.',
         log: 'pushed through a debris field',
       },
     ],
@@ -725,7 +725,7 @@ export const TRAVEL_ENCOUNTERS: TravelEncounterDefinition[] = [
         label: 'Buy the pallet',
         detail: 'Take a few units off their hands at a discount.',
         cost: [0, 0],
-        risk: 'Uses hold space.',
+        risk: 'Uses trailer space.',
         log: 'bought from a passing convoy',
       },
       {

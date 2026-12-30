@@ -167,7 +167,7 @@ function planFor({ route, ship, aboard, credits }: PlanInput, choice: FuelChoice
   const short = Math.max(0, total - credits)
   let refusal: string | null = null
   if (need <= 0) refusal = 'Invalid destination.'
-  else if (!stops) refusal = `Too far for this ship. A full tank is good for ${Math.floor(rangeOf(capacity, ship))} ly, and no depot is near enough.`
+  else if (!stops) refusal = `Too far for this truck. A full tank is good for ${Math.floor(rangeOf(capacity, ship))} ly, and no depot is near enough.`
   else if (short > 0) refusal = `Not enough credits for fuel (${total} cr).`
   return {
     choice,

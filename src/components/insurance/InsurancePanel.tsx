@@ -103,9 +103,9 @@ export default function InsurancePanel({ game, buyInsurance, cancelInsurance }: 
                   <dd className="text-right text-white">{fmtMoney(offer.premium)}</dd>
                   <dt>Excess</dt>
                   <dd className="text-right">{fmtMoney(offer.terms.excess)}</dd>
-                  <dt>Other ship, up to</dt>
+                  <dt>Other truck, up to</dt>
                   <dd className="text-right">{fmtMoney(offer.terms.thirdPartyLimit)}</dd>
-                  <dt>Your ship, up to</dt>
+                  <dt>Your truck, up to</dt>
                   <dd className="text-right">{offer.terms.hullLimit ? fmtMoney(offer.terms.hullLimit) : 'Not covered'}</dd>
                   <dt>Cargo, up to</dt>
                   <dd className="text-right">{offer.terms.cargoLimit ? fmtMoney(offer.terms.cargoLimit) : 'Not covered'}</dd>

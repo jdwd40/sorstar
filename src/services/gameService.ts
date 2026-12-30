@@ -71,7 +71,7 @@ export function createNewGame(version = GAME_VERSION): GameState {
     log: [],
   }
   const planetName = PLANET_MAP[STARTING_PLANET]?.name ?? STARTING_PLANET
-  return settleContracts(withLog(starter, '📡', `You dock at ${planetName} with ${STARTING_CREDITS} cr and a fresh hold.`))
+  return settleContracts(withLog(starter, '📡', `You dock at ${planetName} with ${STARTING_CREDITS} cr and an empty trailer.`))
 }
 
 /**
