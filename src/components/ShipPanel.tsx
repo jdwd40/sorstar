@@ -3,8 +3,7 @@ import type { GameState, ShipUpgradeType } from '../types/game'
 import { outfitOffers, type OutfitOffer } from '../services/outfittingService'
 import OutfittingPanel from './outfitting/OutfittingPanel'
 import ShipyardPanel from './outfitting/ShipyardPanel'
-import { shipOffer, type ShipOffer } from '../services/shipyardService'
-import type { HullId } from '../types/game'
+import { rigOffer, type RigChoice, type RigOffer } from '../services/shipyardService'
 import type { PartId } from './hangar/hulls'
 import {
   CARGO_UPGRADES,
@@ -47,7 +46,7 @@ interface ShipPanelProps {
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
   resetGame: () => void
   outfit: (offer: OutfitOffer) => ActionResult
-  tradeShip: (offer: ShipOffer) => ActionResult
+  tradeShip: (offer: RigOffer) => ActionResult
 }
 
 // Drawn rather than typed, so the three cards line up on every platform.
@@ -202,8 +201,8 @@ function UpgradeCard({
 }
 
 export default function ShipPanel({ game, covered, travelUpgrade, resetGame, outfit, tradeShip }: ShipPanelProps) {
-  const [hull, setHull] = useState<HullId | null>(null)
-  const trade = useMemo(() => hull && hull !== (game.ship.hull ?? 'starhopper') ? shipOffer(game, hull) : null, [game, hull])
+  const [rig, setRig] = useState<RigChoice | null>(null)
+  const trade = useMemo(() => (rig ? rigOffer(game, rig) : null), [game, rig])
   const [preview, setPreview] = useState<OutfitOffer | null>(null)
   // A preview dies with the ship it was quoted for.
   const open = preview && outfitOffers(game).some((o) => o.id === preview.id && JSON.stringify(o.ship) === JSON.stringify(preview.ship)) ? preview : null
@@ -333,7 +332,7 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
           game={game}
           preview={open}
           setPreview={(offer) => {
-            setHull(null)
+            setRig(null)
             setPreview(offer)
           }}
           confirm={(offer) => {
@@ -355,14 +354,14 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
       {expansionOn && (
         <ShipyardPanel
           game={game}
-          preview={hull}
+          preview={rig}
           setPreview={(next) => {
             setPreview(null)
-            setHull(next)
+            setRig(next)
           }}
           confirm={(offer) => {
             tradeShip(offer)
-            setHull(null)
+            setRig(null)
           }}
         />
       )}

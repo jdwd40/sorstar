@@ -63,6 +63,9 @@ export const STARTER_TRAILER: TrailerId = 'box'
 export const cabOf = (ship: { cab?: CabId }): CabSpec => CABS[ship.cab ?? STARTER_CAB] ?? CABS[STARTER_CAB]
 export const trailerOf = (ship: { trailer?: TrailerId }): TrailerSpec => TRAILERS[ship.trailer ?? STARTER_TRAILER] ?? TRAILERS[STARTER_TRAILER]
 
+/** The pair in a few words. No two pairs share one, so insurers quote on it. */
+export const rigClass = (cab: CabId, trailer: TrailerId): string => `${CABS[cab].className}, ${TRAILERS[trailer].name.toLowerCase()}`
+
 /** How much of a cab's gain in cruise each ten engine steps have given. The first tell the most. */
 const CRUISE_GAINED: readonly number[] = [0, 0.375, 0.625, 0.8125, 0.9375, 1]
 
