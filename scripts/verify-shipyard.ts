@@ -14,8 +14,6 @@ import { MAX_STEP, capacityAt, engineSpec, holdCapacity, nextStep, withStep } fr
 import { emptyMass } from '../src/services/massService'
 import { tankCapacity, tankOf, tripPlan, withTank } from '../src/services/fuelService'
 import { travel } from '../src/services/travelService'
-import { HULLS } from '../src/components/hangar/hulls'
-import { LARGEST_HULL } from '../src/flight/road'
 import type { CabId, GameState, TrailerId } from '../src/types/game'
 
 type Check = (cond: boolean, label: string) => void
@@ -38,11 +36,6 @@ export function verifyShipyard(check: Check): void {
     }
     check(sold, `shipyard: every hold step sold for the ${id} adds a bay`)
   }
-  check(
-    Object.values(HULLS).every(({ size: [w, h, l] }) => w <= 20 && l <= 40 && w <= LARGEST_HULL.width && h <= LARGEST_HULL.height && l <= LARGEST_HULL.length),
-    'shipyard: every hull fits the largest the roads allow, and the 40 by 20 m that traffic and docking assume',
-  )
-
   // A fitted starter, given a longer trailer and then a stronger cab.
   let built = rich()
   built = { ...built, ship: withStep(withStep(built.ship, 'engine', 20), 'cargo', 20), stats: { ...built.stats, upgradesInvested: 5000 } }

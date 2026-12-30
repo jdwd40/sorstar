@@ -24,7 +24,7 @@ import {
 } from 'three'
 import { PLANET_MAP } from '../../../data/gameData'
 import { crossingAt, heightAt, highwayFor, laneCentre, type FlightReadout, type FlightRoute, type RouteSign } from '../../../flight'
-import type { ShipLook } from '../../hangar/hulls'
+import { rigOf, type Bay, type Rig, type ShipLook } from '../../hangar/hulls'
 import { buildShip, type ShipModel } from '../../hangar/shipModel'
 import { planetStyle } from '../../ui/planetStyle'
 import { Horizon, ORDER } from './horizon'
@@ -51,6 +51,22 @@ const SPACE = '#050814'
 /** Further than this between frames is a reload or a catch-up: cut, do not swoop. */
 const CUT_METRES = 400
 const CRUISE = 240
+
+/** Metres from the ship to the camera behind it, and how much further back it hangs on the open road. */
+const ARM = 38
+const ARM_OUT = 9
+/** How far it looks down, in radians, and how much more on the open road: over the load to the cab. */
+const ABOVE = 0.24
+const ABOVE_OUT = 0.09
+/**
+ * How much more than it really does the cab turns into a lane change, which at
+ * these speeds would hardly show, and the most it turns. Each box of the trailer
+ * comes into line over this many metres, and as many seconds standing still.
+ */
+const STEER = 1.8
+const MOST_STEER = 0.15
+const COMES_ROUND = 85
+const COMES_STRAIGHT = 0.7
 
 const SUN = 2.6
 const SKY = 1.1
@@ -106,13 +122,16 @@ export class HighwayScene {
   private readonly camera = new PerspectiveCamera(CHASE_LENS, 1, 0.5, 45_000)
   private readonly kit = new Kit(true)
   /** The ship has a hull of its own to show. */
-  private readonly hull = new Kit()
+  private readonly hull = new Kit(false, true)
   readonly path: RoadPath
   private readonly sections: RoadSections
   private readonly horizon: Horizon
   private readonly towers: Towers
   private readonly fog = new FogExp2(SPACE, AIR)
   private readonly ship: ShipModel
+  private readonly rig: Rig
+  /** How far each unit of the truck is turned out of the road's line: the cab, then its trailer. */
+  private readonly steer: number[]
   private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number; scenery: boolean; approach?: (ahead: number) => void }[] = []
   private readonly names: { distance: number; model: Object3D }[] = []
   private thin = false
@@ -208,6 +227,8 @@ export class HighwayScene {
     for (const { distance, model, range } of stageScenery(kit, route)) this.landmark(distance, model, range, 0, true)
 
     this.ship = buildShip(this.hull, look)
+    this.rig = rigOf(look)
+    this.steer = [0, ...this.rig.boxes.map(() => 0)]
     scene.add(this.ship.model)
 
     this.stars = this.buildStars()
@@ -378,6 +399,12 @@ export class HighwayScene {
     object.rotation.set(crossing ? 0 : way === 'back' ? -p.pitch : p.pitch, turn - p.heading, 0, 'YXZ')
   }
 
+  /** What the trailer is seen to carry. */
+  setLoad(bays: readonly Bay[]): void {
+    this.ship.setLoad(bays)
+    this.stale = true
+  }
+
   /** Something other than the ship has moved: draw even if it has not. */
   redraw(): void {
     this.stale = true
@@ -478,7 +505,7 @@ export class HighwayScene {
     const { drawn, path } = this
     for (const { picture } of this.worlds) if (picture.appear(at)) this.stale = true
     const still = now.distance === drawn.distance && now.lateral === drawn.lateral
-    if (still && !this.stale && Math.abs(drawn.sway - now.lateral) < 0.01 && Math.abs(drawn.roll) < 0.001) return
+    if (still && !this.stale && Math.abs(drawn.sway - now.lateral) < 0.01 && Math.abs(drawn.roll) < 0.001 && this.steer.every((turn) => Math.abs(turn) < 0.001)) return
     const cut = !(Math.abs(now.distance - drawn.distance) < CUT_METRES)
     const dt = Math.min(0.1, Math.max(0, (at - drawn.at) / 1000))
     // Settles at the same rate whatever the frame rate.
@@ -486,6 +513,7 @@ export class HighwayScene {
     const drift = cut || dt === 0 ? 0 : (now.lateral - drawn.lateral) / dt
     const lean = this.calm ? 0 : -(path.bend(now.distance) * now.speed * 0.8 + Math.min(40, Math.max(-40, drift)) * 0.006)
     drawn.roll += (lean - drawn.roll) * settle
+    this.follow(cut ? 0 : now.distance - drawn.distance, now.lateral - drawn.lateral, dt, settle)
     drawn.sway += (now.lateral - drawn.sway) * settle
     drawn.distance = now.distance
     drawn.lateral = now.lateral
@@ -517,6 +545,7 @@ export class HighwayScene {
     this.ship.model.rotateZ(drawn.roll)
     this.ship.model.visible = this.mode === 'chase'
     this.ship.setThrust(now.speed / CRUISE)
+    if (this.ship.model.visible) this.ship.setBends(this.bends(now.distance))
     this.lightFrom(now.distance)
     if (this.lamp) this.lightTunnel(this.lamp, now)
     if (this.dust.visible) this.blowDust(now.distance)
@@ -527,6 +556,23 @@ export class HighwayScene {
     this.fog.color.copy(this.horizon.haze)
     this.beforeRender?.(this.camera.position)
     this.renderer.render(this.scene, this.camera)
+  }
+
+  /** The cab turns the way it is going, and the trailer comes round after it. `run` is 0 after a jump, when it is all in line. */
+  private follow(run: number, across: number, dt: number, settle: number): void {
+    const { steer } = this
+    if (settle === 1) return void steer.fill(0)
+    const turned = run > 0.01 ? (-across / run) * (this.calm ? 1 : STEER) : 0
+    steer[0] += (Math.min(MOST_STEER, Math.max(-MOST_STEER, turned)) - steer[0]) * settle
+    const round = 1 - Math.exp(-Math.abs(run) / COMES_ROUND - dt / COMES_STRAIGHT)
+    for (let i = 1; i < steer.length; i++) steer[i] += (steer[i - 1] - steer[i]) * round
+  }
+
+  /** The turn of each unit from the line of the road at the ship: its own, and the road's where that unit is. */
+  private bends(distance: number): number[] {
+    const { cab, front, boxes } = this.rig
+    const middles = [front + cab.length / 2, ...boxes.map(({ at }) => at[2])]
+    return middles.map((z, i) => this.steer[i] + this.centre.heading - this.path.at(distance - z).heading)
   }
 
   /** Near a world everything is lit partly in its colour, from the sky down. */
@@ -586,7 +632,7 @@ export class HighwayScene {
     }
     // Swung around the ship, starting from behind and above.
     const ship = relative(path.offset(s, drawn.sway, 0))
-    const arm = new Vector3(0, 0, 38).applyEuler(new Euler(-0.24 - pitch, -yaw, 0, 'YXZ'))
+    const arm = new Vector3(0, 0, ARM + ARM_OUT * room).applyEuler(new Euler(-ABOVE - ABOVE_OUT * room - pitch, -yaw, 0, 'YXZ'))
     camera.position.copy(arm.applyQuaternion(facing)).add(ship)
     // Ahead of the ship while facing forward, the ship itself when turned about.
     const ahead = Math.max(0, Math.cos(yaw)) * 26

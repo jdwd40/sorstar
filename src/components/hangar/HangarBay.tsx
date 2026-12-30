@@ -11,7 +11,7 @@ import { readViewPrefs, writeViewPrefs } from '../flight/highway/viewPrefs'
 import { startingFallback, viewChoice, type FallbackReason } from '../flight/viewChoice'
 import { planetStyle } from '../ui/planetStyle'
 import type { HangarControls } from './HangarView'
-import { CRATE_TONE, PART_IDS, fitted, holdBays, shipLook, type PartId } from './hulls'
+import { CRATE_TONE, PART_IDS, holdBays, shipLook, type PartId } from './hulls'
 import SideView from './SideView'
 
 const HangarView = lazy(() => import('./HangarView'))
@@ -34,9 +34,9 @@ class Boundary extends Component<{ onFail: () => void; children: ReactNode }, { 
 }
 
 const NOTICE: Record<FallbackReason, string> = {
-  slow: '3D was too slow on this device, so the ship is drawn from the side.',
-  'no-gpu': 'No graphics chip found, so the ship is drawn from the side. Press 3D view to try anyway.',
-  broken: 'The 3D view stopped, so the ship is drawn from the side.',
+  slow: '3D was too slow on this device, so the truck is drawn from the side.',
+  'no-gpu': 'No graphics chip found, so the truck is drawn from the side. Press 3D view to try anyway.',
+  broken: 'The 3D view stopped, so the truck is drawn from the side.',
 }
 
 const KEYS: Record<string, (view: HangarControls) => void> = {
@@ -76,7 +76,7 @@ function spec(part: PartId, ship: Ship, used: number): { fitted: string; conditi
     case 'cargo': {
       const capacity = holdCapacity(ship)
       return {
-        fitted: `${levelName(cargoStep(ship))}, ${fitted(shipLook(ship), 'pod').length} pods`,
+        fitted: levelName(cargoStep(ship)),
         condition: 'Does not wear',
         ability: `${fmt(capacity)} bays, ${fmt(used)} full and ${fmt(Math.max(0, capacity - used))} free`,
       }
