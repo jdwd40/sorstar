@@ -409,6 +409,13 @@ const PASS_MARGIN = 8
  * liners from 270 (engine steps 3, 10 and 20).
  */
 export const KEEP_LEFT_PASS_MARGIN = 40
+/** A quicker ship on a keep-left road does not pass with any of these this near ahead, in metres. */
+export const NO_PASS_LOOK = 2500
+const NO_PASS_BEHIND = 200
+/** Nor with a stop it has asked for this near. */
+export const NO_PASS_BEFORE_STOP = 5000
+/** Anything slower than this is a queue, not a slow hauler: the slowest hauler holds 205 m/s. */
+export const QUEUE_SPEED = 180
 /** No pass is started, and any pass is ended, this close to the approach. */
 const EXIT_PREP = 1500
 /** How far behind the timetable earns the full legal cruise speed. */
@@ -1615,6 +1622,39 @@ export function followTraffic(
  *
  * It never asks for more than the cruise limit, so it cannot earn a fine.
  */
+/**
+ * Whether a quicker ship on a keep-left road may be out passing here (#178). Never where a lane is
+ * shut or lost, at a junction, in a queue, at a patrol check, or with its own stop coming up: there
+ * it keeps left behind whatever is in front, as the standard ship does everywhere. It looks far
+ * enough ahead that a pass begun before any of them is over by the time it gets there.
+ */
+function clearToPass(
+  route: FlightRoute,
+  road: Road,
+  readout: FlightReadout,
+  ahead: (lane: number) => { gap: number; speed: number } | null,
+): boolean {
+  const from = readout.distance - NO_PASS_BEHIND
+  const to = readout.distance + NO_PASS_LOOK
+  const here = sectionAt(road, readout.distance).lanes
+  for (const s of road.sections) {
+    if (s.end <= from || s.start >= to) continue
+    if (s.shut || s.lanes < here || s.feature === 'narrowing' || s.feature === 'interchange') return false
+  }
+  for (const stage of route.stages ?? []) {
+    if (stage.kind === 'patrol' && stage.end > from && stage.start < to) return false
+  }
+  const roadside = readout.roadside
+  if (roadside?.patrolAhead || roadside?.warning || roadside?.offence) return false
+  if (roadside?.exit?.requested && roadside.exit.distanceAhead < NO_PASS_BEFORE_STOP) return false
+  // A queue: something crawling in its own lane or the one beside it.
+  for (const lane of [readout.lane, readout.lane - 1, readout.lane + 1]) {
+    const lead = ahead(lane)
+    if (lead && lead.speed < QUEUE_SPEED && lead.gap < NO_PASS_LOOK) return false
+  }
+  return true
+}
+
 export function autopilot(
   route: FlightRoute,
   traffic: Traffic,
@@ -1673,7 +1713,7 @@ export function autopilot(
       : steadyLane(road, Math.max(cruiseLane(readout.distance), cruiseLane(lookTo)), readout.distance, lookTo)
   // The fastest lane that stays open for the length of a pass.
   const fastest = fastLaneBetween(road, readout.distance, Math.min(route.length, readout.distance + NARROWING_LOOK))
-  const passing = (!steady || quick) && phase === 'cruise' && toApproach > EXIT_PREP
+  const passing = (!steady || (quick && clearToPass(route, road, readout, ahead))) && phase === 'cruise' && toApproach > EXIT_PREP
   const base =
     phase === 'departure' || phase === 'approach' || phase === 'docking' ? slip : toApproach < 400 ? slow : cruising
   let want = lane
