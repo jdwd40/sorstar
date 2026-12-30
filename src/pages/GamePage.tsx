@@ -301,6 +301,8 @@ export default function GamePage() {
   // The job board is gone: the tab stays only while an old contract is open.
   const openContracts = activeContracts(game).length > 0
   const tabs = TABS.filter((t) => t.id !== 'contracts' || openContracts)
+  // Handing over or dropping the last one takes its tab away: go to the market.
+  if (tab === 'contracts' && !openContracts) setTab('market')
   const eventsHere = eventsAt(game.activeEvents, game.planetId, game.day).length
 
   const flashMessage = (message: string, kind: Flash['kind']) => {
