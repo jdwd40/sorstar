@@ -15,7 +15,7 @@ import {
 } from 'three'
 import type { Planet } from '../../../types/game'
 import { planetStyle, type PlanetStyle } from '../../ui/planetStyle'
-import { FINE, Girders, fineOf } from './girders'
+import { Girders, fineOf } from './girders'
 import { sequence, type Kit } from './kit'
 import { BAY, buildBay } from './bay'
 import { CRANE, CRANES, PortLife } from './portLife'
@@ -152,8 +152,8 @@ function buildTown(kit: Kit, station: Group, style: PlanetStyle, seed: number): 
     const foot = -26 - (i % 5) * 9
     const body = new Girders(kit, station, [x, 0, z], true)
     body.drum([0, 0], foot, top, wide * 0.62, wide * 0.62, wall)
-    body.drum([0, 0], foot - wide * 1.1, foot, wide * 0.1, wide * 0.62, wall, true).name = FINE
-    body.box([0, (foot + top) / 2 - wide * 0.7, 0], [2, top - foot + wide * 2.6, 2], wall)
+    body.drum([0, 0], foot - wide * 1.1, foot, wide * 0.1, wide * 0.62, wall, true)
+    body.stay([0, foot - wide * 2, 0], [0, top + wide * 0.6, 0], 2, wall)
     if (i % 6 === 0) body.ring([0, top * 0.5, 0], wide * 1.15, wide * 0.1, wall)
     const lit = 2 + Math.floor(random() * 3)
     for (let k = 0; k < lit; k++) {
