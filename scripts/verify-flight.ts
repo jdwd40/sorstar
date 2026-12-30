@@ -4,7 +4,7 @@
  * to the model as a number, so ten-minute trips are checked in milliseconds.
  */
 import { createNewGame } from '../src/services/gameService'
-import { contractRoute, generateContract } from '../src/services/contractService'
+import { contractRoute } from '../src/services/contractService'
 import { PLANETS, distanceBetween, fuelCostBetween } from '../src/data/gameData'
 import type { Contract } from '../src/types/game'
 import {
@@ -104,9 +104,6 @@ export function verifyFlight(check: Check): void {
     'flight: all map distances are what they were before the flight model',
   )
   const game = createNewGame()
-  const contractsBefore = JSON.stringify(
-    PLANETS.map((p) => [0, 1, 2].map((slot) => generateContract(game, p.id, 1, slot))),
-  )
   const gameBefore = JSON.stringify(game)
 
   // --- All 72 directed journeys -------------------------------------------
@@ -503,10 +500,8 @@ export function verifyFlight(check: Check): void {
   // --- Flying changed nothing else ----------------------------------------
   check(
     JSON.stringify(game) === gameBefore &&
-      JSON.stringify(PLANETS.map((p) => [0, 1, 2].map((slot) => generateContract(game, p.id, 1, slot)))) ===
-        contractsBefore &&
       fuelCostBetween('eden', 'ironreach', 0) === 18 &&
       distanceBetween(PLANETS[0], PLANETS[6]) === 3,
-    'flight: planning and flying every route leaves the save, the contract board and the fuel bill untouched',
+    'flight: planning and flying every route leaves the save and the fuel bill untouched',
   )
 }

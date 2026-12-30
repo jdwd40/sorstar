@@ -386,7 +386,7 @@ export default function FlightDeck({
         {!recovery && !visiting && stops?.(now)}
         {!recovery && children?.(now)}
         <p className="text-xs text-slate-300">
-          Trading, contracts and upgrades reopen when you dock. The flight carries on if you switch tabs or close the
+          Trading and upgrades reopen when you dock. The flight carries on if you switch tabs or close the
           game.
         </p>
       </div>
