@@ -135,6 +135,7 @@ function body(
     return
   }
   switch (model.class) {
+    case 'bike':
     case 'car':
     case 'police':
       nosed(0.4, 0.4)

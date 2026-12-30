@@ -683,6 +683,11 @@ const DESIGNS: Record<VehicleModelId, Design> = {
   'city-truck': cityTruck,
   pickup,
   'space-car': spaceCar,
+  // Stand-ins of the right size, until each has its own shape (#205).
+  'space-bike': car(0.5, 0.3, false),
+  'sports-car': car(0.4, 0.3, false),
+  racer: car(0.3, 0.2, true),
+  'express-van': car(0.7, 0.5, false),
   runabout: car(0.7, 0.42, false),
   coupe: car(0.5, 0.36, true),
   shuttle: (b, size) => {
@@ -822,7 +827,7 @@ const DESIGNS: Record<VehicleModelId, Design> = {
   'pilot-boat': car(0.6, 0.5, false),
 }
 
-const LIGHT: ReadonlySet<VehicleModelId> = new Set(['runabout', 'coupe', 'shuttle', 'courier', 'patrol-cruiser', 'van', 'yacht', 'pilot-boat', 'pickup', 'space-car'])
+const LIGHT: ReadonlySet<VehicleModelId> = new Set(['runabout', 'coupe', 'shuttle', 'courier', 'patrol-cruiser', 'van', 'yacht', 'pilot-boat', 'pickup', 'space-car', 'space-bike', 'sports-car', 'racer', 'express-van'])
 /** How high the back of it is, as a share of its height, for those that are not built up to the top there. */
 const LOW_BACK: Partial<Record<VehicleModelId, number>> = {
   flatbed: 0.3, 'rescue-tender': 0.8, 'bulk-carrier': 0.76, tanker: 0.2, 'oversize-load': 0.3, 'maintenance-rig': 0.48, 'armoured-transport': 0.8, tug: 0.6,
