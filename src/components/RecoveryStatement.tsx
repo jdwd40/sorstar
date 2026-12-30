@@ -51,7 +51,7 @@ export default function RecoveryStatement({ report, insurerId }: { report: Recov
       </dl>
       {report.owed > 0 && (
         <p className="mt-2 text-xs text-slate-300">
-          You keep the fare out of port. Half of each sale goes to the rest until it is paid, or pay sooner on the Ship tab.
+          You keep the fare out of port. Half of each sale goes to the rest until it is paid, or pay sooner in port.
         </p>
       )}
       {lost.length > 0 && (
