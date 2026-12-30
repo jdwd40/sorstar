@@ -66,6 +66,8 @@ const BEAT_MS = 2600
 /** How far ahead a tower is drawn, and how much of it the air hides. It is quite gone before it is this far off. */
 const REACH = 3400
 const AIR = 0.00052
+/** From this far off nothing may come before the world ahead, though the air hides it sooner. */
+const WATCHED = 4200
 /** The same where detail is dear. */
 const THIN_REACH = 2700
 const THIN_AIR = 0.00082
@@ -196,7 +198,7 @@ export function townBlocks(route: FlightRoute, path: RoadPath): Block[] {
     const level = path.at(s).y
     const [cos, sin] = [Math.cos(middle.heading), Math.sin(middle.heading)]
     // Everywhere it is seen from on the way in.
-    const looks = eyes.filter(({ distance }) => s - distance > 40 && s - distance < REACH).map(({ sight }) => sight)
+    const looks = eyes.filter(({ distance }) => s - distance > 40 && s - distance < WATCHED).map(({ sight }) => sight)
     const parts: Part[] = []
     const hung: Hung[] = []
     const many = Math.max(1, Math.round((long / 92) * (0.75 + 0.2 * town.close)))
