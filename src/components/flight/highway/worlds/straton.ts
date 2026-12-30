@@ -1,6 +1,6 @@
 import { sequence } from '../kit'
 import { RIBS } from '../bay'
-import { Girders } from '../girders'
+import { FINE, Girders } from '../girders'
 import type { WorldLook } from './look'
 
 /** Straton Core: a city in layers. Lit towers hang at every height, whole from tip to tip, and crossings run between them over the highway. */
@@ -49,8 +49,10 @@ export const straton: WorldLook = {
         const size = half * (k % 2 ? 0.8 : 1)
         body.drum([0, 0], low, high, size, size, skin)
         // Floors of windows, all the way round.
-        for (let y = low + 10; y < high - 6; y += 21 + random() * 16) {
-          body.drum([0, 0], y - 1.7, y + 1.7, size + 0.7, size + 0.7, random() < 0.7 ? window : strip, true)
+        let floor = 0
+        for (let y = low + 10; y < high - 6; y += 25 + random() * 18) {
+          const lit = body.drum([0, 0], y - 1.7, y + 1.7, size + 0.7, size + 0.7, random() < 0.7 ? window : strip, true)
+          if (floor++ % 2) lit.name = FINE
         }
       }
       if (drums > 1) body.box([0, foot + tall / 2, 0], [half * 0.7, tall, half * 0.7])

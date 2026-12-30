@@ -171,7 +171,7 @@ function hang(kit: Kit, parts: Group, path: RoadPath, { distance, width, kind }:
   for (const [x, out, high] of [[left - beyond, -1, 118], [to + beyond, 1, 118], [-640, -1, 90], [to + 440, 1, 90]] as const) {
     for (const side of [-1, 1]) {
       const mast = new Girders(kit, parts, [x, surface, side * (width / 2 + 9)])
-      mast.truss([0, -100, 0], [0, high, 0], 11, undefined, 12)
+      mast.truss([0, -100, 0], [0, high, 0], 11, undefined, 8)
       mast.drum([0, 0], -62, -36, 10, 16, kit.paint(DARK))
       mast.drum([0, 0], -50, -47.6, 13, 13.6, trim, true)
       mast.tip([0, 0], high, 7, 28, 1)

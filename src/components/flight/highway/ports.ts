@@ -15,7 +15,7 @@ import {
 } from 'three'
 import type { Planet } from '../../../types/game'
 import { planetStyle, type PlanetStyle } from '../../ui/planetStyle'
-import { Girders } from './girders'
+import { FINE, Girders, fineOf } from './girders'
 import { sequence, type Kit } from './kit'
 import { BAY, buildBay } from './bay'
 import { CRANE, CRANES, PortLife } from './portLife'
@@ -60,14 +60,15 @@ export function buildPort(kit: Kit, planet: Planet, arriving: boolean, keepLeft?
   // Turned end for end, not around: the through lanes stay on the left. Every
   // part is the same shape back to front.
   if (!arriving) for (const part of station.children) part.position.z *= -1
-  const baked = kit.bake(station)
-  model.add(keepLeft ? reshape(baked, keepLeftAcross(keepLeft)) : baked)
+  const fitted = (baked: Group) => (keepLeft ? reshape(baked, keepLeftAcross(keepLeft)) : baked)
+  const fine = fitted(kit.bake(fineOf(station)))
+  model.add(fitted(kit.bake(station)), fine)
 
   // The same on either side, so it needs no fitting to the road.
   const bay = buildBay(kit, planet.name, style, look.bay, arriving)
   model.add(bay.model)
 
-  const life = new PortLife(kit, style.rim, keepLeft ? keepLeftAcross(keepLeft) : (x) => x, arriving ? 1 : -1, look.hall ?? true, bay)
+  const life = new PortLife(kit, style.rim, keepLeft ? keepLeftAcross(keepLeft) : (x) => x, arriving ? 1 : -1, look.hall ?? true, bay, fine)
   model.add(life.group)
 
   const [x, y, z, radius] = look.sky[arriving ? 'arriving' : 'leaving']
@@ -125,8 +126,8 @@ function buildYard(kit: Kit, station: Group): void {
   // A narrow deck for the carts, on trusses with nothing under them.
   kit.add(station, kit.box, kit.paint('#273244', true), [85, -4.4, 194], [17, 1.6, 236])
   const yard = new Girders(kit, station, [0, 0, 194], true, frame)
-  for (const x of [near, 106]) yard.truss([x, -10, -118], [x, -10, 118], 8, undefined, 14)
-  for (const z of [-116, -58, 0, 58, 116]) yard.truss([near, -10, z], [far, -10, z], 5)
+  for (const x of [near, 106]) yard.truss([x, -10, -118], [x, -10, 118], 8, undefined, 10)
+  for (const z of [-116, 0, 116]) yard.truss([near, -10, z], [far, -10, z], 5)
   yard.box([106, -5.4, 0], [11, 1, 226])
   const tones = ['#0e7490', '#b45309', '#475569', '#4d7c0f'].map((tone) => kit.paint(tone, true))
   const random = sequence(23)
@@ -151,9 +152,9 @@ function buildTown(kit: Kit, station: Group, style: PlanetStyle, seed: number): 
     const foot = -26 - (i % 5) * 9
     const body = new Girders(kit, station, [x, 0, z], true)
     body.drum([0, 0], foot, top, wide * 0.62, wide * 0.62, wall)
-    body.drum([0, 0], foot - wide * 1.1, foot, wide * 0.1, wide * 0.62, wall, true)
+    body.drum([0, 0], foot - wide * 1.1, foot, wide * 0.1, wide * 0.62, wall, true).name = FINE
     body.box([0, (foot + top) / 2 - wide * 0.7, 0], [2, top - foot + wide * 2.6, 2], wall)
-    if (i % 3 === 0) body.ring([0, top * 0.5, 0], wide * 1.15, wide * 0.1, wall)
+    if (i % 6 === 0) body.ring([0, top * 0.5, 0], wide * 1.15, wide * 0.1, wall)
     const lit = 2 + Math.floor(random() * 3)
     for (let k = 0; k < lit; k++) {
       const share = 0.3 + random() * 0.6
@@ -167,7 +168,7 @@ function buildWorld(kit: Kit, style: PlanetStyle, radius: number): Group {
   const surface = kit.own(
     new MeshLambertMaterial({ map: surfaceOf(kit, style), emissive: '#ffffff', emissiveMap: citiesOf(kit, style), fog: false }),
   )
-  const globe = new Mesh(kit.own(new SphereGeometry(radius, 64, 40)), surface)
+  const globe = new Mesh(kit.own(new SphereGeometry(radius, 52, 32)), surface)
   globe.rotation.y = TURNED
   world.add(globe)
 

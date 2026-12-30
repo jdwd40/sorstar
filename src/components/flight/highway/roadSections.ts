@@ -80,6 +80,9 @@ export function borePoints([left, right]: [number, number]): [number, number][] 
   return [...points, [middle + half, -4.2], [right, -4.2]]
 }
 
+/** The line along the edge lies a little above the road, and laps over it, or there would be a slit to see out by. */
+const EDGE_LAP = 0.3
+
 /** The colour of the road's edge says what kind of road it is before any sign does. */
 const EDGE_TONES: Partial<Record<RoadSection['feature'], string>> = {
   frontier: '#a87b3a',
@@ -155,8 +158,8 @@ export class RoadSections {
     const inTunnel = (s: number) => keepLeft && shape.section(s).tunnel
     const road = (kind: number, edges: Strip['edges'], height: number, edge: Strip['color'], base: Strip['color']): Strip[] => [
       { color: base, edges, height, kind },
-      { color: edge, edges: (s) => [edges(s)[0] - 1.2, edges(s)[0]], height: height + 0.1 },
-      { color: edge, edges: (s) => [edges(s)[1], edges(s)[1] + 1.2], height: height + 0.1 },
+      { color: edge, edges: (s) => [edges(s)[0] - 1.2, edges(s)[0] + EDGE_LAP], height: height + 0.1 },
+      { color: edge, edges: (s) => [edges(s)[1] - EDGE_LAP, edges(s)[1] + 1.2], height: height + 0.1 },
     ]
     this.steps = keepLeft ? KEEP_LEFT_STEPS : RIBBON_STEPS
     const usual = tint('#818cf8')

@@ -1,4 +1,4 @@
-import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Group, Quaternion, TorusGeometry, Vector3, type Material, type Object3D } from 'three'
+import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Group, Quaternion, TorusGeometry, Vector3, type Material, type Mesh, type Object3D } from 'three'
 import type { Kit } from './kit'
 
 /**
@@ -21,6 +21,21 @@ type At = readonly [x: number, y: number, z: number]
 const UP = new Vector3(0, 1, 0)
 /** Sides of anything round. */
 const SIDES = 8
+
+export const FINE = 'fine'
+/**
+ * Takes the bracing, the tanks and the ends of the masts out of `parts`, for
+ * whoever wants to leave them out from far off. What stays has the same shape:
+ * there is a pipe inside every truss.
+ */
+export function fineOf(parts: Object3D): Group {
+  parts.updateMatrixWorld(true)
+  const fine = new Group()
+  const found: Object3D[] = []
+  parts.traverse((part) => void (part.name === FINE && found.push(part)))
+  for (const part of found) fine.attach(part)
+  return fine
+}
 
 export class Girders {
   /** Everything here is measured from this. A port may turn it end for end by moving it, so keep to shapes that are the same back to front. */
@@ -60,24 +75,31 @@ export class Girders {
   truss(from: At, to: At, wide: number, material: Material = this.steel, bays = 0): void {
     const [a, b] = [new Vector3(...from), new Vector3(...to)]
     const long = a.distanceTo(b)
-    const mesh = this.kit.add(this.group, this.kit.own(bracing(long, wide, bays || Math.max(2, Math.round(long / wide / 1.5)))), material, [0, 0, 0], [1, 1, 1])
+    const mesh = this.kit.add(this.group, this.kit.own(bracing(long, wide, bays || Math.max(2, Math.round(long / wide / 2.1)))), material, [0, 0, 0], [1, 1, 1])
     mesh.position.copy(a).add(b).multiplyScalar(0.5)
     mesh.quaternion.copy(new Quaternion().setFromUnitVectors(UP, b.sub(a).normalize()))
+    mesh.name = FINE
+    this.bar(from, to, wide * 0.3, this.paint(DARK))
   }
 
-  /** A stay or a pipe: one thin bar from point to point. */
+  /** A stay or an aerial: one thin bar from point to point. */
   stay(from: At, to: At, thick: number, material: Material = this.steel): void {
+    this.bar(from, to, thick, material).name = FINE
+  }
+
+  private bar(from: At, to: At, thick: number, material: Material): Mesh {
     const [a, b] = [new Vector3(...from), new Vector3(...to)]
     const mesh = this.kit.add(this.group, this.kit.box, material, [0, 0, 0], [thick, a.distanceTo(b), thick])
     mesh.position.copy(a).add(b).multiplyScalar(0.5)
     mesh.quaternion.copy(new Quaternion().setFromUnitVectors(UP, b.sub(a).normalize()))
+    return mesh
   }
 
   /** A drum from one height to another, `low` across at its foot and `high` at its top (both radii). `along` lays it down the road. */
-  drum([x, z]: readonly [number, number], from: number, to: number, low: number, high: number, material: Material = this.steel, open = false): void {
+  drum([x, z]: readonly [number, number], from: number, to: number, low: number, high: number, material: Material = this.steel, open = false): Mesh {
     const wide = Math.max(low, high)
     const geometry = this.shape(`d${(low / wide).toFixed(2)}:${(high / wide).toFixed(2)}${open}`, () => new CylinderGeometry(high / wide, low / wide, 1, SIDES, 1, open))
-    this.kit.add(this.group, geometry, material, [x, (from + to) / 2, z], [wide, to - from, wide])
+    return this.kit.add(this.group, geometry, material, [x, (from + to) / 2, z], [wide, to - from, wide])
   }
 
   /**
@@ -87,18 +109,17 @@ export class Girders {
   tip([x, z]: readonly [number, number], from: number, wide: number, long: number, way: 1 | -1 = -1, material: Material = this.steel): void {
     const step = (a: number, b: number, near: number, far: number, tone: Material) => {
       const [p, q] = [from + way * long * a, from + way * long * b]
-      if (way > 0) this.drum([x, z], p, q, wide * near, wide * far, tone, true)
-      else this.drum([x, z], q, p, wide * far, wide * near, tone, true)
+      return way > 0 ? this.drum([x, z], p, q, wide * near, wide * far, tone, true) : this.drum([x, z], q, p, wide * far, wide * near, tone, true)
     }
     step(0, 0.34, 1, 0.42, material)
-    step(0.34, 0.6, 0.42, 0.16, this.paint(DARK))
+    step(0.34, 0.6, 0.42, 0.16, this.paint(DARK)).name = FINE
     const mast = Math.min(2.4, Math.max(0.8, wide * 0.09))
     this.box([x, from + way * long * 0.78, z], [mast, long * 0.44, mast], this.paint(PALE))
     this.beacon([x, from + way * long, z], Math.max(1.8, mast * 1.5))
   }
 
   beacon(at: At, size = 2.4): void {
-    this.box(at, [size, size, size], this.kit.light(BEACON, this.far))
+    this.kit.add(this.group, this.kit.box, this.kit.light(BEACON, this.far), at, [size, size, size]).name = FINE
   }
 
   /** A hoop lying level, with two spokes through it. */
@@ -136,6 +157,7 @@ export class Girders {
   tank([x, y, z]: At, radius: number, long: number, material: Material, upright = false): void {
     const end = radius * 0.5
     const lie = new Group()
+    lie.name = FINE
     lie.position.set(x, y, z)
     if (!upright) lie.rotation.x = Math.PI / 2
     this.group.add(lie)
