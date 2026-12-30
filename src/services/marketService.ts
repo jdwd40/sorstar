@@ -517,7 +517,7 @@ export function sellCommodity(
   state: GameState,
   commodityId: CommodityId,
   qty: number,
-): { state: GameState; error?: string; repaid?: number } {
+): { state: GameState; error?: string; proceeds?: number; repaid?: number } {
   const listing = state.markets[state.planetId]?.[commodityId]
   const planet = PLANET_MAP[state.planetId]
   if (!planet || !listing) return { state, error: 'No market here.' }
@@ -564,7 +564,7 @@ export function sellCommodity(
   const billed = billPremiums(sold)
   // Then half goes to what is owed, if anything is.
   const after = repayFromSale(billed, proceeds)
-  return { state: after, repaid: billed.credits - after.credits }
+  return { state: after, proceeds, repaid: billed.credits - after.credits }
 }
 
 export function advanceDay(state: GameState, port = state.pendingEncounter?.destinationPlanetId ?? state.planetId): GameState {

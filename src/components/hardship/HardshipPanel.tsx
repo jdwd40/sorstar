@@ -98,7 +98,7 @@ export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps)
             debt.id,
             `${debt.lender}: ${fmtMoney(debt.owed)}`,
             debt.fromSales
-              ? `Half of each sale goes to it, and ${debt.rate! * 100}% is added on day ${debt.dueDay}. The yard sells you nothing until it is paid.`
+              ? `Half of each sale goes to it, and ${debt.rate! * 100}% is added on day ${debt.dueDay}. No upgrades, cab or trailer until it is paid.`
               : debt.kind === 'loan'
               ? `Loan. Next instalment day ${debt.dueDay}. Paying early costs only what is owed today.${debt.missed ? ` Missed ${debt.missed}.` : ''}`
               : 'Unpaid bill. No interest. Half of each sale goes to it.',
@@ -145,7 +145,7 @@ export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps)
             `Borrow ${fmtMoney(loan.amount)}`,
             `${LENDER}. Makes up enough for ${loan.load.qty} ${COMMODITY_MAP[loan.load.commodityId].name} and the fuel to ${PLANET_MAP[loan.load.destinationPlanetId].name}.`,
             {
-              text: `You get ${fmtMoney(loan.amount)} and owe ${fmtMoney(loan.owed)}${loan.owedNow > 0 ? `, up from ${fmtMoney(loan.owedNow)}` : ''}. Every ${LENDER_PERIOD_DAYS} days ${LENDER_RATE * 100}% more is added, up to ${fmtMoney(loan.most)} in all. Half of each sale goes to it, but you always keep enough for a small load. The yard sells you nothing until it is paid.`,
+              text: `You get ${fmtMoney(loan.amount)} and owe ${fmtMoney(loan.owed)}${loan.owedNow > 0 ? `, up from ${fmtMoney(loan.owedNow)}` : ''}. Every ${LENDER_PERIOD_DAYS} days ${LENDER_RATE * 100}% more is added, ${fmtMoney(Math.round(loan.owed * LENDER_RATE))} the first time, and it stops at ${fmtMoney(loan.most)}. Half of each sale goes to it, but you always keep enough for a small load. No upgrades, cab or trailer until it is paid.`,
               confirm: 'Borrow it',
               run: (s) => takeLender(s, loan, rulesNow),
               done: 'Money borrowed.',

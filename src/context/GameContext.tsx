@@ -270,13 +270,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     (commodityId: CommodityId, qty: number): ActionResult =>
       session.act(
         (state) => sellCommodity(state, commodityId, qty),
-        (before, after, { repaid = 0 }) => {
+        (before, after, { proceeds: earned = 0 }) => {
           // Read through the same basis helper the sale used, so the profit the
           // log reports is the profit the sale booked. Not `before.markets[...]`
           // inline: that was a third copy of the fallback, and it indexed
           // markets without a guard.
           const basis = cargoBasisAt(before, commodityId)
-          const earned = after.credits - before.credits + repaid
           return {
             icon: '💰',
             text: `Sold ${qty}× ${COMMODITY_MAP[commodityId].name} for ${earned} cr${atPlanet(
