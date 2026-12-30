@@ -227,7 +227,7 @@ export function verifyTrafficDrawing(check: Check): void {
     return widest
   }
   const [steady, on, off] = [halo({}, true), halo({ cutUp: true }, true), halo({ cutUp: true }, false)]
-  check(on > steady * 1.5 && off < steady && steady === halo({}, false), `traffic drawing: a driver who is cut up flashes them, on the beat of the indicators (${off.toFixed(0)}, ${on.toFixed(0)} against ${steady.toFixed(0)} m)`)
+  check(on > steady * 1.5 && off < steady && steady === halo({}, false) && lights(-20, { cutUp: true }) === lights(-20) + 2, `traffic drawing: a driver who is cut up flashes them, on the beat of the indicators (${off.toFixed(0)}, ${on.toFixed(0)} against ${steady.toFixed(0)} m)`)
 
   // --- A busy hour, flown -------------------------------------------------------------
   const director = new HighwayDirector(route, 11, { density: 'busy', conditions: { hour: 8 } })

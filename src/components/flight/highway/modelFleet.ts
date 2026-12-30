@@ -487,7 +487,8 @@ export class ModelFleet {
     if (away > (small ? BEAM.small : BEAM.reach)) return
     // `eye` is the camera from the vehicle's middle, and its nose is to -z.
     const ahead = -this.eye.z - length / 2
-    const seen = Math.min(1, Math.max(0, ahead / Math.max(1, away) - 0.15) * 2)
+    // The chase camera is well behind the ship, so one that is beside it flashes whichever side it is seen from: a mirror sees its front.
+    const seen = vehicle.cutUp ? 1 : Math.min(1, Math.max(0, ahead / Math.max(1, away) - 0.15) * 2)
     if (seen <= 0) return
     const flash = vehicle.cutUp ? (blink ? BEAM.flash : BEAM.between) : 1
     const size = (BEAM.size + away * BEAM.spread) * (small ? 1 : 0.8) * Math.max(0.8, flash)
