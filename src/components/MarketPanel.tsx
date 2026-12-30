@@ -1,8 +1,8 @@
 import { Fragment, useMemo, useState } from 'react'
 import type { CommodityId, GameState, Planet } from '../types/game'
-import { COMMODITIES, PLANET_TYPE_META } from '../data/gameData'
+import { COMMODITIES, COMMODITY_MAP, PLANET_TYPE_META } from '../data/gameData'
 import { holdCapacity } from '../services/shipService'
-import { cargoFree, cargoUsed, priceDirection, quoteBuy, quoteSell } from '../services/marketService'
+import { cargoFree, cargoUsed, planetTrade, priceDirection, quoteBuy, quoteSell } from '../services/marketService'
 import { commodityEventScale } from '../services/marketEventService'
 import { fmt, fmtMoney } from '../utils/format'
 import type { ActionResult } from '../context/GameContext'
@@ -287,6 +287,9 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
       </span>
     )
 
+  // What this world plainly makes and wants, from its own prices (#183).
+  const makesWants = planetTrade(planet)
+  const goodsList = (ids: CommodityId[]) => ids.map((id) => COMMODITY_MAP[id].name.toLowerCase()).join(', ')
   return (
     <div className="space-y-4">
       <MarketAlert game={game} planet={planet} />
@@ -302,6 +305,12 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
                 {planet.type}
               </span>
             </p>
+            {(makesWants.makes.length > 0 || makesWants.wants.length > 0) && (
+              <p className="mt-1 text-xs text-slate-400">
+                {makesWants.makes.length > 0 && <>Makes {goodsList(makesWants.makes)}. </>}
+                {makesWants.wants.length > 0 && <>Wants {goodsList(makesWants.wants)}.</>}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
             <span className="flex items-center gap-1.5" title="Price against this world's usual level">

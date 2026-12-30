@@ -42,10 +42,10 @@ export const BASE_STOCK: Record<CommodityId, number> = {
   water: 320,
   fuel: 260,
   metals: 260,
-  electronics: 220,
-  medicine: 200,
-  luxury: 160,
-  crystals: 130,
+  electronics: 280,
+  medicine: 260,
+  luxury: 220,
+  crystals: 200,
 }
 const baseStockFor = (commodityId: CommodityId): number => BASE_STOCK[commodityId]
 
@@ -74,6 +74,25 @@ function stockFactor(stock: number, baseStock: number): number {
 function regenerateStock(stock: number, baseStock: number, stockMax: number): number {
   const regen = Math.max(0, stock + (baseStock - stock) * STOCK_RECOVERY)
   return Math.max(0, Math.min(stockMax, Math.round(regen)))
+}
+
+/** A world makes what it sells at this share of the usual price or under, and wants what it pays this much or more for. */
+export const MAKES_AT = 0.75
+export const WANTS_AT = 1.5
+
+/**
+ * What a world plainly makes and plainly wants (#183), read from its prices so that what the player
+ * is told is what the market does: cheapest first, and the three it pays most for.
+ */
+export function planetTrade(planet: Pick<Planet, 'priceMods'>): { makes: CommodityId[]; wants: CommodityId[] } {
+  const goods = Object.keys(COMMODITY_MAP) as CommodityId[]
+  const mod = (id: CommodityId) => planet.priceMods[id]
+  const makes = goods.filter((id) => mod(id) <= MAKES_AT).sort((a, b) => mod(a) - mod(b))
+  const wants = goods
+    .filter((id) => mod(id) >= WANTS_AT)
+    .sort((a, b) => mod(b) - mod(a) || COMMODITY_MAP[b].basePrice - COMMODITY_MAP[a].basePrice)
+    .slice(0, 3)
+  return { makes, wants }
 }
 
 /**

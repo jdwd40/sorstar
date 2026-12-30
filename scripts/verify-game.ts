@@ -63,6 +63,7 @@ import { verifyMerge } from './verify-merge'
 import { verifyWorks } from './verify-works'
 import { verifyRoadside } from './verify-roadside'
 import { verifyCruise } from './verify-cruise'
+import { verifyTrade } from './verify-trade'
 import { verifyRescue } from './verify-rescue'
 import { verifyRecovery } from './verify-recovery'
 import { verifyManual } from './verify-manual'
@@ -1081,7 +1082,8 @@ check(
       if (span < EVENT_MIN_DAYS || span > EVENT_MAX_DAYS) badDuration++
     }
     const active = sectorEvents(walk.activeEvents, walk.day)
-    peakActive = Math.max(peakActive, active.length)
+    // Announced ones count towards the ceiling too.
+    peakActive = Math.max(peakActive, walk.activeEvents.length)
     for (let i = 0; i < active.length; i++) {
       for (let j = i + 1; j < active.length; j++) {
         const a = eventMoves(active[i])
@@ -1112,8 +1114,8 @@ check(
   check(starts > 0, `events are generated over ${WALK_DAYS} days (${starts} started)`)
   const gap = WALK_DAYS / Math.max(1, starts)
   check(
-    gap >= 2.5 && gap <= 5.5,
-    `roughly one event every 3-5 days (one every ${gap.toFixed(1)})`,
+    gap >= 1.8 && gap <= 3.5,
+    `roughly one event every 2-3 days (one every ${gap.toFixed(1)})`,
   )
   check(
     peakActive <= MAX_ACTIVE_EVENTS,
@@ -1315,7 +1317,7 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   )
   const distant = marketEventLogEntries([], [forced('crop-failure', 'korbant', day1.day, 3)], 'eden', day1.day)
   check(
-    born.length === 1 && born[0].text.includes('Crop Failure') && born[0].text.includes('+45%'),
+    born.length === 1 && born[0].text.includes('Crop Failure') && born[0].text.includes('+60%'),
     `an event beginning at the player's planet is logged (${born[0]?.text ?? 'nothing'})`,
   )
   check(
@@ -1324,7 +1326,12 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   )
   check(
     distant.length === 0,
-    'an event elsewhere in the sector is not logged',
+    'an event already running elsewhere in the sector is not logged',
+  )
+  const news = marketEventLogEntries([], [forced('crop-failure', 'korbant', day1.day + 3, 8)], 'eden', day1.day)
+  check(
+    news.length === 1 && news[0].text.startsWith('News: Crop Failure expected at Korbant Reach in 3 days') && news[0].text.includes('for 8 days'),
+    `one that has only been announced is news everywhere, with the days there are to get there (${news[0]?.text ?? 'nothing'})`,
   )
 
   // --- save state -----------------------------------------------------------------
@@ -2071,6 +2078,7 @@ verifyWorks(check)
 // The works edition of the road: more in the way, and scenes beside it (#158).
 verifyRoadside(check)
 verifyCruise(check)
+verifyTrade(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)

@@ -7,9 +7,10 @@ import { canTravel, travelCost, tripFuel } from '../services/travelService'
 import { getTradeLeads } from '../services/intelService'
 import {
   describeEventMoves,
-  eventDaysRemaining,
+  eventTiming,
   eventDefinition,
   sectorEvents,
+  sectorNews,
 } from '../services/marketEventService'
 import { contractDests } from '../services/contractService'
 import { fmt, fmtMoney, fmtPrice, fmtUnits } from '../utils/format'
@@ -111,7 +112,8 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
 
   const intelEnabled = game.ship.navLevel >= 1
   const sectorAlerts = useMemo(
-    () => (intelEnabled ? sectorEvents(game.activeEvents, game.day) : []),
+    // What is running and what has been announced: news of what is still to come is the part to act on (#183).
+    () => (intelEnabled ? sectorNews(game.activeEvents, game.day) : []),
     [game, intelEnabled],
   )
   // Contract deadlines are the player's own commitments, so they are marked on
@@ -342,7 +344,6 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
                 <h4 className="panel-heading mb-2 text-amber-300/90">Sector market alerts</h4>
                 <div className="space-y-1.5">
                   {sectorAlerts.map((event) => {
-                    const days = eventDaysRemaining(event, game.day)
                     return (
                       <div
                         key={event.id}
@@ -357,7 +358,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
                           {describeEventMoves(event)}
                           <span className="text-slate-500">
                             {' '}
-                            · {days} day{days === 1 ? '' : 's'}
+                            · {eventTiming(event, game.day)}
                           </span>
                         </span>
                       </div>

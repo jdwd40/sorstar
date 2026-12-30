@@ -131,6 +131,16 @@ const planet = (
   population,
 })
 
+/**
+ * What each world pays for each good, as a share of its usual price (#183).
+ *
+ * A good is cheap where it is made and dearer the further a world is from whoever makes it, a little
+ * at first and then steeply. So the cheap bulk goods pay on a short hop, the dear ones pay only when
+ * they are carried a long way, and no pair of neighbours has a gap between them that beats the rest.
+ * Makers: food and water Eden and Telos; fuel Vorgon and Korbant; metals Korbant, Ironreach and
+ * Vorgon; electronics Nextera and Straton; medicine Nextera; luxury Aurelia; crystals Drax-7.
+ * `planetTrade` reads what a world makes (0.75 and under) and wants (1.5 and over) from these.
+ */
 export const PLANETS: Planet[] = [
   planet(
     'eden',
@@ -139,7 +149,7 @@ export const PLANETS: Planet[] = [
     '🌾',
     'A breadbasket world of lush farms. Grain and produce flow out to the whole sector.',
     { x: 30, y: 65 },
-    { food: 0.65, water: 0.7, electronics: 1.5, luxury: 1.5, medicine: 1.3, metals: 1.25, crystals: 1.55 },
+    { food: 0.55, water: 0.55, fuel: 1.35, metals: 1.5, electronics: 1.3, medicine: 1.2, luxury: 1.5, crystals: 1.05 },
     4_200_000,
   ),
   planet(
@@ -149,7 +159,7 @@ export const PLANETS: Planet[] = [
     '⛏️',
     'Harsh canyonworld furrowed by strip mines. Metals fuel the sector economy.',
     { x: 75, y: 25 },
-    { metals: 0.55, fuel: 0.7, food: 1.4, water: 1.3, electronics: 1.55, medicine: 1.5, luxury: 1.6, crystals: 1.5 },
+    { food: 1.65, water: 1.65, fuel: 0.6, metals: 0.55, electronics: 1, medicine: 1.35, luxury: 1.1, crystals: 1.65 },
     1_100_000,
   ),
   planet(
@@ -159,7 +169,7 @@ export const PLANETS: Planet[] = [
     '🔬',
     'A gleaming research hub. Cutting-edge electronics and medicine are forged here.',
     { x: 70, y: 78 },
-    { electronics: 0.55, medicine: 0.65, food: 1.4, water: 1.35, metals: 1.4, fuel: 1.3, luxury: 1.2, crystals: 0.9 },
+    { food: 1.45, water: 1.45, fuel: 1.4, metals: 1.35, electronics: 0.65, medicine: 0.65, luxury: 1.55, crystals: 1.5 },
     6_500_000,
   ),
   planet(
@@ -169,7 +179,7 @@ export const PLANETS: Planet[] = [
     '🏛️',
     'The glittering capital of the sector. Wealthy citizens pay handsomely for the finer things.',
     { x: 50, y: 20 },
-    { luxury: 0.6, crystals: 0.75, food: 1.5, water: 1.4, metals: 1.3, fuel: 1.2, electronics: 0.95, medicine: 0.9 },
+    { food: 1.45, water: 1.45, fuel: 1.25, metals: 1.35, electronics: 1.2, medicine: 1.5, luxury: 0.7, crystals: 1.5 },
     9_000_000,
   ),
   planet(
@@ -179,7 +189,7 @@ export const PLANETS: Planet[] = [
     '🏭',
     'A smog-choked factory world. Its automated foundries churn out heavy machinery.',
     { x: 25, y: 30 },
-    { metals: 0.6, fuel: 0.65, electronics: 0.9, food: 1.35, water: 1.3, medicine: 1.4, luxury: 1.6, crystals: 1.5 },
+    { food: 1.3, water: 1.3, fuel: 0.6, metals: 0.55, electronics: 1.5, medicine: 1.65, luxury: 1.1, crystals: 1.4 },
     2_800_000,
   ),
   planet(
@@ -187,9 +197,9 @@ export const PLANETS: Planet[] = [
     'Drax-7',
     'frontier',
     '🚀',
-    'A rough-and-tumble frontier station. Everything is scarce here except dust and trouble.',
+    'A rough-and-tumble frontier station. Everything is scarce here except raw crystals, dust and trouble.',
     { x: 15, y: 85 },
-    { water: 1.55, food: 1.5, electronics: 1.7, medicine: 1.7, luxury: 1.8, metals: 1.25, fuel: 1.4, crystals: 1.4 },
+    { food: 1.4, water: 1.4, fuel: 1.5, metals: 1.5, electronics: 1.5, medicine: 1.5, luxury: 1.6, crystals: 0.75 },
     350_000,
   ),
   planet(
@@ -199,7 +209,7 @@ export const PLANETS: Planet[] = [
     '⛏️',
     'A young asteroid colony with rich mineral veins and hungry miners.',
     { x: 55, y: 55 },
-    { metals: 0.5, fuel: 0.8, food: 1.4, water: 1.4, electronics: 1.5, medicine: 1.5, luxury: 1.6, crystals: 1.35 },
+    { food: 1.5, water: 1.5, fuel: 1.35, metals: 0.55, electronics: 1, medicine: 1.1, luxury: 1.2, crystals: 1.35 },
     680_000,
   ),
   planet(
@@ -209,7 +219,7 @@ export const PLANETS: Planet[] = [
     '🔬',
     'The densest orbital network in the sector, home to megacorp R&D labs.',
     { x: 78, y: 48 },
-    { electronics: 0.6, medicine: 0.7, luxury: 0.8, crystals: 0.8, food: 1.5, water: 1.4, metals: 1.3, fuel: 1.3 },
+    { food: 1.55, water: 1.55, fuel: 1.2, metals: 1.25, electronics: 0.65, medicine: 1.1, luxury: 1.2, crystals: 1.5 },
     11_000_000,
   ),
   planet(
@@ -219,7 +229,7 @@ export const PLANETS: Planet[] = [
     '🌾',
     'A terraformed colony of orchards and fisheries, exporting premium produce.',
     { x: 12, y: 12 },
-    { food: 0.55, water: 0.65, electronics: 1.6, medicine: 1.45, luxury: 1.5, metals: 1.35, fuel: 1.2, crystals: 1.1 },
+    { food: 0.55, water: 0.55, fuel: 1.2, metals: 1.25, electronics: 1.85, medicine: 2, luxury: 1.2, crystals: 1.5 },
     2_100_000,
   ),
 ]
@@ -263,61 +273,97 @@ export const MARKET_EVENTS: MarketEventDefinition[] = [
     type: 'crop-failure',
     name: 'Crop Failure',
     description: 'Blight has taken the harvests. Food is suddenly scarce.',
-    modifiers: { food: 1.45 },
+    modifiers: { food: 1.6 },
   },
   {
     type: 'bumper-harvest',
     name: 'Bumper Harvest',
     description: 'The fields have never looked better. Food is glutted.',
-    modifiers: { food: 0.75 },
+    modifiers: { food: 0.65 },
   },
   {
     type: 'water-shortage',
     name: 'Water Shortage',
     description: 'Aquifers are running dry and every tanker is spoken for.',
-    modifiers: { water: 1.45 },
+    modifiers: { water: 1.6 },
   },
   {
     type: 'fuel-crisis',
     name: 'Fuel Crisis',
     description: 'Refinery output is down sector-wide. Fuel commands a premium.',
-    modifiers: { fuel: 1.35 },
+    modifiers: { fuel: 1.5 },
   },
   {
     type: 'mining-strike',
     name: 'Mining Strike',
     description: 'The pits are picket-lined. Metals are not moving.',
-    modifiers: { metals: 1.4 },
+    modifiers: { metals: 1.55 },
   },
   {
     type: 'mineral-discovery',
     name: 'Mineral Discovery',
     description: 'A rich seam has been mapped. Metals are flooding the market.',
-    modifiers: { metals: 0.75 },
+    modifiers: { metals: 0.65 },
   },
   {
     type: 'technology-expo',
     name: 'Technology Expo',
     description: 'Exhibitors are dumping surplus components. Electronics are cheap.',
-    modifiers: { electronics: 0.8 },
+    modifiers: { electronics: 0.7 },
   },
   {
     type: 'medical-emergency',
     name: 'Medical Emergency',
     description: 'An outbreak has emptied the shelves. Medicine is rationed.',
-    modifiers: { medicine: 1.45 },
+    modifiers: { medicine: 1.6 },
   },
   {
     type: 'luxury-festival',
     name: 'Luxury Festival',
     description: 'The season has opened and everyone wants the good life.',
-    modifiers: { luxury: 1.35 },
+    modifiers: { luxury: 1.5 },
   },
   {
     type: 'crystal-discovery',
     name: 'Crystal Discovery',
     description: 'A new crystal bed has been cut. Rare Crystals are cheap.',
-    modifiers: { crystals: 0.75 },
+    modifiers: { crystals: 0.7 },
+  },
+  {
+    type: 'refinery-surplus',
+    name: 'Refinery Surplus',
+    description: 'The tank farms are full and the refiners are selling low. Fuel is cheap.',
+    modifiers: { fuel: 0.7 },
+  },
+  {
+    type: 'chip-shortage',
+    name: 'Chip Shortage',
+    description: 'A fabrication line is down and nobody has parts. Electronics are dear.',
+    modifiers: { electronics: 1.5 },
+  },
+  {
+    type: 'medicine-surplus',
+    name: 'Medicine Surplus',
+    description: 'A relief shipment went unclaimed. Medicine is being sold off.',
+    modifiers: { medicine: 0.7 },
+  },
+  {
+    type: 'luxury-slump',
+    name: 'Luxury Slump',
+    description: 'Belts are tight and the boutiques are quiet. Luxury goods are marked down.',
+    modifiers: { luxury: 0.7 },
+  },
+  {
+    type: 'crystal-rush',
+    name: 'Crystal Rush',
+    description: 'Reactor builders are buying every crystal they can find.',
+    modifiers: { crystals: 1.45 },
+  },
+  {
+    type: 'dry-season',
+    name: 'Water Glut',
+    description: 'The ice haulers all came in at once. Water is nearly free.',
+    modifiers: { water: 0.65 },
   },
 ]
 
@@ -330,23 +376,27 @@ export const MARKET_EVENT_MAP: Record<string, MarketEventDefinition> = MARKET_EV
 )
 
 /**
- * Ceiling on events running anywhere in the sector at once.
+ * Ceiling on events known anywhere in the sector at once, running or still to come.
  *
  * A handful, so an alert still means something: a screen full of them would
  * make every route unusual and no route worth acting on.
  */
-export const MAX_ACTIVE_EVENTS = 3
+export const MAX_ACTIVE_EVENTS = 5
 
 /**
- * Chance a new event starts on a given day, out of 100. A flat roll, not a
- * guarantee - the target is roughly one event somewhere in the sector every
- * 3-5 days, and days that roll nothing simply have no event.
+ * Chance a new event is announced on a given day, out of 100. A flat roll, not a
+ * guarantee - the target is one somewhere in the sector every two or three days (#183).
  */
-export const EVENT_SPAWN_CHANCE_PERCENT = 25
+export const EVENT_SPAWN_CHANCE_PERCENT = 40
 
-/** Events run for 3-8 days: long enough to cross a short hop, short enough to matter. */
-export const EVENT_MIN_DAYS = 3
-export const EVENT_MAX_DAYS = 8
+/**
+ * Events are news before they are prices (#183): announced this many days before they start, and
+ * then they run for 6 to 12 days. The longest road is nine days, so a trader who reads the news
+ * can reach any of them while it still pays.
+ */
+export const EVENT_NOTICE_DAYS = 3
+export const EVENT_MIN_DAYS = 6
+export const EVENT_MAX_DAYS = 12
 
 interface CargoTier {
   level: number
