@@ -34,7 +34,7 @@ export function verifyMirrors(check: Check): void {
   check(whoIsBeside(now, [sports, bike], 1) === 'Space bike', 'mirrors: the warning names the nearest one alongside')
   check(whoIsBeside(now, [bike], -1) === 'Someone', 'mirrors: and not one on the other side')
 
-  const hit = (back: number): CrashScene => ({ id: 'x', distance: now.distance, lane: now.lane, lateral: now.lateral, speed: 200, ms: 0, other: { ...bike, class: 'courier', name: 'Space bike', width: 3, speed: 240, distance: now.distance - back } })
+  const hit = (back: number): CrashScene => ({ id: 'x', distance: now.distance, lane: now.lane, lateral: now.lateral, speed: 200, ms: 0, other: { ...bike, lane: now.lane, class: 'courier', name: 'Space bike', width: 3, speed: 240, distance: now.distance - back } })
   check(Math.abs(crashAngle(route, hit(24))[0]) > 1.2 && crashAngle(route, hit(-40))[0] < 1, 'mirrors: after a crash from behind the view is from the side')
 
   for (const [width, height] of [[1118, 374], [642, 230], [372, 232], [302, 128], [640, 150]]) {
