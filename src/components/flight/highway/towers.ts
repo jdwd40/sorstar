@@ -64,7 +64,7 @@ const HIGH = { from: 16, spread: 46, tall: 250 }
 const BEAT_MS = 2600
 
 /** How far ahead a tower is drawn, and how much of it the air hides. It is quite gone before it is this far off. */
-const REACH = 4200
+const REACH = 3400
 const AIR = 0.00052
 /** The same where detail is dear. */
 const THIN_REACH = 2700
@@ -73,7 +73,7 @@ const BEHIND = 2000
 /** Aerials, sills and beacons are too small to see further off than this, and have faded before it. */
 const FINE = 1500
 /** Rounds and domes have fewer sides from here on, where nobody can count them. */
-const PLAIN = 700
+const PLAIN = 600
 const THIN_PLAIN = 500
 /** Unless there are no more of them than this, which is not worth a draw call to save. */
 const FEW = 24
@@ -368,16 +368,16 @@ export class Towers {
         fragmentShader: FRAGMENT,
       }),
     )
-    const round = (sides: number) => new CylinderGeometry(0.5, 0.5, 1, sides, 1).translate(0, 0.5, 0)
+    const round = (sides: number) => trimmed(new CylinderGeometry(0.5, 0.5, 1, sides, 1)).translate(0, 0.5, 0)
     const dome = (sides: number, rings: number) => new SphereGeometry(0.5, sides, rings, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1)
     const geometry: Record<Form, () => BufferGeometry> = {
       box: () => new BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
       round: () => round(10),
-      dome: () => dome(14, 4),
-      ring: () => hoop(24),
-      'plain round': () => round(7),
+      dome: () => dome(14, 3),
+      ring: () => hoop(20, 4),
+      'plain round': () => round(6),
       'plain dome': () => dome(8, 2),
-      'plain ring': () => hoop(12),
+      'plain ring': () => hoop(10, 2),
     }
     const mesh = (name: Form, shape: Part['shape']) => {
       const room = this.most(shape)
@@ -486,10 +486,26 @@ export class Towers {
   }
 }
 
-/** A hoop lying level, one across and one high, with flat faces: out, up, in and down. */
-function hoop(sides: number): BufferGeometry {
+/** A cylinder whose ends are cut into as few triangles as they can be, without a point in the middle. */
+function trimmed(cylinder: CylinderGeometry): BufferGeometry {
+  const [wall, ...ends] = cylinder.groups
+  const all = Array.from(cylinder.index!.array)
+  const index = all.slice(0, wall.count)
+  for (const { start, count } of ends) {
+    // Each triangle of an end is two points on its rim and the middle: fan them from the first of those points instead.
+    const rim = Array.from({ length: count / 3 }, (_, i) => all.slice(start + i * 3, start + i * 3 + 2))
+    const first = rim[0].reduce((a, b) => Math.min(a, b))
+    for (const [a, b] of rim) if (a !== first && b !== first && Math.max(a, b) !== first + rim.length) index.push(a, b, first)
+  }
+  cylinder.setIndex(index)
+  cylinder.clearGroups()
+  return cylinder
+}
+
+/** A hoop lying level, one across and one high, with flat faces: out and in, and for four of them up and down too. */
+function hoop(sides: number, show: 2 | 4): BufferGeometry {
   const [out, in_] = [0.5, 0.41]
-  const faces = [[out, 0, out, 1, 1, 0], [out, 1, in_, 1, 0, 1], [in_, 1, in_, 0, -1, 0], [in_, 0, out, 0, 0, -1]] as const
+  const faces = ([[out, 0, out, 1, 1, 0], [in_, 1, in_, 0, -1, 0], [out, 1, in_, 1, 0, 1], [in_, 0, out, 0, 0, -1]] as const).slice(0, show)
   const [position, normal, uv, index]: number[][] = [[], [], [], []]
   for (const [r0, y0, r1, y1, away, up] of faces) {
     const first = position.length / 3
@@ -640,7 +656,7 @@ const FRAGMENT = `
     }
     float lost = 1.0 - exp(-pow(far * air * (kind == 2.0 || kind == 5.0 ? 0.86 : 1.0), 2.0));
     color = mix(color, behind, max(lost, open));
-    float gone = smoothstep(0.9, 0.985, lost);
+    float gone = smoothstep(0.84, 0.955, lost);
     if (vLook.y < 0.0) gone = max(gone, smoothstep(${(FINE * 0.55).toFixed(1)}, ${(FINE - STEP - 60).toFixed(1)}, far));
     if (gone > 0.0 && gone >= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
     gl_FragColor = vec4(color, 1.0);

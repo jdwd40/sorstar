@@ -443,7 +443,7 @@ function verifyTowers(check: Check, kit: Kit, keepLeft: readonly FlightRoute[]):
   check(hidden === 0, `road towers: none comes before the world ahead, from ${looked} looks at it on the way in (${hidden})`)
   check(outside === 0 && lone === 0, `road towers: every one keeps to its own room and ends in a light above and below (${outside}, ${lone})`)
   check(whole > blocks * 0.05 && through > blocks * 0.4, `road towers: of ${blocks} groups ${whole} hang clear above the road from tip to tip, and the road passes ${through} part way up`)
-  check(calls === 7 && most < 3000 && turnedMost < 3800 && fewest < 1000 && heaviest < 60_000, `road towers: ${calls} draw calls, ${most} pieces and ${heaviest} triangles at the most looking ahead, ${turnedMost} looking about and ${fewest} with low detail`)
+  check(calls === 7 && most < 3000 && turnedMost < 3800 && fewest < 1000 && heaviest < 48_000, `road towers: ${calls} draw calls, ${most} pieces and ${heaviest} triangles at the most looking ahead, ${turnedMost} looking about and ${fewest} with low detail`)
 }
 
 /** How far one piece of a station reaches each way, leaning and turned as it is. */

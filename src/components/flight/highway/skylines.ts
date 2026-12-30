@@ -280,7 +280,6 @@ export function raise(build: Build, town: Town, { reach, up, down }: Room, rando
         const high = Math.min(pitch * 0.66, w * 0.8)
         const foot = y + (pitch - high) / 2
         round(0, foot, 0, w, high, { kind: 'wall', color: k % 3 === 1 ? other : wall })
-        round(0, foot + high, 0, w, high * 0.16, { taper: 0.55, when: 'near' })
         round(0, foot - high * 0.22, 0, w * 0.5, high * 0.22, { color: DARK, taper: 2, when: 'near' })
       }
       if (random() < 0.7) ring(-down * 0.64 + pitch * (many - 2), reach * 1.94, 8, { color: other })
