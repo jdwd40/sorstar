@@ -186,6 +186,12 @@ They keep to the passing lane. One held up for 1.2 seconds goes round by whichev
 
 Six roads, a truck at its own cruise with nothing else about. Where the line falls depends on how fast the other is closing: a second to react, then closing speed over 40 m/s² to stop. On autopilot, and with crashes off, nothing here applies: traffic behind behaves as it did, and the autopilot does not pull out in front of anyone.
 
+**Every road has some.** A quiet road's own few mostly fall where the road is too narrow for them. So unless a road has ten or more laid on wide road already (`FAST_PLENTY`), three more are laid where it is two lanes or wider (`FAST_AT_LEAST`), one of them within the first minute and a half of open road (`FAST_FIRST_BY_S`), and these are not given up when works or a queue are in the way: each drops 1,200 m back and tries again further on. In six trips each over six quiet roads that left two to ten on most trips, the first within about a minute. Two roads cannot have any for most of their length: Eden to Drax-7 is 16 km and one lane wide beyond the port, and Ironreach to Drax-7 is two lanes for 9 of its 45 km.
+
+One that has spent 20 seconds in all going slower than it wants behind the truck (`FAST_GIVES_UP_S`), where the road is down to one lane or the truck sits in the passing lane beside slower traffic, gives up: it drops back 30 m/s slower and is not seen again on that trip.
+
+**Braking after pulling out.** The room a driver behind needs is worked out from the two speeds at the moment of the move. A pilot who pulls out with room to spare and then slows by more than 8 m/s (`SLOWED`) has taken that room away, and the crash is held against the pilot (`cut-in-and-braked`), so braking in front of someone is not a free way to have them pay. If there was something slower in the truck's way to brake for, near enough that a careful pilot would be braking (two seconds and 40 m/s²), it is held against nobody.
+
 Two things changed with it. `incident.ts` used to stop calling a crash a cut-in three seconds after the move; closing at 130 m/s a careful driver is still braking after four, so the window is now as long as that driver needs. And the contact watch now follows vehicles from 700 m off (it was 250), far enough back to have seen who pulled out in front of whom. The blind-spot lamp lights only for what is alongside or within 5 m of it (`BLIND_SPOT_M`); one coming up fast is for the mirror (#203).
 
 ## When things go wrong
