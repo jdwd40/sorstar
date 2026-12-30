@@ -368,6 +368,7 @@ function cleanOutfit(ship: GameState['ship']): Partial<GameState['ship']> {
 /** A loan's figures, where they can be read; anything a later build added, as it was. */
 function cleanDebtTerms(raw: Record<string, unknown>): Partial<Debt> {
   const kept = { ...raw }
+  if (kept.fromSales !== true) delete kept.fromSales
   for (const name of ['payments', 'principal', 'rate', 'instalment', 'dueDay', 'interest', 'missed']) {
     const v = kept[name]
     if (v !== undefined && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) delete kept[name]

@@ -16,7 +16,7 @@ import { buyPolicy, quote } from '../src/services/insuranceService'
 import { recordContact } from '../src/services/incidentService'
 import { bookJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 import { skipRecovery } from '../src/services/recoveryService'
-import { debtTotal, quoteJob, workJob } from '../src/services/hardshipService'
+import { quoteLender, takeLender } from '../src/services/hardshipService'
 import { buyCommodity, sellCommodity } from '../src/services/marketService'
 import { MAX_STEP, capacityAt, cargoStep, costToStep, engineSpecAt, engineStep, withStep } from '../src/services/shipService'
 import type { CommodityId, GameState } from '../src/types/game'
@@ -121,11 +121,9 @@ export interface CareerLog {
   /** What happened that a calm career does not have. */
   notes: string[]
   crashes: (Crash & { before: number; after: number })[]
-  /** Company deliveries worked, and the game days they took. */
-  jobs: number
-  jobDays: number
-  /** Of those, the ones worked because there was no fare out of port. */
-  stranded: number
+  /** Times the pilot had to borrow from the lender, and how much in all. */
+  loans: number
+  borrowed: number
   /** Cover that ended, in the insurer's words. */
   lapses: string[]
   /** Net worth at the first dock after each of them. */
@@ -138,8 +136,6 @@ interface Plan {
   atStart?: (s: GameState) => GameState
   /** Legs, counted from 1, that end in a hard at-fault crash. */
   crashes?: readonly number[]
-  /** Whether a pilot who owes works for the company until clear, as the game offers, before trading again. */
-  company?: boolean
   /** The insurer whose premium is held back from every load, so it can be paid when it falls due on the way. */
   keepPremium?: string
 }
@@ -155,7 +151,7 @@ export function career(plan: Plan, target = 100_000, marks: readonly number[] = 
   const pace = plan.pace ?? 1
   let state: GameState = TODAY.start(startDay, createNewGame().planetId)
   if (plan.atStart) state = plan.atStart(state)
-  const log: CareerLog = { name: plan.name, marks: [], minutes: Infinity, legs: 0, notes: [], crashes: [], jobs: 0, jobDays: 0, stranded: 0, lapses: [], lapseWorth: [] }
+  const log: CareerLog = { name: plan.name, marks: [], minutes: Infinity, legs: 0, notes: [], crashes: [], loans: 0, borrowed: 0, lapses: [], lapseWorth: [] }
   let seconds = 0
   const read = () => {
     for (const entry of state.log.slice(0, 12).concat(state.log.slice(-12))) {
@@ -170,37 +166,19 @@ export function career(plan: Plan, target = 100_000, marks: readonly number[] = 
     }
   }
   while ((netWorth(state) < target || log.marks.length < marks.length) && log.legs < 1500) {
-    if (plan.company && debtTotal(state) > 0) {
-      // Company deliveries are settled at the desk: game days pass, no flying time.
-      const debt = debtTotal(state)
-      const day = state.day
-      let jobs = 0
-      for (; debtTotal(state) > 0 && jobs < 40; jobs++) {
-        const offer = quoteJob(state)
-        if (!offer) break
-        const worked = workJob(state, offer, 'chill')
-        if (worked.error) break
-        state = worked.state
-      }
-      log.jobs += jobs
-      log.jobDays += state.day - day
-      log.notes.push(`worked ${jobs} company deliveries over ${state.day - day} game days to clear ${debt} cr, and left with ${state.credits} cr`)
-      continue
-    }
     // Three premiums and a fare: a premium rises with the ship, and falls due on a day the cash is in the hold.
     // Never more than half of what there is: a pilot a bill has left short trades with the rest.
     const wanted = plan.keepPremium ? 3 * (quote(state, plan.keepPremium, 'comprehensive', true)?.premium ?? 0) + 100 : 0
     const keep = Math.min(wanted, Math.floor(state.credits / 2))
     const leg = bestLeg(state, false, pace, keep)
     if (!leg) {
-      // No fare out of port: the company has work for a stranded pilot too.
-      const offer = quoteJob(state)
-      const worked = offer ? workJob(state, offer, 'chill') : null
-      if (worked && !worked.error) {
-        state = worked.state
-        log.jobs++
-        log.jobDays += offer!.days
-        log.stranded++
+      // Nothing to load and nothing to load it with: the lender makes it up.
+      const offer = quoteLender(state)
+      const lent = offer ? takeLender(state, offer, 'chill') : null
+      if (lent && !lent.error) {
+        state = lent.state
+        log.loans++
+        log.borrowed += offer!.amount
         continue
       }
       log.notes.push(`stuck at ${PLANET_MAP[state.planetId].name} with ${state.credits} cr after ${log.legs} legs`)
@@ -240,8 +218,7 @@ export const CAREERS: readonly Plan[] = [
   { name: 'manual, crashes, Beacon bought once, all cash in the hold', pace: 1.25, atStart: insured('beacon'), crashes: CRASH_LEGS },
   { name: 'manual, crashes, Beacon, premium kept in hand', pace: 1.25, atStart: insured('beacon'), crashes: CRASH_LEGS, keepPremium: 'beacon' },
   { name: 'manual, crashes, Aegis, premium kept in hand', pace: 1.25, atStart: insured('aegis'), crashes: CRASH_LEGS, keepPremium: 'aegis' },
-  { name: 'manual, crashes, no cover, trades on while owing', pace: 1.25, crashes: CRASH_LEGS },
-  { name: 'manual, crashes, no cover, company work until clear', pace: 1.25, crashes: CRASH_LEGS, company: true },
+  { name: 'manual, crashes, no cover', pace: 1.25, crashes: CRASH_LEGS },
 ]
 
 // --- Every step ----------------------------------------------------------------------
@@ -375,7 +352,6 @@ export function verifyLongCareers(check: (cond: boolean, label: string) => void)
   )
   const bare = career({ name: 'crash', pace: 1.25, crashes: [6] }, 0, early)
   const covered = career({ name: 'crash, covered', pace: 1.25, atStart: insured('aegis'), crashes: [6] }, 0, early)
-  const company = career({ name: 'crash, company', pace: 1.25, crashes: [6], company: true }, 0, early)
   const [hit] = bare.crashes
   const [paidFor] = covered.crashes
   check(bare.crashes.length === 1 && hit.owed > 0 && !hit.covered, `careers: an early hard crash without cover leaves a debt (${bare.notes[0]})`)
@@ -383,10 +359,7 @@ export function verifyLongCareers(check: (cond: boolean, label: string) => void)
     paidFor.covered && paidFor.owed === 0 && paidFor.before - paidFor.after < (hit.before - hit.after) / 4,
     `careers: with cover it leaves none and costs a fraction (${paidFor.before - paidFor.after} against ${hit.before - hit.after} cr of net worth)`,
   )
-  check(
-    company.notes.some((n) => n.startsWith('worked')) && company.marks[1].worth > 1_200,
-    `careers: company work clears the debt and the pilot is trading again by 40 minutes (${company.notes.find((n) => n.startsWith('worked'))}; ${company.marks[1].worth} cr)`,
-  )
+  check(bare.marks[1].worth > 1_200, `careers: a pilot who owes for a crash is ahead of the start again by 40 minutes (${bare.marks[1].worth} cr)`)
 
   const rows = stepTable([0, 10, 50])
   check(rows.every((r, i) => i === 0 || (r.holdProfit >= rows[i - 1].holdProfit && r.engineFuel <= rows[i - 1].engineFuel)), 'steps: a bigger hold never earns less on the first run, and a better engine never burns more')
@@ -419,9 +392,8 @@ function printCareers(): void {
       const mid = (pick: (c: (typeof hits)[number]) => number) => Math.round(median(hits.map(pick)))
       console.log(`| ${logs[0].name} | ${i + 1} | ${mid((c) => c.bill)} | ${mid((c) => c.cargoLost)} | ${hits.filter((c) => c.covered).length} of ${hits.length} | ${mid((c) => c.payout)} | ${mid((c) => c.paid)} | ${mid((c) => c.owed)} | ${mid((c) => c.before - c.after)} |`)
     }
-    if (logs.some((l) => l.jobs)) {
-      const stranded = logs.reduce((sum, l) => sum + l.stranded, 0)
-      console.log(`| ${logs[0].name} | company work | ${Math.round(median(logs.map((l) => l.jobs)))} deliveries | ${Math.round(median(logs.map((l) => l.jobDays)))} game days | | | | ${stranded ? `${stranded} for want of a fare` : ''} | no flying time |`)
+    if (logs.some((l) => l.loans)) {
+      console.log(`| ${logs[0].name} | borrowed | ${Math.round(median(logs.map((l) => l.loans)))} times | ${Math.round(median(logs.map((l) => l.borrowed)))} cr | | | | | |`)
     }
   }
   console.log('\n### Cover that ended\n')

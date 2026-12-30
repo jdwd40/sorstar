@@ -1,42 +1,43 @@
 import { oldJob } from './fixtures/oldJob'
 import { engineSpec } from '../src/services/shipService'
 /**
- * Checks for the way back from debt (#56). Run as part of `npm run verify`, or
+ * Checks for the way back from being broke or in debt (#56, #180). Run as part of `npm run verify`, or
  * alone: `npx tsx scripts/verify-hardship.ts`.
  */
 import { pathToFileURL } from 'node:url'
 import { createNewGame, earnedWorth, netWorth } from '../src/services/gameService'
-import { advanceDay, buyCommodity, waitDay } from '../src/services/marketService'
+import { advanceDay, buyCommodity, saleValue, sellCommodity, waitDay } from '../src/services/marketService'
 import { migrate } from '../src/services/migrate'
 import { arrive, depart } from '../src/services/travelService'
-import { cheapestWayOut, tankOf } from '../src/services/fuelService'
-import { PLANETS } from '../src/data/gameData'
-import { travel } from '../src/services/travelService'
-import { buyPolicy, quote } from '../src/services/insuranceService'
-import { buyUpgrade } from '../src/services/playerService'
+import { cheapestWayOut, tankOf, tripPlan, withTank } from '../src/services/fuelService'
+import { COMMODITIES, PLANETS, PLANET_MAP, distanceBetween } from '../src/data/gameData'
+import { buyUpgrade, stepOffer } from '../src/services/playerService'
 import {
   INTEREST_CAP,
-  LEAVING_FLOOR,
-  MAX_JOBS,
+  LENDER_MOST,
+  LENDER_PERIOD_DAYS,
+  broke,
   debtTotal,
   downgrade,
   payDebt,
   quoteCargoSale,
   quoteDowngrade,
-  quoteJob,
-  quoteLoan,
+  quoteLender,
   quotePayment,
   sellForDebt,
-  stranded,
-  takeLoan,
-  workJob,
+  smallLoad,
+  smallLoads,
+  takeLender,
 } from '../src/services/hardshipService'
-import type { Debt, GameState } from '../src/types/game'
+import { outfitOffers } from '../src/services/outfittingService'
+import { rigOffer } from '../src/services/shipyardService'
+import { tankFor } from '../src/services/toRig'
+import { CABS, TRAILERS } from '../src/data/rigs'
+import type { CabId, Debt, GameState, TrailerId } from '../src/types/game'
 
 type Check = (cond: boolean, label: string) => void
 
 const reload = (s: GameState): GameState => migrate(JSON.parse(JSON.stringify(s)) as GameState)
-const loanOf = (s: GameState): Debt => s.debts.find((d) => d.kind === 'loan')!
 const bill = (owed: number, id = 'trip/incident#1'): Debt => ({ id, kind: 'bill', lender: 'Port recovery', owed, day: 1 })
 const owing = (owed: number, credits = 0): GameState => ({ ...createNewGame(), credits, debts: [bill(owed)] })
 const wait = (s: GameState, days: number): GameState => {
@@ -86,18 +87,9 @@ export function verifyHardship(check: Check): void {
   )
   check(quoteDowngrade({ ...fitted, ship: { ...fitted.ship, engineMake: 'orlov' as const } }, 'engine').refusal !== null, 'hardship: an engine is not stripped from under a maker’s fittings')
 
-  // --- Loans -------------------------------------------------------------------
-  const start = owing(600)
-  const terms = quoteLoan(start)!
-  check(terms.principal === 700 && terms.instalment === 117 && terms.totalRepayable > 700 && terms.totalRepayable <= 700 * (1 + INTEREST_CAP), `hardship: a loan is quoted whole (${terms.principal} now, ${terms.totalRepayable} back)`)
-  check(!takeLoan(start, terms, 'classic').error && takeLoan({ ...start, debts: [] }, terms, 'classic').error !== undefined, 'hardship: with the switch off, a loan is still there for a bill already owed, and for nothing else')
-  const lent = must(takeLoan(start, terms, 'chill'))
-  check(
-    lent.credits === 100 && lent.debts.length === 1 && lent.debts[0].kind === 'loan' && lent.debts[0].owed === 700 && netWorth(lent) === netWorth(start),
-    'hardship: borrowing pays the bill, leaves 100 cr to trade with and changes net worth by nothing',
-  )
-  check(takeLoan(lent, terms, 'chill').error !== undefined && quoteLoan(lent) === null, 'hardship: one loan at a time, however often it is tapped')
-
+  // --- An old Port Bank loan, from before the lender ---------------------------
+  const bank: Debt = { id: 'loan/portbank/1#1', kind: 'loan', lender: 'Port Bank', owed: 700, day: 1, principal: 700, rate: 0.05, instalment: 117, dueDay: 31, interest: 0, payments: 0, missed: 0 }
+  const lent: GameState = { ...createNewGame(), credits: 100, debts: [bank] }
   let repaying: GameState = { ...lent, credits: 2000 }
   repaying = wait(repaying, 29)
   check(repaying.debts[0].owed === 700, 'hardship: nothing falls due before day 30 of the loan')
@@ -106,7 +98,7 @@ export function verifyHardship(check: Check): void {
   check(reload(repaying).debts[0].owed === 583 && reload(repaying).debts[0].dueDay === 61, 'hardship: a reload keeps the loan and bills nothing again')
   repaying = wait(reload(repaying), 150)
   const loanPaid = repaying.ledger.entries.filter((e) => e.id.includes('/due@')).reduce((sum, e) => sum - e.amount, 0)
-  check(debtTotal(repaying) === 0 && loanPaid === terms.totalRepayable, `hardship: paid on time it costs exactly what was quoted (${loanPaid})`)
+  check(debtTotal(repaying) === 0 && loanPaid === 700 + 35 + 29 + 23 + 17 + 12 + 6, `hardship: paid on time it costs the principal and six lots of interest (${loanPaid})`)
 
   const early = payDebt(lent, quotePayment(lent, lent.debts[0].id)!)
   check(!early.error && early.state.debts[0].owed === 600 && early.state.credits === 0, 'hardship: paying early takes only what is paid, with no penalty')
@@ -137,97 +129,145 @@ export function verifyHardship(check: Check): void {
   }
   check(stuck.length === 0, `hardship: an instalment billed in flight keeps the fare out of the port of arrival ${stuck.slice(0, 3).join()}`)
 
-  // --- Company work ------------------------------------------------------------
-  const ruined = (owed: number): GameState => {
-    const s = owing(owed)
-    return { ...s, ship: { ...s.ship, engineCondition: 0 }, stats: { ...s.stats, victory: false } }
-  }
-  const run = (from: GameState) => {
-    let s = from
-    let jobs = 0
-    let shrinking = true
-    const trail: number[] = []
-    while (debtTotal(s) > 0 && jobs < 200) {
-      const was = debtTotal(s)
-      const job = quoteJob(s)!
-      s = must(workJob(reload(s), job, 'chill'))
-      jobs++
-      shrinking &&= debtTotal(s) < was && sound(s)
-      trail.push(debtTotal(s))
-    }
-    return { s, jobs, shrinking, trail }
-  }
-  for (const owed of [60, 600, 5_000, 1_000_000]) {
-    const from = ruined(owed)
-    const { s, jobs, shrinking } = run(from)
-    check(
-      debtTotal(s) === 0 && jobs <= MAX_JOBS && shrinking && s.credits >= LEAVING_FLOOR && !s.stats.victory,
-      `hardship: owing ${owed} with nothing, ${jobs} company jobs clear it, each shrinking the debt, and leave ${s.credits} cr`,
-    )
-    check(
-      s.ship.engineCondition === 0 && s.planetId === from.planetId && s.stats.upgradesInvested === 0 && earnedWorth(s) < 10_000,
-      'hardship: the pilot’s own ship and port are as they were, and nothing is won',
-    )
-    const onward = travel(s, s.planetId === 'eden' ? 'ironreach' : 'eden')
-    check(!onward.error && !must(buyCommodity(s, 'food', 12)).debts.length, 'hardship: afterwards the pilot can load up and fly')
-  }
-  const sample = run(ruined(600))
-  console.log(`      account after each job, owing 600: ${sample.trail.join(', ')}; ${sample.s.credits} cr in hand`)
-
-  const hired = owing(600)
-  const job = quoteJob(hired)!
-  const worked = must(workJob(hired, job, 'chill'))
-  check(workJob(worked, job, 'chill').error !== undefined, 'hardship: one tap, one job')
-  check(!workJob(hired, job, 'classic').error && workJob({ ...hired, debts: [] }, job, 'classic').error !== undefined, 'hardship: with the switch off, company work is still there for a pilot in debt, and for nobody else')
-  const failed = must(workJob(hired, job, 'chill', false))
-  check(debtTotal(failed) === 600 && failed.credits === hired.credits && failed.day === hired.day + job.days && quoteJob(failed)!.id !== job.id, 'hardship: a failed delivery pays nothing and adds nothing')
-
-  const insured = must(buyPolicy({ ...createNewGame(), credits: 2000 }, quote({ ...createNewGame(), credits: 2000 }, 'beacon', 'third-party', false)!, 'chill'))
-  const carried = must(takeLoan({ ...wait(insured, 25), debts: [bill(5_000)], credits: 1500 }, quoteLoan({ ...wait(insured, 25), debts: [bill(5_000)], credits: 1500 })!, 'chill'))
-  const promise = oldJob(carried, { deadlineDay: carried.day + 1 })
-  const away = { ...carried, contracts: [promise], cargo: { ...carried.cargo, food: 3 } }
-  const long = quoteJob(away)!
-  const back = must(workJob(away, long, 'chill'))
-  check(
-    back.contracts.some((c) => c.id === promise.id && c.deadlineDay === promise.deadlineDay + long.days) && back.cargo.food === 3,
-    'hardship: cargo and accepted deliveries wait, with the deadline moved on',
-  )
-  check(
-    back.ledger.entries.filter((e) => e.kind === 'premium').length === away.ledger.entries.filter((e) => e.kind === 'premium').length &&
-      loanOf(back).dueDay === loanOf(away).dueDay! + long.days &&
-      loanOf(back).interest === loanOf(away).interest,
-    'hardship: no premium or interest falls due while working for the company',
-  )
-
-  // A remedy never ends a career: afterwards the pilot can leave, or a job is on offer.
-  const canGoOn = (s: GameState): boolean => !stranded(s) || quoteJob(s) !== null
+  // --- The lender ----------------------------------------------------------------
+  const cabs = Object.keys(CABS) as CabId[]
+  const trailers = Object.keys(TRAILERS) as TrailerId[]
   const dry = (s: GameState): GameState => ({ ...s, ship: { ...s.ship, propulsionUnits: 0, fuelPart: 0 } })
-  const paidOut = dry(owing(500, 500))
-  const nothing = must(payDebt(paidOut, quotePayment(paidOut, paidOut.debts[0].id)!))
-  check(nothing.credits === 0 && stranded(nothing) && quoteJob(nothing) !== null, 'hardship: paying the last credit leaves company work on offer')
-  const rescued = must(workJob(nothing, quoteJob(nothing)!, 'classic'))
-  check(rescued.credits >= LEAVING_FLOOR && !stranded(rescued) && quoteJob(rescued) === null, 'hardship: one job puts a stuck pilot back, even with the switch off')
-  const emptied = dry(owing(70))
-  const laid = { ...emptied, cargo: { ...emptied.cargo, food: 10 } }
-  const gone = must(sellForDebt(laid, quoteCargoSale(laid, 'food', 10)!))
-  check(canGoOn(gone) && (gone.credits > 0 || quoteJob(gone) !== null), 'hardship: selling the last cargo does too')
-  const spent = dry({ ...createNewGame(), credits: 0 })
-  check(!stranded({ ...spent, cargo: { ...spent.cargo, luxury: 5 } }) && quoteJob({ ...spent, cargo: { ...spent.cargo, luxury: 5 } }) === null, 'hardship: a pilot with cargo to sell is not offered free work')
+  const lenderOf = (s: GameState): Debt | undefined => s.debts.find((d) => d.fromSales)
+  const borrow = (s: GameState): GameState => must(takeLender(reload(s), quoteLender(s)!, 'chill'))
 
-  const big = must(takeLoan(owing(6_000, 300), quoteLoan(owing(6_000, 300))!, 'chill'))
-  check(big.credits === 400 && debtTotal(big) === 6_100 && netWorth(big) === netWorth(owing(6_000, 300)), `hardship: a loan leaves the pilot’s own cash alone (${big.credits} cr, ${debtTotal(big)} owed)`)
+  const penniless = dry({ ...createNewGame(), credits: 0 })
+  const offered = quoteLender(penniless)!
+  const signed = borrow(penniless)
+  check(
+    signed.credits === offered.amount && lenderOf(signed)!.owed === offered.owed && offered.fee === Math.round(offered.amount * 0.3) && netWorth(signed) === -offered.fee && offered.most === 2 * offered.amount,
+    `hardship: a pilot with nothing borrows ${offered.amount} cr, owes ${offered.owed} cr, and can never owe more than ${offered.most} cr for it`,
+  )
+  check(takeLender(signed, offered, 'chill').error !== undefined && quoteLender(signed) === null && !broke(signed), 'hardship: one tap, one loan, and no more to a pilot who has enough')
+  check(takeLender(penniless, offered, 'classic').error !== undefined && !takeLender({ ...penniless, debts: [bill(60)] }, quoteLender({ ...penniless, debts: [bill(60)] })!, 'classic').error, 'hardship: with the switch off, only a pilot in debt may borrow')
+  check(quoteLender(createNewGame()) === null && quoteLender({ ...penniless, cargo: { ...penniless.cargo, luxury: 5 } }) === null, 'hardship: a pilot with money, or with cargo to sell, is not lent any')
+  let idle = signed
+  for (let i = 0; i < 400; i++) idle = advanceDay(idle)
+  check(
+    lenderOf(wait(signed, LENDER_PERIOD_DAYS - 1))!.owed === offered.owed && lenderOf(wait(signed, LENDER_PERIOD_DAYS))!.owed === Math.round(offered.owed * 1.1) && lenderOf(idle)!.owed === offered.most,
+    `hardship: a tenth is added every ${LENDER_PERIOD_DAYS} days, and it stops where the lender said`,
+  )
+  check(debtTotal(reload(idle)) === debtTotal(idle) && same(reload(reload(idle)), reload(idle)), 'hardship: a reload adds nothing')
+
+  const flush = { ...signed, credits: 50_000 }
+  check(
+    outfitOffers(flush).every((o) => o.price <= 0 || o.refusal !== null) && rigOffer(flush, { part: 'cab', id: 'kite' }).refusal !== null && buyUpgrade(flush, 'cargo').error !== undefined && stepOffer(flush, 'engine').refusal !== null,
+    'hardship: what is lent buys goods, not a better truck',
+  )
+  const clear = must(payDebt(flush, quotePayment(flush, lenderOf(flush)!.id)!))
+  check(debtTotal(clear) === 0 && clear.credits === 50_000 - offered.owed && rigOffer(clear, { part: 'cab', id: 'kite' }).refusal === null, 'hardship: paid off at once for what is owed that day, and the yard opens again')
+
+  // At the ceiling a loan adds nothing to what is owed, so it must not pay off anything else.
+  const capped = { ...penniless, debts: [bill(900), { ...lenderOf(signed)!, owed: LENDER_MOST, principal: LENDER_MOST, interest: 0 }] }
+  const topped = borrow(capped)
+  check(
+    lenderOf(topped)!.owed === LENDER_MOST && topped.credits > 0 && payDebt(topped, { debtId: bill(900).id, amount: topped.credits, n: 1 }).error !== undefined &&
+      quotePayment(topped, bill(900).id)!.amount === 0 && quoteLender(topped) === null,
+    `hardship: a pilot at the ceiling of ${LENDER_MOST} cr is still lent a load, which cannot pay another bill`,
+  )
+
+  // From sales: half, dearest debt first, and never the next small load.
+  const three = { ...must(buyCommodity(createNewGame(), 'food', 12)), credits: 5_000, debts: [bill(30), { ...bank, owed: 20 }, { ...bank, id: 'loan/lender/1#1', fromSales: true, owed: 25 }] }
+  const fetched = saleValue(three, 'food', 12)
+  const cutOf = sellCommodity(three, 'food', 12)
+  check(cutOf.repaid === Math.min(75, Math.floor(fetched / 2)) && lenderOf(cutOf.state) === undefined && cutOf.state.credits === 5_000 + fetched - cutOf.repaid! && cutOf.state.stats.tradingProfit === sellCommodity({ ...three, debts: [] }, 'food', 12).state.stats.tradingProfit, `hardship: half of a sale goes to what is owed, the lender first (${cutOf.repaid} of ${fetched} cr)`)
+  const thin = { ...three, credits: 0 }
+  check(sellCommodity(thin, 'food', 12).state.credits >= Math.min(fetched, smallLoad(sellCommodity(thin, 'food', 12).state)!.total), 'hardship: but never what the next small load costs')
+  check(sellCommodity({ ...three, debts: [] }, 'food', 12).repaid === 0, 'hardship: a pilot who owes nothing keeps it all')
+
+  /** The best small load the pilot can pay for, flown at the autopilot's cruise and sold. */
+  const flyLoad = (s: GameState): GameState => {
+    const load = smallLoads(s).filter((r) => r.total <= s.credits).reduce((best, r) => (r.profit > best.profit ? r : best))
+    let next = must(buyCommodity(s, load.commodityId, load.qty))
+    const plan = tripPlan(next, load.destinationPlanetId, 'enough')
+    if (plan.refusal) throw new Error(plan.refusal)
+    next = { ...next, credits: next.credits - plan.total, ship: withTank(next.ship, plan.arrival) }
+    next = arrive(next, load.destinationPlanetId, distanceBetween(PLANET_MAP[s.planetId], PLANET_MAP[load.destinationPlanetId]))
+    return sellCommodity(next, load.commodityId, load.qty).state
+  }
+  const sellAll = (s: GameState): GameState => COMMODITIES.reduce((next, { id }) => (next.cargo[id] > 0 ? sellCommodity(next, id, next.cargo[id]).state : next), s)
+  let worst = 0
+  let borrowed = 0
+  let dead = ''
+  let trips = 0
+  for (const planet of PLANETS) for (const cab of cabs) for (const trailer of trailers) for (const owed of [0, 900, 20_000]) {
+    const from = `${planet.id} ${cab} ${trailer} owing ${owed}`
+    let s = dry({ ...createNewGame(), planetId: planet.id, credits: 0, debts: owed ? [bill(owed)] : [] })
+    s = { ...s, ship: { ...s.ship, cab, trailer, tankUnits: tankFor(cab, trailer) } }
+    let runs = 0
+    let loans = 0
+    // The lender is what must always be worked off. A bill adds no interest, and goes the same way.
+    do {
+      if (broke(s)) {
+        const quoted = quoteLender(s)
+        if (!quoted) { dead = `${from}: nothing lent`; break }
+        s = borrow(s)
+        loans++
+        if (lenderOf(s)!.owed > LENDER_MOST) dead = `${from}: owes ${lenderOf(s)!.owed}`
+      }
+      s = flyLoad(s)
+      runs++
+      if (!sound(s)) dead = `${from}: unsound`
+    } while (lenderOf(s) && runs < 60 && !dead)
+    if (lenderOf(s)) dead ||= `${from}: still owes ${lenderOf(s)!.owed} after ${runs} runs`
+    worst = Math.max(worst, runs)
+    borrowed = Math.max(borrowed, loans)
+    trips += runs
+  }
+  check(dead === '', `hardship: a pilot with nothing at any planet, in any truck and whatever else is owed, trades the lender off in at most ${worst} small loads and ${borrowed} loans (${trips} flown) ${dead}`)
+
+  // The worst of pilots: loads chosen by the roll of a die, sold wherever they land, every credit paid away.
+  let roll = 7
+  const die = (n: number): number => (roll = (roll * 48271) % 2147483647) % n
+  let stuck2 = ''
+  let most = 0
+  for (const planet of PLANETS) {
+    let s = dry({ ...createNewGame(), planetId: planet.id, credits: 0, debts: [bill(3_000)] })
+    for (let i = 0; i < 120 && !stuck2; i++) {
+      if (broke(s)) {
+        s = borrow(s)
+        const ready = sellAll(s)
+        // Selling may pay some of it away, but never below what the next load costs.
+        if (broke(ready)) stuck2 = `${planet.id} at ${ready.planetId}: ${ready.credits} cr after borrowing`
+        most = Math.max(most, lenderOf(s)?.owed ?? 0)
+      }
+      const good = COMMODITIES[die(COMMODITIES.length)].id
+      const bought = buyCommodity(s, good, 1 + die(12))
+      if (!bought.error) s = bought.state
+      const to = PLANETS.filter((p) => p.id !== s.planetId)[die(PLANETS.length - 1)]
+      const plan = tripPlan(s, to.id, 'enough')
+      if (plan.refusal) s = waitDay(s).state
+      else s = arrive({ ...s, credits: s.credits - plan.total, ship: withTank(s.ship, plan.arrival) }, to.id, distanceBetween(PLANET_MAP[s.planetId], to))
+      if (die(3) === 0) s = sellAll(s)
+      if (die(4) === 0 && s.debts.length > 0 && s.credits > 0) s = must(payDebt(s, quotePayment(s, (lenderOf(s) ?? s.debts[die(s.debts.length)]).id)!))
+      if (!sound(s)) stuck2 = `${planet.id}: unsound`
+    }
+    if (s.stats.victory || earnedWorth(s) > 5_000) stuck2 ||= `${planet.id}: grew rich on it`
+  }
+  check(stuck2 === '' && most <= LENDER_MOST, `hardship: nor is there a dead end for a pilot who trades at random and pays away the last credit (most ever owed to the lender ${most} cr) ${stuck2}`)
+
+  // Company work is gone. A save from the middle of it is in port with its own truck and its debt.
+  const hired = reload({ ...fitted, version: 8, hardship: { jobs: 4, loans: 1, working: true, signedOn: 900 } as never })
+  check(
+    same(hired.hardship, { loans: 1 }) && debtTotal(hired) === 600 && same(hired.ship, fitted.ship) && hired.planetId === fitted.planetId && !travelRefused(hired),
+    'hardship: a save from the middle of company work comes out with its own truck and its debt',
+  )
+
+  const emptied = dry(owing(70))
   const two = { ...emptied, cargo: { ...emptied.cargo, food: 20 }, debts: [bill(500)] }
   const half = quoteCargoSale(two, 'food', 10)!
   const firstSale = must(sellForDebt(two, half))
-  check(sellForDebt(firstSale, half).error !== undefined, 'hardship: one sale quote sells once')
-  const huge = run(ruined(100_000)).s
-  const again = { ...huge, debts: [bill(900, 'later')] }
-  check(quoteJob(again)!.toDebt < 900, 'hardship: an old debt does not set the rate for a new one')
-
-  // Nothing here makes money out of nothing.
-  const rich = must(takeLoan(owing(5_000), quoteLoan(owing(5_000))!, 'chill'))
-  check(netWorth(rich) === netWorth(owing(5_000)) && !rich.stats.victory, 'hardship: the largest loan is no nearer winning')
+  check(debtTotal(firstSale) === 500 - half.toDebt && firstSale.credits === half.toYou && sellForDebt(firstSale, half).error !== undefined, 'hardship: one sale quote sells once, and all of it goes where it said')
 }
+
+/** Whether the pilot could not go on from here, by trade or by the lender. */
+const travelRefused = (s: GameState): boolean => broke(s) && quoteLender(s) === null
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let failures = 0

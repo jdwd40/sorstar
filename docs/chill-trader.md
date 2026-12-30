@@ -29,7 +29,7 @@ The cash and cargo strip, the market's cards, terminal and trends, and the 3D ha
 | Insurance | Truck tab. Compare, confirm and cancel renewal. Flying uninsured is allowed. |
 | Outfitting and ship sales | Ship tab: parts, shields, reserve tank, and two other ships with a shown trade-in. The Atlas has double the hold; the Kite is smaller and quicker, with 0.6 of it. |
 | Hypergates | Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), plus 30 cr a loaded bay. One day, a few seconds, no fuel. |
-| Debt | If you owe money, the Truck tab lists ways to pay: resale, a loan or a company job. |
+| Debt | If you owe money, the Truck tab lists ways to pay it, and half of each sale goes to it. If you cannot afford a small load and the fuel to sell it, a lender makes up the difference, at a painful rate. |
 
 How the numbers were chosen: [chill-balance.md](chill-balance.md).
 
