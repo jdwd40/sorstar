@@ -228,7 +228,7 @@ export function raise(build: Build, town: Town, { reach, up, down }: Room, rando
     const z = Math.cos(way) * out
     box(x / 2, y - 1, z / 2, [1.8, 1.8, out], { turn: way, when: 'near' })
     // Its hollow looks outward and up a little.
-    parts.push({ shape: 'dome', at: [x, y, z], size: [wide, wide * 0.17, wide], kind: 'steel', color: '#c3cede', lean: [0, -Math.PI / 2 - 0.5], turn: way, when: 'near' })
+    parts.push({ shape: 'dome', at: [x, y, z], size: [wide, wide * 0.17, wide], kind: 'steel', color: '#c3cede', lean: [0, -Math.PI / 2 - 0.5], turn: way })
   }
   /** The top: a mast thinning out to a beacon. */
   const aerial = (from: number, to: number, wide = 3.4) => {
