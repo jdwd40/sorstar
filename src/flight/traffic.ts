@@ -268,6 +268,8 @@ interface LiveVehicle extends TrafficVehicle {
   cutUpUntilMs?: number
   /** Seconds it has been held up behind something slower. */
   heldS?: number
+  /** All the time it has gone slower than it wants behind the ship, in seconds. */
+  slowS?: number
 }
 
 /** How each kind of driver differs from the book: the room left, the pull away, and how long the indicator is on first. */
@@ -302,6 +304,8 @@ interface Rail {
   model?: VehicleModelId
   /** Fast traffic from behind (#204): let onto the road only where it has room to go by. */
   fast?: boolean
+  /** A fast one that is not given up when the road will not have it, but tried again further on. */
+  waits?: boolean
   convoy?: number
   live: boolean
   /** Passed, docked or gone for good. */
@@ -759,8 +763,20 @@ function layRails(
   // everything else on the road keeps the number, and with it the design and the driver, it had before.
   if (editionOf(route) >= FAST_EDITION && road.rules !== 'v7' && options.fast !== false && (options.fast !== undefined || !options.blocks?.length)) {
     const thin = density === 'sparse' ? 1.3 : density === 'busy' ? 0.8 : 1
+    // Where the road itself would let one by: two lanes or more, none shut and no patrol, from behind the
+    // truck to well past it. What else is there on the day is not known here.
+    const wide = (x: number): boolean => {
+      if (x - TRAFFIC_BEHIND < m.openStart || x + FAST_WIDE_ON > m.openEnd) return false
+      for (let d = x - TRAFFIC_BEHIND; d <= x + FAST_WIDE_ON; d += 250) {
+        const section = sectionAt(road, d)
+        if (section.lanes < 2 || openLanes(road, d) < 2 || section.shut || stageAt(route, d)?.kind === 'patrol') return false
+      }
+      return true
+    }
+    const met: number[] = []
     let at = m.openStart + 600 + 2_000 * roll(seed, 70, 0)
     for (let g = 0; at < m.openEnd - 1_000 && g < 400; g++) {
+      if (wide(at)) met.push(at)
       const home = at < half ? route.fromId : route.toId
       const every = options.fast !== undefined ? options.fast : FAST_EVERY_S[fastTrafficNear(home)] * thin
       const r = roll(seed, 71, g)
@@ -786,6 +802,38 @@ function layRails(
       // The next one, after a spell that is sometimes short and sometimes three times as long.
       const spell = options.fast !== undefined ? 1 : 0.4 + 1.2 * roll(seed, 73, g) + (roll(seed, 74, g) < 0.25 ? 1.5 : 0)
       at += Math.max(4, every * spell) * laidFor
+    }
+    // Every road has some (#204): three more on a quiet road, one of them in the first minute and a half of
+    // open road, laid where it is wide enough for them. A quiet road's own few mostly fall where it is not.
+    // Not counted against the road's own unless there are plenty: those may be turned away on the day.
+    if (options.fast === undefined && met.length < FAST_PLENTY) {
+      const places: number[] = []
+      for (let x = m.openStart + TRAFFIC_BEHIND; x < m.openEnd; x += 500) if (wide(x)) places.push(x)
+      const startMs = standardMsAtDistance(route, m.openStart)
+      const soon = (x: number) => standardMsAtDistance(route, x) - startMs <= FAST_FIRST_BY_S * 1000
+      const extra: number[] = []
+      const apart = (x: number) => [...met, ...extra].every((y) => Math.abs(y - x) > FAST_APART)
+      if (places.length) extra.push(places.find((x) => soon(x) && apart(x)) ?? places[0])
+      for (let k = 0; k < FAST_AT_LEAST && extra.length < FAST_AT_LEAST; k++) {
+        const x = places.slice(Math.floor((places.length * k) / FAST_AT_LEAST)).find(apart)
+        if (x !== undefined) extra.push(x)
+      }
+      extra.forEach((x, k) => {
+        const v = FAST_SPEED[0] + (FAST_SPEED[1] - FAST_SPEED[0]) * roll(seed, 75, k)
+        rails.push({
+          kind: 'courier',
+          lane: laneFor(road, 'courier', x),
+          p0: x - (v * standardMsAtDistance(route, x)) / 1000,
+          v,
+          bound: 'through',
+          role: 'courier',
+          home: x < half ? route.fromId : route.toId,
+          fast: true,
+          waits: true,
+          live: false,
+          retired: false,
+        })
+      })
     }
   }
 
@@ -949,6 +997,16 @@ const FAST_CLEAR = 1_200
 const FAST_SPACING = 270
 /** Held up this long, in seconds, a fast one goes round by whichever lane is clear. */
 const FAST_PATIENCE_S = 1.2
+/** Held up this long with no way round, it drops back, this much slower than whatever held it, and is not seen again. */
+const FAST_GIVES_UP_S = 20
+/** Every road: this many on a trip, the first within this long of the open road, laid where the road stays wide this far on and this far apart. */
+const FAST_AT_LEAST = 3
+const FAST_FIRST_BY_S = 90
+const FAST_WIDE_ON = 3_500
+const FAST_APART = 1_500
+const FAST_PLENTY = 10
+const FAST_WAITS_M = 1_200
+const FAST_DROPS_BACK = 30
 /** Slower than its own speed by this much, in m/s, is holding it up. */
 const FAST_HELD_UP = 15
 /**
@@ -1106,6 +1164,7 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
 
   for (const v of live) {
     if (v.wreck) continue
+    if (v.fast && v.distance < ship.distance && v.speed < v.cruise - FAST_HELD_UP) v.slowS = (v.slowS ?? 0) + dt
     // Set while it wants a slower lane and has found no gap in it: the lane it is waiting for.
     let waitingFor: number | null = null
     if (v.from === null) {
@@ -1129,6 +1188,13 @@ function moveTraffic(route: FlightRoute, traffic: Traffic, ship: ShipBody, dt: n
         if (v.fast) {
           const round = wayRound(traffic, ship, v, road, route.length, occupied)
           v.heldS = round.held ? (v.heldS ?? 0) + dt : 0
+          // Slowed for this long in all behind the truck, on one lane or behind a truck that will not move over,
+          // it gives up: it drops back out of sight sooner than sit at the truck's tail for minutes.
+          if ((v.slowS ?? 0) >= FAST_GIVES_UP_S) {
+            v.fast = false
+            v.cruise = Math.max(MERGE_CRAWL, v.speed - FAST_DROPS_BACK)
+            traffic.rails[v.id - 1].retired = true
+          }
           if (round.held && (v.heldS ?? 0) >= FAST_PATIENCE_S && round.lane !== null) want = round.lane
           // And does not come back in front of what it is going round until it is past it.
           else if (want !== v.lane && !round.held && slowerIn(traffic, ship, v, want, occupied)) want = v.lane
@@ -1412,7 +1478,9 @@ function recycle(route: FlightRoute, traffic: Traffic, ship: ShipBody, resume: b
         continue
       }
       if (ship.clear || !roomToGoBy(route, traffic, ship, road, rail.v)) {
-        rail.retired = true
+        // One of the few every road is owed drops back and tries again further on, while there is road left.
+        if (rail.waits && !ship.clear && ship.distance < marks(route).openEnd - FAST_RUN) rail.p0 -= FAST_WAITS_M
+        else rail.retired = true
         continue
       }
     }

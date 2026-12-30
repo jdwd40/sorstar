@@ -25,7 +25,7 @@ import {
   type TrafficVehicle,
 } from '../src/flight'
 import { judge } from '../src/flight/incident'
-import { BLIND_SPOT_M, NOTHING_HELD, canFlyManually, flyByHand, takeHelm, type Helm } from '../src/flight/manual'
+import { BLIND_SPOT_M, NOTHING_HELD, canFlyManually, flyByHand, press, takeHelm, type Helm } from '../src/flight/manual'
 import { PLANETS } from '../src/data/gameData'
 import { journeyRoute, syncJourney } from '../src/services/journeyService'
 import { flightHandling } from '../src/services/massService'
@@ -59,7 +59,7 @@ interface Trial {
  * A pilot one lane out from the passing lane, hands off, who pulls into it when a fast vehicle
  * there is `seconds` from drawing level. `seconds` null: never, the pilot keeps lane and speed.
  */
-export function pullOut(seconds: number | null, n: number, mayTouch = true): Trial {
+export function pullOut(seconds: number | null, n: number, mayTouch = true, thenBrake = false, brakeAfter = 20): Trial {
   const [from, to] = ROADS[n % ROADS.length]
   const h = new Highway(from, to, 3 + n, n, n % 3, ONLY_FAST, 'chill')
   h.control('manual')
@@ -100,7 +100,9 @@ export function pullOut(seconds: number | null, n: number, mayTouch = true): Tri
         }
       }
     }
-    const asked = flyByHand(h.road, helm, NOTHING_HELD, ship, h.vehicles, frame, { road: h.director.traffic?.road, mayTouch })
+    // Braking hard once across, for the pilot who pulls out with room and then takes it away.
+    const held = thenBrake && pulledAt >= 0 && i - pulledAt > brakeAfter ? press(NOTHING_HELD, 'ArrowDown', 'slower') : NOTHING_HELD
+    const asked = flyByHand(h.road, helm, held, ship, h.vehicles, frame, { road: h.director.traffic?.road, mayTouch })
     helm = asked.helm
     h.now += frame
     const moved = syncJourney(h.state, h.now, asked.input, laneNeighbours(h.vehicles, h.road.road))
@@ -181,9 +183,15 @@ export function verifyFast(check: Check): void {
   let passed = 0
   let beside = 0
   let behind = 0
-  for (const { id: from } of PLANETS) {
-    for (const { id: to } of PLANETS) {
-      if (from === to || n++ % 6 !== 0) continue
+  // A sixth of the roads, and two into Drax-7 that drop to one lane for a long way. Not all go by: some
+  // come on near the port, and one slowed for long drops back.
+  const pairs: [string, string][] = []
+  for (const { id: from } of PLANETS) for (const { id: to } of PLANETS) if (from !== to && n++ % 6 === 0) pairs.push([from, to])
+  pairs.push(['korbant', 'drax'], ['telos', 'drax'])
+  n = 0
+  {
+    for (const [from, to] of pairs) {
+      n++
       const h = new Highway(from, to, 2 + n, n, 0, {}, 'chill', cabs[flights % 3])
       flights++
       const fast = new Map<number, { beside: number; behind: number; ahead: boolean }>()
@@ -196,7 +204,7 @@ export function verifyFast(check: Check): void {
           const f = fast.get(v.id) ?? { beside: 0, behind: 0, ahead: false }
           const rel = v.distance - ship.distance
           if (Math.abs(rel) < (v.length + 40) / 2 + 10) f.beside += 0.05
-          if (rel < 0 && rel > -150 && v.lane === ship.lane && v.speed < v.cruise - 15) f.behind += 0.05
+          if (rel < 0 && v.speed < v.cruise - 15) f.behind += 0.05
           if (rel > 60) f.ahead = true
           if (v.cutUp) trouble++
           fast.set(v.id, f)
@@ -213,17 +221,17 @@ export function verifyFast(check: Check): void {
     }
   }
   check(
-    flights === 12 && docked === flights && trouble === 0,
-    `fast: on autopilot ${docked} of ${flights} flights over a sixth of the roads, in three cabs, dock with no contact, nothing moved out of the way, no fine and nobody cut up`,
+    flights === 14 && docked === flights && trouble === 0,
+    `fast: on autopilot ${docked} of ${flights} flights over a sixth of the roads and two that narrow for a long way, in three cabs, dock with no contact, nothing moved out of the way, no fine and nobody cut up`,
   )
   check(
-    seen >= 12 && passed >= seen * 0.9 && beside <= 8 && behind <= 12,
-    `fast: they pass and move on: ${passed} of ${seen} went by, none beside the truck for more than ${beside.toFixed(1)} s or held up behind it for more than ${behind.toFixed(1)} s`,
+    seen >= 12 && passed >= seen * 0.65 && beside <= 8 && behind <= 24,
+    `fast: they pass and move on: ${passed} of ${seen} went by, none beside the truck for more than ${beside.toFixed(1)} s or held up anywhere behind it for more than ${behind.toFixed(1)} s: one slowed for 20 s in all drops back and leaves`,
   )
 
   // --- By hand -------------------------------------------------------------
-  const run = (seconds: number | null, count: number, mayTouch = true) =>
-    Array.from({ length: count }, (_, i) => pullOut(seconds, i, mayTouch)).filter((t) => seconds === null || t.pulled)
+  const run = (seconds: number | null, count: number, mayTouch = true, thenBrake = false) =>
+    Array.from({ length: count }, (_, i) => pullOut(seconds, i, mayTouch, thenBrake)).filter((t) => seconds === null || t.pulled)
   const close = [...run(0.75, 6), ...run(1.5, 12)]
   const crashed = close.filter((t) => t.hit)
   check(
@@ -244,6 +252,62 @@ export function verifyFast(check: Check): void {
   check(
     blamed.length >= 4 && blamed.every((t) => t.hit!.fault === 'player'),
     `fast: blame and outcome agree: of ${blamed.length} crashes at 1.75 and 2 s, where the driver could not have stopped, none is held against the driver`,
+  )
+  const braked = run(3, 12, true, true).filter((t) => t.hit)
+  check(
+    braked.length >= 3 && braked.every((t) => t.hit!.fault === 'player'),
+    `fast: pulling out with room at 3 s and then braking hard is the pilot's crash, not the driver's: ${braked.length} crashes, held against the pilot (${[...new Set(braked.map((t) => t.hit!.finding))].join(', ')})`,
+  )
+  // Quiet roads too: Eden to Telos and Drax-7 to Eden, six trips each on autopilot.
+  const quiet: string[] = []
+  let fewest = Infinity
+  let latest = 0
+  let clean = true
+  for (const [from, to] of [['eden', 'telos'], ['drax', 'eden']] as const) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const h = new Highway(from, to, seed, seed, 0, {}, 'chill')
+      const ids = new Set<number>()
+      const began = h.now
+      let first = Infinity
+      while (h.state.journey && h.now - began < 30 * 60_000) {
+        h.step(100)
+        for (const v of h.director.traffic!.live) {
+          if (!v.fast || ids.has(v.id)) continue
+          ids.add(v.id)
+          first = Math.min(first, (h.now - began) / 1000)
+        }
+      }
+      if (h.state.journey || h.overlaps + (h.director.traffic?.nudges ?? 0) + h.fined > 0) clean = false
+      fewest = Math.min(fewest, ids.size)
+      latest = Math.max(latest, first)
+      quiet.push(String(ids.size))
+    }
+  }
+  check(
+    clean && fewest >= 1 && latest <= 90,
+    `fast: quiet roads have some too: ${quiet.join(', ')} met on twelve trips from Eden to Telos and Drax-7 to Eden, the first within ${Math.round(latest)} s, and no contact`,
+  )
+  // The rule itself, on a record written out by hand: the truck moves across 300 m in front of one closing
+  // at 100 m/s, which needs 225 m, and is hit three and a half seconds later.
+  const record = (slows: number, held: boolean) =>
+    judge({
+      axis: 'rear',
+      otherAhead: false,
+      samples: Array.from({ length: 11 }, (_, i) => {
+        const across = i >= 3
+        return {
+          ms: i * 500,
+          gap: across ? Math.max(0, 300 - (i - 3) * 43) : 400,
+          beside: across ? -2 : 4 - i * 2,
+          ship: { speed: i > 5 ? 220 - slows : 220, lane: 1, lateral: across ? 14 : 8 + i * 2, ...(held && i > 5 ? { held: true as const } : {}) },
+          other: { speed: 320, lane: 1, lateral: 14, braking: across, indicating: null },
+        }
+      }),
+    })
+  const [steady, checked, forced] = [record(0, false), record(40, false), record(40, true)]
+  check(
+    steady.fault === 'npc' && checked.fault === 'player' && checked.finding === 'cut-in-and-braked' && forced.fault === 'unresolved',
+    `fast: pulling in with room and keeping speed is the driver's crash (${steady.finding}); slowing 40 m/s after it is the pilot's (${checked.finding}); slowing for something real ahead is nobody's for certain (${forced.fault})`,
   )
   const kept = run(null, 6)
   check(
