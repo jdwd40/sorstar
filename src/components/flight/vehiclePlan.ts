@@ -1,4 +1,4 @@
-import { LIVERIES, VEHICLE_MODELS, type FlightRoute, type TrafficVehicle, type VehicleModel } from '../../flight'
+import { LIVERIES, VEHICLE_MODELS, isSmallFast, type FlightRoute, type TrafficVehicle, type VehicleModel } from '../../flight'
 import type { Station } from '../../services/stationService'
 import { NEAREST, YARD, berthLateral, crewAt, structuresAt, type StructureKind } from './yard'
 
@@ -23,8 +23,9 @@ const BEACON: Record<string, [string, string]> = {
   blue: ['#60a5fa', '#ef4444'],
   red: ['#ef4444', '#f8fafc'],
 }
-/** Nothing is drawn smaller than this many pixels, so a car can always be seen. */
+/** Nothing is drawn smaller than this many pixels, so a car can always be seen. A bike is a thin one. */
 const LEAST = { length: 9, width: 6 }
+const LEAST_BIKE = { length: 9, width: 4 }
 
 export interface PlanView {
   g: CanvasRenderingContext2D
@@ -40,12 +41,13 @@ export interface PlanView {
 }
 
 /** Draws a vehicle where the simulation has it, every trailer on its own line. */
-export function drawVehicle(view: PlanView, v: TrafficVehicle): void {
+export function drawVehicle(view: PlanView, v: TrafficVehicle & { cutUp?: boolean }): void {
   const model = v.model && VEHICLE_MODELS[v.model]
   if (!model) return
   const { g, x, y, roadScale, laneScale } = view
   const parts = v.units ?? [{ ...model.body, offset: 0, lateral: v.lateral }]
   const paint = LIVERIES[v.livery ?? '']?.paint ?? ['#94a3b8', '#334155']
+  const least = model.class === 'bike' ? LEAST_BIKE : LEAST
   parts.forEach((part, i) => {
     g.save()
     if (v.across) {
@@ -63,16 +65,33 @@ export function drawVehicle(view: PlanView, v: TrafficVehicle): void {
       if (ahead) g.rotate(Math.atan2((ahead.lateral - part.lateral) * laneScale, (ahead.offset - part.offset) * roadScale))
     }
     const [along, wide] = v.across ? [laneScale, roadScale] : [roadScale, laneScale]
-    const long = Math.max(LEAST.length, part.length * along)
-    const width = Math.max(LEAST.width, part.width * wide)
+    const long = Math.max(least.length, part.length * along)
+    const width = Math.max(least.width, part.width * wide)
+    if (i === 0 && !v.parked && (v.cutUp || isSmallFast(model.id))) headlights(g, long, width, !!v.cutUp, view.blink)
     body(g, model, i, long, width, paint, model.hitch * along)
-    // Dark liveries on a dark road: an edge to tell them by.
-    g.strokeStyle = 'rgba(226, 232, 240, 0.55)'
-    g.lineWidth = 0.8
-    g.strokeRect(-long / 2, -width / 2, long, width)
+    // Dark liveries on a dark road: an edge to tell them by. Not round what is no box from above.
+    if (model.id !== 'space-bike' && model.id !== 'racer') {
+      g.strokeStyle = 'rgba(226, 232, 240, 0.55)'
+      g.lineWidth = 0.8
+      g.strokeRect(-long / 2, -width / 2, long, width)
+    }
     signals(g, v, model, i === 0, i === parts.length - 1, long, width, view.blink)
     g.restore()
   })
+}
+
+/** Light thrown on the road ahead of it. The driver flashes it when cut up. */
+function headlights(g: CanvasRenderingContext2D, long: number, wide: number, cutUp: boolean, blink: boolean): void {
+  if (cutUp && !blink) return
+  const reach = cutUp ? 34 : 16
+  g.fillStyle = cutUp ? 'rgba(255, 255, 255, 0.75)' : 'rgba(254, 249, 219, 0.3)'
+  g.beginPath()
+  g.moveTo(long / 2, -wide * 0.3)
+  g.lineTo(long / 2 + reach, -wide * 0.3 - reach * 0.22)
+  g.lineTo(long / 2 + reach, wide * 0.3 + reach * 0.22)
+  g.lineTo(long / 2, wide * 0.3)
+  g.closePath()
+  g.fill()
 }
 
 function body(
@@ -133,6 +152,52 @@ function body(
     g.fillRect(l, -1, hitch + 1, 2)
     load(0, 1)
     return
+  }
+  switch (model.id) {
+    case 'space-bike':
+      // A line with a rider on it.
+      rect(0, 1, 0.5, hull)
+      rect(0, 0.3, 0.8, stripe)
+      rect(0.62, 0.72, 1.3, TONE.steel)
+      g.fillStyle = '#f8fafc'
+      g.beginPath()
+      g.arc(0, 0, Math.max(1.6, w * 0.7), 0, Math.PI * 2)
+      g.fill()
+      return
+    case 'racer':
+      // A needle, four pods and two wings.
+      for (const [from, to] of [[0.12, 0.34], [0.68, 0.86]] as const) {
+        rect(from, to, 1, '#0b1120')
+        rect(from, to, 0.56, '#293244')
+      }
+      rect(0.3, 0.62, 0.62, stripe)
+      g.fillStyle = hull
+      g.beginPath()
+      g.moveTo(-l, -w * 0.3)
+      g.lineTo(l * 0.2, -w * 0.3)
+      g.lineTo(l, 0)
+      g.lineTo(l * 0.2, w * 0.3)
+      g.lineTo(-l, w * 0.3)
+      g.closePath()
+      g.fill()
+      rect(0, 0.1, 1.05, stripe)
+      rect(0.93, 1, 0.9, stripe)
+      rect(0.46, 0.58, 0.26, TONE.glass)
+      return
+    case 'sports-car':
+      nosed(0.5, 0.5)
+      rect(0.28, 0.6, 0.66, TONE.glass)
+      for (const side of [-0.32, 0.12]) {
+        g.fillStyle = stripe
+        g.fillRect(-l, side * w, long, w * 0.2)
+      }
+      return
+    case 'express-van':
+      nosed(0.16, 0.74)
+      rect(0.74, 0.9, 0.76, TONE.glass)
+      rect(0.5, 0.6, 0.6, '#fde68a')
+      for (const at of [0.06, 0.18, 0.3]) rect(at, at + 0.06, 1, stripe)
+      return
   }
   switch (model.class) {
     case 'car':

@@ -65,7 +65,7 @@ const Caption = ({ children }: { children: ReactNode }) => (
  * One line on the helm, always there and always one height, so nothing moves
  * under a thumb: over the limit, a warning, or what the next press does.
  */
-export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
+export function HelmNote({ helm, route, now, paused, mirrors }: ManualControlsProps & { /** There are mirrors to look in: without them a strip says what is behind. */ mirrors: boolean }) {
   const { manual, status, oneKey } = helm
   const owned = now.roadside?.owned === true
   const open = mayTakeHelm(route, now, false)
@@ -104,7 +104,7 @@ export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
       ? paused
         ? 'Resume to take the wheel.'
         : oneKey
-          ? 'Any arrow takes the wheel. Right pulls out to pass.'
+          ? `Any arrow takes the wheel. ${mirrors ? 'Mirror first' : 'Look behind'}, then pull out.`
           : 'Switch it off to steer and overtake.'
       : owned
         ? now.roadside?.stage === 'to-port'

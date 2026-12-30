@@ -29,6 +29,9 @@ import { buildShip, type ShipModel } from '../../hangar/shipModel'
 import { planetStyle } from '../../ui/planetStyle'
 import { Horizon, ORDER } from './horizon'
 import { Kit, sequence } from './kit'
+import { Mirrors } from './mirrors'
+import { MIRROR_PACE, mirrorSpots, type MirrorSpot } from './mirrorSpots'
+import type { MirrorQuality } from './viewPrefs'
 import type { PortLife } from './portLife'
 import { buildPort } from './ports'
 import { createRoadPath, type RoadPath, type RoadPoint } from './roadPath'
@@ -101,6 +104,15 @@ const CAB_ACROSS = 56
 const LATER = 0.45
 const CLOUDS = 10_000
 
+/** A door mirror stands this far out from the side of the cab and this far up, and looks this much outward and down, in radians: at the lane beside. */
+const MIRROR_OUT = 1.4
+const MIRROR_UP = 4.5
+const MIRROR_TURN = 0.19
+const MIRROR_DOWN = 0.085
+/** Looking back, and in the one mirror of the view from outside: from this far behind the trailer, and this far up. */
+const TAIL = 3
+const TAIL_UP = 7
+
 const DUST = 140
 const DUST_RUN = 700
 
@@ -157,6 +169,12 @@ export class HighwayScene {
   private mode: CameraMode = 'chase'
   private calm = false
   private look = { yaw: 0, pitch: 0 }
+  private lookingBack = false
+  private readonly mirrors = new Mirrors()
+  private quality: MirrorQuality = 'off'
+  /** The mirrors have been made cheaper, to spare the picture ahead. */
+  private spared = false
+  private size = { width: 1, height: 1 }
   private drawn = { distance: NaN, lateral: 0, sway: 0, roll: 0, at: 0 }
   private stale = true
   private readonly aside = new Vector3()
@@ -421,6 +439,7 @@ export class HighwayScene {
     this.dust.visible = false
     this.sections.setFine(false)
     this.kit.setFine(false)
+    this.hangMirrors()
     this.stale = true
   }
 
@@ -429,20 +448,57 @@ export class HighwayScene {
     this.renderer.setPixelRatio(Math.min(pixelRatio, MAX_PIXEL_RATIO))
     this.renderer.setSize(width, height, false)
     this.camera.aspect = width / height
+    this.size = { width, height }
+    this.fitLens()
+    this.hangMirrors()
+    this.stale = true
+  }
+
+  /** All the mirrors there is room for, or none. */
+  setMirrors(quality: MirrorQuality): void {
+    // Asked for again, they get another chance.
+    if (quality !== this.quality) this.spared = false
+    this.quality = quality
+    this.hangMirrors()
+    this.stale = true
+  }
+
+  /** Somebody right beside the truck, on either side. */
+  setBeside(left: boolean, right: boolean): void {
+    this.mirrors.light(left, right)
+    this.stale = true
+  }
+
+  /** Straight behind for as long as it is held. */
+  lookBack(held: boolean): void {
+    this.lookingBack = held
     this.fitLens()
     this.stale = true
+  }
+
+  /** What the mirrors are drawn as now: a view under strain has the cheaper ones. */
+  private get pace() {
+    return this.quality === 'off' ? null : MIRROR_PACE[this.thin || this.spared ? 'low' : this.quality]
+  }
+
+  private hangMirrors(): void {
+    const { pace, size } = this
+    const passing = this.route.road.outward < 0 ? 'right' : 'left'
+    const spots = pace ? mirrorSpots(this.mode === 'forward', passing, size.width, size.height) : []
+    this.mirrors.fit(spots, size.width, size.height, this.renderer.getPixelRatio() * (pace?.sharp ?? 1))
   }
 
   private fitLens(): void {
     const { camera } = this
     const across = (Math.atan(Math.tan((CAB_ACROSS * Math.PI) / 360) / camera.aspect) * 360) / Math.PI
-    camera.fov = this.mode === 'forward' ? Math.min(CHASE_LENS, Math.max(CAB_LENS, across)) : CHASE_LENS
+    camera.fov = this.mode === 'forward' && !this.lookingBack ? Math.min(CHASE_LENS, Math.max(CAB_LENS, across)) : CHASE_LENS
     camera.updateProjectionMatrix()
   }
 
   setCamera(mode: CameraMode): void {
     this.mode = mode
     this.fitLens()
+    this.hangMirrors()
     this.resetCamera()
   }
 
@@ -498,8 +554,16 @@ export class HighwayScene {
     if (!this.thin && this.painting !== 'now') {
       const { frames } = this.strain
       if (strained(this.strain, at)) {
-        this.setDetail(false)
-        this.onStrain?.()
+        // The mirrors give way first. The road ahead is thinned only if that was not enough.
+        if (this.mirrors.count > 0 && this.pace === MIRROR_PACE.full) {
+          this.spared = true
+          this.hangMirrors()
+          this.stale = true
+          this.strain = newStrain()
+        } else {
+          this.setDetail(false)
+          this.onStrain?.()
+        }
       } else if (frames > this.strain.frames) void this.portray()
     }
     const { drawn, path } = this
@@ -521,9 +585,13 @@ export class HighwayScene {
     this.stale = false
 
     this.centre = path.at(now.distance)
-    const turned = Math.abs(this.look.yaw) > 0.2
-    this.sections.update(now.distance, this.centre, turned)
-    this.towers.update(now.distance, this.centre, turned, this.thin, this.calm ? undefined : now.elapsedMs)
+    const turned = Math.abs(this.look.yaw) > 0.2 || this.lookingBack
+    // What is behind has to be there for the mirrors, too; the towns only for the better ones.
+    const { pace } = this
+    const mirrored = pace !== null && this.mirrors.count > 0 && !this.lookingBack
+    const towns = turned || (mirrored && pace === MIRROR_PACE.full)
+    this.sections.update(now.distance, this.centre, turned || mirrored)
+    this.towers.update(now.distance, this.centre, towns, this.thin, this.calm ? undefined : now.elapsedMs)
     for (const { distance, model, range, lateral, scenery, approach } of this.landmarks) {
       model.visible = Math.abs(distance - now.distance) < (scenery && this.thin ? (range > CLOUDS ? 0 : range * LATER) : range)
       if (!model.visible) continue
@@ -545,7 +613,7 @@ export class HighwayScene {
     this.ship.model.rotateZ(drawn.roll)
     this.ship.model.visible = this.mode === 'chase'
     this.ship.setThrust(now.speed / CRUISE)
-    if (this.ship.model.visible) this.ship.setBends(this.bends(now.distance))
+    if (this.ship.model.visible || mirrored) this.ship.setBends(this.bends(now.distance))
     this.lightFrom(now.distance)
     if (this.lamp) this.lightTunnel(this.lamp, now)
     if (this.dust.visible) this.blowDust(now.distance)
@@ -555,7 +623,36 @@ export class HighwayScene {
     this.horizon.update(now.distance, this.camera.position)
     this.fog.color.copy(this.horizon.haze)
     this.beforeRender?.(this.camera.position)
+    if (mirrored) this.drawMirrors(now, pace.every, towns)
     this.renderer.render(this.scene, this.camera)
+    if (mirrored) this.mirrors.show(this.renderer)
+  }
+
+  /** The road behind, with the side of the trailer in each door mirror to judge it by. */
+  private drawMirrors(now: FlightReadout, every: number, towns: boolean): void {
+    const { ship, dust, towers } = this
+    const [shipSeen, dustSeen, townsSeen] = [ship.model.visible, dust.visible, towers.group.visible]
+    ship.model.visible = true
+    dust.visible = false
+    towers.group.visible = townsSeen && towns
+    this.mirrors.look(this.renderer, this.scene, every, (camera, side) => this.aimBack(camera, now.distance, side))
+    ship.model.visible = shipSeen
+    dust.visible = dustSeen
+    towers.group.visible = townsSeen
+  }
+
+  /** Puts a camera at a door mirror, or behind the trailer, looking back along the road. */
+  private aimBack(camera: PerspectiveCamera, distance: number, side: MirrorSpot['side']): void {
+    const { path, drawn, rig, centre } = this
+    const hand = side === 'left' ? -1 : side === 'right' ? 1 : 0
+    const s = hand ? distance - rig.front - 3 : distance - rig.back - TAIL
+    const wide = Math.max(rig.cab.width, ...rig.boxes.map(({ size }) => size[0])) / 2
+    const at = path.offset(s, drawn.sway + hand * (wide + MIRROR_OUT), hand ? MIRROR_UP : TAIL_UP)
+    const { pitch, heading } = path.at(s)
+    camera.position.set(at.x - centre.x, at.y - centre.y, at.z - centre.z)
+    camera.quaternion
+      .setFromEuler(new Euler(pitch, -heading, 0, 'YXZ'))
+      .multiply(new Quaternion().setFromEuler(new Euler(-MIRROR_DOWN, Math.PI + hand * MIRROR_TURN, 0, 'YXZ')))
   }
 
   /** The cab turns the way it is going, and the trailer comes round after it. `run` is 0 after a jump, when it is all in line. */
@@ -616,6 +713,7 @@ export class HighwayScene {
   private aim(now: FlightReadout): void {
     const { camera, drawn, look, path } = this
     const s = now.distance
+    if (this.lookingBack) return this.aimBack(camera, s, 'middle')
     // Looking about is for the open road. In port the view comes back to the
     // front, where there is room for it.
     const room = smooth(150, 700, s) * smooth(150, 700, this.route.length - s)
@@ -642,6 +740,7 @@ export class HighwayScene {
 
   dispose(): void {
     this.closed = true
+    this.mirrors.dispose()
     for (const { picture } of this.worlds) picture.close()
     this.kit.dispose()
     this.hull.dispose()

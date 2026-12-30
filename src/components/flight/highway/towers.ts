@@ -448,11 +448,13 @@ export class Towers {
     const shown = this.laid.filter(({ block }) => block.distance >= from && block.distance <= to && (!thin || block.keep))
     const plainFrom = thin ? THIN_PLAIN : PLAIN
     const far = (block: Block) => Math.abs(block.distance - distance) > plainFrom
-    const many = shown.reduce((sum, { block, pieces }) => sum + (far(block) ? pieces.round.length + pieces.dome.length + pieces.ring.length : 0), 0) > FEW
+    // What is behind has no say in how the towns ahead look, and is plain itself from there on.
+    const past = (block: Block) => block.distance < distance
+    const many = shown.reduce((sum, { block, pieces }) => sum + (far(block) && !past(block) ? pieces.round.length + pieces.dome.length + pieces.ring.length : 0), 0) > FEW
     const count: Record<Form, number> = { box: 0, round: 0, dome: 0, ring: 0, 'plain round': 0, 'plain dome': 0, 'plain ring': 0 }
     for (const { block, at, pieces } of shown) {
       const near = !thin && Math.abs(block.distance - distance) < FINE
-      const plain = many && far(block)
+      const plain = far(block) && (many || past(block))
       for (const shape of SHAPES) {
         const form = plain ? PLAINER[shape] : shape
         const mesh = this.meshes[form]

@@ -25,6 +25,8 @@ const REACTION_S = 1
 const FAIR_BRAKING = 40
 /** Speeding up by this much, in m/s, after someone pulls in is not avoiding them. */
 const SPED_UP = 5
+/** And slowing by this much after pulling in takes away the room that was left (#204). */
+const SLOWED = 8
 
 /** Coming together this fast, in m/s, is as bad as it gets. */
 const WORST_CLOSING = 120
@@ -45,6 +47,7 @@ export type Finding =
   | 'followed-too-close'
   | 'cut-in'
   | 'cut-in-and-sped-up'
+  | 'cut-in-and-braked'
   | 'moved-across'
   | 'both-moved'
   | 'not-seen'
@@ -92,14 +95,25 @@ export function judge({ axis, otherAhead, samples }: Pick<Contact, 'axis' | 'oth
   let clear = samples.length - 1
   while (clear >= 0 && samples[clear].beside <= 0) clear--
   const entry = samples[clear + 1]
-  if (clear < 0 || touch.ms - entry.ms > CUT_IN_MS) return { fault: against(behind), finding: 'followed-too-close' }
+  const closing = Math.max(0, entry[behind].speed - entry[lead].speed)
+  // Still a cut-in for as long as a careful driver would have been braking for it (#204): closing at
+  // 130 m/s that is over four seconds, and the one who pulled out is no less to blame for the last of them.
+  const stillBraking = (REACTION_S + closing / FAIR_BRAKING) * 1000 + 500
+  if (clear < 0 || touch.ms - entry.ms > Math.max(CUT_IN_MS, stillBraking)) return { fault: against(behind), finding: 'followed-too-close' }
   const leadMoved = movedIn(samples, lead, entry) > MOVED
   const behindMoved = movedIn(samples, behind, entry) > MOVED
   if (leadMoved && behindMoved) return { fault: 'unresolved', finding: 'both-moved' }
   if (!leadMoved) return { fault: against(behind), finding: behindMoved ? 'moved-across' : 'followed-too-close' }
-  const closing = Math.max(0, entry[behind].speed - entry[lead].speed)
   const needed = closing * REACTION_S + (closing * closing) / (2 * FAIR_BRAKING)
-  if (entry.gap >= needed) return { fault: against(behind), finding: 'followed-too-close' }
+  // The room is worked out from the speeds at the move. One who pulls in with room to spare and then
+  // brakes has taken that room away again: the crash is theirs, not the driver's who had it.
+  const slowed = entry[lead].speed - touch[lead].speed
+  if (entry.gap >= needed) {
+    if (slowed <= SLOWED) return { fault: against(behind), finding: 'followed-too-close' }
+    // Unless there was something real to brake for: then it is nobody's for certain.
+    const hadTo = lead === 'ship' && samples.slice(clear + 1).some((s) => s.ship.held)
+    return { fault: hadTo ? 'unresolved' : against(lead), finding: 'cut-in-and-braked' }
+  }
   if (touch[behind].speed > entry[behind].speed + SPED_UP) return { fault: 'unresolved', finding: 'cut-in-and-sped-up' }
   return { fault: against(lead), finding: 'cut-in' }
 }
@@ -113,6 +127,9 @@ function words(contact: Contact, { fault, finding }: Judgement): string {
       return you ? `You ran into the back of ${it}, closing at ${speed}.` : `${cap(it)} ran into the back of you, closing at ${speed}.`
     case 'cut-in':
       return you ? `You pulled in front of ${it} with no room for it to stop.` : `${cap(it)} pulled in front of you with no room to stop.`
+    case 'cut-in-and-braked':
+      if (fault === 'unresolved') return `You pulled in front of ${it} and had to brake for traffic ahead; it could not stop in time.`
+      return you ? `You pulled in front of ${it} and then slowed, leaving it no room to stop.` : `${cap(it)} pulled in front of you and then slowed, leaving you no room to stop.`
     case 'cut-in-and-sped-up':
       return `One pulled in too close, and the other sped up. Neither side can be shown to be at fault.`
     case 'moved-across':

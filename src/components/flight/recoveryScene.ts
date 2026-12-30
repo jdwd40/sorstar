@@ -7,8 +7,8 @@ import { conesOf, type Cone } from './hazards'
  * it in words, so none of this is needed to follow what happens.
  */
 
-/** A vehicle and how far above the road to draw it. */
-export type Lifted = TrafficVehicle & { lift?: number }
+/** A vehicle and how far above the road to draw it. `cutUp`: its driver has just been pulled out on (#204). */
+export type Lifted = TrafficVehicle & { lift?: number; cutUp?: boolean }
 
 export interface CrashActor {
   vehicle: Lifted

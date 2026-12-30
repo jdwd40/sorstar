@@ -74,6 +74,7 @@ Now and then a **radio call** comes in: a distress signal, a convoy's pallet, a 
 A flight is seen from a truck cab: the road's number, name and destination along the top, the windscreen, a safety strip, the dashboard and the controls (`src/components/flight/cockpit/`). The windscreen is a 3D highway drawn with three.js, in `src/components/flight/highway/`. It is a separate file, fetched when a flight is shown and never while docked. The simple road view (`RoadView.tsx`) is shown while it gets ready, and takes over if it fails to load, WebGL is missing or the graphics context is lost. Either way the instruments, the controls and the flight itself carry on: the 3D view only reads where the ship is.
 
 - **Camera** (under **More** on a phone) changes between **Cockpit**, **Chase** and **Simple** without touching the flight. The choice is remembered and always kept (`sorstar.view` and `sorstar.flightview` in localStorage). In 3D, drag, or focus the picture and use the arrow keys, to look around; **Reset view** faces front again. In port the view turns to the front by itself.
+- **Mirrors** (under **More**) show the road behind: one on each door from the cockpit, one on the passing side on a phone, and a small inset in Chase. **Low detail** costs less, and **Text only** says what is behind in each lane, as Simple does. Hold **Look back**, or **B**, to see straight behind.
 - **Less motion** stops the truck leaning and the dust rushing past. It follows the device's reduced-motion setting until it is pressed.
 - **Big view** folds the dashboard to one line.
 

@@ -25,6 +25,11 @@ import {
   pickConvoyModel,
   pickLivery,
   pickModel,
+  pickSmallFast,
+  fleetAgeOf,
+  isSmallFast,
+  SMALL_FAST,
+  SMALL_FAST_EDITION,
   planFlight,
   readFlight,
   sameLevel,
@@ -307,8 +312,8 @@ export function verifyVehicles(check: Check): void {
     const trucks = added.filter((m) => m.class === 'truck' || m.class === 'road-train' || m.class === 'tanker')
     const single = VEHICLE_MODELS['space-car']
     check(
-      trucks.length >= 6 && single.class === 'car' && MODELS.every((m) => m === single || modelLength(m) > modelLength(single)),
-      `vehicles: ${trucks.length} more truck designs, and a space car of ${modelLength(single)} m, smaller than anything else`,
+      trucks.length >= 6 && single.class === 'car' && MODELS.every((m) => m === single || m.since === 3 || modelLength(m) > modelLength(single)),
+      `vehicles: ${trucks.length} more truck designs, and a space car of ${modelLength(single)} m, smaller than anything else in the first two fleets`,
     )
     const kinds = ['bulk', 'freighter', 'liner', 'courier'] as const
     let before = 0
@@ -322,6 +327,34 @@ export function verifyVehicles(check: Check): void {
       }
     }
     check(before === 0, `vehicles: a journey saved before the second fleet meets none of its designs or carriers (${before} strays)`)
+  }
+
+  // --- The small fast ones (#205) -----------------------------------------------
+  {
+    const added = MODELS.filter((m) => m.since === 3)
+    check(
+      added.length === SMALL_FAST.length && added.every((m) => isSmallFast(m.id) && m.kind === 'courier' && modelLength(m) <= 17 && modelWidth(m) <= 9 && m.trailers.length === 0),
+      `vehicles: ${added.map((m) => `${m.name} ${modelLength(m)} by ${modelWidth(m)} m`).join(', ')}: all fly as couriers`,
+    )
+    let early = 0
+    let small = 0
+    let couriers = 0
+    const got = new Set<string>()
+    for (const w of PLANETS.map((p) => p.id)) {
+      for (let i = 0; i < 400; i++) {
+        const key = `small:${w}:${i}`
+        for (const age of [1, 2] as const) if (isSmallFast(pickModel('courier', w, key, age))) early++
+        couriers++
+        if (isSmallFast(pickModel('courier', w, key, 3))) small++
+        const one = pickSmallFast(w, key)
+        if (one === pickSmallFast(w, key) && LIVERIES[pickLivery(one, w, key, 3)]) got.add(`${w}:${one}`)
+      }
+    }
+    check(
+      early === 0 && small / couriers > 0.3 && small / couriers < 0.6 && got.size === SMALL_FAST.length * PLANETS.length &&
+        fleetAgeOf(1) === 1 && fleetAgeOf(SMALL_FAST_EDITION - 1) === 2 && fleetAgeOf(SMALL_FAST_EDITION) === 3,
+      `vehicles: they are ${Math.round((small / couriers) * 100)}% of the couriers from road edition ${SMALL_FAST_EDITION}, every world sends all four, and no earlier journey meets one (${early})`,
+    )
   }
 
   // --- Trailers ---------------------------------------------------------------

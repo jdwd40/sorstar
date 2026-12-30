@@ -63,6 +63,7 @@ import { verifyMerge } from './verify-merge'
 import { verifyWorks } from './verify-works'
 import { verifyRoadside } from './verify-roadside'
 import { verifyCruise } from './verify-cruise'
+import { verifyFast } from './verify-fast'
 import { verifyTrade } from './verify-trade'
 import { verifyRescue } from './verify-rescue'
 import { verifyRecovery } from './verify-recovery'
@@ -82,6 +83,7 @@ import { verifyLongCareers } from './long-careers'
 import { verifyGates } from './verify-gates'
 import { verifyInsurance } from './verify-insurance'
 import { verifyHangar } from './verify-hangar'
+import { verifyMirrors } from './verify-mirrors'
 import { verifyOrbit } from './verify-orbit'
 import { verifyEnforcement } from './verify-enforcement'
 import { verifyCameraDrawing } from './verify-camera-drawing'
@@ -2079,6 +2081,7 @@ verifyWorks(check)
 // The works edition of the road: more in the way, and scenes beside it (#158).
 verifyRoadside(check)
 verifyCruise(check)
+verifyFast(check)
 verifyTrade(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
@@ -2107,6 +2110,7 @@ await verifyGarage(check)
 verifyView(check)
 verifyInsurance(check)
 verifyHangar(check)
+verifyMirrors(check)
 await verifyOrbit(check)
 verifyEnforcement(check)
 verifyCameraDrawing(check)

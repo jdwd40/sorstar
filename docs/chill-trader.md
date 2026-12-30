@@ -51,6 +51,7 @@ The strip under the windscreen shows any patrol or signed camera, and one thing 
 ### Driving
 
 - The **Autopilot** switch, or any arrow button or arrow key, hands the truck to you. **Left** and **Right** change lane; **Brake** and **Faster** work while held. **Space** gives the truck back.
+- Check your mirror before you pull out: a lane change goes at once, with or without a gap. Hold **B** or **Look back** to see straight behind. The rim of the mirror lights amber when someone is beside you. **More** has **Mirrors**, **Low detail** and **Text only**, which says what is behind in each lane, as the Simple view does.
 - **Services** shows the next service stop and how far it is; stop there or cancel from it.
 - **Pause** stops the flight. **More** has **Hold speed** and how long the autopilot waits before taking back an untouched ship.
 
@@ -159,6 +160,39 @@ Measured, 72 roads at each speed, autopilot alone: all dock, nothing is moved ou
 | 258 | 20.5 s | 69 of 72, none over |
 | 276 | 22.0 s | 69 of 72, none over |
 | 290 | 22.2 s | 70 of 72, none over |
+
+## Fast traffic from behind (#204)
+
+From the fifth edition of the road (`FAST_EDITION`) small fast vehicles come up from behind: space bikes, sports cars, racers and express vans, at 325 to 350 m/s (`FAST_SPEED`), which is quicker than any cab on autopilot (290 at most) and than a pilot at the limit (300). A flight already under way keeps the traffic it set out with.
+
+| Near | One group every | Worlds |
+| --- | ---: | --- |
+| a wealthy or busy world | 12 s | Aurelia Prime, Straton Core, Nextera |
+| most worlds | 20 s | Eden Prime, Telos, Vorgon Foundry |
+| a mining or frontier world | 45 s | Korbant Reach, Ironreach Colony, Drax-7 |
+
+That is what is laid (`FAST_EVERY_S`, by `fastTrafficNear`): the spell between two groups runs from four tenths of it to four times, so there are quiet spells, and a group is one (six in ten), two or three. Not all of them are seen. One is let onto the road 1,500 m behind the truck only if the road stays at two open lanes or more, with nothing shut, no works or queue and no patrol check, until it has gone by and 1,200 m further (`roomToGoBy`). In 12 simulated flights on autopilot that left 56 of them, about one every one to two minutes on most roads and more near the busy worlds.
+
+They keep to the passing lane. One held up for 1.2 seconds goes round by whichever lane is clear, either side, and does not pull back in front of what it went round until it is past. In those 12 flights 54 of 56 went by before the port; none was beside the truck for more than 2.1 s and none was held up behind it. Of 24 trips flown with and without them, 17 took the same time to the second and 5 more within 1%.
+
+**Drivers behind the truck.** Until this edition whoever was behind braked at 150 m/s² the instant the truck was in its lane, so pulling out never mattered. Now, when a pilot who can collide pulls into a lane, the driver behind there takes one second to see it (`DRIVER_REACTION_S`) and then brakes at 40 m/s² and no harder (`DRIVER_BRAKING`): the figures `incident.ts` already called fair, so who is blamed and what happens agree. While it is doing so, and only if it was within 3.5 seconds of drawing level (`CUT_UP_WITHIN_S`), it is marked `cutUp`, which flashes its lights and sounds its horn; from further back it eases off or goes round and says nothing.
+
+| Pulling out with a faster vehicle this far from drawing level | Crashes, simulated |
+| ---: | --- |
+| 1 and 1.5 s | 36 of 36, each held against the pilot |
+| 1.75 s | 13 of 18 |
+| 2 s | 2 of 18 |
+| 2.25, 2.5, 3 and 4.1 s | 0 of 72; the least road left between them 26, 47, 84 and 160 m |
+
+Six roads, a truck at its own cruise with nothing else about. Where the line falls depends on how fast the other is closing: a second to react, then closing speed over 40 m/s² to stop. On autopilot, and with crashes off, nothing here applies: traffic behind behaves as it did, and the autopilot does not pull out in front of anyone.
+
+**Every road has some.** A quiet road's own few mostly fall where the road is too narrow for them. So unless a road has ten or more laid on wide road already (`FAST_PLENTY`), three more are laid where it is two lanes or wider (`FAST_AT_LEAST`), one of them within the first minute and a half of open road (`FAST_FIRST_BY_S`), and these are not given up when works or a queue are in the way: each drops 1,200 m back and tries again further on. In six trips each over six quiet roads that left two to ten on most trips, the first within about a minute. Two roads cannot have any for most of their length: Eden to Drax-7 is 16 km and one lane wide beyond the port, and Ironreach to Drax-7 is two lanes for 9 of its 45 km.
+
+One that has spent 20 seconds in all going slower than it wants behind the truck (`FAST_GIVES_UP_S`), where the road is down to one lane or the truck sits in the passing lane beside slower traffic, gives up: it drops back 30 m/s slower and is not seen again on that trip.
+
+**Braking after pulling out.** The room a driver behind needs is worked out from the two speeds at the moment of the move. A pilot who pulls out with room to spare and then slows by more than 8 m/s (`SLOWED`) has taken that room away, and the crash is held against the pilot (`cut-in-and-braked`), so braking in front of someone is not a free way to have them pay. If there was something slower in the truck's way to brake for, near enough that a careful pilot would be braking (two seconds and 40 m/s²), it is held against nobody.
+
+Two things changed with it. `incident.ts` used to stop calling a crash a cut-in three seconds after the move; closing at 130 m/s a careful driver is still braking after four, so the window is now as long as that driver needs. And the contact watch now follows vehicles from 700 m off (it was 250), far enough back to have seen who pulled out in front of whom. The blind-spot lamp lights only for what is alongside or within 5 m of it (`BLIND_SPOT_M`); one coming up fast is for the mirror (#203).
 
 ## When things go wrong
 

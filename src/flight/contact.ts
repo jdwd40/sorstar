@@ -58,7 +58,8 @@ export interface ContactSample {
   gap: number
   /** Clear width between them; below 0 one is in the other's path. */
   beside: number
-  ship: { speed: number; lane: number; lateral: number }
+  /** `held`: something slower was in the ship's way, near enough that a careful pilot would be braking for it. */
+  ship: { speed: number; lane: number; lateral: number; held?: true }
   other: {
     speed: number
     lane: number
@@ -112,7 +113,9 @@ export interface Contact {
 export const SAMPLE_MS = 100
 export const WINDOW_MS = 4_000
 /** Vehicles further off than this, end to end, are not watched. */
-const NEAR = 250
+// Far enough to have watched a fast one come up for the whole of `WINDOW_MS` (#204): closing at
+// 150 m/s it was 600 m back four seconds ago, and who pulled out in front of whom is settled back there.
+const NEAR = 700
 
 interface Track {
   boxes: HullBox[]
@@ -137,7 +140,11 @@ const boxesOf = (v: TrafficVehicle): HullBox[] =>
 
 const round = (n: number): number => Math.round(n * 100) / 100
 
-function sampleOf(ms: number, now: FlightReadout, ship: HullBox, v: TrafficVehicle, boxes: readonly HullBox[]): ContactSample {
+/** As `incident.ts` has it: a second to react and one in hand, then 40 m/s2. */
+const HELD_S = 2
+const HELD_BRAKING = 40
+
+function sampleOf(ms: number, now: FlightReadout, ship: HullBox, v: TrafficVehicle, boxes: readonly HullBox[], held: boolean): ContactSample {
   const clear = (box: HullBox) => Math.abs(box.lateral - ship.lateral) - (box.width + ship.width) / 2
   // The part beside the ship, and of those the one nearest its line.
   const off = (box: HullBox) => Math.max(0, Math.abs(box.distance - ship.distance) - (box.length + ship.length) / 2)
@@ -146,7 +153,7 @@ function sampleOf(ms: number, now: FlightReadout, ship: HullBox, v: TrafficVehic
     ms: Math.round(ms),
     gap: round(Math.abs(v.distance - ship.distance) - (v.length + ship.length) / 2),
     beside: round(clear(near)),
-    ship: { speed: round(now.speed), lane: now.lane, lateral: round(ship.lateral) },
+    ship: { speed: round(now.speed), lane: now.lane, lateral: round(ship.lateral), ...(held ? { held: true as const } : {}) },
     other: {
       speed: round(v.speed),
       lane: v.lane!,
@@ -192,6 +199,21 @@ export class ContactWatch {
     const sampling = now.elapsedMs - this.sampledMs >= SAMPLE_MS
     const tracks = new Map<number, Track>()
     let first: Hit | null = null
+    // Whether the pilot has something real to brake for (#204): slower, in the ship's way, and nearer than
+    // the room a careful driver takes to match its speed, with a second in hand.
+    const held =
+      sampling &&
+      vehicles.some((v) => {
+        if (v.opposing || v.lane === null || v.speed >= now.speed) return false
+        if (!sameLevel(now, { level: v.level ?? now.level, height: v.height ?? now.height })) return false
+        const closing = now.speed - v.speed
+        return boxesOf(v).some(
+          (box) =>
+            box.distance > ship.distance &&
+            Math.abs(box.lateral - ship.lateral) < (box.width + ship.width) / 2 &&
+            box.distance - ship.distance - (box.length + ship.length) / 2 < closing * HELD_S + (closing * closing) / (2 * HELD_BRAKING),
+        )
+      })
     for (const v of vehicles) {
       if (v.opposing || v.lane === null || !sameLevel(now, { level: v.level ?? now.level, height: v.height ?? now.height })) continue
       if (Math.abs(v.distance - ship.distance) - (v.length + ship.length) / 2 > NEAR) continue
@@ -210,7 +232,7 @@ export class ContactWatch {
         }
       }
       if (sampling) {
-        track.samples = [...track.samples, sampleOf(now.elapsedMs, now, ship, v, boxes)]
+        track.samples = [...track.samples, sampleOf(now.elapsedMs, now, ship, v, boxes, held)]
         while (track.samples[0].ms < now.elapsedMs - WINDOW_MS) track.samples.shift()
       }
       tracks.set(v.id, track)
@@ -227,7 +249,7 @@ export class ContactWatch {
     const seconds = gapMs / 1000
     const spec = v.model ? VEHICLE_MODELS[v.model] : null
     const ms = mix(wasMs, now.elapsedMs)
-    const touch = sampleOf(ms, now, ship, v, [to])
+    const touch = sampleOf(ms, now, ship, v, [to], false)
     // Taken when it happened, which is a little before anyone looked.
     const samples = [...track.samples.filter((s) => s.ms < touch.ms), { ...touch, gap: Math.min(touch.gap, 0), beside: Math.min(touch.beside, 0) }]
     return {
