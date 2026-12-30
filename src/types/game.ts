@@ -377,6 +377,8 @@ export interface Voyage {
   edition?: number
   /** What the load left of the engine's acceleration when it set out. Absent means all of it. See `loadedShip`. */
   pullShare?: number
+  /** Tonnes the load is felt against on this flight. Absent means the whole empty ship, as on older ones. See `feltAgainst`. */
+  feltAgainst?: number
   /** What the autopilot holds on open road on this flight, as `Journey.cruise`; absent means the standard speed. */
   cruise?: number
   /** Credits the player has set aside for approved services on this trip. */
