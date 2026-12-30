@@ -681,41 +681,6 @@ function layRails(
     }
   }
 
-  // Fast small traffic from behind (#204): singly and in twos and threes, with quiet spells between.
-  // Each is laid to draw level with a ship on the timetable at `at`; whether it is let onto the road
-  // is settled when it gets there, by what the road is like round the ship then.
-  if (editionOf(route) >= FAST_EDITION && road.rules !== 'v7' && options.fast !== false && (options.fast !== undefined || !options.blocks?.length)) {
-    const thin = density === 'sparse' ? 1.3 : density === 'busy' ? 0.8 : 1
-    let at = m.openStart + 600 + 2_000 * roll(seed, 70, 0)
-    for (let g = 0; at < m.openEnd - 1_000 && g < 400; g++) {
-      const home = at < half ? route.fromId : route.toId
-      const every = options.fast !== undefined ? options.fast : FAST_EVERY_S[fastTrafficNear(home)] * thin
-      const r = roll(seed, 71, g)
-      const count = options.fast !== undefined ? 1 : r < 0.6 ? 1 : r < 0.9 ? 2 : 3
-      const speed = FAST_SPEED[0] + (FAST_SPEED[1] - FAST_SPEED[0]) * roll(seed, 72, g)
-      const ms = standardMsAtDistance(route, at)
-      for (let i = 0; i < count; i++) {
-        // Those behind the first are a touch slower, so a group opens out sooner than bunch up.
-        const v = speed - 4 * i
-        rails.push({
-          kind: 'courier',
-          lane: laneFor(road, 'courier', at),
-          p0: at - (v * ms) / 1000 - i * FAST_SPACING,
-          v,
-          bound: 'through',
-          role: 'courier',
-          home,
-          fast: true,
-          live: false,
-          retired: false,
-        })
-      }
-      // The next one, after a spell that is sometimes short and sometimes three times as long.
-      const spell = options.fast !== undefined ? 1 : 0.4 + 1.2 * roll(seed, 73, g) + (roll(seed, 74, g) < 0.25 ? 1.5 : 0)
-      at += Math.max(4, every * spell) * laidFor
-    }
-  }
-
   // An interchange: something coming down the joining lane as the ship comes
   // up to it, and something ahead of it leaving by the exit lane.
   road.sections.forEach((section, i) => {
@@ -788,6 +753,42 @@ function layRails(
       retired: false,
     })
   }
+  // Fast small traffic from behind (#204): singly and in twos and threes, with quiet spells between.
+  // Each is laid to draw level with a ship on the timetable at `at`; whether it is let onto the road
+  // is settled when it gets there, by what the road is like round the ship then. Laid last, so that
+  // everything else on the road keeps the number, and with it the design and the driver, it had before.
+  if (editionOf(route) >= FAST_EDITION && road.rules !== 'v7' && options.fast !== false && (options.fast !== undefined || !options.blocks?.length)) {
+    const thin = density === 'sparse' ? 1.3 : density === 'busy' ? 0.8 : 1
+    let at = m.openStart + 600 + 2_000 * roll(seed, 70, 0)
+    for (let g = 0; at < m.openEnd - 1_000 && g < 400; g++) {
+      const home = at < half ? route.fromId : route.toId
+      const every = options.fast !== undefined ? options.fast : FAST_EVERY_S[fastTrafficNear(home)] * thin
+      const r = roll(seed, 71, g)
+      const count = options.fast !== undefined ? 1 : r < 0.6 ? 1 : r < 0.9 ? 2 : 3
+      const speed = FAST_SPEED[0] + (FAST_SPEED[1] - FAST_SPEED[0]) * roll(seed, 72, g)
+      const ms = standardMsAtDistance(route, at)
+      for (let i = 0; i < count; i++) {
+        // Those behind the first are a touch slower, so a group opens out sooner than bunch up.
+        const v = speed - 4 * i
+        rails.push({
+          kind: 'courier',
+          lane: laneFor(road, 'courier', at),
+          p0: at - (v * ms) / 1000 - i * FAST_SPACING,
+          v,
+          bound: 'through',
+          role: 'courier',
+          home,
+          fast: true,
+          live: false,
+          retired: false,
+        })
+      }
+      // The next one, after a spell that is sometimes short and sometimes three times as long.
+      const spell = options.fast !== undefined ? 1 : 0.4 + 1.2 * roll(seed, 73, g) + (roll(seed, 74, g) < 0.25 ? 1.5 : 0)
+      at += Math.max(4, every * spell) * laidFor
+    }
+  }
+
   // What each one is. Decided here, once, from the seed and its place in the traffic.
   if (road.rules !== 'v7') {
     rails.forEach((rail, i) => {

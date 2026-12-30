@@ -41,8 +41,8 @@ const ROADS: readonly (readonly [string, string])[] = [
   ['nextera', 'aurelia'],
   ['vorgon', 'drax'],
 ]
-/** Nothing on the road but one fast vehicle every 14 seconds: the same on every road. */
-const ONLY_FAST = { blocks: ['quiet' as const], fast: 14 }
+/** One fast vehicle every 14 seconds and no haulage, nor a queue for the port that one of them might have to brake for. */
+const ONLY_FAST = { blocks: ['quiet' as const], fast: 14, queue: 0, rampHauler: false }
 
 interface Trial {
   pulled: boolean
@@ -74,8 +74,11 @@ export function pullOut(seconds: number | null, n: number, mayTouch = true): Tri
   for (let i = 0; i < 60 * 200 && h.state.journey; i++) {
     const ship = { ...readFlight(h.road, h.flight), handling: flightHandling(h.state) }
     if (!canFlyManually(h.road, ship.distance)) {
+      // Where nobody may fly by hand the autopilot has it, and traffic is as it always was round an autopilot.
       h.step(frame)
       helm = h.helm
+      if (target) was = target.speed
+      if (h.state.journey) lastMs = readFlight(h.road, h.flight).elapsedMs
       continue
     }
     if (h.state.journey.control !== 'manual') h.control('manual')
@@ -112,7 +115,8 @@ export function pullOut(seconds: number | null, n: number, mayTouch = true): Tri
       out.cutUp ||= target.cutUp === true
       // While it is the one behind the truck: what it does about anyone else is not the question.
       if (target.distance < after.distance && target.lane === after.lane) {
-        out.braked = Math.max(out.braked, ((was - target.speed) * 1000) / (after.elapsedMs - wasMs))
+        // And while it is cut up: later on it may have a lane that ends to stop for, like anyone.
+        if (target.cutUp) out.braked = Math.max(out.braked, ((was - target.speed) * 1000) / (after.elapsedMs - wasMs))
         out.kept = Math.min(out.kept, after.distance - 20 - (target.distance + target.length / 2))
       }
       was = target.speed
@@ -236,10 +240,10 @@ export function verifyFast(check: Check): void {
     between.length >= 10 && between.every((t) => t.cutUp && t.braked > 30 && t.braked <= DRIVER_BRAKING * 1.3) && between.filter((t) => t.hit).length <= 2,
     `fast: in between the driver takes ${DRIVER_REACTION_S} s to see it, brakes at up to ${DRIVER_BRAKING} m/s2 and no harder, and is flagged as cut up every time (${between.filter((t) => t.hit).length} crashes in ${between.length} at 3 s)`,
   )
-  const blamed = [...run(2, 12), ...run(2.5, 12)].filter((t) => t.hit)
+  const blamed = [...run(1.75, 12), ...run(2, 12)].filter((t) => t.hit)
   check(
-    blamed.every((t) => t.hit!.fault === 'player'),
-    `fast: blame and outcome agree: of ${blamed.length} crashes at 2 and 2.5 s, where the driver could not have stopped, none is held against the driver`,
+    blamed.length >= 4 && blamed.every((t) => t.hit!.fault === 'player'),
+    `fast: blame and outcome agree: of ${blamed.length} crashes at 1.75 and 2 s, where the driver could not have stopped, none is held against the driver`,
   )
   const kept = run(null, 6)
   check(

@@ -170,20 +170,20 @@ From the fifth edition of the road (`FAST_EDITION`) small fast vehicles come up 
 | most worlds | 20 s | Eden Prime, Telos, Vorgon Foundry |
 | a mining or frontier world | 45 s | Korbant Reach, Ironreach Colony, Drax-7 |
 
-That is what is laid (`FAST_EVERY_S`, by `fastTrafficNear`): the spell between two groups runs from four tenths of it to four times, so there are quiet spells, and a group is one (six in ten), two or three. Not all of them are seen. One is let onto the road 1,500 m behind the truck only if the road stays at two open lanes or more, with nothing shut, no works or queue and no patrol check, until it has gone by and 1,200 m further (`roomToGoBy`). In 12 simulated flights on autopilot that left about one every one to two minutes on most roads, more near the busy worlds.
+That is what is laid (`FAST_EVERY_S`, by `fastTrafficNear`): the spell between two groups runs from four tenths of it to four times, so there are quiet spells, and a group is one (six in ten), two or three. Not all of them are seen. One is let onto the road 1,500 m behind the truck only if the road stays at two open lanes or more, with nothing shut, no works or queue and no patrol check, until it has gone by and 1,200 m further (`roomToGoBy`). In 12 simulated flights on autopilot that left 56 of them, about one every one to two minutes on most roads and more near the busy worlds.
 
-They keep to the passing lane. One held up for 1.2 seconds goes round by whichever lane is clear, either side, and does not pull back in front of what it went round until it is past. In those 12 flights 54 of 57 went by; none was beside the truck for more than 1.5 s and none was held up behind it.
+They keep to the passing lane. One held up for 1.2 seconds goes round by whichever lane is clear, either side, and does not pull back in front of what it went round until it is past. In those 12 flights 54 of 56 went by before the port; none was beside the truck for more than 2.1 s and none was held up behind it. Of 24 trips flown with and without them, 17 took the same time to the second and 5 more within 1%.
 
 **Drivers behind the truck.** Until this edition whoever was behind braked at 150 m/s² the instant the truck was in its lane, so pulling out never mattered. Now, when a pilot who can collide pulls into a lane, the driver behind there takes one second to see it (`DRIVER_REACTION_S`) and then brakes at 40 m/s² and no harder (`DRIVER_BRAKING`): the figures `incident.ts` already called fair, so who is blamed and what happens agree. While it is doing so it is marked `cutUp`, which flashes its lights and sounds its horn.
 
 | Pulling out with a faster vehicle this far from drawing level | Crashes, simulated |
 | ---: | --- |
-| 0.75 and 1.5 s | 18 of 18, each held against the pilot |
-| 2 s | 7 of 17 |
-| 2.5 s | 1 of 17 |
-| 3 s and more | 0 of 65 |
+| 1 and 1.5 s | 36 of 36, each held against the pilot |
+| 1.75 s | 13 of 18 |
+| 2 s | 2 of 18 |
+| 2.25, 2.5, 3 and 4.1 s | 0 of 72; the least road left between them 26, 47, 84 and 160 m |
 
-Where the line falls depends on how fast the other is closing: a second to react, then closing speed over 40 m/s² to stop. On autopilot, and with crashes off, nothing here applies: traffic behind behaves as it did, and the autopilot does not pull out in front of anyone.
+Six roads, a truck at its own cruise with nothing else about. Where the line falls depends on how fast the other is closing: a second to react, then closing speed over 40 m/s² to stop. On autopilot, and with crashes off, nothing here applies: traffic behind behaves as it did, and the autopilot does not pull out in front of anyone.
 
 Two things changed with it. `incident.ts` used to stop calling a crash a cut-in three seconds after the move; closing at 130 m/s a careful driver is still braking after four, so the window is now as long as that driver needs. And the contact watch now follows vehicles from 700 m off (it was 250), far enough back to have seen who pulled out in front of whom. The blind-spot lamp lights only for what is alongside or within 5 m of it (`BLIND_SPOT_M`); one coming up fast is for the mirror (#203).
 
