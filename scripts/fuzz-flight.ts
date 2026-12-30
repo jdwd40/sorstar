@@ -21,18 +21,18 @@
  *   nice -n 19 npx tsx scripts/fuzz-flight.ts --matrix --out run.jsonl --part 1/2
  *   npx tsx scripts/fuzz-flight.ts --report run.jsonl
  *
- * --matrix flies every road on the chill rules in the largest hull, empty and
+ * --matrix flies every road on the chill rules with the longest trailer, empty and
  * full of metals, leaving at night and at a peak hour: 288 units of eight
  * flights. Each finished unit is one line of --out; a unit already there is
  * not flown again. --part k/n takes every n-th unit, so parts can run side by
  * side. --report prints what the file covers and every failure in it.
  * A matrix flight is replayed with --only, --seed, --mode, --step and its
- * --hull, --load and --fuel-stops.
+ * --cab, --trailer, --load and --fuel-stops.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { PLANETS, PLANET_MAP, engineAtLevel } from '../src/data/gameData'
 import { departureHour, periodAt } from '../src/flight/conditions'
-import { HULL_SPECS, holdCapacity, maxStep, withStep } from '../src/services/shipService'
+import { MAX_STEP, holdCapacity, withStep } from '../src/services/shipService'
 import { loadedShip } from '../src/services/massService'
 import { createNewGame } from '../src/services/gameService'
 import { buyCommodity } from '../src/services/marketService'
@@ -41,7 +41,8 @@ import { fuelOffer, repairOffer } from '../src/services/serviceStop'
 import { berthOf, stationsOn } from '../src/services/stationService'
 import { radioCall } from '../src/services/radioService'
 import { journeyRoute } from '../src/services/journeyService'
-import type { GameState, HullId } from '../src/types/game'
+import { tankFor } from '../src/services/toRig'
+import type { CabId, GameState, Ship, TrailerId } from '../src/types/game'
 import { Browser, settle, type Tab } from './verify-journey'
 import { Cockpit } from './fuzz-flight-adapter'
 
@@ -57,7 +58,9 @@ type Mode = 'steady' | 'bare' | 'rough' | 'chaos' | 'stop' | 'reload'
 /** What ship flies and under which rules. Left out, the command line says. */
 interface Rig {
   chill: boolean
-  hull?: HullId
+  /** The cab, and what it pulls: a double unless the command line says otherwise. */
+  cab?: CabId
+  trailer?: TrailerId
   load?: 'full' | 'empty'
   /** A tank too small for the trip, so a fuel stop is approved with the booking. */
   fuelStops: boolean
@@ -110,6 +113,10 @@ function random(seed: number): () => number {
   }
 }
 
+/** This cab and trailer, with every hold step there is. */
+const largest = (ship: Ship, cab: CabId, trailer: TrailerId = 'double'): Ship =>
+  withStep({ ...ship, cab, trailer, tankUnits: tankFor(cab, trailer) }, 'cargo', MAX_STEP)
+
 /** A trader about to leave: engine, tank, wear, money and hold all from the seed. */
 function load(from: string, to: string, seed: number, mode: Mode, rig: Rig): GameState {
   const r = random(seed * 7919)
@@ -119,9 +126,9 @@ function load(from: string, to: string, seed: number, mode: Mode, rig: Rig): Gam
   s = { ...s, ship: { ...s.ship, engineLevel, propulsionUnits: tank, engineCondition: r() < 0.7 ? 100 : Math.floor(r() * 100) } }
   const hold = rig.load
   const laden = r() < 0.5
-  if (rig.hull) {
-    // The hull with the biggest hold the yard fits to it, and its own tank.
-    const ship = withStep({ ...s.ship, hull: rig.hull, tankUnits: HULL_SPECS[rig.hull].tank }, 'cargo', maxStep({ hull: rig.hull }, 'cargo'))
+  if (rig.cab) {
+    // The trailer extended as far as the yard goes, and the pair's own tank.
+    const ship = largest(s.ship, rig.cab, rig.trailer)
     s = { ...s, ship, credits: Math.max(s.credits, 5_000) }
     // Every bay full of the heaviest good there is: nothing the game sells weighs more.
     if (hold === 'full') s = { ...s, cargo: { ...s.cargo, metals: holdCapacity(ship) } }
@@ -145,13 +152,13 @@ function load(from: string, to: string, seed: number, mode: Mode, rig: Rig): Gam
   }
   // Some pilots have barely the fare, so a fine or a purchase has to be refused or cut down.
   const fare = Math.ceil(54 * engineAtLevel(engineLevel).fuelPerLy / 6)
-  if (!rig.hull && mode !== 'bare' && r() < 0.35) s = { ...s, credits: fare + Math.floor(r() * 12) }
+  if (!rig.cab && mode !== 'bare' && r() < 0.35) s = { ...s, credits: fare + Math.floor(r() * 12) }
   return s
 }
 
 async function fly(c: Case): Promise<Result> {
   const r = random(c.seed * 31 + c.step)
-  const rig: Rig = c.rig ?? { chill: process.argv.includes('chill'), hull: arg('hull') as HullId | undefined, load: arg('load') as Rig['load'], fuelStops: flag('fuel-stops') }
+  const rig: Rig = c.rig ?? { chill: process.argv.includes('chill'), cab: arg('cab') as CabId | undefined, trailer: arg('trailer') as TrailerId | undefined, load: arg('load') as Rig['load'], fuelStops: flag('fuel-stops') }
   const start = { ...did }
   const browser = new Browser()
   let tab: Tab = await browser.tab()
@@ -184,7 +191,7 @@ async function fly(c: Case): Promise<Result> {
   if (!booked.ok && rig.fuelStops) {
     // No depot near enough for the small tank: this ship keeps the one it had.
     did.tankKept++
-    tab.session.replace({ ...before, ship: { ...before.ship, tankUnits: rig.hull ? HULL_SPECS[rig.hull].tank : createNewGame().ship.tankUnits } })
+    tab.session.replace({ ...before, ship: { ...before.ship, tankUnits: rig.cab ? largest(before.ship, rig.cab, rig.trailer).tankUnits : createNewGame().ship.tankUnits } })
     booked = tab.session.bookJourney(c.to, chill ? 'chill' : 'classic')
   }
   if (!booked.ok) {
@@ -399,7 +406,8 @@ interface UnitLine extends Unit {
   wallS: number
 }
 
-const MATRIX_HULL: HullId = 'atlas'
+/** The lightest cab with the longest trailer: full of metals, no pair answers the helm more slowly. */
+const MATRIX = { cab: 'kite', trailer: 'double' } as const
 
 /** The first seed from `from` on whose journey leaves in the dead of night, or in a peak. */
 function seedFor(hour: Unit['hour'], from: number): number {
@@ -425,8 +433,8 @@ async function flyUnit(u: Unit): Promise<UnitLine> {
   const flights: FlightLine[] = []
   let ship = ''
   const at = async (mode: Mode, step: number, fuelStops = false): Promise<Result> => {
-    const c: Case = { from: u.from, to: u.to, seed: u.seed, mode, step, rig: { chill: true, hull: MATRIX_HULL, load: u.load, fuelStops } }
-    const name = `${u.from}:${u.to} mode=${mode} seed=${u.seed} step=${step} hull=${MATRIX_HULL} load=${u.load}${fuelStops ? ' fuel-stops' : ''}`
+    const c: Case = { from: u.from, to: u.to, seed: u.seed, mode, step, rig: { chill: true, ...MATRIX, load: u.load, fuelStops } }
+    const name = `${u.from}:${u.to} mode=${mode} seed=${u.seed} step=${step} cab=${MATRIX.cab} trailer=${MATRIX.trailer} load=${u.load}${fuelStops ? ' fuel-stops' : ''}`
     let result: Result
     try {
       result = await fly(c)
@@ -511,13 +519,13 @@ function report(file: string): void {
   const failures = lines.flatMap((l) => l.failures)
   const widest = [...lines].sort((a, b) => b.spreadS - a.spreadS)[0]
   const flightS = flights.reduce((sum, f) => sum + f.flightS, 0)
-  console.log(`Units: ${lines.length} of ${UNITS.length}. Roads with all four units: ${whole} of ${ROADS.length} (${roads.size} touched). Hull: ${HULL_SPECS[MATRIX_HULL].name}, hold ${holdCapacity(withStep({ ...createNewGame().ship, hull: MATRIX_HULL }, 'cargo', maxStep({ hull: MATRIX_HULL }, 'cargo')))} bays.`)
+  console.log(`Units: ${lines.length} of ${UNITS.length}. Roads with all four units: ${whole} of ${ROADS.length} (${roads.size} touched). Cab ${MATRIX.cab}, trailer ${MATRIX.trailer}, ${holdCapacity(largest(createNewGame().ship, MATRIX.cab, MATRIX.trailer))} bays.`)
   console.log(`By load: ${count(lines, (l) => l.load)}. By hour: ${count(lines, (l) => l.hour)}. Departure hours: quiet ${count(lines.filter((l) => l.hour === 'quiet'), (l) => periodAt(l.departs))}; peak ${count(lines.filter((l) => l.hour === 'peak'), (l) => periodAt(l.departs))}.`)
   const tonnes = (load: string) => lines.filter((l) => l.load === load).map((l) => Number(l.ship.split(' ')[0])).filter((t) => t > 0)
   for (const load of ['empty', 'full']) if (tonnes(load).length) console.log(`  ${load}: ${Math.min(...tonnes(load))} to ${Math.max(...tonnes(load))} t all up`)
   console.log(`Flights: ${flights.length} (${count(flights, (f) => `${f.mode}${f.fuelStops ? '+fuel-stop' : ''}@${f.step || 'jitter'}`)}). Flight time flown: ${(flightS / 3600).toFixed(1)} h.`)
   console.log(`Automatic flights (nobody takes the helm): ${auto.length}. Fines on them: ${auto.reduce((sum, f) => sum + f.fines, 0)} cr. Crashes on them: ${did('crashes', auto)}.`)
-  console.log(`Reloads ${did('reload')}, pauses ${did('pause')}, hidden tabs ${did('hidden')}. Approved fuel stops made: ${did('pumped')} on ${flights.filter((f) => (f.did.pumped ?? 0) > 0).length} flights; ${did('tankKept')} fuel-stop flights had no depot near enough and flew on the hull's own tank.`)
+  console.log(`Reloads ${did('reload')}, pauses ${did('pause')}, hidden tabs ${did('hidden')}. Approved fuel stops made: ${did('pumped')} on ${flights.filter((f) => (f.did.pumped ?? 0) > 0).length} flights; ${did('tankKept')} fuel-stop flights had no depot near enough and flew on the ship's own tank.`)
   console.log(`By hand: ${flights.filter(hands).length} flights, ${did('manual')} or more takeovers, ${did('crashes')} ended in a crash and a tow, fines ${flights.filter(hands).reduce((sum, f) => sum + f.fines, 0)} cr.`)
   if (widest) console.log(`Widest flight-time difference between frame rates: ${widest.spreadS.toFixed(1)} s (${widest.id} seed ${widest.seed}). Over 5 s: ${lines.filter((l) => l.spreadS > 5).length} units; over 10 s: ${lines.filter((l) => l.spreadS > 10).length}.`)
   console.log(`Failures: ${failures.length} in ${lines.filter((l) => l.failures.length).length} units.`)

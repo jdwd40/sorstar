@@ -3,7 +3,7 @@ import { COMMODITIES } from '../data/gameData'
 import { SLOWEST_CRUISE, cabOf, cruiseAt, pulling, trailerOf } from '../data/rigs'
 import { UNLADEN, handlingFor, type Handling } from '../flight'
 import { rulesOf } from './journeyService'
-import { cargoStep, engineStep, hullSpec } from './shipService'
+import { cargoStep, engineStep } from './shipService'
 
 /**
  * What the ship weighs, in tonnes. Worked out from what is aboard each time it
@@ -30,7 +30,7 @@ const RESERVE_TONNES = 0.5
 
 export function emptyMass(ship: Pick<Ship, 'engineLevel' | 'cargoLevel'> & Partial<Ship>): number {
   const fitted = (ship.shielding ?? 0) * TONNES_PER_SHIELD + (ship.reserveUnits === undefined ? 0 : RESERVE_TONNES)
-  return hullSpec(ship).tonnes + engineStep(ship) * TONNES_PER_STEP.engine + cargoStep(ship) * TONNES_PER_STEP.cargo + fitted
+  return cabOf(ship).tonnes + trailerOf(ship).tonnes + engineStep(ship) * TONNES_PER_STEP.engine + cargoStep(ship) * TONNES_PER_STEP.cargo + fitted
 }
 
 export const cargoMass = (cargo: GameState['cargo']): number =>

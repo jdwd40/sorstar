@@ -54,6 +54,7 @@ export type Markets = Record<string, Record<CommodityId, MarketListing>>
 export type ShipUpgradeType = 'cargo' | 'engine' | 'nav'
 
 export type EngineMake = 'kestrel' | 'orlov'
+/** The ships there were before cabs and trailers. Only an older save names one. */
 export type HullId = 'starhopper' | 'kite' | 'atlas'
 /** What pulls and what holds. See `data/rigs`. */
 export type CabId = 'hopper' | 'kite' | 'atlas' | 'meridian'
@@ -80,7 +81,7 @@ export interface Ship {
   cargoStep: number
   /** The part of a unit in the tank beyond `propulsionUnits`, 0 to 1. See `fuelService`. */
   fuelPart?: number
-  /** Units this hull's tank holds. Absent means the Starhopper's 60. */
+  /** Units the cab and trailer hold between them. Absent means what `data/rigs` gives the pair. */
   tankUnits?: number
   /** Whose engine is fitted. Absent means the yard's own. See `outfittingService`. */
   engineMake?: EngineMake
@@ -92,13 +93,15 @@ export interface Ship {
   reserveUnits?: number
   /** Outfitting jobs done, which keeps their receipts apart. */
   refits?: number
-  /** Which ship this is. Absent means the Starhopper. See `shipyardService`. */
-  hull?: HullId
-  /** What of the hull's price counts towards net worth: never more than was paid. */
-  hullPaid?: number
   /** What pulls, and what is pulled. Absent means the starters. Read with `cabOf` and `trailerOf`: `data/rigs`. */
   cab?: CabId
   trailer?: TrailerId
+  /** What of each price counts towards net worth: never more than was paid. See `shipyardService`. */
+  cabPaid?: number
+  trailerPaid?: number
+  /** An older save's ship, and what was paid towards it. Gone once `toRig` has made a cab and trailer of it. */
+  hull?: HullId
+  hullPaid?: number
 }
 
 export interface Cargo {
@@ -366,6 +369,8 @@ export interface Voyage {
   rules: Rules
   /** The edition of the road this flight set out on (`ROAD_EDITION`); absent means the first. */
   edition?: number
+  /** What the load left of the engine's acceleration when it set out. Absent means all of it. See `loadedShip`. */
+  pullShare?: number
   /** Credits the player has set aside for approved services on this trip. */
   reserved?: number
   /** Metered fuel. See `fuelService`. */

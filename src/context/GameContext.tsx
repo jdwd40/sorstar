@@ -11,7 +11,7 @@ import { rulesNow } from '../utils/expansion'
 import { buyPolicy, cancelPolicy, type Quote } from '../services/insuranceService'
 import type { FuelChoice } from '../services/fuelService'
 import type { RescueOffer } from '../services/fuelRescueService'
-import { exchangeShip, type ShipOffer } from '../services/shipyardService'
+import { exchangeRig, type RigOffer } from '../services/shipyardService'
 import { confirmOutfit, type OutfitOffer } from '../services/outfittingService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
@@ -60,7 +60,7 @@ interface GameContextValue {
   /** Runs one confirmed way of paying what is owed. See `hardshipService`. */
   applyRemedy: (change: (state: GameState) => { state: GameState; error?: string }, done: string) => ActionResult
   /** Trades the ship in on the one the player was shown. See `shipyardService`. */
-  tradeShip: (offer: ShipOffer) => ActionResult
+  tradeShip: (offer: RigOffer) => ActionResult
   dropContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
@@ -408,8 +408,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   )
 
   const tradeShip = useCallback(
-    (offer: ShipOffer): ActionResult =>
-      session.act((state) => exchangeShip(state, offer, rulesNow), () => [], () => ({ message: 'Ship exchanged.' })),
+    (offer: RigOffer): ActionResult =>
+      session.act((state) => exchangeRig(state, offer, rulesNow), () => [], () => ({ message: `${offer.name} hitched up.` })),
     [session],
   )
 

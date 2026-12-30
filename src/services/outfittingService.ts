@@ -11,18 +11,18 @@
  */
 import type { EngineMake, GameState, Rules, Ship } from '../types/game'
 import { NAV_UPGRADES, withLog } from '../data/gameData'
+import { trailerOf } from '../data/rigs'
 import { fuelBill, portPrice } from './fuelService'
 import { ledgerId, settle } from './ledgerService'
 import { cargoUsed } from './marketService'
 import {
   ENGINE_MAKES,
-  maxStep,
+  MAX_STEP,
   STEPS_PER_LEVEL,
   cargoStep,
   costBetweenSteps,
   engineStep,
   holdCapacity,
-  hullSpec,
   nextStep,
   withStep,
   type SteppedPart,
@@ -97,12 +97,12 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
   for (const part of ['engine', 'cargo'] as const) {
     const at = part === 'engine' ? engineStep(ship) : cargoStep(ship)
     const name = part === 'engine' ? 'engine' : 'cargo hold'
-    if (at < maxStep(ship, part)) {
-      const to = nextStep(part, at, hullSpec(ship).hold)
+    if (at < MAX_STEP) {
+      const to = nextStep(part, at, trailerOf(ship).hold)
       buy(`${part}-up-${to}`, part, `Improve the ${name} to step ${to}`, `Every ${STEPS_PER_LEVEL} steps changes its shape.`, costBetweenSteps(part, at, to), withStep(ship, part, to))
     }
     if (at > 0) {
-      const to = previousStep(part, at, hullSpec(ship).hold)
+      const to = previousStep(part, at, trailerOf(ship).hold)
       sell(`${part}-down-${to}`, part, `Take the ${name} down to step ${to}`, 'The yard pays half of what the step cost.', costBetweenSteps(part, to, at), withStep(ship, part, to), cannotCarry(withStep(ship, part, to)))
     }
   }

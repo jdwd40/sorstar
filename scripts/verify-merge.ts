@@ -5,7 +5,7 @@
  */
 import { MERGE_GAP } from '../src/flight/manoeuvre'
 import { createNewGame } from '../src/services/gameService'
-import { maxStep, withStep } from '../src/services/shipService'
+import { MAX_STEP, withStep } from '../src/services/shipService'
 import { berthOf } from '../src/services/stationService'
 import { Cockpit } from './fuzz-flight-adapter'
 import { Browser, settle } from './verify-journey'
@@ -17,7 +17,7 @@ export async function verifyMerge(check: Check): Promise<void> {
   const tab = await browser.tab()
   const base = createNewGame()
   // The Atlas pulls away at three quarters of the Starhopper's rate, so haulers pass it on the way up to speed.
-  const ship = withStep({ ...base.ship, hull: 'atlas', engineLevel: 3, tankUnits: 10, propulsionUnits: 0 }, 'cargo', maxStep({ hull: 'atlas' }, 'cargo'))
+  const ship = withStep({ ...base.ship, cab: 'atlas', trailer: 'double', engineLevel: 3, tankUnits: 10, propulsionUnits: 0 }, 'cargo', MAX_STEP)
   tab.session.replace({ ...base, planetId: 'korbant', contracts: [], credits: 5_000, ship })
   const booked = tab.session.bookJourney('aurelia', 'chill')
   const journey = tab.game.journey
