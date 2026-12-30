@@ -1,5 +1,6 @@
 import type { CommodityId, GameState, Ship } from '../types/game'
 import { COMMODITIES } from '../data/gameData'
+import { SLOWEST_CRUISE, cabOf, cruiseAt, pulling, trailerOf } from '../data/rigs'
 import { UNLADEN, handlingFor, type Handling } from '../flight'
 import { rulesOf } from './journeyService'
 import { cargoStep, engineStep, hullSpec } from './shipService'
@@ -40,13 +41,35 @@ export interface LoadedShip {
   cargo: number
   total: number
   handling: Handling
+  /** Tonnes behind the cab, trailer and all, and what the cab takes before it slows. */
+  pulled: number
+  pull: number
+  /** What the autopilot would hold on open road with this load, in m/s, and with none. */
+  cruise: number
+  cruiseEmpty: number
+  /** What the load leaves of the engine's acceleration, on top of `handling`: 1 up to the pull rating. */
+  pullShare: number
 }
 
 /** The ship and its load now. For every screen that shows mass or what it does. */
 export function loadedShip(state: Pick<GameState, 'ship' | 'cargo'>): LoadedShip {
   const empty = emptyMass(state.ship)
   const cargo = cargoMass(state.cargo)
-  return { empty, cargo, total: empty + cargo, handling: handlingFor(cargo / empty) }
+  const cab = cabOf(state.ship)
+  const pulled = trailerOf(state.ship).tonnes + cargoStep(state.ship) * TONNES_PER_STEP.cargo + cargo
+  const left = pulling(cab, pulled)
+  const cruiseEmpty = cruiseAt(cab, engineStep(state.ship))
+  return {
+    empty,
+    cargo,
+    total: empty + cargo,
+    handling: handlingFor(cargo / empty),
+    pulled,
+    pull: cab.pull,
+    cruise: Math.max(SLOWEST_CRUISE, Math.round(cruiseEmpty * left.cruise)),
+    cruiseEmpty: Math.round(cruiseEmpty),
+    pullShare: left.acceleration,
+  }
 }
 
 /** How the ship handles on the flight under way. A load weighs nothing on a flight booked before it did. */
