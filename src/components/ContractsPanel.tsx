@@ -283,7 +283,7 @@ function RouteHint({ game, contract }: { game: GameState; contract: Contract }) 
         Buy {fmt(contract.quantity - aboard)}× {commodityName(contract.commodityId)} on this
         market for {fmtMoney(cost)}
         {free < contract.quantity - aboard ? (
-          <span className="text-amber-300"> — hold has room for {fmt(free)}</span>
+          <span className="text-amber-300"> — trailer has room for {fmt(free)}</span>
         ) : null}
         {cost > game.credits ? <span className="text-amber-300"> — short of credits</span> : null}
       </div>

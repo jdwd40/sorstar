@@ -121,7 +121,7 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, approveS
 
             <section aria-labelledby={`${id}-hold`}>
               <h2 id={`${id}-hold`} className="panel-heading mb-2">
-                In the hold
+                On the trailer
               </h2>
               {manifest.lines.length === 0 && <p className="text-slate-300">Nothing aboard.</p>}
               <ul className="space-y-1.5">
@@ -165,7 +165,7 @@ export default function FlightDesk({ game, now, answerCall, markPlanet, approveS
               ) : (
                 manifest.lines.length > 0 && (
                   <p className="mt-2 text-xs text-slate-300">
-                    Sale forecasts need a Navigation Array, fitted from the Ship tab when docked.
+                    Sale forecasts need a Navigation Array, fitted from the Truck tab when docked.
                   </p>
                 )
               )}

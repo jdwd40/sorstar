@@ -184,7 +184,7 @@ export default function StationPanel(props: StationPanelProps) {
   let said = ''
   if (missed) said = `Missed ${behind.name}. There was no safe way in. Flying on.`
   else if (visiting) said = STAGE_TEXT['lining-up']!
-  else if (requested) said = `Stopping at ${station.name}. The ship takes the exit by itself.`
+  else if (requested) said = `Stopping at ${station.name}. Your truck takes the exit by itself.`
   else if (signed && !late) said = `${station.name} ahead. ${servicesOf(station)}.${pumpPrice ? ` Fuel ${pumpPrice} a unit.` : ''} You can ask to stop.`
 
   return (

@@ -139,12 +139,12 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, receip
             </table>
             <p className="mt-2 text-slate-300">
               {aboard === 0 ? (
-                'Your hold is empty.'
+                'Your trailer is empty.'
               ) : promised === aboard ? (
-                'Everything in your hold is promised to contracts.'
+                'Your whole load is promised to contracts.'
               ) : (
                 <>
-                  {promised > 0 ? 'Goods not promised to a contract sell' : 'Your whole hold sells'} here for{' '}
+                  {promised > 0 ? 'Goods not promised to a contract sell' : 'Your whole load sells'} here for{' '}
                   <span className="num font-bold text-cyan-100">{fmtMoney(facts.spareValue)}</span>.
                 </>
               )}

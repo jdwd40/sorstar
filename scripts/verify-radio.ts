@@ -300,7 +300,7 @@ async function verifyRefusals(check: Check): Promise<void> {
   )
   const full = { cargo: { ...createNewGame().cargo, food: 12 }, costBasis: { food: 7 } }
   check(
-    (await refused('merchant-convoy', full, 'hold is full')) && (await refused('derelict-pod', full, 'hold is full')),
+    (await refused('merchant-convoy', full, 'trailer is full')) && (await refused('derelict-pod', full, 'trailer is full')),
     'radio: a full hold is refused the same way, and never overfilled',
   )
   // One space and a pallet that wants more.

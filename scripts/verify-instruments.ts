@@ -261,8 +261,8 @@ function verifyOneLine(check: Check): void {
   const towed = line({ ...now, speed: 0, crash: {} as NonNullable<FlightReadout['crash']> })
   const berth = line({ ...now, speed: 0, roadside: { ...road, owned: true, owner: 'service', atBerth: true } })
   check(
-    moving.startsWith('1:35 to dock') && phone === `1:35 to dock · ${Math.round(now.speed)}/${now.speedLimit} m/s · fuel ${fmtUnits(now.fuel!.aboard)}/${now.fuel!.capacity}` && phone.length < 48 && moving.includes(`${Math.round(now.speed)} m/s, limit ${now.speedLimit}`) && moving.includes(`ship fuel ${fmtUnits(now.fuel!.aboard)} / `) && moving.endsWith('cargo 9 / 12') &&
-      dry.startsWith('Out of fuel, then 1:35 to dock') && dry.includes('ship fuel 0 / ') && dry.includes(' low') &&
+    moving.startsWith('1:35 to dock') && phone === `1:35 to dock · ${Math.round(now.speed)}/${now.speedLimit} m/s · fuel ${fmtUnits(now.fuel!.aboard)}/${now.fuel!.capacity}` && phone.length < 48 && moving.includes(`${Math.round(now.speed)} m/s, limit ${now.speedLimit}`) && moving.includes(`truck fuel ${fmtUnits(now.fuel!.aboard)} / `) && moving.endsWith('cargo 9 / 12') &&
+      dry.startsWith('Out of fuel, then 1:35 to dock') && dry.includes('truck fuel 0 / ') && dry.includes(' low') &&
       towed.startsWith('Waiting for recovery · 0 m/s') && !towed.includes('to dock') && berth.startsWith('At the berth, then 1:35 to dock'),
     `instruments: the one line for Big view, a dry tank, a berth and a wreck still gives time or what the ship waits for, speed and limit, tank and hold: "${moving}"; "${dry}"; "${towed}"`,
   )

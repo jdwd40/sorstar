@@ -534,7 +534,7 @@ export function requestExit(
   const { manoeuvre } = roadside
   if (!exit || flight.routeId !== route.id) return { ok: false, reason: 'There is no such exit on this road.' }
   if (roadside.request === exitId) return { ok: true, roadside }
-  if (manoeuvre?.stage === 'to-port') return { ok: false, reason: 'The ship is already being seen to port.' }
+  if (manoeuvre?.stage === 'to-port') return { ok: false, reason: 'Your truck is already being seen to port.' }
   if (manoeuvre?.owner === 'service' && manoeuvre.stage !== 'settling') {
     return { ok: false, reason: 'You are already taking an exit.' }
   }
@@ -556,7 +556,7 @@ export function cancelExit(roadside: RoadsideState): Result {
 /** There is fuel on the way to a ship standing dry: it goes on once that is aboard. */
 export function endRescue(roadside: RoadsideState): Result {
   const m = roadside.manoeuvre
-  if (m?.owner !== 'fuel' || m.stage !== 'holding' || m.leave) return { ok: false, reason: 'The ship is not waiting for fuel.' }
+  if (m?.owner !== 'fuel' || m.stage !== 'holding' || m.leave) return { ok: false, reason: 'Your truck is not waiting for fuel.' }
   return { ok: true, roadside: { ...roadside, manoeuvre: { ...m, leave: true, stageMs: 0 } } }
 }
 
@@ -592,7 +592,7 @@ export function towToBerth(
 export function leaveBerth(roadside: RoadsideState): Result {
   const m = roadside.manoeuvre
   if (m?.owner !== 'service' || (m.stage !== 'holding' && m.stage !== 'waiting')) {
-    return { ok: false, reason: 'The ship is not at a berth.' }
+    return { ok: false, reason: 'Your truck is not at a berth.' }
   }
   return { ok: true, roadside: { ...roadside, manoeuvre: { ...m, leave: true } } }
 }

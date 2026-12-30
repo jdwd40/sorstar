@@ -105,7 +105,7 @@ export default function HoldStrip({ game, slim = false }: { game: GameState; sli
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-controls="hold-details"
-        aria-label={`${cash}, ${room}${short ? ', not enough cash to buy here' : ''}. Ship details`}
+        aria-label={`${cash}, ${room}${short ? ', not enough cash to buy here' : ''}. Truck details`}
         className={
           slim
             ? 'flex min-h-11 flex-col items-end justify-center gap-x-2 rounded text-sm hover:bg-slate-800/60 sm:flex-row sm:items-center'

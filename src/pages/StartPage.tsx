@@ -56,7 +56,7 @@ export default function StartPage() {
         </h1>
         <p className="mb-8 max-w-xl text-lg text-slate-300">
           Buy low, fly far, sell high. Weave a trading empire across a small galaxy of
-          nine planets — and grow your little freighter into a merchant legend.
+          nine planets — and grow one old truck into a haulage legend.
         </p>
 
         {/* The whole sector, at a glance. Every world you can trade with, in the
