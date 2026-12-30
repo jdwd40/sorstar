@@ -12,7 +12,7 @@ The first part is trading as a trucker, measured on 30 December. Everything unde
 | Can one short hop be run for ever? | It sinks. The best two light year hop in a full double pays 4,950 cr the first time there and back and about 1,900 a round trip over the next four; in a 40 bay trailer 2,250 and then about 1,200. News can lift it again for a while. |
 | Do long trips pay from the goods alone? | With a good load, yes. The best road of 8 light years or more earns 0.59 of the best hop of 3 or less a minute in a 40 bay truck (1,083 against 1,830 cr) and 0.71 in a full double (2,775 against 3,929). In the starter truck 0.46 (158 against 344): 12 bays of the dear goods cost more than a new trader has. |
 | Does one road tower over the rest? | No. The best road is 2.2 to 2.9 times the road in the middle, in every truck. Before, Nextera to Ironreach and its like were 10 to 16 times. |
-| Is there news to act on? | An event is announced 3 days before it starts and runs 6 to 12 days; the longest road is 9. About one every three days, 16 kinds, at most 5 known at once. |
+| Is there news to act on? | An event is announced 3 days before it starts and runs 6 to 12 days; the longest road is 9. About one every three days, 16 kinds, at most 5 known at once. Every trader sees what is coming under News on the travel screen; what is already running elsewhere still needs the Navigation Array. |
 | How fast is a career? | First upgrade after one run. A trader who saves for it has the long trailer at 28 flying minutes and the Kite at 36; one who buys steps first, at 37 and 48. Worth 100,000 cr at a median 89 minutes (81 to 95) and 92 (78 to 103). The simulated trader sees the price on arrival, so a player will be slower. |
 
 ## Tuning (30 December)
@@ -21,7 +21,8 @@ The first part is trading as a trucker, measured on 30 December. Everything unde
 - **Deeper markets.** `BASE_STOCK`: food and water 320 (were 200 and 220), fuel and metals 260 (160, 140), electronics 280 (110), medicine 260 (100), luxury 220 (70), crystals 200 (45). A world's own stock is that divided by the root of its price share, not by the share itself. A save from before keeps the stocks it had.
 - **Slower recovery.** `STOCK_RECOVERY` 10% of the way back each day (was 20%). `STOCK_PRICE_SWING` stays 60%.
 - **News.** `EVENT_NOTICE_DAYS` 3, `EVENT_MIN_DAYS` 6 and `EVENT_MAX_DAYS` 12 (were 3 and 8, with no notice), `EVENT_SPAWN_CHANCE_PERCENT` 40 (25), `MAX_ACTIVE_EVENTS` 5 (3). Shortages are +45% to +60% and gluts -30% to -35% (were +35% to +45% and -20% to -25%). Six new kinds: refinery surplus, chip shortage, medicine surplus, luxury slump, crystal rush, water glut.
-- **Kept as they are:** base prices, upgrade step prices, cab and trailer prices, the 1,200 cr start, the daily price drift of 10%, gate tolls.
+- **Gate toll** 75 cr for each loaded bay (was 30), on top of 150 or 100 cr. With goods dearer far from their makers, a load of medicine through the Telos gate cleared 55 cr a bay in seconds, and a career with gates reached 40,000 cr in 25 minutes against 34 by road. At 75 it is 34 against 34: the gate is for crossing light.
+- **Kept as they are:** base prices, upgrade step prices, cab and trailer prices, the 1,200 cr start, the daily price drift of 10%.
 
 ## Found, and not changed
 

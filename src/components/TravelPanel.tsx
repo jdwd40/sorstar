@@ -10,7 +10,8 @@ import {
   eventTiming,
   eventDefinition,
   sectorEvents,
-  sectorNews,
+  newsLine,
+  sectorForecasts,
 } from '../services/marketEventService'
 import { contractDests } from '../services/contractService'
 import { fmt, fmtMoney, fmtPrice, fmtUnits } from '../utils/format'
@@ -111,9 +112,9 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
   }, [game])
 
   const intelEnabled = game.ship.navLevel >= 1
+  const news = useMemo(() => sectorForecasts(game.activeEvents, game.day), [game.activeEvents, game.day])
   const sectorAlerts = useMemo(
-    // What is running and what has been announced: news of what is still to come is the part to act on (#183).
-    () => (intelEnabled ? sectorNews(game.activeEvents, game.day) : []),
+    () => (intelEnabled ? sectorEvents(game.activeEvents, game.day) : []),
     [game, intelEnabled],
   )
   // Contract deadlines are the player's own commitments, so they are marked on
@@ -318,6 +319,21 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
           </table>
         </div>
       </section>
+
+      {/* News of what is still to come is for every trader (#183): it is announced days ahead so
+          there is time to load for it. What is already running stays with the array, below. */}
+      {news.length > 0 && (
+        <section className="card p-4 sm:p-5" aria-labelledby="sector-news">
+          <h3 id="sector-news" className="panel-heading mb-2 text-amber-300/90">News</h3>
+          <ul className="space-y-1.5 text-sm text-slate-200">
+            {news.map((event) => (
+              <li key={event.id} className="rounded-lg border border-amber-400/20 bg-amber-500/5 px-3 py-2">
+                {newsLine(event, game.day)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="card p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

@@ -234,7 +234,7 @@ async function verifyLedger(check: Check): Promise<void> {
     const { browser, tab, midway, ok } = await roundTrip(leg)
     const s = tab.game
     check(
-      ok && s.day === 7 && s.credits === 1603 && s.stats.tradingProfit === 439 && s.stats.tripsMade === 2,
+      ok && s.day === 7 && s.credits === 1666 && s.stats.tradingProfit === 502 && s.stats.tripsMade === 2,
       `journey: the epic round trip ${name}: day ${s.day}, ${s.credits} cr, ${s.stats.tradingProfit} cr trading profit, ${s.stats.tripsMade} trips`,
     )
     check(
@@ -878,7 +878,7 @@ async function verifyPocketBase(check: Check): Promise<void> {
     c.sell('food', 12)
     await network()
     check(
-      game().day === 4 && game().credits === 1323 && game().stats.tripsMade === 1 && jumpLines(game()) === 1,
+      game().day === 4 && game().credits === 1338 && game().stats.tripsMade === 1 && jumpLines(game()) === 1,
       `journey: the first leg settles once on PocketBase too (day ${game().day}, ${game().credits} cr)`,
     )
 

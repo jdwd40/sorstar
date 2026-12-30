@@ -1030,7 +1030,7 @@ check(
 {
   // --- the definitions themselves -------------------------------------------------
   check(
-    MARKET_EVENTS.length === 10,
+    MARKET_EVENTS.length === 16,
     `there are ${MARKET_EVENTS.length} market event definitions`,
   )
   check(
@@ -1040,8 +1040,8 @@ check(
   const swings = MARKET_EVENTS.flatMap((def) => Object.values(def.modifiers))
   check(
     swings.length === MARKET_EVENTS.length &&
-      swings.every((m) => (m <= 0.85 && m >= 0.7) || (m >= 1.2 && m <= 1.5)),
-    `every multiplier sits in the cheap (0.70-0.85) or dear (1.20-1.50) band (${swings.join(', ')})`,
+      swings.every((m) => (m <= 0.7 && m >= 0.65) || (m >= 1.45 && m <= 1.6)),
+    `every multiplier sits in the cheap (0.65-0.70) or dear (1.45-1.60) band (${swings.join(', ')})`,
   )
 
   // --- generation ------------------------------------------------------------------
@@ -1193,7 +1193,8 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   const done = advanceDay(mid)
   check(
     eventsAt(done.activeEvents, 'eden', done.day).length === 0 &&
-      done.activeEvents.length === 0,
+      // Only news of something still to come may be there, announced that day.
+      done.activeEvents.every((e) => e.startDay > done.day),
     'an event is dropped the moment its span ends',
   )
   check(
@@ -1328,10 +1329,10 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
     distant.length === 0,
     'an event already running elsewhere in the sector is not logged',
   )
-  const news = marketEventLogEntries([], [forced('crop-failure', 'korbant', day1.day + 3, 8)], 'eden', day1.day)
+  const news = marketEventLogEntries([], [forced('crop-failure', 'eden', day1.day + 3, 8)], 'eden', day1.day)
   check(
-    news.length === 1 && news[0].text.startsWith('News: Crop Failure expected at Korbant Reach in 3 days') && news[0].text.includes('for 8 days'),
-    `one that has only been announced is news everywhere, with the days there are to get there (${news[0]?.text ?? 'nothing'})`,
+    news.length === 1 && news[0].text.startsWith('News: Crop Failure expected at Eden Prime in 3 days') && news[0].text.includes('for 8 days'),
+    `one that has only been announced here is logged as news, with the days there are to act on it (${news[0]?.text ?? 'nothing'})`,
   )
 
   // --- save state -----------------------------------------------------------------

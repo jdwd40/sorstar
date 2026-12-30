@@ -10,7 +10,8 @@ import {
   eventTiming,
   isEventActive,
   isEventForecast,
-  marketEventLogEntries,
+  newsLine,
+  sectorForecasts,
   sectorEvents,
   sectorNews,
 } from '../src/services/marketEventService'
@@ -104,8 +105,9 @@ export function verifyTrade(check: Check): void {
         quiet &&= commodityEventScale(s.activeEvents, event.planetId, id, s.day) === commodityEventScale(others, event.planetId, id, s.day)
       }
     }
-    // Wherever the trader is, an announcement reaches the log.
-    told3 += marketEventLogEntries(before.activeEvents, s.activeEvents, 'eden', s.day).filter((l) => l.text.startsWith('News:')).length
+    // Wherever the trader is, an announcement is in the news.
+    told3 += sectorForecasts(s.activeEvents, s.day).filter((e) => !known.has(e.id) && newsLine(e, s.day).includes(` in ${EVENT_NOTICE_DAYS} days`)).length
+    void before
   }
   check(
     announced >= 85 && announced <= 170 && most <= MAX_ACTIVE_EVENTS && kinds.size >= MARKET_EVENTS.length - 2 && MARKET_EVENTS.length >= 16,
@@ -113,14 +115,14 @@ export function verifyTrade(check: Check): void {
   )
   check(
     early && quiet && spans && told3 === announced,
-    `trade: every event is announced ${EVENT_NOTICE_DAYS} days before it starts, moves no price until then, runs ${EVENT_MIN_DAYS} to ${EVENT_MAX_DAYS} days, and is in the log wherever the trader is`,
+    `trade: every event is announced ${EVENT_NOTICE_DAYS} days before it starts, moves no price until then, runs ${EVENT_MIN_DAYS} to ${EVENT_MAX_DAYS} days, and is in the news wherever the trader is`,
   )
   const coming = s.activeEvents.find((e) => isEventForecast(e, s.day))
   const running = s.activeEvents.find((e) => isEventActive(e, s.day))
   check(
     sectorNews(s.activeEvents, s.day).length === s.activeEvents.length && sectorEvents(s.activeEvents, s.day).every((e) => isEventActive(e, s.day)) &&
       (!coming || /^in \d+ days?, for \d+$/.test(eventTiming(coming, s.day))) && (!running || /^\d+ days? left$/.test(eventTiming(running, s.day))),
-    'trade: the travel screen lists what is running and what is coming, each with its days',
+    'trade: what is running and what is coming each say their days',
   )
 
   // --- The pace of a career ------------------------------------------------

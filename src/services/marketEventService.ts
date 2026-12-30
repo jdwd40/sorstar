@@ -194,6 +194,19 @@ export function advanceMarketEvents(
   return started ? [...kept, started] : kept
 }
 
+/** "Crop Failure expected at Korbant Reach in 3 days: Food +60% for 8 days." For the log and the news list. */
+export function newsLine(event: MarketEvent, day: number): string {
+  const name = MARKET_EVENT_MAP[event.eventType]?.name ?? event.eventType
+  const where = PLANET_MAP[event.planetId]?.name ?? event.planetId
+  const until = eventDaysUntil(event, day)
+  return `${name} expected at ${where} in ${until} day${until === 1 ? '' : 's'}: ${describeEventMoves(event)} for ${event.endDay - event.startDay} days.`
+}
+
+/** What has been announced anywhere and has not started: the news, soonest first. Shown to everyone. */
+export function sectorForecasts(events: readonly MarketEvent[], day: number): MarketEvent[] {
+  return events.filter((e) => isEventForecast(e, day)).sort((a, b) => a.startDay - b.startDay)
+}
+
 /** "Food +45%, Water -20%", for the log and the alert panels. */
 export function describeEventMoves(event: MarketEvent): string {
   return eventMoves(event)
@@ -205,10 +218,9 @@ export function describeEventMoves(event: MarketEvent): string {
 }
 
 /**
- * Log lines for the events that began or ended at the player's planet, and for news of any that
- * has just been announced anywhere.
+ * Log lines for the events that were announced, began or ended at the player's planet.
  *
- * What has already begun is scoped to one planet on purpose: a jump can cross days in which events
+ * Scoped to one planet on purpose: a jump can cross days in which events
  * started and finished everywhere else in the sector, and logging those would
  * bury the jump in noise about places the player never saw. The planet passed
  * is the one the player is at *after* the move, so an arrival reports what
@@ -220,25 +232,18 @@ export function marketEventLogEntries(
   planetId: string,
   day: number,
 ): LogEntry[] {
-  const previousIds = new Set(before.map((e) => e.id))
+  const previousIds = new Set(before.filter((e) => e.planetId === planetId).map((e) => e.id))
   const entries: LogEntry[] = []
 
   for (const event of after) {
-    if (previousIds.has(event.id)) continue
+    if (event.planetId !== planetId || previousIds.has(event.id)) continue
     const def = MARKET_EVENT_MAP[event.eventType]
     if (!def) continue
-    // News of what is still to come is for everyone, wherever it is: there is time to get there (#183).
+    // Announced and still to come (#183): said as news, with the days there are to act on it.
     if (isEventForecast(event, day)) {
-      const where = PLANET_MAP[event.planetId]?.name ?? event.planetId
-      const until = eventDaysUntil(event, day)
-      entries.push({
-        day,
-        icon: '📰',
-        text: `News: ${def.name} expected at ${where} in ${until} day${until === 1 ? '' : 's'}: ${describeEventMoves(event)} for ${event.endDay - event.startDay} days.`,
-      })
+      entries.push({ day, icon: '📰', text: `News: ${newsLine(event, day)}` })
       continue
     }
-    if (event.planetId !== planetId) continue
     const planetName = PLANET_MAP[planetId]?.name ?? planetId
     entries.push({
       day,

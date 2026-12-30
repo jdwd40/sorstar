@@ -478,11 +478,11 @@ function verifyFuel(check: Check): void {
   const plain = roundTrip(false)
   const stopped = roundTrip(true)
   check(
-    plain.game.credits === 1_603 && plain.game.stats.tradingProfit === 439 && plain.game.day === 7,
-    `services: with no depot visit the first round trip still ends at 1,603 cr with 439 cr of trading profit (${plain.game.credits}, ${plain.game.stats.tradingProfit})`,
+    plain.game.credits === 1_666 && plain.game.stats.tradingProfit === 502 && plain.game.day === 7,
+    `services: with no depot visit the first round trip still ends at 1,666 cr with 502 cr of trading profit (${plain.game.credits}, ${plain.game.stats.tradingProfit})`,
   )
   check(
-    stopped.game.credits === 1_604 && same(tradingSide(stopped.game), tradingSide(plain.game)),
+    stopped.game.credits === 1_667 && same(tradingSide(stopped.game), tradingSide(plain.game)),
     'services: with one top-up it ends 1 cr better off, and is otherwise the same game',
   )
 
