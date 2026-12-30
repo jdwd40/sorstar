@@ -4,7 +4,7 @@
  * ship clears every port, bridge, tunnel and sign on all 72 directions. Run as
  * part of `npm run verify`.
  */
-import { Box3, Color, Group, InstancedMesh, Matrix4, Mesh, Object3D, Triangle, Vector3 } from 'three'
+import { Box3, Color, Euler, Group, InstancedMesh, Matrix4, Mesh, Object3D, Triangle, Vector3 } from 'three'
 import { Horizon, NIGHT, lightOf } from '../src/components/flight/highway/horizon'
 import { Kit } from '../src/components/flight/highway/kit'
 import { buildPort } from '../src/components/flight/highway/ports'
@@ -16,7 +16,7 @@ import { hazardBoards } from '../src/components/flight/highway/roadHazards'
 import { roadWorks, routeBoards, routeBoardSpots } from '../src/components/flight/highway/roadWorks'
 import { safetyBoards } from '../src/components/flight/highway/safetyBoards'
 import { approachPlaces } from '../src/components/flight/highway/stationYard'
-import { townsWithTowers } from '../src/components/flight/highway/skylines'
+import { townsWithTowers, type Part } from '../src/components/flight/highway/skylines'
 import { stageScenery } from '../src/components/flight/highway/stages'
 import { ROADSIDE, Towers, headroom, sightOf, townBlocks, worldAhead } from '../src/components/flight/highway/towers'
 import { PLANETS, PLANET_MAP } from '../src/data/gameData'
@@ -322,6 +322,11 @@ function verifyTowers(check: Check, kit: Kit, keepLeft: readonly FlightRoute[]):
   let turnedMost = 0
   let calls = 0
   let blocks = 0
+  let outside = 0
+  let lone = 0
+  let heaviest = 0
+  let whole = 0
+  let through = 0
   const portsOf = new Map<string, Object3D>()
   for (const route of routes) {
     const { road, length } = route
@@ -334,9 +339,17 @@ function verifyTowers(check: Check, kit: Kit, keepLeft: readonly FlightRoute[]):
     for (const block of towers.blocks) {
       const at = path.offset(block.distance, block.lateral, 0)
       const [cos, sin] = [Math.cos(at.heading), Math.sin(at.heading)]
-      // Its footprint, cranes and all, against the road as it bends past.
-      const wide = Math.max(...block.parts.map((part) => Math.abs(part.at[0]) + part.size[0] / 2))
-      const long = Math.max(...block.parts.map((part) => Math.abs(part.at[2]) + part.size[2] / 2))
+      const pieces = block.parts.map(extent)
+      // Its footprint, arms and all, against the road as it bends past.
+      const wide = Math.max(...pieces.map(({ x }) => Math.max(-x[0], x[1])))
+      const long = Math.max(...pieces.map(({ z }) => Math.max(-z[0], z[1])))
+      if (wide > block.deep / 2 + 1 || long > block.long / 2 + 1) outside++
+      // Nothing under any of it, so each end is a tip, with a light: as many below the middle as above.
+      const [low, high] = [Math.min(...pieces.map(({ y }) => y[0])), Math.max(...pieces.map(({ y }) => y[1]))]
+      const tips = block.parts.filter((part) => part.kind === 'beacon' || part.kind === 'lamp').map((part) => part.at[1] + part.size[1] / 2)
+      if (!tips.some((y) => y < low + 6) || !tips.some((y) => y > high - 6)) lone++
+      if (low > 0) whole++
+      else if (low < -30 && high > 30) through++
       for (const x of [-wide, 0, wide]) {
         for (const z of [-long, 0, long]) {
           const corner = { x: at.x + cos * x - sin * z, z: at.z + sin * x + cos * z }
@@ -357,20 +370,20 @@ function verifyTowers(check: Check, kit: Kit, keepLeft: readonly FlightRoute[]):
       if (road.sections.some((section) => section.tunnel && to > section.start && from < section.end)) holes++
       if (road.crossings.some((crossing) => Math.abs(crossing.distance - block.distance) < 1300)) holes++
       // From the lanes at either side of the road, all the way in.
-      for (const part of block.parts) {
-        if (part.at[1] < 0) continue
-        const [x, , z] = part.at
-        const foot = { x: at.x + cos * x - sin * z, y: path.at(block.distance).y + block.height, z: at.z + sin * x + cos * z }
+      for (const part of pieces) {
+        const [x, z] = [(part.x[0] + part.x[1]) / 2, (part.z[0] + part.z[1]) / 2]
+        const across = Math.max(part.x[1] - part.x[0], part.z[1] - part.z[0])
+        const [low, top] = part.y
+        const foot = { x: at.x + cos * x - sin * z, y: path.at(block.distance).y, z: at.z + sin * x + cos * z }
         for (let s = Math.max(0, length - 15_000, block.distance - SEEN); s < Math.min(length, block.distance - 60); s += 230) {
           for (const lane of [road.slow, fastLane(road, s)]) {
             looked++
             const eye = path.offset(s, laneCentre(road, lane), 2)
-            const top = part.at[1] + part.size[1]
             // Only the middle of a limb along the horizon is kept clear.
-            if (world.clear < 1) hidden += Number(top > headroom(sightOf({ ...world, clear: 0.4 }, eye), foot, part.size[0]))
+            if (world.clear < 1) hidden += Number(top > headroom(sightOf({ ...world, clear: 0.4 }, eye), foot, across))
             else {
               for (const side of [-0.5, 0.5]) {
-                for (const up of [part.at[1], top]) if (strikes(world, eye, foot, side * part.size[0], up)) hidden++
+                for (const up of [low, top]) if (strikes(world, eye, foot, side * across, up)) hidden++
               }
             }
           }
@@ -396,6 +409,7 @@ function verifyTowers(check: Check, kit: Kit, keepLeft: readonly FlightRoute[]):
         towers.update(s, path.at(s), turned, thin)
         const meshes = towers.group.children as InstancedMesh[]
         count = Math.max(count, meshes.reduce((sum, mesh) => sum + mesh.count, 0))
+        if (!turned && !thin) heaviest = Math.max(heaviest, meshes.reduce((sum, mesh) => sum + (mesh.count * mesh.geometry.index!.count) / 3, 0))
         if (meshes.some((mesh) => mesh.count > mesh.instanceMatrix.count)) count = Infinity
       }
       return count
@@ -427,7 +441,24 @@ function verifyTowers(check: Check, kit: Kit, keepLeft: readonly FlightRoute[]):
   check(stops === 0 && holes === 0, `road towers: none stands in a service stop, a tunnel or a crossing (${stops}, ${holes})`)
   check(ports === 0 && overlaps === 0, `road towers: none stands in a port, or in another block (${ports}, ${overlaps})`)
   check(hidden === 0, `road towers: none comes before the world ahead, from ${looked} looks at it on the way in (${hidden})`)
-  check(calls === 5 && most < 2800 && turnedMost < 3800 && fewest < 1000, `road towers: ${calls} draw calls, ${most} pieces at the most looking ahead, ${turnedMost} looking about and ${fewest} with low detail`)
+  check(outside === 0 && lone === 0, `road towers: every one keeps to its own room and ends in a light above and below (${outside}, ${lone})`)
+  check(whole > blocks * 0.05 && through > blocks * 0.4, `road towers: of ${blocks} groups ${whole} hang clear above the road from tip to tip, and the road passes ${through} part way up`)
+  check(calls === 7 && most < 3000 && turnedMost < 3800 && fewest < 1000 && heaviest < 48_000, `road towers: ${calls} draw calls, ${most} pieces and ${heaviest} triangles at the most looking ahead, ${turnedMost} looking about and ${fewest} with low detail`)
+}
+
+/** How far one piece of a station reaches each way, leaning and turned as it is. */
+function extent(part: Part): Record<'x' | 'y' | 'z', [number, number]> {
+  const turned = new Euler(part.lean?.[1] ?? 0, part.turn ?? 0, part.lean?.[0] ?? 0, 'YXZ')
+  const box = new Box3()
+  const corners = part.shape === 'box' ? [[-0.5, -0.5], [-0.5, 0.5], [0.5, -0.5], [0.5, 0.5]] : Array.from({ length: 16 }, (_, i) => [Math.sin((i * Math.PI) / 8) / 2, Math.cos((i * Math.PI) / 8) / 2])
+  for (const [x, z] of corners) {
+    for (const y of [0, 1]) {
+      const wide = y === 1 ? (part.taper ?? 1) : 1
+      box.expandByPoint(new Vector3(x * part.size[0] * wide, y * part.size[1], z * part.size[2] * wide).applyEuler(turned))
+    }
+  }
+  const [x, y, z] = part.at
+  return { x: [x + box.min.x, x + box.max.x], y: [y + box.min.y, y + box.max.y], z: [z + box.min.z, z + box.max.z] }
 }
 
 /** Whether a look past a point on something, so far to its side and so high up it, ends on the world. */
