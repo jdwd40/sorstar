@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   DoubleSide,
   Group,
+  type Material,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -17,6 +18,7 @@ import { sequence, tint, type Kit } from './kit'
 import type { RoadPath } from './roadPath'
 import { BORE_MARGIN, SURFACE, borePoints } from './roadSections'
 import { SHOULDER_WIDTH } from './roadShape'
+import { VEILED, setVeil, veiled } from './veil'
 
 /**
  * The big things built on a keep-left road: rock faces at the ends of a
@@ -28,6 +30,8 @@ export interface RoadWork {
   distance: number
   model: Object3D
   range: number
+  /** Told how far ahead it is, or behind if less than 0, before each picture it is in. */
+  approach?: (ahead: number) => void
 }
 
 /** How far out to each side a crossing road is built. Its traffic goes to 900 m. */
@@ -42,8 +46,8 @@ export function roadWorks(kit: Kit, route: FlightRoute, path: RoadPath): RoadWor
   const works: RoadWork[] = []
   for (const { tunnel, start, end } of route.road.sections) {
     if (!tunnel) continue
-    works.push({ distance: start, model: portal(kit, path, start, 1), range: 4200 })
-    works.push({ distance: end, model: portal(kit, path, end, -1), range: 1600 })
+    works.push({ distance: start, ...portal(kit, path, start, 1), range: VEILED })
+    works.push({ distance: end, ...portal(kit, path, end, -1), range: VEILED })
   }
   for (const crossing of route.road.crossings) {
     works.push({ distance: crossing.distance, model: crossingRoad(kit, route, path, crossing), range: 4200 })
@@ -51,8 +55,15 @@ export function roadWorks(kit: Kit, route: FlightRoute, path: RoadPath): RoadWor
   return [...works, ...boards(kit, route, path)]
 }
 
-/** The end of a tunnel: a rock face with a lit mouth for each road. `facing` 1 is met first, -1 on the way out. */
-function portal(kit: Kit, path: RoadPath, distance: number, facing: 1 | -1): Group {
+/** The far end of a tunnel is drawn from here on. */
+const WAY_OUT = 1600
+
+/**
+ * The end of a tunnel: a rock face with a lit mouth for each road. `facing` 1
+ * is met first, -1 on the way out. Many a road has its world right behind one,
+ * so it is veiled by the air and not painted with it.
+ */
+function portal(kit: Kit, path: RoadPath, distance: number, facing: 1 | -1): Pick<RoadWork, 'model' | 'approach'> {
   const model = new Group()
   // A little way in, where the road is already as wide as the tunnel.
   const edges = path.edges(distance + facing)
@@ -108,7 +119,25 @@ function portal(kit: Kit, path: RoadPath, distance: number, facing: 1 | -1): Gro
   kit.add(parts, kit.box, steel, [(from + to) / 2, top + 1, 0], [wide + 7, 4, 60])
   kit.add(parts, kit.box, kit.light('#fb923c'), [(from + to) / 2, top - 1.6, facing * 29], [wide, 0.8, 1])
   model.add(...kit.bake(parts).children)
-  return model
+  const materials: Material[] = []
+  model.traverse((part) => {
+    if (!(part instanceof Mesh)) return
+    const shared = part.material as MeshLambertMaterial | MeshBasicMaterial
+    const own = kit.own(veiled(shared.clone()))
+    own.onBeforeCompile = shared.onBeforeCompile
+    own.customProgramCacheKey = shared.customProgramCacheKey
+    own.fog = false
+    part.material = own
+    materials.push(own)
+  })
+  return {
+    model,
+    approach(ahead) {
+      // The way out is behind the way in until the ship is well inside, and is looked back at from further off.
+      model.visible = facing > 0 || ahead < WAY_OUT
+      for (const material of materials) setVeil(material, Math.abs(ahead))
+    },
+  }
 }
 
 /** Another road, right across this one, on its own level. */

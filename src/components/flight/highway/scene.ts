@@ -38,6 +38,7 @@ import { boardHeight, gantry as keepLeftGantry, roadWorks, routeBoards, BOARD_RO
 import { stageScenery } from './stages'
 import { Towers } from './towers'
 import type { Way } from './vehicles'
+import { AIR } from './veil'
 import { WorldPicture } from './worldPicture'
 import { worldLook } from './worlds'
 import { newStrain, strained, type Strain } from '../viewChoice'
@@ -110,9 +111,9 @@ export class HighwayScene {
   private readonly sections: RoadSections
   private readonly horizon: Horizon
   private readonly towers: Towers
-  private readonly fog = new FogExp2(SPACE, 0.00085)
+  private readonly fog = new FogExp2(SPACE, AIR)
   private readonly ship: ShipModel
-  private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number; scenery: boolean }[] = []
+  private readonly landmarks: { distance: number; model: Object3D; range: number; lateral: number; scenery: boolean; approach?: (ahead: number) => void }[] = []
   private readonly names: { distance: number; model: Object3D }[] = []
   private thin = false
   private strain: Strain = newStrain()
@@ -203,7 +204,7 @@ export class HighwayScene {
 
     for (const sign of route.signs) this.buildSign(sign)
     this.buildRings(planetStyle(to).rim)
-    for (const { distance, model, range } of roadWorks(kit, route, this.path)) this.landmark(distance, model, range)
+    for (const { distance, model, range, approach } of roadWorks(kit, route, this.path)) this.landmark(distance, model, range, 0, false, approach)
     for (const { distance, model, range } of stageScenery(kit, route)) this.landmark(distance, model, range, 0, true)
 
     this.ship = buildShip(this.hull, look)
@@ -227,8 +228,8 @@ export class HighwayScene {
     for (const { distance, model } of this.names) if (others.some((other) => Math.abs(other - distance) < BOARD_ROOM)) model.removeFromParent()
   }
 
-  private landmark(distance: number, model: Object3D, range: number, lateral = 0, scenery = false): void {
-    this.landmarks.push({ distance, model, range, lateral, scenery })
+  private landmark(distance: number, model: Object3D, range: number, lateral = 0, scenery = false, approach?: (ahead: number) => void): void {
+    this.landmarks.push({ distance, model, range, lateral, scenery, approach })
     this.scene.add(model)
   }
 
@@ -495,9 +496,11 @@ export class HighwayScene {
     const turned = Math.abs(this.look.yaw) > 0.2
     this.sections.update(now.distance, this.centre, turned)
     this.towers.update(now.distance, this.centre, turned, this.thin, this.calm ? undefined : now.elapsedMs)
-    for (const { distance, model, range, lateral, scenery } of this.landmarks) {
+    for (const { distance, model, range, lateral, scenery, approach } of this.landmarks) {
       model.visible = Math.abs(distance - now.distance) < (scenery && this.thin ? (range > CLOUDS ? 0 : range * LATER) : range)
-      if (model.visible) this.place(model, distance, lateral, 0)
+      if (!model.visible) continue
+      this.place(model, distance, lateral, 0)
+      approach?.(distance - now.distance)
     }
     for (const { distance, lateral, world, hangs } of this.worlds) {
       this.place(world, distance, lateral, 0)
