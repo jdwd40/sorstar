@@ -338,7 +338,7 @@ export default function FlightDeck({
         </span>
 
         <div className="cab-controls">
-          {!call && !pulledOver && <HelmNote {...helmProps} />}
+          {!call && !pulledOver && <HelmNote {...helmProps} mirrors={view.view !== 'simple' && view.mirrors !== 'off'} />}
           {now.holdingStopId && !isManoeuvreStop(now.holdingStopId) && !paused && (
             <button onClick={() => releaseStop(now.holdingStopId!)} className="btn-primary mb-1.5 min-h-11 w-full">
               Continue

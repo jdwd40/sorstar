@@ -172,6 +172,8 @@ export class HighwayScene {
   private lookingBack = false
   private readonly mirrors = new Mirrors()
   private quality: MirrorQuality = 'off'
+  /** The mirrors have been made cheaper, to spare the picture ahead. */
+  private spared = false
   private size = { width: 1, height: 1 }
   private drawn = { distance: NaN, lateral: 0, sway: 0, roll: 0, at: 0 }
   private stale = true
@@ -454,6 +456,8 @@ export class HighwayScene {
 
   /** All the mirrors there is room for, or none. */
   setMirrors(quality: MirrorQuality): void {
+    // Asked for again, they get another chance.
+    if (quality !== this.quality) this.spared = false
     this.quality = quality
     this.hangMirrors()
     this.stale = true
@@ -474,7 +478,7 @@ export class HighwayScene {
 
   /** What the mirrors are drawn as now: a view under strain has the cheaper ones. */
   private get pace() {
-    return this.quality === 'off' ? null : MIRROR_PACE[this.thin ? 'low' : this.quality]
+    return this.quality === 'off' ? null : MIRROR_PACE[this.thin || this.spared ? 'low' : this.quality]
   }
 
   private hangMirrors(): void {
@@ -550,8 +554,16 @@ export class HighwayScene {
     if (!this.thin && this.painting !== 'now') {
       const { frames } = this.strain
       if (strained(this.strain, at)) {
-        this.setDetail(false)
-        this.onStrain?.()
+        // The mirrors give way first. The road ahead is thinned only if that was not enough.
+        if (this.mirrors.count > 0 && this.pace === MIRROR_PACE.full) {
+          this.spared = true
+          this.hangMirrors()
+          this.stale = true
+          this.strain = newStrain()
+        } else {
+          this.setDetail(false)
+          this.onStrain?.()
+        }
       } else if (frames > this.strain.frames) void this.portray()
     }
     const { drawn, path } = this
