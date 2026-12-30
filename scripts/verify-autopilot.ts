@@ -254,10 +254,11 @@ function verifyLookingAway(check: Check): void {
   let agree = true
   let clean = true
   for (const [from, to, seed] of [['nextera', 'korbant', 3], ['eden', 'telos', 1], ['telos', 'drax', 2], ['aurelia', 'ironreach', 4]] as const) {
-    const watched = new Highway(from, to, seed, seed, 2, {}, 'chill')
+    // All four in the cab as it comes: the heartbeat trips below start from a new game.
+    const watched = new Highway(from, to, seed, seed, PLAIN_ENGINE, {}, 'chill')
     while (watched.state.journey) watched.step(100)
     // Reloaded every 10 s: the flight deck lays its traffic again each time.
-    const reloaded = new Highway(from, to, seed, seed, 2, {}, 'chill')
+    const reloaded = new Highway(from, to, seed, seed, PLAIN_ENGINE, {}, 'chill')
     for (let n = 0; reloaded.state.journey; n++) {
       if (n % 100 === 99) {
         ;(reloaded as { director: HighwayDirector }).director = new HighwayDirector(reloaded.road, reloaded.state.journey.seed)
@@ -321,8 +322,8 @@ function verifyMergeBack(check: Check): void {
 
 function verifyNavigation(check: Check): void {
   // Whatever navigation computer is fitted flies the road the same way. What a better one saves is fuel and planning (#42), never safety.
-  const basic = trip('telos', 'ironreach', 2, 'plain', false, { navLevel: 0 })
-  const better = trip('telos', 'ironreach', 2, 'plain', false, { navLevel: 1 })
+  const basic = trip('telos', 'ironreach', 2, 'plain', false, { navLevel: 0 }, PLAIN_ENGINE)
+  const better = trip('telos', 'ironreach', 2, 'plain', false, { navLevel: 1 }, PLAIN_ENGINE)
   check(
     basic.docked && better.docked && basic.ratio === better.ratio && basic.passes + better.passes === 0 && basic.h.closest === better.h.closest &&
       better.h.arrival!.fuel!.used <= basic.h.arrival!.fuel!.used,
