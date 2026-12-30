@@ -45,7 +45,7 @@ export default function RearStrip({ route, readout, traffic, shown, beside3d, ma
     <>
       <ul
         aria-label="Behind you"
-        className={shown ? `${beside3d ? 'left-28' : 'left-2'} rear-strip num absolute right-2 top-2 z-10 flex gap-1 text-center text-xs leading-tight` : 'sr-only'}
+        className={shown ? `${beside3d ? 'rear-strip-beside' : ''} rear-strip num absolute z-10 flex gap-1 text-center leading-tight` : 'sr-only'}
       >
         {lanes.map((lane) => {
           const [figure, change, said] = told(lane)

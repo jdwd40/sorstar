@@ -33,7 +33,7 @@ interface Glass {
 }
 
 /** How much of the road each takes in, across, in degrees. */
-const ACROSS = { left: 29, right: 29, middle: 38 }
+const ACROSS = { left: 33, right: 33, middle: 38 }
 
 /**
  * The mirrors. Each is drawn small in a corner of the canvas before the road

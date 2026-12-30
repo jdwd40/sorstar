@@ -473,6 +473,27 @@ input[type='number'] {
   inset: -1rem -0.25rem -0.875rem;
   content: '';
 }
+/* What lies over the glass keeps to its share of it, however large the text. */
+.cab-back {
+  bottom: 8px;
+  left: 8px;
+  min-height: 44px;
+  padding-inline: 12px;
+  font-size: min(0.75rem, 16px);
+}
+.rear-strip {
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  font-size: min(0.75rem, 15px);
+}
+.rear-strip-beside {
+  left: 112px;
+}
+.cab-3d {
+  padding-inline: 12px;
+  font-size: min(0.875rem, 16px);
+}
 /* Pillars and hood, over the edges of the picture only. */
 .cab-frame {
   position: absolute;
@@ -540,10 +561,6 @@ input[type='number'] {
   .cab-note {
     height: auto;
     min-height: 2rem;
-  }
-  .cab-3d {
-    padding-inline: 10px;
-    font-size: min(0.875rem, 18px);
   }
   .cab-buttons > button,
   .cab-buttons > * > button {
@@ -798,6 +815,9 @@ input[type='number'] {
   /* Beside the 3D button: the steering hint has the foot of the glass. */
   .cab-notice {
     inset: 0.5rem 0.5rem auto 6.75rem;
+  }
+  .cab-back {
+    bottom: 2rem;
   }
   .cab-note {
     grid-area: 4 / 3 / 5 / 4;

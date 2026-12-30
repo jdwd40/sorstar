@@ -52,7 +52,7 @@ export default function LookBack({ held, hold }: { held: boolean; hold: (held: b
       }}
       onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && drop()}
       onBlur={drop}
-      className={`absolute bottom-2 left-2 z-10 min-h-11 touch-none rounded-lg border px-3 text-xs font-semibold ${
+      className={`cab-back absolute z-10 touch-none rounded-lg border font-semibold ${
         held ? 'border-cyan-200 bg-cyan-500 text-slate-950' : 'border-slate-500 bg-slate-950/80 text-slate-100 hover:bg-slate-800'
       }`}
     >

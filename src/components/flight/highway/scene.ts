@@ -107,7 +107,7 @@ const CLOUDS = 10_000
 /** A door mirror stands this far out from the side of the cab and this far up, and looks this much outward and down, in radians: at the lane beside. */
 const MIRROR_OUT = 1.4
 const MIRROR_UP = 4.5
-const MIRROR_TURN = 0.15
+const MIRROR_TURN = 0.19
 const MIRROR_DOWN = 0.085
 /** Looking back, and in the one mirror of the view from outside: from this far behind the trailer, and this far up. */
 const TAIL = 3
