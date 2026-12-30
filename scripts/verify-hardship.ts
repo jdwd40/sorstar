@@ -171,6 +171,37 @@ export function verifyHardship(check: Check): void {
     `hardship: a pilot at the ceiling of ${LENDER_MOST} cr is still lent a load, which cannot pay another bill`,
   )
 
+  // Farming the lender without leaving port (#192): borrow, pay it straight back, fill the tank, and buy what the yard will sell.
+  let farmed = ''
+  let largest = 0
+  let looks = 0
+  let paying = 0
+  let dud = ''
+  for (const planet of PLANETS) {
+    let s = dry({ ...createNewGame(), planetId: planet.id, credits: 0 })
+    for (let day = 0; day < 120; day++) {
+      const fresh = dry({ ...s, credits: 0, debts: [], hardship: undefined })
+      const first = quoteLender(fresh)
+      looks++
+      if (first && first.load.profit > 0) paying++
+      else if (planet.id !== 'drax' || !first || !(quoteLender({ ...fresh, planetId: first.load.destinationPlanetId })!.load.profit > 0)) dud ||= `${planet.id} day ${s.day}`
+      if (!first || first.owed <= first.amount) farmed ||= `${planet.id} day ${s.day}: ${first ? `lends ${first.amount} for ${first.owed}` : 'lends nothing'}`
+      for (let n = 0; n < 4; n++) {
+        const quoted = quoteLender(s)
+        if (quoted) {
+          largest = Math.max(largest, quoted.amount)
+          s = must(takeLender(s, quoted, 'chill'))
+        }
+        if (lenderOf(s) && s.credits > 0 && n % 2 === 0) s = must(payDebt(s, quotePayment(s, lenderOf(s)!.id)!))
+        for (const o of outfitOffers(s)) if (!o.refusal && o.price > 0) farmed ||= `${planet.id} day ${s.day}: could buy ${o.id}`
+      }
+      if (!lenderOf(s) || netWorth(s) > 0) farmed ||= `${planet.id} day ${s.day}: worth ${netWorth(s)}, owing ${lenderOf(s)?.owed ?? 0}`
+      s = waitDay(s).state
+    }
+  }
+  check(farmed === '' && largest <= 600, `hardship: over 120 days at each port nobody comes out ahead by borrowing: never above nothing, never clear of the lender without trading, at most ${largest} cr at a time ${farmed}`)
+  check(dud === '', `hardship: and the load it lends for should pay everywhere but Drax (${paying} of ${looks} looks), where it is a way to a port with one ${dud}`)
+
   // From sales: half, dearest debt first, and never the next small load.
   const three = { ...must(buyCommodity(createNewGame(), 'food', 12)), credits: 5_000, debts: [bill(30), { ...bank, owed: 20 }, { ...bank, id: 'loan/lender/1#1', fromSales: true, owed: 25 }] }
   const fetched = saleValue(three, 'food', 12)
@@ -230,10 +261,11 @@ export function verifyHardship(check: Check): void {
     let s = dry({ ...createNewGame(), planetId: planet.id, credits: 0, debts: [bill(3_000)] })
     for (let i = 0; i < 120 && !stuck2; i++) {
       if (broke(s)) {
-        s = borrow(s)
-        const ready = sellAll(s)
-        // Selling may pay some of it away, but never below what the next load costs.
+        // Selling moves the market, so the cheapest load may cost a little more than when it was quoted: then the lender tops it up.
+        let ready = s
+        for (let n = 0; n < 3 && broke(ready); n++) ready = sellAll(borrow(ready))
         if (broke(ready)) stuck2 = `${planet.id} at ${ready.planetId}: ${ready.credits} cr after borrowing`
+        s = borrow(s)
         most = Math.max(most, lenderOf(s)?.owed ?? 0)
       }
       const good = COMMODITIES[die(COMMODITIES.length)].id
