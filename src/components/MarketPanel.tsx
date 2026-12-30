@@ -289,7 +289,10 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
 
   // What this world plainly makes and wants, from its own prices (#183).
   const makesWants = planetTrade(planet)
-  const goodsList = (ids: CommodityId[]) => ids.map((id) => COMMODITY_MAP[id].name.toLowerCase()).join(', ')
+  const goodsList = (ids: CommodityId[]) => ids
+      .map((id) => COMMODITY_MAP[id].name.toLowerCase())
+      .join(', ')
+      .replace(/, ([^,]*)$/, ' and $1')
   return (
     <div className="space-y-4">
       <MarketAlert game={game} planet={planet} />
