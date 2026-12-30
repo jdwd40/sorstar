@@ -22,6 +22,7 @@ import {
   withLog,
 } from '../data/gameData'
 import { fuelBill, portPrice } from './fuelService'
+import { billPremiums } from './insuranceService'
 import { engineRating, holdCapacity } from './shipService'
 import { scheduledSeconds } from '../flight'
 import { hashString } from '../utils/hash'
@@ -480,7 +481,8 @@ export function deliverContract(
   if (remaining === 0) delete costBasis[contract.commodityId]
 
   return {
-    state: refreshBoard({
+    // A premium that fell due on the way is taken out of the fee (#145).
+    state: billPremiums(refreshBoard({
       ...state,
       credits: state.credits + contract.reward,
       cargo: { ...state.cargo, [contract.commodityId]: remaining },
@@ -491,7 +493,7 @@ export function deliverContract(
         contractRevenue: state.stats.contractRevenue + contract.reward,
         contractsCompleted: state.stats.contractsCompleted + 1,
       },
-    }),
+    })),
   }
 }
 

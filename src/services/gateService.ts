@@ -2,6 +2,7 @@ import type { GameState } from '../types/game'
 import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import { activeContracts, isLongHaul } from './contractService'
 import { cheapestWayOut, tankOf } from './fuelService'
+import { billBeforeLeaving } from './insuranceService'
 import { ledgerId, settle } from './ledgerService'
 import { arrive, cannotLeave, type TravelResult } from './travelService'
 
@@ -87,10 +88,12 @@ export interface Crossing extends TravelResult {
   state: GameState
 }
 
-export function crossGate(state: GameState, destId: string, quoteId: string): Crossing {
+export function crossGate(shown: GameState, destId: string, quoteId: string): Crossing {
+  // A premium still owed is asked for before the toll: nobody leaves on cover that is not paid for.
+  const state = billBeforeLeaving(shown)
   const quote = quoteGate(state, destId)
-  if (!quote || quote.id !== quoteId) return { state, error: 'That gate quote is out of date.' }
-  if (quote.refusal) return { state, error: quote.refusal }
+  if (!quote || quote.id !== quoteId) return { state: shown, error: 'That gate quote is out of date.' }
+  if (quote.refusal) return { state: shown, error: quote.refusal }
   const from = PLANET_MAP[state.planetId]
   const to = PLANET_MAP[destId]
   const paid = settle(
@@ -98,7 +101,7 @@ export function crossGate(state: GameState, destId: string, quoteId: string): Cr
     { id: ledgerId.purchase(quote.id, from.id, 'toll', 1), kind: 'travel', amount: -quote.toll, text: `Hypergate to ${to.name}`, tripId: quote.id },
     (s) => arrive({ ...s, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } }, destId, GATE_DAYS),
   )
-  if (!paid.applied) return { state, error: paid.error ?? 'That crossing is already paid.' }
+  if (!paid.applied) return { state: shown, error: paid.error ?? 'That crossing is already paid.' }
   return {
     state: paid.state,
     toId: to.id,
