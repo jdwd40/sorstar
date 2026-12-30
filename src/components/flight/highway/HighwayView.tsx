@@ -7,6 +7,7 @@ import { routeConditions } from '../../../flight'
 import { blinkAt } from '../blink'
 import { crashCones, crashPicture } from '../recoveryScene'
 import { yardsNear } from '../yard'
+import { rigOf } from '../../hangar/hulls'
 import { goneInside } from './bay'
 import { CrashLights } from './crashLights'
 import { roadShape } from './roadShape'
@@ -34,7 +35,7 @@ const ASIDE = [0.7, 0.4] as const
  * Loaded on demand and only ever in flight: everything that imports three.js is
  * behind this file.
  */
-export default function HighwayView({ journey, route, look, readout, traffic, camera, calm, resets, onFail, onFrame, maxPixelRatio = Infinity }: FlightViewProps) {
+export default function HighwayView({ journey, route, look, load, readout, traffic, camera, calm, resets, onFail, onFrame, maxPixelRatio = Infinity }: FlightViewProps) {
   const box = useRef<HTMLDivElement>(null)
   const scene = useRef<HighwayScene | null>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
@@ -53,6 +54,12 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
     fail.current = onFail
     drawn.current = onFrame
   }, [onFail, onFrame])
+
+  const aboard = useRef(load)
+  useEffect(() => {
+    aboard.current = load
+    scene.current?.setLoad(load)
+  }, [load])
 
   const sharpest = useRef(maxPixelRatio)
   /** Everything beside the scene itself that has less to show on a slow device. */
@@ -120,6 +127,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       made = new HighwayScene(canvas, route, look)
       scene.current = made
       const road = made
+      road.setLoad(aboard.current)
       const cars = (fleet = new Fleet(roadShape(route), route.rules === 'keep-left'))
       const stations = stationsOn(route)
       const sides = (roadside = new Roadside(route, journeyPatrols(route, { seed }), stations, road.path))
@@ -135,7 +143,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       const ahead = (hazards = new RoadHazards(route, road.path, { events }))
       const scenery = (beside = new RoadsideScenes(route, road.path, { scenes, events }, seed))
       road.traffic.add(scenery.group)
-      const lights = (crashed = new CrashLights(route, road.path))
+      const lights = (crashed = new CrashLights(route, road.path, rigOf(look).length / 2))
       road.traffic.add(cars.group, sides.group, ahead.group, lights.group)
       const { cameras } = journeyEnforcement(route, { seed })
       const lenses = (watching = new SpeedCameras(route, road.path, cameras))
@@ -239,7 +247,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       ref={box}
       tabIndex={0}
       role="img"
-      aria-label="View from the ship. Drag or use the arrow keys to look around."
+      aria-label="View from the cab. Drag or use the arrow keys to look around."
       className={`${STAGE_BOX} cursor-grab touch-pan-y focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300 active:cursor-grabbing`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -247,7 +255,7 @@ export default function HighwayView({ journey, route, look, readout, traffic, ca
       onPointerCancel={endDrag}
       onKeyDown={onKeyDown}
     >
-      {!ready && <RoadView journey={journey} route={route} readout={readout} traffic={traffic} />}
+      {!ready && <RoadView journey={journey} route={route} look={look} load={load} readout={readout} traffic={traffic} />}
     </div>
   )
 }

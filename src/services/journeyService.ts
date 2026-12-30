@@ -304,7 +304,7 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
   // Fields this build does not know are a later one's, and are handed on.
-  const { tripId, rules, edition, cruise, pullShare, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  const { tripId, rules, edition, pullShare, cruise, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
   const metered = cleanVoyageFuel(fuel)
@@ -314,8 +314,8 @@ export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | nu
     tripId,
     rules,
     ...(cleanEdition(edition) > 1 ? { edition: cleanEdition(edition) } : {}),
-    ...(cleanCruise(cruise) === undefined ? {} : { cruise: cleanCruise(cruise) }),
     ...(typeof pullShare === 'number' && pullShare > 0 && pullShare < 1 ? { pullShare } : {}),
+    ...(cleanCruise(cruise) === undefined ? {} : { cruise: cleanCruise(cruise) }),
     ...(planned === undefined ? {} : { reserved: planned }),
     ...(metered ? { fuel: metered } : {}),
     ...(crash ? { incident: crash } : {}),
@@ -576,10 +576,10 @@ export function recoveryAhead(state: GameState): RecoveryReport | null {
 export function releaseStop(state: GameState, stopId: string): { state: GameState; error?: string } {
   const journey = state.journey
   if (!journey || journey.flight.holdingStopId !== stopId) {
-    return { state, error: 'The ship is not waiting there.' }
+    return { state, error: 'Your truck is not waiting there.' }
   }
   // A patrol lets the ship go when it is done, into a gap.
-  if (isManoeuvreStop(stopId)) return { state, error: 'The ship leaves this stop by itself.' }
+  if (isManoeuvreStop(stopId)) return { state, error: 'Your truck leaves this stop by itself.' }
   const step = advanceFlight(journeyRoute(journey), journey.flight, 0, { releaseStopId: stopId })
   return { state: { ...state, journey: { ...journey, flight: step.state } } }
 }

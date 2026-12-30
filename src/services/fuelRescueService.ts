@@ -200,7 +200,7 @@ export function rescueOffers(state: GameState): RescueOffer[] {
     ),
     offer(
       'reserve', 'Your emergency reserve', 'From your own tank', distance, held, 0,
-      ship.reserveUnits === undefined ? 'Not fitted. Shipyards sell one.' : held <= 0 ? 'Already spent. Refill it at a shipyard.' : null,
+      ship.reserveUnits === undefined ? 'Not fitted. Truck shops sell one.' : held <= 0 ? 'Already spent. Refill it at a truck shop.' : null,
     ),
   ]
 }
@@ -211,7 +211,7 @@ const depotAhead = (route: FlightRoute, distance: number): Station | undefined =
 /** Takes one of the offers, as it was shown. One for each time the tank runs dry. */
 export function takeRescue(state: GameState, shown: Pick<RescueOffer, 'kind' | 'units' | 'price' | 'payNow'>): Change {
   const offer = rescueOffers(state).find((o) => o.kind === shown.kind)
-  if (!offer) return { state, error: 'The ship is not waiting for fuel.' }
+  if (!offer) return { state, error: 'Your truck is not waiting for fuel.' }
   if (offer.refusal) return { state, error: offer.refusal }
   if (offer.units !== shown.units || offer.price !== shown.price || offer.payNow !== shown.payNow) {
     return { state, error: 'That offer has changed. Please look again.' }

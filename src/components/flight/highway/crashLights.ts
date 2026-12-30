@@ -1,6 +1,6 @@
 import { Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three'
 import type { FlightReadout, FlightRoute, RoadEvent } from '../../../flight'
-import { HAZARD_LIGHTS, NOSE, type CrashPicture } from '../recoveryScene'
+import { hazardLights, type CrashPicture } from '../recoveryScene'
 import { Kit } from './kit'
 import { RoadHazards } from './roadHazards'
 import type { RoadPath } from './roadPath'
@@ -19,10 +19,18 @@ export class CrashLights {
   private readonly way = new Vector3()
   private cones: RoadHazards | null = null
 
-  constructor(private readonly route: FlightRoute, private readonly path: RoadPath) {
+  private readonly corners: [along: number, across: number][]
+
+  /** `half` is half the length of the player's truck. */
+  constructor(
+    private readonly route: FlightRoute,
+    private readonly path: RoadPath,
+    private readonly half: number,
+  ) {
     const { kit } = this
+    this.corners = hazardLights(half)
     const amber = kit.own(new MeshBasicMaterial({ color: '#fbbf24' }))
-    this.lamps = HAZARD_LIGHTS.map(() => new Mesh(kit.box, amber))
+    this.lamps = this.corners.map(() => new Mesh(kit.box, amber))
     for (const lamp of this.lamps) lamp.scale.set(1.5, 1.2, 1.5)
     const cable = kit.own(new MeshBasicMaterial({ color: '#67e8f9' }))
     this.line = [0, 1, 2].map(() => new Mesh(kit.box, cable))
@@ -33,7 +41,7 @@ export class CrashLights {
   update(now: FlightReadout, picture: CrashPicture | null, event: () => RoadEvent, place: Place, blink: boolean): void {
     this.group.visible = picture !== null
     if (!picture) return
-    HAZARD_LIGHTS.forEach(([along, across], i) => {
+    this.corners.forEach(([along, across], i) => {
       this.lamps[i].visible = blink && picture.coned
       place(this.lamps[i], now.distance + along, now.lateral + across, 1.2)
     })
@@ -48,7 +56,7 @@ export class CrashLights {
     for (const part of this.line) part.visible = towedBy !== null
     if (!towedBy) return
     const [nose, near, far, stern] = this.ends
-    const [from, to] = [now.distance + NOSE, towedBy.distance - towedBy.length / 2]
+    const [from, to] = [now.distance + this.half, towedBy.distance - towedBy.length / 2]
     place(nose, from, now.lateral, 0)
     place(stern, to, towedBy.lateral, (towedBy.lift ?? 0) + 2)
     // Up the back of the other ship, along its roof and down again; or straight there.

@@ -156,7 +156,7 @@ function Fuel({ fuel, metered }: { fuel: FuelReading | null; metered: boolean })
   if (!fuel)
     return (
       <div className={`${PANEL} order-4 sm:order-2`}>
-        <div className={LABEL}>Ship fuel</div>
+        <div className={LABEL}>Truck fuel</div>
         {/* A metered journey has its gauge from the first step on; an older one with nothing prepaid has no tank to show. */}
         <div className="text-xs font-semibold leading-5 text-slate-200">{metered ? '\u00a0' : 'Paid for at the gate'}</div>
       </div>
@@ -176,7 +176,7 @@ function Fuel({ fuel, metered }: { fuel: FuelReading | null; metered: boolean })
     <div className={`${PANEL} order-4 sm:order-2 ${warn ? '!border-amber-300' : ''}`}>
       {/* Five gauges across a tablet are narrow: the name goes over the figure. */}
       <div className="flex items-baseline justify-between gap-1 sm:block lg:flex">
-        <span className={`${LABEL} sm:block lg:inline`}>Ship fuel</span>
+        <span className={`${LABEL} sm:block lg:inline`}>Truck fuel</span>
         <span className="num whitespace-nowrap text-xs leading-[0.875rem] text-slate-200 sm:text-sm sm:leading-6">
           <strong className="text-[0.8125rem] font-black text-white sm:text-xl">{fmtUnits(fuel.aboard)}</strong> / {fmt(fuel.capacity)}
           <span className="hidden lg:inline"> units</span>
@@ -185,7 +185,7 @@ function Fuel({ fuel, metered }: { fuel: FuelReading | null; metered: boolean })
       <div
         className="mt-0.5 flex h-2 gap-px sm:mt-1 sm:h-3 sm:gap-[2px]"
         role="meter"
-        aria-label="Ship fuel"
+        aria-label="Truck fuel"
         aria-valuemin={0}
         aria-valuemax={fuel.capacity}
         aria-valuenow={Math.round(fuel.aboard * 10) / 10}
@@ -304,7 +304,7 @@ function Drive({ manual, oneKey, status }: { manual: boolean; oneKey: boolean; s
       </div>
       <div className="min-w-0 text-right sm:text-left">
         <div className="truncate text-xs font-semibold leading-[1.125rem] text-white sm:whitespace-normal sm:leading-4 lg:truncate lg:text-sm lg:leading-5">{status}</div>
-        <div className="hidden truncate text-xs leading-4 text-slate-300 lg:block">{manual ? 'You have the ship' : oneKey ? 'Any arrow to drive' : 'Docks by itself'}</div>
+        <div className="hidden truncate text-xs leading-4 text-slate-300 lg:block">{manual ? 'You are driving' : oneKey ? 'Any arrow to drive' : 'Docks by itself'}</div>
       </div>
     </div>
   )

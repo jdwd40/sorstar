@@ -24,11 +24,11 @@ export interface RecoveryStage {
 }
 
 export const RECOVERY_STAGES: readonly RecoveryStage[] = [
-  { id: 'impact', at: 0, text: 'Collision. Both ships are coming to a stop.' },
+  { id: 'impact', at: 0, text: 'Collision. Both trucks are coming to a stop.' },
   { id: 'hazards', at: 2_500, text: 'Hazard lights on. The lanes here are shut and traffic is being sent round.' },
   { id: 'police', at: 7_000, text: 'Space Patrol has arrived and is taking the details.' },
   { id: 'medics', at: 12_000, text: 'The rescue crew is checking everyone. Nobody is badly hurt.' },
-  { id: 'hook-up', at: 17_000, text: 'The recovery ship is making fast to your hull.' },
+  { id: 'hook-up', at: 17_000, text: 'The recovery truck is making fast to your cab.' },
   { id: 'tow', at: 23_000, text: 'Under tow.' },
 ]
 /** The whole of it, if nobody skips. */

@@ -71,7 +71,7 @@ export function quoteGate(state: GameState, destId: string): GateQuote | null {
     refusal = 'The long-haul load you carry goes by road. No gate will take it.'
   else if (!refusal && left < 0) refusal = `Not enough credits for the toll (${toll} cr).`
   else if (!refusal && left < wayOut)
-    refusal = `That would leave you ${left} cr, with an empty hold, and leaving ${PLANET_MAP[destId].name} takes ${wayOut} cr of fuel.`
+    refusal = `That would leave you ${left} cr, with an empty trailer, and leaving ${PLANET_MAP[destId].name} takes ${wayOut} cr of fuel.`
   return {
     // The toll is part of the name, so a screen quoted before the hold changed cannot pay the new one.
     id: `gate@${state.planetId}>${destId}#${state.stats.tripsMade}:${toll}`,

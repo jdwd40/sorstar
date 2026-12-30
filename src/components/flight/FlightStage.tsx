@@ -23,7 +23,7 @@ class ViewBoundary extends Component<{ onFail: () => void; children: ReactNode }
   }
 }
 
-type StageProps = Pick<FlightViewProps, 'journey' | 'route' | 'look' | 'readout' | 'traffic'> & {
+type StageProps = Pick<FlightViewProps, 'journey' | 'route' | 'look' | 'load' | 'readout' | 'traffic'> & {
   view: FlightView
   /** Watched from outside whatever the player's camera: after a collision there is nothing to see from the seat. */
   outside: boolean

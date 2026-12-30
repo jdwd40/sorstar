@@ -63,7 +63,5 @@ export function crashCones(route: FlightRoute, crash: CrashScene): { event: Road
   return { event, cones: conesOf(route, event) }
 }
 
-/** From the middle of the ship to where the line is made fast. */
-export const NOSE = 8
-/** The ship's own hazard lights, from its middle: along and across. */
-export const HAZARD_LIGHTS: readonly [along: number, across: number][] = [[5, 3], [5, -3], [-6, 7], [-6, -7]]
+/** The truck's own hazard lights, from its middle: at each corner of the cab and the last box, given half its length. */
+export const hazardLights = (half: number): [along: number, across: number][] => [[half - 2, 3.4], [half - 2, -3.4], [1 - half, 3.6], [1 - half, -3.6]]

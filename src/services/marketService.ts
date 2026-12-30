@@ -11,7 +11,7 @@ import { COMMODITY_MAP, PLANET_MAP, dailyUpkeep } from '../data/gameData'
 import { holdCapacity } from './shipService'
 import { settleContracts } from './contractService'
 import { billPremiums } from './insuranceService'
-import { billLoans } from './hardshipService'
+import { billLoans, repayFromSale } from './hardshipService'
 import { advanceMarketEvents, commodityEventScale } from './marketEventService'
 import { hashString } from '../utils/hash'
 import { recordPrices } from './priceHistoryService'
@@ -527,7 +527,7 @@ export function sellCommodity(
   state: GameState,
   commodityId: CommodityId,
   qty: number,
-): { state: GameState; error?: string } {
+): { state: GameState; error?: string; proceeds?: number; repaid?: number } {
   const listing = state.markets[state.planetId]?.[commodityId]
   const planet = PLANET_MAP[state.planetId]
   if (!planet || !listing) return { state, error: 'No market here.' }
@@ -558,21 +558,23 @@ export function sellCommodity(
   const nextCostBasis = { ...state.costBasis }
   if (remaining === 0) delete nextCostBasis[commodityId]
 
-  return {
-    // A premium that fell due while this money was cargo is taken now that it is money (#145).
-    state: billPremiums({
-      ...state,
-      credits: state.credits + proceeds,
-      cargo: { ...state.cargo, [commodityId]: remaining },
-      costBasis: nextCostBasis,
-      markets: nextMarkets,
-      stats: {
-        ...state.stats,
-        tradingProfit: state.stats.tradingProfit + profit,
-        goodsSold: state.stats.goodsSold + qty,
-      },
-    }),
+  const sold: GameState = {
+    ...state,
+    credits: state.credits + proceeds,
+    cargo: { ...state.cargo, [commodityId]: remaining },
+    costBasis: nextCostBasis,
+    markets: nextMarkets,
+    stats: {
+      ...state.stats,
+      tradingProfit: state.stats.tradingProfit + profit,
+      goodsSold: state.stats.goodsSold + qty,
+    },
   }
+  // A premium that fell due while this money was cargo is taken now that it is money (#145).
+  const billed = billPremiums(sold)
+  // Then half goes to what is owed, if anything is.
+  const after = repayFromSale(billed, proceeds)
+  return { state: after, proceeds, repaid: billed.credits - after.credits }
 }
 
 export function advanceDay(state: GameState, port = state.pendingEncounter?.destinationPlanetId ?? state.planetId): GameState {

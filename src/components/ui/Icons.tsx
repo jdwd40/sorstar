@@ -72,14 +72,13 @@ export function IconContract(props: IconProps) {
   )
 }
 
-/** Ship: a freighter under thrust. */
+/** The player's truck: a cab and its trailer. */
 export function IconShip(props: IconProps) {
   return (
     <Svg {...props}>
-      <path d="M12 2.5c2.4 2 3.6 4.9 3.6 8.1l1.4 3.1H7l1.4-3.1c0-3.2 1.2-6.1 3.6-8.1z" />
-      <circle cx="12" cy="9" r="1.4" />
-      <path d="M8 13.7 5.5 18l3.2-1.4M16 13.7 18.5 18l-3.2-1.4" />
-      <path d="M10.4 18.5 12 21.5l1.6-3" />
+      <path d="M2 6h12v10H2zM6 6v10M10 6v10" />
+      <path d="M16 16V9h2.8l3.2 3.6V16z" />
+      <path d="M14 14h2M3.5 19h4M9.5 19h3M17 19h4" />
     </Svg>
   )
 }

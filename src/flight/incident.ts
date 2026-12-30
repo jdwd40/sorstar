@@ -121,7 +121,7 @@ function words(contact: Contact, { fault, finding }: Judgement): string {
     case 'both-moved':
       return `You and ${it} moved into the same space at the same time. Neither side can be shown to be at fault.`
     case 'lane-ended':
-      return `Your lane ended and the ship was moved over into ${it}. That is not held against you.`
+      return `Your lane ended and your truck was moved over into ${it}. That is not held against you.`
     case 'not-seen':
       return `You and ${it} touched. There is not enough to show who was at fault.`
   }

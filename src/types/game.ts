@@ -375,10 +375,10 @@ export interface Voyage {
   rules: Rules
   /** The edition of the road this flight set out on (`ROAD_EDITION`); absent means the first. */
   edition?: number
-  /** What the autopilot holds on open road on this flight, as `Journey.cruise`; absent means the standard speed. */
-  cruise?: number
   /** What the load left of the engine's acceleration when it set out. Absent means all of it. See `loadedShip`. */
   pullShare?: number
+  /** What the autopilot holds on open road on this flight, as `Journey.cruise`; absent means the standard speed. */
+  cruise?: number
   /** Credits the player has set aside for approved services on this trip. */
   reserved?: number
   /** Metered fuel. See `fuelService`. */
@@ -518,17 +518,14 @@ export interface Debt {
   /** Interest added so far. Never passes its cap. */
   interest?: number
   missed?: number
+  /** Owed to the lender: repaid from sales, with no instalments. */
+  fromSales?: boolean
 }
 
 /** What the way back from debt remembers. See `hardshipService`. */
 export interface Hardship {
-  /** Company jobs taken and loans ever given: keeps ids apart. */
-  jobs: number
+  /** Loans ever given: keeps ids apart. */
   loans: number
-  /** Set only while a company job's days pass, so that no bill falls due in them. */
-  working?: boolean
-  /** The debt when the pilot signed on, which sets the least each job clears. */
-  signedOn?: number
 }
 
 /** Recent daily prices by planet and commodity, oldest first. See `priceHistoryService`. */
@@ -593,7 +590,7 @@ export interface GameState {
   debts: Debt[]
   /** Policies and claims. Absent until the first policy is bought. See `insuranceService`. */
   insurance?: Insurance
-  /** Absent until a loan or a company job is taken. */
+  /** Absent until a loan is taken. */
   hardship?: Hardship
   /** Collisions recovered from, latest last. */
   recoveries?: RecoveryReport[]

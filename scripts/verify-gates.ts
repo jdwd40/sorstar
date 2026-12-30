@@ -61,7 +61,7 @@ export function verifyGates(check: (ok: boolean, label: string) => void): void {
   const poor = at('nextera', 100)
   check(/Not enough/.test(quoteGate(poor, 'telos')!.refusal ?? '') && cross(poor, 'telos').state === poor, 'gates: too little cash is refused')
   const stranded = at('nextera', 151)
-  check(/empty hold/.test(quoteGate(stranded, 'telos')!.refusal ?? ''), 'gates: never leaves a player with nothing and no way out')
+  check(/empty trailer/.test(quoteGate(stranded, 'telos')!.refusal ?? ''), 'gates: never leaves a player with nothing and no way out')
 
   const start = at('nextera')
   const quote = quoteGate(start, 'telos')!
