@@ -51,6 +51,7 @@ The strip under the windscreen shows any patrol or signed camera, and one thing 
 ### Driving
 
 - The **Autopilot** switch, or any arrow button or arrow key, hands the truck to you. **Left** and **Right** change lane; **Brake** and **Faster** work while held. **Space** gives the truck back.
+- Check your mirror before you pull out: a lane change goes at once, with or without a gap. Hold **B** or **Look back** to see straight behind. The rim of the mirror lights amber when someone is beside you. **More** has **Mirrors**, **Low detail** and **Text only**, which says what is behind in each lane, as the Simple view does.
 - **Services** shows the next service stop and how far it is; stop there or cancel from it.
 - **Pause** stops the flight. **More** has **Hold speed** and how long the autopilot waits before taking back an untouched ship.
 

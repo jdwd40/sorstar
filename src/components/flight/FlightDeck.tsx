@@ -291,7 +291,7 @@ export default function FlightDeck({
         />
 
         <div className="cab-windscreen relative">
-          <FlightStage journey={journey} route={route} look={look} load={load} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} />
+          <FlightStage journey={journey} route={route} look={look} load={load} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} manual={helm.manual} besideLeft={helm.manual && helm.status.blindLeft} besideRight={helm.manual && helm.status.blindRight} />
         </div>
 
         {!recovery && (
@@ -338,7 +338,7 @@ export default function FlightDeck({
         </span>
 
         <div className="cab-controls">
-          {!call && !pulledOver && <HelmNote {...helmProps} />}
+          {!call && !pulledOver && <HelmNote {...helmProps} mirrors={view.view !== 'simple' && view.mirrors !== 'off'} />}
           {now.holdingStopId && !isManoeuvreStop(now.holdingStopId) && !paused && (
             <button onClick={() => releaseStop(now.holdingStopId!)} className="btn-primary mb-1.5 min-h-11 w-full">
               Continue

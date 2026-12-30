@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadFlightView } from '../flightView'
-import { readViewPrefs, writeViewPrefs, type ViewPrefs } from '../highway/viewPrefs'
+import { readViewPrefs, writeViewPrefs, type MirrorQuality, type ViewPrefs } from '../highway/viewPrefs'
 import {
   chooseView,
   judgeFrame,
@@ -91,6 +91,8 @@ export function useFlightView() {
     to3d: loadFlightView ? () => pick(prefs.camera === 'forward' ? 'cockpit' : 'chase') : null,
     calm,
     setCalm: (next: boolean) => keep({ ...prefs, calm: next }),
+    mirrors: prefs.mirrors,
+    setMirrors: (mirrors: MirrorQuality) => keep({ ...prefs, mirrors }),
     resets,
     lookAhead: () => setResets((n) => n + 1),
     maxPixelRatio,

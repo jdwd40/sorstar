@@ -4,7 +4,7 @@
  * measured in a browser by scripts/verify-audio.mjs.
  */
 import { HighwayDirector, advanceFlight, createFlight, planFlight, readFlight } from '../src/flight'
-import { MAX_PASSING_VOICES, PASSING_RANGE } from '../src/utils/soundEngine'
+import { HORN_EVERY, HORN_RANGE, MAX_HORNS, MAX_PASSING_VOICES, PASSING_RANGE } from '../src/utils/soundEngine'
 
 type Check = (cond: boolean, label: string) => void
 
@@ -231,6 +231,42 @@ export async function verifySound(check: Check): Promise<void> {
       oncoming.ahead === 50 && oncoming.across === -30 && oncoming.closingSpeed === 440,
       'road vehicles are heard from our own position and speed',
     )
+
+    // --- The horn of a driver who has been cut up (#205) ---
+    const reeds = () => [...ac2().live].filter((node) => node.type === 'sawtooth').length / 2
+    const ac2 = () => FakeContext.made[FakeContext.made.length - 1]
+    const own = { distance: 1000, lateral: 0, speed: 200 }
+    const cars = (count: number, cutUp: boolean, distance = 900) =>
+      passingShips(Array.from({ length: count }, (_, i) => ({ id: i, distance, lateral: 30, speed: 290, length: 15, cutUp })), own)
+    sound.audioContext()
+    control.syncEngine(cruise, cars(4, false))
+    const silent = reeds()
+    control.syncEngine(cruise, cars(4, true))
+    const loud = reeds()
+    ac2().pass(1.5)
+    const after = reeds()
+    let calls = 0
+    for (let i = 0; i < 60; i++) {
+      // Six seconds of one driver, in tenths.
+      const was = reeds()
+      control.syncEngine(cruise, cars(1, true))
+      if (reeds() > was) calls++
+      ac2().pass(0.1)
+    }
+    ac2().pass(5)
+    control.syncEngine(cruise, cars(1, true, 1000 - HORN_RANGE))
+    check(
+      silent === 0 && loud === MAX_HORNS && after === 0 && calls === 2 && reeds() === 0,
+      `a driver who is cut up sounds the horn: ${MAX_HORNS} at most together, again only after ${HORN_EVERY} s, none beyond ${HORN_RANGE} m, and it ends by itself (${loud}, ${after}, ${calls})`,
+    )
+    const pitch = (length: number) => passingShips([{ id: 1, distance: 0, lateral: 0, speed: 0, length, cutUp: true }], own)[0].horn!
+    check(pitch(6) > pitch(15) && pitch(15) > pitch(80) && pitch(120) > 180 && pitch(6) < 700, 'a bike has a high horn and a long truck a deep one')
+    control.syncEngine(cruise, cars(1, true))
+    sound.setSoundEnabled(false)
+    control.syncEngine(cruise, cars(1, true))
+    ac2().pass(3)
+    check(ac2().live.size === 0, `the sound setting silences the horn too (${ac2().live.size} nodes left)`)
+    sound.setSoundEnabled(true)
 
     sound.audioContext()
     followsTraffic(check, control, passingShips, FakeContext.made[FakeContext.made.length - 1])

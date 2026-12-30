@@ -35,7 +35,7 @@ const ASIDE = [0.7, 0.4] as const
  * Loaded on demand and only ever in flight: everything that imports three.js is
  * behind this file.
  */
-export default function HighwayView({ journey, route, look, load, readout, traffic, camera, calm, resets, onFail, onFrame, maxPixelRatio = Infinity }: FlightViewProps) {
+export default function HighwayView({ journey, route, look, load, readout, traffic, camera, calm, resets, mirrors, lookBack, besideLeft, besideRight, onFail, onFrame, maxPixelRatio = Infinity }: FlightViewProps) {
   const box = useRef<HTMLDivElement>(null)
   const scene = useRef<HighwayScene | null>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
@@ -222,6 +222,17 @@ export default function HighwayView({ journey, route, look, load, readout, traff
   useEffect(() => {
     scene.current?.setCalm(calm)
   }, [calm, route])
+
+  useEffect(() => {
+    scene.current?.setMirrors(mirrors)
+  }, [mirrors, route, look, readout, traffic, seed])
+  useEffect(() => {
+    scene.current?.lookBack(lookBack)
+  }, [lookBack, route, look])
+  // After the mirrors, which come up unlit.
+  useEffect(() => {
+    scene.current?.setBeside(besideLeft, besideRight)
+  }, [besideLeft, besideRight, mirrors, camera])
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     drag.current = { x: e.clientX, y: e.clientY }

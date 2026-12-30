@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import EngineVolume from '../EngineVolume'
+import { MIRROR_QUALITIES, type MirrorQuality } from '../highway/viewPrefs'
 import CabSheet from './CabSheet'
 import { VIEW_LABEL, type FlightView, type FlightViewName } from './useFlightView'
 
@@ -13,6 +14,8 @@ interface MoreMenuProps {
   setSoundOn: (on: boolean) => void
   children?: ReactNode
 }
+
+const MIRROR_LABEL: Record<MirrorQuality, string> = { full: 'Mirrors', low: 'Low detail', off: 'Text only' }
 
 const VIEWS: readonly FlightViewName[] = ['cockpit', 'chase', 'simple']
 
@@ -39,6 +42,9 @@ export default function MoreMenu({ view, outside, bare, setBare, soundOn, setSou
         {VIEWS.map((name) => toggle(VIEW_LABEL[name], view.view === name, () => view.pick(name)))}
       </div>
       {outside && view.view !== 'simple' && <p className="text-xs text-slate-300">Seen from outside until your truck is recovered.</p>}
+      <div role="group" aria-label="Mirrors" className="grid grid-cols-3 gap-1.5">
+        {MIRROR_QUALITIES.map((each) => toggle(MIRROR_LABEL[each], view.mirrors === each, () => view.setMirrors(each), view.view === 'simple'))}
+      </div>
       <div className="grid grid-cols-2 gap-1.5">
         <button
           type="button"
