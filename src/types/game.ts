@@ -54,7 +54,11 @@ export type Markets = Record<string, Record<CommodityId, MarketListing>>
 export type ShipUpgradeType = 'cargo' | 'engine' | 'nav'
 
 export type EngineMake = 'kestrel' | 'orlov'
+/** The ships there were before cabs and trailers. Only an older save names one. */
 export type HullId = 'starhopper' | 'kite' | 'atlas'
+/** What pulls and what holds. See `data/rigs`. */
+export type CabId = 'hopper' | 'kite' | 'atlas' | 'meridian'
+export type TrailerId = 'box' | 'long' | 'double'
 
 export interface Ship {
   name: string
@@ -77,7 +81,7 @@ export interface Ship {
   cargoStep: number
   /** The part of a unit in the tank beyond `propulsionUnits`, 0 to 1. See `fuelService`. */
   fuelPart?: number
-  /** Units this hull's tank holds. Absent means the Starhopper's 60. */
+  /** Units the cab and trailer hold between them. Absent means what `data/rigs` gives the pair. */
   tankUnits?: number
   /** Whose engine is fitted. Absent means the yard's own. See `outfittingService`. */
   engineMake?: EngineMake
@@ -89,9 +93,14 @@ export interface Ship {
   reserveUnits?: number
   /** Outfitting jobs done, which keeps their receipts apart. */
   refits?: number
-  /** Which ship this is. Absent means the Starhopper. See `shipyardService`. */
+  /** What pulls, and what is pulled. Absent means the starters. Read with `cabOf` and `trailerOf`: `data/rigs`. */
+  cab?: CabId
+  trailer?: TrailerId
+  /** What of each price counts towards net worth: never more than was paid. See `shipyardService`. */
+  cabPaid?: number
+  trailerPaid?: number
+  /** An older save's ship, and what was paid towards it. Gone once `toRig` has made a cab and trailer of it. */
   hull?: HullId
-  /** What of the hull's price counts towards net worth: never more than was paid. */
   hullPaid?: number
 }
 
@@ -313,6 +322,12 @@ export interface Journey {
   gameDays: number
   /** Credits charged as fuel at departure. */
   fuelPaid: number
+  /**
+   * What the autopilot holds on open road, in m/s, where the engine it left with cruises faster than
+   * the standard ship (#145). Fixed at departure: a flight under way keeps the timetable it was quoted.
+   * Left out, the standard speed, as on every flight booked before.
+   */
+  cruise?: number
   /** The timetable and road length when last saved. See `restoreFlight`. */
   scheduledMs: number
   roadLength: number
@@ -360,6 +375,12 @@ export interface Voyage {
   rules: Rules
   /** The edition of the road this flight set out on (`ROAD_EDITION`); absent means the first. */
   edition?: number
+  /** What the load left of the engine's acceleration when it set out. Absent means all of it. See `loadedShip`. */
+  pullShare?: number
+  /** Tonnes the load is felt against on this flight. Absent means the whole empty ship, as on older ones. See `feltAgainst`. */
+  feltAgainst?: number
+  /** What the autopilot holds on open road on this flight, as `Journey.cruise`; absent means the standard speed. */
+  cruise?: number
   /** Credits the player has set aside for approved services on this trip. */
   reserved?: number
   /** Metered fuel. See `fuelService`. */
@@ -499,17 +520,14 @@ export interface Debt {
   /** Interest added so far. Never passes its cap. */
   interest?: number
   missed?: number
+  /** Owed to the lender: repaid from sales, with no instalments. */
+  fromSales?: boolean
 }
 
 /** What the way back from debt remembers. See `hardshipService`. */
 export interface Hardship {
-  /** Company jobs taken and loans ever given: keeps ids apart. */
-  jobs: number
+  /** Loans ever given: keeps ids apart. */
   loans: number
-  /** Set only while a company job's days pass, so that no bill falls due in them. */
-  working?: boolean
-  /** The debt when the pilot signed on, which sets the least each job clears. */
-  signedOn?: number
 }
 
 /** Recent daily prices by planet and commodity, oldest first. See `priceHistoryService`. */
@@ -574,7 +592,7 @@ export interface GameState {
   debts: Debt[]
   /** Policies and claims. Absent until the first policy is bought. See `insuranceService`. */
   insurance?: Insurance
-  /** Absent until a loan or a company job is taken. */
+  /** Absent until a loan is taken. */
   hardship?: Hardship
   /** Collisions recovered from, latest last. */
   recoveries?: RecoveryReport[]

@@ -2,6 +2,7 @@ import type { GameState } from '../types/game'
 import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import { activeContracts, isLongHaul } from './contractService'
 import { cheapestWayOut, tankOf } from './fuelService'
+import { billBeforeLeaving } from './insuranceService'
 import { ledgerId, settle } from './ledgerService'
 import { arrive, cannotLeave, type TravelResult } from './travelService'
 
@@ -22,9 +23,11 @@ export interface Gate {
 
 /**
  * And so much for every bay loaded, contract cargo included. A flat toll made
- * going back and forth with a big hold the quickest money in the game.
+ * going back and forth with a big hold the quickest money in the game. 75 since goods began to cost
+ * more the further they are from where they are made (#183): at 30 a load of medicine through the
+ * Telos gate cleared 55 cr a bay in seconds, and a career with gates was a quarter quicker than one without.
  */
-export const TOLL_PER_BAY = 30
+export const TOLL_PER_BAY = 75
 
 export const GATES: readonly Gate[] = [
   { ends: ['nextera', 'telos'], base: 150 },
@@ -70,7 +73,7 @@ export function quoteGate(state: GameState, destId: string): GateQuote | null {
     refusal = 'The long-haul load you carry goes by road. No gate will take it.'
   else if (!refusal && left < 0) refusal = `Not enough credits for the toll (${toll} cr).`
   else if (!refusal && left < wayOut)
-    refusal = `That would leave you ${left} cr, with an empty hold, and leaving ${PLANET_MAP[destId].name} takes ${wayOut} cr of fuel.`
+    refusal = `That would leave you ${left} cr, with an empty trailer, and leaving ${PLANET_MAP[destId].name} takes ${wayOut} cr of fuel.`
   return {
     // The toll is part of the name, so a screen quoted before the hold changed cannot pay the new one.
     id: `gate@${state.planetId}>${destId}#${state.stats.tripsMade}:${toll}`,
@@ -87,10 +90,12 @@ export interface Crossing extends TravelResult {
   state: GameState
 }
 
-export function crossGate(state: GameState, destId: string, quoteId: string): Crossing {
+export function crossGate(shown: GameState, destId: string, quoteId: string): Crossing {
+  // A premium still owed is asked for before the toll: nobody leaves on cover that is not paid for.
+  const state = billBeforeLeaving(shown)
   const quote = quoteGate(state, destId)
-  if (!quote || quote.id !== quoteId) return { state, error: 'That gate quote is out of date.' }
-  if (quote.refusal) return { state, error: quote.refusal }
+  if (!quote || quote.id !== quoteId) return { state: shown, error: 'That gate quote is out of date.' }
+  if (quote.refusal) return { state: shown, error: quote.refusal }
   const from = PLANET_MAP[state.planetId]
   const to = PLANET_MAP[destId]
   const paid = settle(
@@ -98,7 +103,7 @@ export function crossGate(state: GameState, destId: string, quoteId: string): Cr
     { id: ledgerId.purchase(quote.id, from.id, 'toll', 1), kind: 'travel', amount: -quote.toll, text: `Hypergate to ${to.name}`, tripId: quote.id },
     (s) => arrive({ ...s, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } }, destId, GATE_DAYS),
   )
-  if (!paid.applied) return { state, error: paid.error ?? 'That crossing is already paid.' }
+  if (!paid.applied) return { state: shown, error: paid.error ?? 'That crossing is already paid.' }
   return {
     state: paid.state,
     toId: to.id,

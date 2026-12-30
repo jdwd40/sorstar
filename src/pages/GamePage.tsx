@@ -40,7 +40,7 @@ import {
 } from '../data/gameData'
 import { cargoFree, quoteBuy, quoteSell } from '../services/marketService'
 import { commodityEventScale, eventsAt } from '../services/marketEventService'
-import { contractDests } from '../services/contractService'
+import { activeContracts, contractDests } from '../services/contractService'
 import { cargoSaleValue, goalProgress, netWorth } from '../services/gameService'
 import { fmt, fmtMoney, fmtPct } from '../utils/format'
 import { sound } from '../utils/sound'
@@ -87,7 +87,7 @@ const TABS: { id: Tab; label: string; icon: typeof IconTrade }[] = [
   { id: 'market', label: 'Trade', icon: IconTrade },
   { id: 'travel', label: 'Travel', icon: IconTravel },
   { id: 'contracts', label: 'Contracts', icon: IconContract },
-  { id: 'ship', label: 'Ship', icon: IconShip },
+  { id: 'ship', label: 'Truck', icon: IconShip },
   { id: 'log', label: 'Log', icon: IconLog },
 ]
 
@@ -215,7 +215,7 @@ export default function GamePage() {
     cancelInsurance,
     applyRemedy,
     tradeShip,
-    acceptContract,
+    dropContract,
     deliverContract,
     resetGame,
     dismissVictory,
@@ -298,6 +298,11 @@ export default function GamePage() {
   const upkeep = dailyUpkeep(game.ship)
   const canPayUpkeep = game.credits >= upkeep
   const dueHere = contractDests(game).get(game.planetId) ?? 0
+  // The job board is gone: the tab stays only while an old contract is open.
+  const openContracts = activeContracts(game).length > 0
+  const tabs = TABS.filter((t) => t.id !== 'contracts' || openContracts)
+  // Handing over or dropping the last one takes its tab away: go to the market.
+  if (tab === 'contracts' && !openContracts) setTab('market')
   const eventsHere = eventsAt(game.activeEvents, game.planetId, game.day).length
 
   const flashMessage = (message: string, kind: Flash['kind']) => {
@@ -561,7 +566,7 @@ export default function GamePage() {
                 {hasOverview && <ViewPlanetButton name={planet.name} onClick={lookOut} className="flex-1 !px-3 !text-xs sm:flex-none" />}
                 {expansionOn && (
                   <button onClick={() => setTab('ship')} className="btn-ghost btn-sm flex-1 py-2 sm:flex-none">
-                    Outfit ship
+                    Outfit truck
                   </button>
                 )}
                 <button
@@ -621,7 +626,7 @@ export default function GamePage() {
               {/* Net worth counts cargo at cost, so this market figure is
                   informational only and is labelled to say so. */}
               <StatTile
-                label="Hold sells for"
+                label="Load sells for"
                 value={fmtMoney(holdValue)}
                 tone="text-cyan-100"
                 hint="here, today"
@@ -631,10 +636,10 @@ export default function GamePage() {
         )}
 
         <nav
-          className="grid grid-cols-5 gap-1 rounded-xl border border-slate-700/60 bg-slate-950/60 p-1 backdrop-blur-sm sm:flex sm:w-fit"
+          className={`grid ${openContracts ? 'grid-cols-5' : 'grid-cols-4'} gap-1 rounded-xl border border-slate-700/60 bg-slate-950/60 p-1 backdrop-blur-sm sm:flex sm:w-fit`}
           aria-label="Game sections"
         >
-          {TABS.map((t) => {
+          {tabs.map((t) => {
             const Icon = t.icon
             const on = tab === t.id
             // A dot for "something here wants you": a delivery to hand over, or
@@ -688,10 +693,10 @@ export default function GamePage() {
               onArrival={showArrival}
             />
           )}
-          {tab === 'contracts' && (
+          {tab === 'contracts' && openContracts && (
             <ContractsPanel
               game={game}
-              acceptContract={(id) => runAction(() => acceptContract(id), 'buy')}
+              dropContract={(id) => runAction(() => dropContract(id))}
               deliverContract={(id) => runAction(() => deliverContract(id), 'sell')}
             />
           )}
@@ -748,7 +753,7 @@ export default function GamePage() {
           scene={<OrbitView planet={planet} />}
           receipt={flownIn && <ArrivalReceipt game={game} info={journeyArrival} note={journeyArrival.notes?.join(' ')} />}
           onMarket={() => leaveOverview('market')}
-          onContracts={() => leaveOverview('contracts')}
+          onContracts={openContracts ? () => leaveOverview('contracts') : undefined}
           onBack={lookBack}
         />
       )}

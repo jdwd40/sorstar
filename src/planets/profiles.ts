@@ -20,7 +20,10 @@ export interface PlanetProfile {
   readonly imports: readonly CommodityId[]
 }
 
-/** A world missing here has no overview. Exports are cheaper there than usual and imports dearer. */
+/**
+ * A world missing here has no overview. Exports are cheaper there than usual and imports dearer: the
+ * lists are what `planetTrade` reads from the prices, and `verify-trade` holds the two together.
+ */
 export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
   eden: {
     lore: {
@@ -32,7 +35,7 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
       landmarks: ['Spoked greenhouse wheel', 'Relay satellite', 'Produce carriers'],
     },
     exports: ['food', 'water'],
-    imports: ['electronics', 'medicine'],
+    imports: ['metals', 'luxury'],
   },
   ironreach: {
     lore: {
@@ -43,7 +46,7 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
       living: 'Home and work are under the same seals, lit amber around the clock.',
       landmarks: ['Ring docks', 'Ore gantries', 'Tug and ore barge'],
     },
-    exports: ['metals', 'fuel'],
+    exports: ['metals'],
     imports: ['food', 'water'],
   },
   korbant: {
@@ -56,7 +59,7 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
       landmarks: ['Stone arch', 'Ore trains', 'Loading arms'],
     },
     exports: ['metals', 'fuel'],
-    imports: ['luxury', 'electronics'],
+    imports: ['crystals', 'food', 'water'],
   },
   nextera: {
     lore: {
@@ -68,7 +71,7 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
       landmarks: ['White gantries', 'Research arrays', 'Great dish'],
     },
     exports: ['electronics', 'medicine'],
-    imports: ['food', 'metals'],
+    imports: ['luxury', 'crystals'],
   },
   aurelia: {
     lore: {
@@ -79,8 +82,8 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
       living: 'Formal, bright and fond of an occasion.',
       landmarks: ['Gold crown station', 'White spires', 'Passenger liners'],
     },
-    exports: ['luxury', 'crystals'],
-    imports: ['food', 'water'],
+    exports: ['luxury'],
+    imports: ['crystals', 'medicine'],
   },
   vorgon: {
     lore: {
@@ -92,7 +95,7 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
       landmarks: ['Overhead trusses', 'Blast furnaces', 'Pouring crucible'],
     },
     exports: ['metals', 'fuel'],
-    imports: ['luxury', 'crystals'],
+    imports: ['medicine', 'electronics'],
   },
   drax: {
     lore: {
@@ -103,7 +106,7 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
       living: 'Spread thin, slow to ask questions, and doors left unlocked.',
       landmarks: ['Beacon chain', 'Lone berth', 'Dome and mast'],
     },
-    exports: [],
+    exports: ['crystals'],
     imports: ['luxury', 'electronics', 'medicine'],
   },
   straton: {
@@ -115,8 +118,8 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
       living: 'Crowded and quick, and never fully dark.',
       landmarks: ['Lit towers', 'High crossings', 'Night skyline'],
     },
-    exports: ['electronics', 'medicine'],
-    imports: ['food', 'water'],
+    exports: ['electronics'],
+    imports: ['food', 'water', 'crystals'],
   },
   telos: {
     lore: {
@@ -128,6 +131,6 @@ export const PLANET_PROFILES: Readonly<Record<string, PlanetProfile>> = {
       landmarks: ['Fishery pens', 'Hanging nets', 'Produce ships'],
     },
     exports: ['food', 'water'],
-    imports: ['electronics', 'luxury'],
+    imports: ['medicine', 'electronics', 'crystals'],
   },
 }

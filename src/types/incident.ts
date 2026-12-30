@@ -1,6 +1,6 @@
 /**
  * The incident record shared by crashes (#53), recovery (#54), insurance (#55)
- * and company work (#56). Change it only by agreement on the team board. All
+ * and the way back from debt (#56). Change it only by agreement on the team board. All
  * money is whole credits.
  */
 import type { CommodityId } from './game'
@@ -96,7 +96,7 @@ export interface Policy {
   cover: Cover
   cargo: boolean
   terms: PolicyTerms
-  /** The hull it was quoted on. */
+  /** The cab and trailer it was quoted on: the ship's `className`. */
   hull: string
   startDay: number
   /** The first day not paid for: the next payment falls due then. */
@@ -108,6 +108,8 @@ export interface Policy {
   renews: boolean
   /** A claim has been made since the last bill. */
   claimed: boolean
+  /** The payment day the pilot has been told is unpaid. Cover holds in port until the ship leaves (#145). */
+  noticed?: number
   ended?: 'cancelled' | 'lapsed' | 'replaced' | 'requote'
   endedDay?: number
 }

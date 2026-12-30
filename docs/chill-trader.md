@@ -15,32 +15,31 @@ The cash and cargo strip, the market's cards, terminal and trends, and the 3D ha
 
 | Feature | How to use it |
 | --- | --- |
-| Cash and free bays | In the header on every screen. Press it for the hold, fuel, condition and net worth. |
+| Cash and free bays | In the header on every screen. Press it for the load, fuel, condition and net worth. |
 | Market | **Cards** or **Terminal**; each order shows its total and what it leaves. **Trend** draws 14 days of prices. |
 | Hangar | Ship tab. Turn and zoom the ship; open it to see inside. |
-| Ship fuel | Metered and priced at each port. The booking screen offers enough, some spare or a full tank. Flying faster burns more. |
-| Upgrades | Small steps for engine and hold, bought on the Ship tab: fifty each on the Starhopper. The Kite's hold and the Atlas's engine stop at 30. |
+| Truck fuel | Metered and priced at each port. The booking screen offers enough, some spare or a full tank. Flying faster burns more. |
+| Upgrades | Small steps for engine and trailer, bought on the Truck tab: fifty each on the Starhopper. The Kite's trailer and the Atlas's engine stop at 30. |
 | Roads | Keep left, pass right, with lanes, levels, slips and tunnels. Traffic, rush hours and roadworks vary by trip. |
 | Autopilot and helm | The autopilot keeps left. One arrow key takes the helm; it warns before taking it back when nothing is touched. |
 | Service stops | Pumps, garages and shops on the longer roads, each with its own prices. A fuel stop planned at booking is made by itself. |
 | Cameras and radar | A camera has a warning board 1,500 m before it. Radar has none, by design. One receipt per offence; the autopilot is never fined. More [below](#cameras-radar-and-patrols). |
-| Collisions and recovery | A crash gets both ships helped and you towed to port, with one itemised bill, less what insurance pays. The autopilot does not crash. More [below](#after-a-crash). |
+| Collisions and recovery | A crash gets both trucks helped and you towed to port, with one itemised bill, less what insurance pays. The autopilot does not crash. More [below](#after-a-crash). |
 | Running out of fuel | Warnings first, then a delivery, a tow or your own reserve. More [below](#running-out-of-fuel). |
-| Insurance | Ship tab. Compare, confirm and cancel renewal. Flying uninsured is allowed. |
+| Insurance | Truck tab. Compare, confirm and cancel renewal. Flying uninsured is allowed. |
 | Outfitting and ship sales | Ship tab: parts, shields, reserve tank, and two other ships with a shown trade-in. The Atlas has double the hold; the Kite is smaller and quicker, with 0.6 of it. |
 | Hypergates | Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), plus 30 cr a loaded bay. One day, a few seconds, no fuel. |
-| Debt | If you owe money, the Ship tab lists ways to pay: resale, a loan or a company job. |
-| Long-haul jobs | Contracts tab at ports with a road of 6 ly or more. One at a time; no gate takes the load. |
+| Debt | If you owe money, the Truck tab lists ways to pay it, and half of each sale goes to it. If you cannot afford a small load and the fuel to sell it, a lender makes up the difference, at a painful rate. |
 
 How the numbers were chosen: [chill-balance.md](chill-balance.md).
 
 ## The cab
 
-A highway flight is seen from a truck cab: road name and destination along the top, the windscreen, a warning strip, the dashboard and the controls. It changes what you see, not how the ship drives, what a trip costs or what is saved.
+A highway flight is seen from a truck cab: road name and destination along the top, the windscreen, a warning strip, the dashboard and the controls. It changes what you see, not how the truck drives, what a trip costs or what is saved.
 
 ### Choosing the view
 
-- **Cockpit** (from the driver's seat) is the usual view. **Chase** follows the ship from behind. **Simple** draws the road flat, and takes over if 3D is not available or is too slow.
+- **Cockpit** (from the driver's seat) is the usual view. **Chase** follows the truck from behind. **Simple** draws the road flat, and takes over if 3D is not available or is too slow.
 - Change view with the **Camera** button, or under **More** (on a phone, only there). The simple picture has its own **3D view** button.
 - Also under **More**: **Reset view**, **Less motion**, **Big view** (the dashboard folds to one line), sound and volume.
 - The choice is remembered in this browser.
@@ -51,7 +50,7 @@ The strip under the windscreen shows any patrol or signed camera, and one thing 
 
 ### Driving
 
-- The **Autopilot** switch, or any arrow button or arrow key, hands the ship to you. **Left** and **Right** change lane; **Brake** and **Faster** work while held. **Space** gives the ship back.
+- The **Autopilot** switch, or any arrow button or arrow key, hands the truck to you. **Left** and **Right** change lane; **Brake** and **Faster** work while held. **Space** gives the truck back.
 - **Services** shows the next service stop and how far it is; stop there or cancel from it.
 - **Pause** stops the flight. **More** has **Hold speed** and how long the autopilot waits before taking back an untouched ship.
 
@@ -63,11 +62,11 @@ Each road has a permanent name and route number, the same in both directions: Ed
 
 | Reading | What it shows |
 | --- | --- |
-| Cargo | What is in the hold and the bays used and free. Fuel carried as cargo is listed here: it is trade goods, not ship fuel. **+N more** opens the whole list. |
-| Ship fuel | Units in the ship's tank and what they are good for. It warns when you are short or empty, and notes a planned fuel stop. |
+| Cargo | What is on the trailer and the bays used and free. Fuel carried as cargo is listed here: it is trade goods, not truck fuel. **+N more** opens the whole list. |
+| Truck fuel | Units in the truck's tank and what they are good for. It warns when you are short or empty, and notes a planned fuel stop. |
 | Speed | Your speed and the limit. It says when you are over, or when a lower limit is coming. |
 | ETA to dock | Time left, with any delay ahead, and the day you are due. |
-| Drive | Autopilot or manual, and what the ship is doing. |
+| Drive | Autopilot or manual, and what the truck is doing. |
 
 A dry tank, a service visit or a collision puts its choices on the desk, with the readings on one line above them. The arrow buttons step aside for those, and while a patrol has you pulled over.
 
@@ -83,9 +82,9 @@ From the update of 29 December (#158) there is more on the road and beside it. A
 | Most lanes-shut events on one trip | 2 | 3 |
 | Scenes beside the road on a trip | 0 | 4.2 (5.2 where there is 15 km of open road or more) |
 
-**In the way.** A trip now draws how many lanes-shut events it meets: none 30, one 42, two 20, three 8 in a hundred; a short road has no room for some of them, which is how 70 becomes 49. Each is roadworks (40 in a hundred), a breakdown (34), an incident (16) or a closure (10). Each has work lights, a crew in suits, tools and, at works, a weld, all inside the lanes that are shut. Every one is still warned 1,500 m ahead, leaves a lane open and clears by itself. None is on the last 3.2 km of open road before the port, so a ship that runs dry short of one still finds a shoulder beyond it, as the fuel warning says.
+**In the way.** A trip now draws how many lanes-shut events it meets: none 30, one 42, two 20, three 8 in a hundred; a short road has no room for some of them, which is how 70 becomes 49. Each is roadworks (40 in a hundred), a breakdown (34), an incident (16) or a closure (10). Each has work lights, a crew in suits, tools and, at works, a weld, all inside the lanes that are shut. Every one is still warned 1,500 m ahead, leaves a lane open and clears by itself. None is on the last 3.2 km of open road before the port, so a truck that runs dry short of one still finds a shoulder beyond it, as the fuel warning says.
 
-**Where nothing ever stands.** Neither a scene nor an event is within 2.6 km before or 2.4 km after an exit (4 km before, for an event), in a tunnel, on a ramp, under or on a crossing, beside a port, or within 500 m of a patrol or a camera. The hard shoulder is the player's first: a patrol does not pull a ship over anywhere its way off the road and back would cross a scene; and a scene is taken away the moment the ship leaves its lanes for the shoulder within 2.6 km short of it (a dry tank stops where the fuel warning said it would), or a collision shuts the road there.
+**Where nothing ever stands.** Neither a scene nor an event is within 2.6 km before or 2.4 km after an exit (4 km before, for an event), in a tunnel, on a ramp, under or on a crossing, beside a port, or within 500 m of a patrol or a camera. The hard shoulder is the player's first: a patrol does not pull a truck over anywhere its way off the road and back would cross a scene; and a scene is taken away the moment the truck leaves its lanes for the shoulder within 2.6 km short of it (a dry tank stops where the fuel warning said it would), or a collision shuts the road there.
 
 **What it costs the autopilot.** Nothing more than before. 144 trips on the autopilot (every road twice) on each edition, all docked, nothing touched or forced aside:
 
@@ -110,7 +109,7 @@ From the fourth edition of the road (`SHORT_EDITION`), on roads with less than 2
 - A journey that draws events gets them half as often as on a long road (`SHORT_SHARE`), so that a trip of a minute or two meets a lane shut about one time in three.
 - An event that finds no room at its drawn length is made shorter until it fits: roadworks and closed lanes down to 400 m, an incident to 300 m, a breakdown to 200 m. It may stand before the road gains a lane; never before it loses one.
 - Every clearance is as it was: exits, stations, tunnels, ports, the 1,500 m of warning, a lane left open.
-- A place for a scene is always used, a kind that does not fit there gives way to one that does, and works beside the other carriageway may stand from 1,000 m past an exit (beyond the station and its berth) to 300 m short of the end of the open road, and need not mind a patrol's lay-by or a camera, which are on the ship's side. Scenes on the ship's own shoulder keep every clearance they had.
+- A place for a scene is always used, a kind that does not fit there gives way to one that does, and works beside the other carriageway may stand from 1,000 m past an exit (beyond the station and its berth) to 300 m short of the end of the open road, and need not mind a patrol's lay-by or a camera, which are on the truck's side. Scenes on the truck's own shoulder keep every clearance they had.
 
 | Roads | Trips with a lane shut, before | After | Scenes a trip, before | After |
 | --- | --- | --- | --- | --- |
@@ -122,6 +121,44 @@ Eden Prime to Ironreach Colony, Nextera to Ironreach Colony and Nextera to Strat
 
 - The six roads of 8.6 km: the exit's clearances alone (7.9 km) are longer than the open road.
 - Nine of 15.8 km, where the one 560 m window has a tunnel in it or the road loses a lane just beyond it: Eden Prime to Drax-7 and back (one lane), Korbant Reach to Aurelia Prime and back, Aurelia Prime to Vorgon Foundry and back, Ironreach Colony to Eden Prime, Ironreach Colony to Nextera, Straton Core to Nextera.
+
+## The truck's own cruise (#178)
+
+What the autopilot holds on open road comes from the cab, its engine and what is behind it. It is
+worked out once, when the trip is booked, and kept to the dock: in the save it is `journey.cruise`
+and `voyage.cruise`, left out where it is the standard 240 m/s. A trip under way at the update, and
+every trip on the old rules, has none and flies as before.
+
+- **Cab and engine.** Each cab has a cruise new and with the engine at step 50 (`CABS` in
+  `src/data/rigs.ts`): Hopper 240 to 270, Kite 258 to 288, Atlas 246 to 276, Meridian 264 to 290.
+  The first ten engine steps give 37.5% of the gain. Never over the 300 limit.
+- **Load.** Trailer and load over the cab's pull take up to 15% off, never below 200 m/s
+  (`pulling`). A Hopper at step 20 with 300 t of metals goes from 259 to 232 m/s; a starter Hopper
+  with a full double holds 210.
+- **The same road.** `withCruise` changes only the clock: lanes, exits, stops and fuel are where
+  they were, so a quicker truck gets there sooner on the same fuel. Nextera to Telos is quoted at
+  600 s at 240 m/s, 558 s at 259 and 505 s at 288.
+- **The booking screen** quotes the truck as it stands, load included. Its delay forecast is eased
+  for a truck slower than 240 (it loses little behind haulers it cannot catch) and widened a little
+  at the top for a quicker one.
+
+A truck quicker than the standard one passes what is at least `KEEP_LEFT_PASS_MARGIN` = 40 m/s
+below its cruise, then comes back left: bulk haulers (205 m/s) from 245, freighters (218) from 258,
+liners (230) from 270. The starter cab passes nothing, as before. It starts no pass within
+`NO_PASS_LOOK` = 2,500 m of a shut lane, a lost lane, a junction or a patrol's range (plus the
+1,000 m at which a patrol is announced), within 5,000 m of a stop it has asked for, or with
+anything under `QUEUE_SPEED` = 180 m/s ahead. Already out, it comes back at the first gap, and
+within 150 m as a change the road demands.
+
+Measured, 72 roads at each speed, autopilot alone: all dock, nothing is moved out of the way.
+
+| Cruise | Late on the timetable, mean | Inside the quoted range |
+|---|---|---|
+| 210 m/s | 3.7 s | 67 of 72, one over by 4 s |
+| 240 | 23.0 s | 69 of 72, none over |
+| 258 | 20.5 s | 69 of 72, none over |
+| 276 | 22.0 s | 69 of 72, none over |
+| 290 | 22.2 s | 70 of 72, none over |
 
 ## When things go wrong
 
@@ -135,11 +172,11 @@ These happen only when you fly by hand. The autopilot is never fined and does no
 
 ### After a crash
 
-- The trip ends and the ship is towed to the nearer end of the road. If that is where you were going, you arrive on the day you were due.
+- The trip ends and the truck is towed to the nearer end of the road. If that is where you were going, you arrive on the day you were due.
 - Help takes about 28 seconds to watch. **Skip** gives the same port, day and bill.
 - The bill covers the tow, your repairs and, if you were at fault, the other side's costs and any fine still open. Insurance pays its share if you have it.
 - Some cargo may be lost, fragile goods most of all. Shielding saves part of it. Its cost is shown but is not in what you pay.
-- You keep the fare out of port. What you cannot pay becomes a debt, and the ship is repaired when it docks.
+- You keep the fare out of port. What you cannot pay becomes a debt, and the truck is repaired when it docks.
 
 ### Running out of fuel
 

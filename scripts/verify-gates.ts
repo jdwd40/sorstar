@@ -10,7 +10,7 @@ import { advanceDay, buyCommodity, sellCommodity } from '../src/services/marketS
 import { migrate } from '../src/services/migrate'
 import { tripPlan } from '../src/services/fuelService'
 import { bookJourney, journeyRoute } from '../src/services/journeyService'
-import { acceptContract, longHaulOffers } from '../src/services/contractService'
+import { oldJob } from './fixtures/oldJob'
 import { careerMinutes } from './career'
 import type { CommodityId, GameState } from '../src/types/game'
 
@@ -41,9 +41,8 @@ export function verifyGates(check: (ok: boolean, label: string) => void): void {
     'gates: every loaded bay is charged for, contract cargo included',
   )
 
-  const hauling = { ...at('nextera'), contracts: [] as GameState['contracts'] }
-  const haul = longHaulOffers(hauling)[0]
-  const carrying = acceptContract(hauling, haul.id).state
+  const hauling = at('nextera')
+  const carrying = { ...hauling, contracts: [oldJob(hauling, { id: 'nextera#1#long0', destinationPlanetId: 'telos' })] }
   check(/by road/.test(quoteGate(carrying, 'telos')!.refusal ?? '') && cross(carrying, 'telos').state === carrying, 'gates: a long-haul load is not taken')
 
   const later = { ...loaded, cargo: { ...loaded.cargo, water: 3 } }
@@ -62,7 +61,7 @@ export function verifyGates(check: (ok: boolean, label: string) => void): void {
   const poor = at('nextera', 100)
   check(/Not enough/.test(quoteGate(poor, 'telos')!.refusal ?? '') && cross(poor, 'telos').state === poor, 'gates: too little cash is refused')
   const stranded = at('nextera', 151)
-  check(/empty hold/.test(quoteGate(stranded, 'telos')!.refusal ?? ''), 'gates: never leaves a player with nothing and no way out')
+  check(/empty trailer/.test(quoteGate(stranded, 'telos')!.refusal ?? ''), 'gates: never leaves a player with nothing and no way out')
 
   const start = at('nextera')
   const quote = quoteGate(start, 'telos')!

@@ -6,12 +6,16 @@
  */
 import { pathToFileURL } from 'node:url'
 import { createNewGame, earnedWorth } from '../src/services/gameService'
-import { advanceDay, buyCommodity, waitDay } from '../src/services/marketService'
+import { advanceDay, buyCommodity, sellCommodity, waitDay } from '../src/services/marketService'
+import { bookJourney } from '../src/services/journeyService'
+import { crossGate, quoteGate } from '../src/services/gateService'
+import { activeContracts, deliverContract } from '../src/services/contractService'
 import { arrive, depart } from '../src/services/travelService'
 import { ledgerId, settle } from '../src/services/ledgerService'
 import { migrate } from '../src/services/migrate'
 import {
   INSURERS,
+  billBeforeLeaving,
   billPremiums,
   buyPolicy,
   cancelPolicy,
@@ -19,10 +23,12 @@ import {
   claimSummary,
   fareOut,
   policyInForce,
+  premiumOwed,
   quote,
   recordClaim,
 } from '../src/services/insuranceService'
 import { PLANETS } from '../src/data/gameData'
+import { oldJob } from './fixtures/oldJob'
 import { cheapestWayOut, tankOf } from '../src/services/fuelService'
 import type { GameState } from '../src/types/game'
 import type { Cover, Fault, Incident, IncidentStatement } from '../src/types/incident'
@@ -123,7 +129,7 @@ export function verifyInsurance(check: Check): void {
   const moved = claim({ ...insured, ship: { ...insured.ship, className: 'Other hull' } })
   check(
     moved.lines.ownRepairs.covered === 0 && moved.lines.recovery.covered === 0 && moved.payout === 220,
-    'insurance: on a hull that was not quoted, only the other ship is covered',
+    'insurance: on a cab or trailer that was not quoted, only the other ship is covered',
   )
 
   // Never more than the loss, whatever the figures.
@@ -211,16 +217,132 @@ export function verifyInsurance(check: Check): void {
     'insurance: cancelled cover runs to the payment day and is not billed again',
   )
   const hull = wait({ ...start, ship: { ...start.ship, className: 'Other hull' } }, 30)
-  check(policyInForce(hull) === null && premiums(hull).length === 1 && hull.insurance!.policies[0].ended === 'requote', 'insurance: a changed hull ends the cover at renewal and asks for a new quote')
+  check(policyInForce(hull) === null && premiums(hull).length === 1 && hull.insurance!.policies[0].ended === 'requote', 'insurance: a changed cab or trailer ends the cover at renewal and asks for a new quote')
+  // --- A premium that cannot be paid (#145) --------------------------------
+  const texts = (g: GameState) => g.log.map((l) => l.text).join(' | ')
   const broke = wait({ ...start, credits: 40 }, 30)
   check(
-    broke.credits >= 0 && premiums(broke).length === 1 && broke.debts.length === 0 && broke.insurance!.policies[0].ended === 'lapsed' && /lapsed/.test(broke.log.map((l) => l.text).join()),
-    'insurance: a premium that cannot be paid lapses the policy, with no debt',
+    broke.credits >= 0 && premiums(broke).length === 1 && broke.debts.length === 0 && policyInForce(broke)?.renews === true && /premium due/.test(texts(broke)),
+    'insurance: in port, a premium that cannot be paid is asked for and the cover holds, with no debt',
   )
-  check(claimFor(broke, { ...incidentFor(broke), policyId: broke.insurance!.policies[0].id }, COLLISION).payout === 0, 'insurance: nothing is paid for an incident after the lapse')
+  const sat = wait(broke, 12)
+  check(
+    texts(sat).split('premium due').length === 2 && billPremiums(broke) === broke && texts(reload(wait(reload(broke), 1))).split('premium due').length === 2,
+    'insurance: the pilot is told once, however long the ship sits or however often the save is read',
+  )
+  const unpaid = billBeforeLeaving(broke)
+  check(
+    unpaid.credits === broke.credits && premiums(unpaid).length === 1 && unpaid.debts.length === 0 && unpaid.insurance!.policies[0].ended === 'lapsed' &&
+      /lapsed: \d+ cr was due and was not paid before leaving port/.test(unpaid.log[0].text) && policyInForce(unpaid) === null,
+    'insurance: still unpaid when the ship leaves, the policy lapses and says so, with no debt',
+  )
+  check(claimFor(unpaid, { ...incidentFor(unpaid), policyId: unpaid.insurance!.policies[0].id }, COLLISION).payout === 0, 'insurance: nothing is paid for an incident after the lapse')
+  const raised = billBeforeLeaving({ ...broke, credits: 2_000 })
+  check(
+    premiums(raised).length === 2 && -premiums(raised)[1].amount === premiumOwed(broke)!.premium && premiumOwed(start) === null && policyInForce(raised)!.paidThrough === 61 && !raised.insurance!.policies[0].ended && billBeforeLeaving(raised) === raised,
+    'insurance: money raised in port pays the premium on leaving, once, at the price shown as owed',
+  )
+  const twoOwed = billBeforeLeaving({ ...wait(broke, 40), credits: 2_000 })
+  check(premiums(twoOwed).length === 3 && policyInForce(twoOwed)!.paidThrough === 91, 'insurance: sitting in port earns no free cover: every period that fell due is asked for')
   const fare = { ...wait(start, 29), credits: 1 + quote(wait(start, 29), 'beacon', 'comprehensive', false)!.premium }
-  const kept = wait(fare, 1)
-  check(kept.insurance!.policies[0].ended === 'lapsed' && kept.credits > 0, 'insurance: a premium never takes the fare out of port')
+  const kept = billBeforeLeaving(wait(fare, 1))
+  check(kept.insurance!.policies[0].ended === 'lapsed' && kept.credits === wait(fare, 1).credits && kept.credits > 0, 'insurance: a premium never takes the fare out of port')
+
+  // The trader of #117: cover bought once, every credit in the hold when the payment day passes in flight.
+  const loadedUp = (() => {
+    let g = { ...wait(start, 28), planetId: 'eden' }
+    const fuelKept = fareOut(g, 'eden') + 60
+    for (const id of ['electronics', 'medicine', 'luxury', 'crystals', 'metals'] as const) {
+      for (let n = 40; n > 0; n--) {
+        const bought = buyCommodity(g, id, n)
+        if (!bought.error && bought.state.credits >= fuelKept) {
+          g = bought.state
+          break
+        }
+      }
+    }
+    return g
+  })()
+  const leg = bookJourney(loadedUp, 'ironreach', 0, 'chill')
+  if (leg.error) throw new Error(leg.error)
+  // Every credit is in the hold.
+  const inFlight = { ...leg.state, credits: 20 }
+  check(inFlight.day < first.paidThrough && policyInForce(inFlight) !== null, 'insurance: fixture: the flight leaves before the payment day, covered')
+  const docked = arrive({ ...inFlight, journey: null, voyage: null }, 'ironreach', inFlight.journey!.gameDays + 3)
+  const owed = premiumOwed(docked)
+  check(
+    docked.day >= first.paidThrough && owed !== null && owed.premium > docked.credits - fareOut(docked, 'ironreach') && premiums(docked).length === 1 &&
+      policyInForce(docked)?.id === first.id && /premium due/.test(texts(docked)) && !/lapsed/.test(texts(docked)),
+    `insurance: a premium that fell due in flight, with the money in the hold, does not lapse on docking (${docked.credits} cr in hand)`,
+  )
+  let sold = docked
+  for (const id of Object.keys(docked.cargo) as (keyof GameState['cargo'])[]) {
+    const qty = sold.cargo[id] ?? 0
+    if (qty > 0) sold = sellCommodity(sold, id, qty).state
+  }
+  check(
+    premiums(sold).length === 2 && premiumOwed(sold) === null && policyInForce(sold)!.paidThrough === first.paidThrough + 30 && !/lapsed/.test(texts(sold)),
+    `insurance: the premium is taken out of the sale, and the cover carries on (${sold.credits} cr after it)`,
+  )
+  // The next load cannot spend it: it is gone before the hold is filled again.
+  let reloaded = sold
+  for (const id of ['metals', 'food', 'water'] as const) {
+    for (let n = 60; n > 0; n--) {
+      const bought = buyCommodity(reloaded, id, n)
+      if (!bought.error && bought.state.credits >= fareOut(bought.state, 'ironreach') + 60) {
+        reloaded = bought.state
+        break
+      }
+    }
+  }
+  const onward = bookJourney(reloaded, 'eden', 0, 'chill')
+  check(
+    !onward.error && reloaded.credits < sold.credits && premiums(onward.state).length === 2 && policyInForce(onward.state) !== null,
+    `insurance: the trader who puts every credit back in the hold leaves still covered (${reloaded.credits} cr in hand)`,
+  )
+  const late0 = bookJourney({ ...docked, credits: 3_000 }, 'eden', 0, 'chill')
+  const order = late0.state.ledger.entries.map((e) => e.kind)
+  check(!late0.error && premiums(late0.state).length === 2 && order.lastIndexOf('premium') < order.lastIndexOf('travel'), 'insurance: a premium still owed at departure is taken before the fuel for the next leg')
+  const unsold = bookJourney(docked, 'eden', 0, 'chill')
+  check(
+    unsold.error !== undefined || (policyInForce(unsold.state) === null && /lapsed/.test(texts(unsold.state))),
+    'insurance: leaving without selling or paying lapses the cover',
+  )
+  const refused = bookJourney({ ...raised, credits: 0, ship: { ...raised.ship, propulsionUnits: 0 } }, 'ironreach', 0, 'chill')
+  const shownBroke = { ...broke, credits: 0, ship: { ...broke.ship, propulsionUnits: 0 } }
+  check(refused.error !== undefined && bookJourney(shownBroke, 'ironreach', 0, 'chill').state === shownBroke, 'insurance: a departure that is refused changes nothing, the cover included')
+
+  // Paid on docking when the money is there: the delivery is paid first.
+  const cash = arrive({ ...inFlight, journey: null, voyage: null, credits: 3_000 }, 'ironreach', inFlight.journey!.gameDays + 3)
+  check(premiums(cash).length === 2 && premiumOwed(cash) === null && !/premium due/.test(texts(cash)), 'insurance: a premium that fell due in flight is taken on docking when it can be')
+  // A delivery is handed over by the pilot, in port: its fee counts before the ship leaves.
+  const job = oldJob(rich())
+  const dueSoon = (g: GameState): GameState => ({ ...g, insurance: { ...g.insurance!, policies: g.insurance!.policies.map((p) => ({ ...p, paidThrough: 2 })) } })
+  const taken = { ...dueSoon(start), contracts: [job] }
+  const thin = fareOut(taken, job.destinationPlanetId) + 10
+  const hauler = { ...taken, cargo: { ...taken.cargo, [job.commodityId]: job.quantity }, credits: thin }
+  const paidIn = arrive(hauler, job.destinationPlanetId, 2)
+  const handed = deliverContract(paidIn, job.id).state
+  const left = billBeforeLeaving(handed)
+  check(
+    activeContracts(paidIn).length === 1 && premiums(paidIn).length === 1 && /premium due/.test(texts(paidIn)) && policyInForce(paidIn) !== null &&
+      activeContracts(handed).length === 0 && premiums(handed).length === 2 && left === handed && !left.insurance!.policies[0].ended,
+    `insurance: a delivery handed over in port pays the premium that fell due on the way (${job.reward} cr fee, ${thin} cr in hand)`,
+  )
+
+  // Cancelling does not dodge a period that has begun.
+  const dodge = cancelPolicy({ ...broke, credits: 2_000 }).state
+  check(premiums(dodge).length === 2 && dodge.insurance!.policies[0].ended === 'cancelled' && policyInForce(dodge, 60) !== null && policyInForce(dodge, 61) === null, 'insurance: cancelling with a premium owed pays it first')
+  const bare0 = cancelPolicy(broke).state
+  check(premiums(bare0).length === 1 && policyInForce(bare0) === null && /Cover has ended/.test(bare0.log[0].text), 'insurance: cancelling with a premium owed and no money ends the cover at once')
+  const gateFrom = { ...broke, credits: 5_000 }
+  const viaGate = PLANETS.map((to) => ({ to, q: quoteGate(gateFrom, to.id) })).find((x) => x.q && !x.q.refusal)
+  if (viaGate) {
+    const crossed = crossGate(gateFrom, viaGate.to.id, viaGate.q!.id)
+    check(!crossed.error && premiums(crossed.state).length === 2, 'insurance: a hypergate is leaving port too: the premium owed is taken first')
+  }
+  const oldLapse = reload({ ...unpaid, insurance: { ...unpaid.insurance!, policies: unpaid.insurance!.policies.map((p) => ({ ...p, noticed: undefined })) } })
+  check(policyInForce(wait(oldLapse, 3)) === null && premiums(wait(oldLapse, 3)).length === 1, 'insurance: a policy that lapsed under the old rule stays lapsed')
   check(buyPolicy(rich(30), quote(rich(30), 'beacon', 'comprehensive', false)!, 'chill').error !== undefined, 'insurance: cover that cannot be paid for is not sold')
   const switched = buy(cancelPolicy(start).state, 'aegis')
   check(policyInForce(switched)!.insurerId === 'aegis' && switched.insurance!.policies.length === 2 && premiums(switched).length === 2, 'insurance: a new policy replaces the old one')

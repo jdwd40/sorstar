@@ -18,7 +18,7 @@ const OFFENCE_TEXT = { clearance: 'Passing too close', weaving: 'Weaving through
 
 const STAGE_TEXT: Partial<Record<NonNullable<RoadsideReadout['stage']>, string>> = {
   'lining-up': 'The patrol is guiding you to the shoulder. There is nothing you need to do.',
-  leaving: 'Leaving the lanes. The ship will stop on the shoulder.',
+  leaving: 'Leaving the lanes. Your truck will stop on the shoulder.',
   holding: 'Stopped clear of the lanes.',
   waiting: 'You are free to go. Waiting for a gap in the traffic.',
   merging: 'Rejoining the highway on autopilot.',
@@ -114,7 +114,7 @@ export default function PatrolPanel({ now, paused, cameras = [], notice }: Patro
     <div>
       <p role="alert" className="sr-only">
         {pulledOver
-          ? 'Pulled over. The patrol has the ship.'
+          ? 'Pulled over. The patrol has your truck.'
           : warning && `Patrol is timing you. Slow to ${warning.speedLimit}.`}
       </p>
       <p role="status" className="sr-only">

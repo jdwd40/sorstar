@@ -16,7 +16,7 @@ import { flyCockpitReference, patrolAndCamera, type CockpitFlight, type Reading 
 
 type Check = (cond: boolean, label: string) => void
 
-const HOLD = { limit: 300, food: 6, water: 3, fuelCargo: 0, credits: 1123, paused: false, control: 'autopilot' as const }
+const HOLD = { limit: 300, food: 6, water: 3, fuelCargo: 0, credits: 1132, paused: false, control: 'autopilot' as const }
 
 export const REFERENCE: CockpitFlight = {
   booking: {
@@ -28,8 +28,8 @@ export const REFERENCE: CockpitFlight = {
     scheduledS: 90,
     food: 6,
     water: 3,
-    creditsBeforeLaunch: 1146,
-    creditsAfterLaunch: 1123,
+    creditsBeforeLaunch: 1155,
+    creditsAfterLaunch: 1132,
     fuelBought: 23,
     fuelPaid: 23,
     tankBeforeBuying: 0,
@@ -47,7 +47,7 @@ export const REFERENCE: CockpitFlight = {
   },
   end: {
     planet: 'ironreach',
-    credits: 1123,
+    credits: 1132,
     food: 6,
     water: 3,
     fuelCargo: 0,
@@ -93,7 +93,7 @@ export async function verifyCockpitFlight(check: Check): Promise<void> {
   }
   const at = (name: keyof CockpitFlight['points'], change: (r: Reading) => void) => bent((f) => change(f.points[name]))
   check(at('cruise', (r) => (r.food = 5)).length === 1, 'cockpit: a changed cargo count is noticed')
-  check(at('cruise', (r) => (r.tank = r.fuelCargo)).length === 1, 'cockpit: Fuel in the hold shown as ship fuel is noticed')
+  check(at('cruise', (r) => (r.tank = r.fuelCargo)).length === 1, 'cockpit: Fuel in the trailer shown as truck fuel is noticed')
   check(
     bent((f) => {
       f.end.credits -= f.booking.fuelPaid

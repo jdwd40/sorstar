@@ -138,7 +138,7 @@ export default function ArrivalReport({ game, info, note, onClose, onGo, onView,
             className="mb-2 flex items-baseline justify-between gap-3"
             title="What the Trade tab would credit you for each line if you sold it here now - the market absorbs your order as you sell, so this sits below Qty x listed price."
           >
-            <h3 className="panel-heading">Your hold sells here for</h3>
+            <h3 className="panel-heading">Your load sells here for</h3>
             <span className="num text-right">
               <span className="text-lg font-bold text-cyan-100">{fmtMoney(holdValue)}</span>{' '}
               <span
@@ -196,9 +196,11 @@ export default function ArrivalReport({ game, info, note, onClose, onGo, onView,
 
       {onGo ? (
         <div className={`flex flex-wrap gap-[12px] ${stay}`}>
-          <button onClick={() => onGo('contracts')} className="btn-ghost min-h-11 min-w-min flex-1 !px-2">
-            {deliveries.length > 0 ? 'Deliver cargo' : 'Contracts'}
-          </button>
+          {activeContracts(game).length > 0 && (
+            <button onClick={() => onGo('contracts')} className="btn-ghost min-h-11 min-w-min flex-1 !px-2">
+              {deliveries.length > 0 ? 'Deliver cargo' : 'Contracts'}
+            </button>
+          )}
           <button onClick={() => onGo('market')} className="btn-primary min-h-11 min-w-min flex-1 !px-2">
             Open market
           </button>

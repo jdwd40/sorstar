@@ -31,8 +31,11 @@ interface StationPanelProps {
 const fmtAhead = (metres: number): string =>
   metres < 1000 ? `${Math.ceil(metres / 50) * 50} m` : `${(metres / 1000).toFixed(1)} km`
 
+// The freight board went with the jobs (#179). Its building still stands.
+const countersAt = (station: Station): StationService[] => station.services.filter((s) => s !== 'freight')
+
 const servicesOf = (station: Station): string =>
-  station.services
+  countersAt(station)
     .map((s, i) => (i === 0 ? SERVICE_NAME[s] : SERVICE_NAME[s].toLowerCase()))
     .join(', ')
     .replace(/, ([^,]*)$/, ' and $1')
@@ -98,7 +101,7 @@ function Berth({ game, now, station, leaveStop, counter }: Omit<StationPanelProp
             ))}
           </dl>
           <div className="grid gap-2 sm:grid-cols-2">
-            {station.services.map((service) => (
+            {countersAt(station).map((service) => (
               <section
                 key={service}
                 aria-labelledby={`counter-${service}`}
@@ -181,7 +184,7 @@ export default function StationPanel(props: StationPanelProps) {
   let said = ''
   if (missed) said = `Missed ${behind.name}. There was no safe way in. Flying on.`
   else if (visiting) said = STAGE_TEXT['lining-up']!
-  else if (requested) said = `Stopping at ${station.name}. The ship takes the exit by itself.`
+  else if (requested) said = `Stopping at ${station.name}. Your truck takes the exit by itself.`
   else if (signed && !late) said = `${station.name} ahead. ${servicesOf(station)}.${pumpPrice ? ` Fuel ${pumpPrice} a unit.` : ''} You can ask to stop.`
 
   return (

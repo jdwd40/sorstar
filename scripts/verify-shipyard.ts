@@ -1,97 +1,103 @@
 /**
- * Checks for the shipyard (#43). Run as part of `npm run verify`, or alone:
- * `npx tsx scripts/verify-shipyard.ts`.
+ * Checks for the cab and trailer yard (#43, #177). Run as part of `npm run verify`,
+ * or alone: `npx tsx scripts/verify-shipyard.ts`.
  */
+import { oldJob } from './fixtures/oldJob'
 import { pathToFileURL } from 'node:url'
+import { CABS, TRAILERS } from '../src/data/rigs'
 import { createNewGame, earnedWorth, netWorth } from '../src/services/gameService'
 import { buyCommodity, cargoUsed } from '../src/services/marketService'
 import { migrate } from '../src/services/migrate'
-import { exchangeShip, shipOffer } from '../src/services/shipyardService'
+import { exchangeRig, rigOffer, type RigChoice } from '../src/services/shipyardService'
 import { confirmOutfit, outfitOffers } from '../src/services/outfittingService'
-import { HULL_SPECS, capacityAt, engineSpec, holdCapacity, maxStep, nextStep, withStep } from '../src/services/shipService'
+import { MAX_STEP, capacityAt, engineSpec, holdCapacity, nextStep, withStep } from '../src/services/shipService'
 import { emptyMass } from '../src/services/massService'
 import { tankCapacity, tankOf, tripPlan, withTank } from '../src/services/fuelService'
 import { travel } from '../src/services/travelService'
-import { HULLS, shipLook } from '../src/components/hangar/hulls'
-import { LARGEST_HULL } from '../src/flight/road'
-import type { GameState, HullId } from '../src/types/game'
+import type { CabId, GameState, TrailerId } from '../src/types/game'
 
 type Check = (cond: boolean, label: string) => void
 
+const cab = (id: CabId): RigChoice => ({ part: 'cab', id })
+const trailer = (id: TrailerId): RigChoice => ({ part: 'trailer', id })
 const reload = (s: GameState): GameState => migrate(JSON.parse(JSON.stringify(s)) as GameState)
 const rich = (credits = 200_000): GameState => ({ ...createNewGame(), credits })
-const trade = (s: GameState, hull: HullId): GameState => {
-  const done = exchangeShip(s, shipOffer(s, hull), 'chill')
-  if (done.error) throw new Error(`${hull}: ${done.error}`)
+const trade = (s: GameState, choice: RigChoice): GameState => {
+  const done = exchangeRig(s, rigOffer(s, choice), 'chill')
+  if (done.error) throw new Error(`${choice.id}: ${done.error}`)
   return done.state
 }
 
 export function verifyShipyard(check: Check): void {
-  for (const [hull, { hold, maxStep: tops }] of Object.entries(HULL_SPECS)) {
+  for (const { id, hold } of Object.values(TRAILERS)) {
     let sold = true
-    for (let s = 0; s < tops.cargo; s = nextStep('cargo', s, hold)) {
-      sold &&= Math.floor(capacityAt(Math.min(tops.cargo, nextStep('cargo', s, hold))) * hold) > Math.floor(capacityAt(s) * hold)
+    for (let s = 0; s < MAX_STEP; s = nextStep('cargo', s, hold)) {
+      sold &&= Math.floor(capacityAt(nextStep('cargo', s, hold)) * hold) > Math.floor(capacityAt(s) * hold)
     }
-    check(sold, `shipyard: every hold step sold for the ${hull} adds a bay`)
+    check(sold, `shipyard: every hold step sold for the ${id} adds a bay`)
   }
-  check(
-    Object.values(HULLS).every(({ size: [w, h, l] }) => w <= 20 && l <= 40 && w <= LARGEST_HULL.width && h <= LARGEST_HULL.height && l <= LARGEST_HULL.length),
-    'shipyard: every hull fits the largest the roads allow, and the 40 by 20 m that traffic and docking assume',
-  )
-
-  // A fitted starter, traded for something larger.
+  // A fitted starter, given a longer trailer and then a stronger cab.
   let built = rich()
   built = { ...built, ship: withStep(withStep(built.ship, 'engine', 20), 'cargo', 20), stats: { ...built.stats, upgradesInvested: 5000 } }
   built = confirmOutfit(built, outfitOffers(built).find((o) => o.id === 'shield-1')!, 'chill').state
   built = buyCommodity(built, 'food', 20).state
-  const quote = shipOffer(built, 'atlas')
-  const atlas = trade(built, 'atlas')
-  check(atlas.credits === built.credits - quote.cashDue && quote.cashDue === 45_000 - 6_000, `shipyard: the price is charged as quoted (${quote.cashDue})`)
+  const quote = rigOffer(built, trailer('double'))
+  const longer = trade(built, trailer('double'))
+  check(longer.credits === built.credits - quote.cashDue && quote.cashDue === 32_000 - 2_500, `shipyard: the price is charged as quoted (${quote.cashDue})`)
   check(
-    holdCapacity(atlas.ship) === 2 * holdCapacity(built.ship) && tankCapacity(atlas.ship) === 120 && tankOf(atlas.ship) === tankOf(built.ship),
-    'shipyard: twice the hold, a bigger tank, and the fuel goes across',
+    holdCapacity(longer.ship) === 2 * holdCapacity(built.ship) && tankCapacity(longer.ship) === 80 && tankOf(longer.ship) === tankOf(built.ship) && longer.ship.cab === 'hopper',
+    'shipyard: a double has twice the hold and a tank of its own; cab and fuel stay as they were',
   )
-  check(atlas.ship.shielding === 1 && atlas.ship.engineStep === 20 && cargoUsed(atlas) === 20, 'shipyard: fittings and cargo go across')
+  const both = trade(longer, cab('atlas'))
   check(
-    engineSpec(atlas.ship).acceleration < engineSpec(built.ship).acceleration && emptyMass(atlas.ship) > emptyMass(built.ship) && tripPlan(atlas, 'ironreach').need > tripPlan(built, 'ironreach').need,
-    'shipyard: heavier, slower off the mark and thirstier, as quoted',
+    both.ship.shielding === 1 && both.ship.engineStep === 20 && both.ship.cargoStep === 20 && cargoUsed(both) === 20 && holdCapacity(both.ship) === holdCapacity(longer.ship),
+    'shipyard: steps, fittings and cargo go across with a new cab',
   )
-  check(shipLook(atlas.ship).hull === 'atlas' && JSON.stringify(reload(atlas).ship) === JSON.stringify(atlas.ship), 'shipyard: the new hull is drawn and survives a reload')
-  check(!travel(reload(atlas), 'ironreach').error, 'shipyard: and flies')
-  check(exchangeShip(atlas, quote, 'chill').error !== undefined, 'shipyard: a second tap changes nothing')
-  check(exchangeShip(built, quote, 'classic').error !== undefined, 'shipyard: closed under the classic rules')
-  check(shipOffer(rich(100), 'kite').refusal !== null && exchangeShip(rich(100), shipOffer(rich(100), 'kite'), 'chill').error !== undefined, 'shipyard: an unaffordable exchange is refused')
+  check(
+    engineSpec(both.ship).acceleration < engineSpec(built.ship).acceleration && emptyMass(both.ship) > emptyMass(built.ship) && tripPlan(both, 'ironreach').need > tripPlan(built, 'ironreach').need,
+    'shipyard: an Atlas and a double are heavier, slower off the mark and thirstier',
+  )
+  check(JSON.stringify(reload(both).ship) === JSON.stringify(both.ship), 'shipyard: the pair survives a reload')
+  check(!travel(reload(both), 'ironreach').error, 'shipyard: and flies')
+  check(exchangeRig(longer, quote, 'chill').error !== undefined, 'shipyard: a second tap changes nothing')
+  check(exchangeRig(built, quote, 'classic').error !== undefined, 'shipyard: closed under the classic rules')
+  check(rigOffer(built, cab('hopper')).refusal !== null && rigOffer(built, trailer('box')).refusal !== null, 'shipyard: what you have already is not sold to you again')
+  check(rigOffer(rich(100), cab('kite')).refusal !== null && exchangeRig(rich(100), rigOffer(rich(100), cab('kite')), 'chill').error !== undefined, 'shipyard: an unaffordable exchange is refused')
 
-  const laden = buyCommodity({ ...built, cargo: built.cargo }, 'food', 5).state
-  check(shipOffer(laden, 'kite').refusal !== null && exchangeShip(laden, shipOffer(laden, 'kite'), 'chill').error !== undefined, 'shipyard: an overloaded exchange is refused, and nothing changes')
-  const promised = { ...rich(), contracts: [{ ...rich().contracts[0], status: 'accepted' as const, quantity: 10 }] }
-  check(shipOffer(promised, 'kite').refusal !== null, 'shipyard: a delivery the new hold cannot take stops the sale')
+  const laden = { ...longer, cargo: { ...longer.cargo, food: 50 } }
+  check(rigOffer(laden, trailer('box')).refusal !== null && exchangeRig(laden, rigOffer(laden, trailer('box')), 'chill').error !== undefined, 'shipyard: a trailer too small for the cargo is refused, and nothing changes')
+  check(rigOffer(laden, cab('kite')).refusal === null, 'shipyard: a new cab never minds what is in the trailer')
+  const promised = { ...trade(rich(), trailer('double')), contracts: [oldJob(rich(), { quantity: 20 })] }
+  check(rigOffer(promised, trailer('box')).refusal !== null, 'shipyard: a delivery the new trailer cannot take stops the sale')
 
-  // Full tank and parts the hull cannot take are bought back, and said.
-  const full = { ...rich(), ship: withTank(withStep(rich().ship, 'cargo', 40), 60), stats: { ...rich().stats, upgradesInvested: 19_200 } }
-  const small = shipOffer(full, 'kite')
-  const kite = trade(full, 'kite')
-  check(small.buyBack.length === 2 && kite.ship.cargoStep === 30 && tankOf(kite.ship) === 50, 'shipyard: a full tank and extra hold steps are bought back, listed')
-  check(maxStep(kite.ship, 'cargo') === 30 && !outfitOffers(kite).some((o) => o.id.startsWith('cargo-up')), 'shipyard: the yard offers nothing past what a hull takes')
+  // Fuel the smaller tank cannot take is bought back, and said.
+  const full = { ...longer, ship: withTank(longer.ship, 80) }
+  const small = rigOffer(full, trailer('box'))
+  check(small.buyBack.length === 1 && small.buyBack[0].value === 10 && tankOf(trade(full, trailer('box')).ship) === 60, 'shipyard: fuel over the smaller tank is bought back, listed')
 
   // Financed: debts, loans and history stay.
   const owing = { ...rich(), debts: [{ id: 'loan', kind: 'loan' as const, lender: 'Port Bank', owed: 700, day: 1 }] }
-  check(JSON.stringify(trade(owing, 'kite').debts) === JSON.stringify(owing.debts) && netWorth(trade(owing, 'kite')) <= netWorth(owing), 'shipyard: a loan goes with the pilot')
+  check(JSON.stringify(trade(owing, cab('kite')).debts) === JSON.stringify(owing.debts) && netWorth(trade(owing, cab('kite'))) <= netWorth(owing), 'shipyard: a loan goes with the pilot')
 
-  // Round and round: never richer, never worth more.
-  let s = createNewGame()
-  s = { ...s, credits: 500_000 }
-  const hulls: HullId[] = ['kite', 'starhopper', 'atlas', 'kite', 'atlas', 'starhopper']
+  // Round and round, from the starters and from a converted ship: never richer, never worth more.
+  const v8 = createNewGame()
+  const old = migrate({ ...v8, version: 8, credits: 500_000, ship: { ...v8.ship, cab: undefined, trailer: undefined, hull: 'atlas', hullPaid: 39_000, tankUnits: 120 }, stats: { ...v8.stats, upgradesInvested: 39_000 } })
   let gained = ''
-  for (let i = 0; i < 40; i++) {
-    const hull = hulls[i % hulls.length]
-    const next = trade(s, hull)
-    if (netWorth(next) > netWorth(s) || earnedWorth(next) > earnedWorth(s)) gained = `${i} to ${hull}`
-    s = next
-    if (s.credits < 60_000) break
+  for (const first of [rich(500_000), old]) {
+    let s = first
+    const choices = [cab('kite'), trailer('double'), cab('hopper'), trailer('long'), cab('meridian'), trailer('box'), cab('atlas'), cab('hopper'), trailer('double'), trailer('box')]
+    for (let i = 0; i < 60; i++) {
+      const choice = choices[i % choices.length]
+      if (rigOffer(s, choice).refusal) continue
+      const next = trade(s, choice)
+      if (netWorth(next) > netWorth(s) || earnedWorth(next) > earnedWorth(s)) gained = `${i} to ${choice.id}`
+      if ((next.ship.cabPaid ?? 0) > CABS[next.ship.cab!].price || (next.ship.trailerPaid ?? 0) > TRAILERS[next.ship.trailer!].price) gained = `${i} counts for more than its price`
+      s = next
+    }
+    if (s.stats.victory || s.credits >= first.credits) gained = 'money made'
   }
-  check(gained === '' && !s.stats.victory && s.credits < 500_000, `shipyard: exchanging again and again only costs money ${gained}`)
-  check(trade(rich(), 'kite').stats.tradingProfit === 0, 'shipyard: none of it is trading profit')
+  check(gained === '', `shipyard: exchanging again and again only costs money ${gained}`)
+  check(trade(rich(), cab('kite')).stats.tradingProfit === 0, 'shipyard: none of it is trading profit')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

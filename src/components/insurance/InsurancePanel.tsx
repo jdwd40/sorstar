@@ -9,6 +9,7 @@ import {
   PERIOD_DAYS,
   claimSummary,
   policyInForce,
+  premiumOwed,
   quote,
   type Quote,
 } from '../../services/insuranceService'
@@ -24,7 +25,7 @@ interface InsurancePanelProps {
 const COVER_NAME: Record<Cover, string> = { 'third-party': 'Third party', comprehensive: 'Comprehensive' }
 const INSURER_NAME = (id: string): string => INSURERS.find((i) => i.id === id)?.name ?? id
 
-function Held({ policy, cancel }: { policy: Policy; cancel: () => void }) {
+function Held({ policy, owed, cancel }: { policy: Policy; owed: number | null; cancel: () => void }) {
   const { terms } = policy
   return (
     <div className="space-y-2 rounded-lg bg-slate-900/40 px-3 py-2 text-sm text-slate-300">
@@ -36,9 +37,11 @@ function Held({ policy, cancel }: { policy: Policy; cancel: () => void }) {
         . Excess {fmtMoney(terms.excess)}.
       </p>
       <p>
-        {policy.renews
-          ? `Next payment on day ${policy.paidThrough}, about ${fmtMoney(policy.premium)}.`
-          : `Cover ends on day ${policy.paidThrough}. Nothing more is due.`}
+        {owed !== null
+          ? `A premium of ${fmtMoney(owed)} is due. It is taken as soon as you have the money. Still unpaid when you leave port, the cover lapses.`
+          : policy.renews
+            ? `Next payment on day ${policy.paidThrough}, about ${fmtMoney(policy.premium)}.`
+            : `Cover ends on day ${policy.paidThrough}. Nothing more is due.`}
       </p>
       {policy.renews && (
         <button onClick={cancel} className="btn-sm btn-ghost">
@@ -67,7 +70,7 @@ export default function InsurancePanel({ game, buyInsurance, cancelInsurance }: 
         Insurance
       </h3>
       {held ? (
-        <Held policy={held} cancel={() => cancelInsurance()} />
+        <Held policy={held} owed={premiumOwed(game)?.premium ?? null} cancel={() => cancelInsurance()} />
       ) : (
         <p className="text-sm text-slate-300">
           You are uninsured. You would pay all recovery, repair and third-party bills yourself. The autopilot never
@@ -100,9 +103,9 @@ export default function InsurancePanel({ game, buyInsurance, cancelInsurance }: 
                   <dd className="text-right text-white">{fmtMoney(offer.premium)}</dd>
                   <dt>Excess</dt>
                   <dd className="text-right">{fmtMoney(offer.terms.excess)}</dd>
-                  <dt>Other ship, up to</dt>
+                  <dt>Other truck, up to</dt>
                   <dd className="text-right">{fmtMoney(offer.terms.thirdPartyLimit)}</dd>
-                  <dt>Your ship, up to</dt>
+                  <dt>Your truck, up to</dt>
                   <dd className="text-right">{offer.terms.hullLimit ? fmtMoney(offer.terms.hullLimit) : 'Not covered'}</dd>
                   <dt>Cargo, up to</dt>
                   <dd className="text-right">{offer.terms.cargoLimit ? fmtMoney(offer.terms.cargoLimit) : 'Not covered'}</dd>

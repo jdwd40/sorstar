@@ -180,6 +180,8 @@ async function verifySilence(check: Check): Promise<void> {
     s.journey === null && heard === 3 && !stopped && browser.now === START + 600_000,
     `radio: the ten-minute route passes ${heard} calls with no input, never stops for one, and docks on the timetable`,
   )
+  // Market news that began or ended at the port on the way is the market's to log, not the radio's.
+  const said = s.log.filter((l) => !/: .* for \d+ days?\.$| has ended/.test(l.text)).length
   check(
     s.credits === booked.credits &&
       same(s.cargo, booked.cargo) &&
@@ -187,7 +189,7 @@ async function verifySilence(check: Check): Promise<void> {
       same(s.markets, plain.markets) &&
       same(s.contracts, plain.contracts) &&
       same(tab.arrivals[0].notes, []) &&
-      s.log.length === plain.log.length + 1,
+      said === plain.log.length + 1,
     'radio: ignoring every call costs no cargo, money or days, and leaves nothing in the log or report',
   )
 }
@@ -300,7 +302,7 @@ async function verifyRefusals(check: Check): Promise<void> {
   )
   const full = { cargo: { ...createNewGame().cargo, food: 12 }, costBasis: { food: 7 } }
   check(
-    (await refused('merchant-convoy', full, 'hold is full')) && (await refused('derelict-pod', full, 'hold is full')),
+    (await refused('merchant-convoy', full, 'trailer is full')) && (await refused('derelict-pod', full, 'trailer is full')),
     'radio: a full hold is refused the same way, and never overfilled',
   )
   // One space and a pallet that wants more.

@@ -1,4 +1,4 @@
-import { engineSpec } from '../services/shipService'
+import { engineSpec, holdCapacity } from '../services/shipService'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState, Planet } from '../types/game'
 import { PLANET_MAP, PLANETS, distanceBetween } from '../data/gameData'
@@ -7,9 +7,11 @@ import { canTravel, travelCost, tripFuel } from '../services/travelService'
 import { getTradeLeads } from '../services/intelService'
 import {
   describeEventMoves,
-  eventDaysRemaining,
+  eventTiming,
   eventDefinition,
   sectorEvents,
+  newsLine,
+  sectorForecasts,
 } from '../services/marketEventService'
 import { contractDests } from '../services/contractService'
 import { fmt, fmtMoney, fmtPrice, fmtUnits } from '../utils/format'
@@ -22,6 +24,7 @@ import SectorMap, { type SectorRoute } from './ui/SectorMap'
 import { fliesHighway } from './flight/pilot'
 import BookingModal from './flight/BookingModal'
 import GateTransit from './gate/GateTransit'
+import { holdBays, shipLook } from './hangar/hulls'
 import { gateBetween, gateToll } from '../services/gateService'
 import PlanetVisual from './ui/PlanetVisual'
 import GameBadge from './ui/GameBadge'
@@ -109,6 +112,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
   }, [game])
 
   const intelEnabled = game.ship.navLevel >= 1
+  const news = useMemo(() => sectorForecasts(game.activeEvents, game.day), [game.activeEvents, game.day])
   const sectorAlerts = useMemo(
     () => (intelEnabled ? sectorEvents(game.activeEvents, game.day) : []),
     [game, intelEnabled],
@@ -188,6 +192,22 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
 
   return (
     <div className="space-y-4">
+      {/* News of what is still to come is for every trader (#183): it is announced days ahead so
+          there is time to load for it, and it sits above the chart because it is a reason to pick a
+          destination. What is already running stays with the array, below. */}
+      {news.length > 0 && (
+        <section className="card px-4 py-3 sm:px-5" aria-labelledby="sector-news">
+          <h3 id="sector-news" className="panel-heading mb-1.5 text-amber-300/90">News</h3>
+          <ul className="space-y-1 text-[13px] leading-snug text-slate-200">
+            {news.map((event) => (
+              <li key={event.id} className="border-l-2 border-amber-400/40 pl-2.5">
+                {newsLine(event, game.day)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="card p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="panel-heading text-indigo-300/90">
@@ -321,7 +341,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
           <h3 className="panel-heading text-indigo-300/90">Market intelligence</h3>
           {!intelEnabled && (
             <span className="text-[11px] text-slate-500">
-              Install the Navigation Array (Ship tab) to unlock trade leads.
+              Install the Navigation Array (Truck tab) to unlock trade leads.
             </span>
           )}
         </div>
@@ -329,7 +349,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
         {!intelEnabled ? (
           <p className="text-sm text-slate-400">
             Without a Navigation Array your astrogation charts only plot routes, not
-            prices. Upgrade your ship to see the best buy-to-sell runs.
+            prices. Upgrade your truck to see the best buy-to-sell runs.
           </p>
         ) : (
           <div className="space-y-4">
@@ -341,7 +361,6 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
                 <h4 className="panel-heading mb-2 text-amber-300/90">Sector market alerts</h4>
                 <div className="space-y-1.5">
                   {sectorAlerts.map((event) => {
-                    const days = eventDaysRemaining(event, game.day)
                     return (
                       <div
                         key={event.id}
@@ -356,7 +375,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
                           {describeEventMoves(event)}
                           <span className="text-slate-500">
                             {' '}
-                            · {days} day{days === 1 ? '' : 's'}
+                            · {eventTiming(event, game.day)}
                           </span>
                         </span>
                       </div>
@@ -505,6 +524,8 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
         <GateTransit
           from={crossing.from}
           to={crossing.to}
+          look={shipLook(game.ship)}
+          load={holdBays(shipLook(game.ship), holdCapacity(game.ship), game.cargo)}
           onDone={() => {
             setCrossing(null)
             onArrival(crossing.info)

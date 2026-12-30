@@ -10,9 +10,10 @@ import type {
   ShipUpgradeType,
   TravelEncounterType,
 } from '../types/game'
+import { CABS, STARTER_CAB, STARTER_TRAILER, rigClass } from './rigs'
 
 export const GAME_TARGET_NET_WORTH = 100_000
-export const GAME_VERSION = 8
+export const GAME_VERSION = 9
 export const STARTING_CREDITS = 1200
 export const STARTING_PLANET = 'eden'
 // Deliberately still "v2": the key names the *save*, not the schema, and
@@ -130,6 +131,16 @@ const planet = (
   population,
 })
 
+/**
+ * What each world pays for each good, as a share of its usual price (#183).
+ *
+ * A good is cheap where it is made and dearer the further a world is from whoever makes it, a little
+ * at first and then steeply. So the cheap bulk goods pay on a short hop, the dear ones pay only when
+ * they are carried a long way, and no pair of neighbours has a gap between them that beats the rest.
+ * Makers: food and water Eden and Telos; fuel Vorgon and Korbant; metals Korbant, Ironreach and
+ * Vorgon; electronics Nextera and Straton; medicine Nextera; luxury Aurelia; crystals Drax-7.
+ * `planetTrade` reads what a world makes (0.75 and under) and wants (1.5 and over) from these.
+ */
 export const PLANETS: Planet[] = [
   planet(
     'eden',
@@ -138,7 +149,7 @@ export const PLANETS: Planet[] = [
     '🌾',
     'A breadbasket world of lush farms. Grain and produce flow out to the whole sector.',
     { x: 30, y: 65 },
-    { food: 0.65, water: 0.7, electronics: 1.5, luxury: 1.5, medicine: 1.3, metals: 1.25, crystals: 1.55 },
+    { food: 0.55, water: 0.55, fuel: 1.35, metals: 1.5, electronics: 1.3, medicine: 1.2, luxury: 1.5, crystals: 1.05 },
     4_200_000,
   ),
   planet(
@@ -148,7 +159,7 @@ export const PLANETS: Planet[] = [
     '⛏️',
     'Harsh canyonworld furrowed by strip mines. Metals fuel the sector economy.',
     { x: 75, y: 25 },
-    { metals: 0.55, fuel: 0.7, food: 1.4, water: 1.3, electronics: 1.55, medicine: 1.5, luxury: 1.6, crystals: 1.5 },
+    { food: 1.65, water: 1.65, fuel: 0.6, metals: 0.55, electronics: 1, medicine: 1.35, luxury: 1.1, crystals: 1.65 },
     1_100_000,
   ),
   planet(
@@ -158,7 +169,7 @@ export const PLANETS: Planet[] = [
     '🔬',
     'A gleaming research hub. Cutting-edge electronics and medicine are forged here.',
     { x: 70, y: 78 },
-    { electronics: 0.55, medicine: 0.65, food: 1.4, water: 1.35, metals: 1.4, fuel: 1.3, luxury: 1.2, crystals: 0.9 },
+    { food: 1.45, water: 1.45, fuel: 1.4, metals: 1.35, electronics: 0.65, medicine: 0.65, luxury: 1.55, crystals: 1.5 },
     6_500_000,
   ),
   planet(
@@ -168,7 +179,7 @@ export const PLANETS: Planet[] = [
     '🏛️',
     'The glittering capital of the sector. Wealthy citizens pay handsomely for the finer things.',
     { x: 50, y: 20 },
-    { luxury: 0.6, crystals: 0.75, food: 1.5, water: 1.4, metals: 1.3, fuel: 1.2, electronics: 0.95, medicine: 0.9 },
+    { food: 1.45, water: 1.45, fuel: 1.25, metals: 1.35, electronics: 1.2, medicine: 1.5, luxury: 0.7, crystals: 1.5 },
     9_000_000,
   ),
   planet(
@@ -178,7 +189,7 @@ export const PLANETS: Planet[] = [
     '🏭',
     'A smog-choked factory world. Its automated foundries churn out heavy machinery.',
     { x: 25, y: 30 },
-    { metals: 0.6, fuel: 0.65, electronics: 0.9, food: 1.35, water: 1.3, medicine: 1.4, luxury: 1.6, crystals: 1.5 },
+    { food: 1.3, water: 1.3, fuel: 0.6, metals: 0.55, electronics: 1.5, medicine: 1.65, luxury: 1.1, crystals: 1.4 },
     2_800_000,
   ),
   planet(
@@ -186,9 +197,9 @@ export const PLANETS: Planet[] = [
     'Drax-7',
     'frontier',
     '🚀',
-    'A rough-and-tumble frontier station. Everything is scarce here except dust and trouble.',
+    'A rough-and-tumble frontier station. Everything is scarce here except raw crystals, dust and trouble.',
     { x: 15, y: 85 },
-    { water: 1.55, food: 1.5, electronics: 1.7, medicine: 1.7, luxury: 1.8, metals: 1.25, fuel: 1.4, crystals: 1.4 },
+    { food: 1.4, water: 1.4, fuel: 1.5, metals: 1.5, electronics: 1.5, medicine: 1.5, luxury: 1.6, crystals: 0.75 },
     350_000,
   ),
   planet(
@@ -198,7 +209,7 @@ export const PLANETS: Planet[] = [
     '⛏️',
     'A young asteroid colony with rich mineral veins and hungry miners.',
     { x: 55, y: 55 },
-    { metals: 0.5, fuel: 0.8, food: 1.4, water: 1.4, electronics: 1.5, medicine: 1.5, luxury: 1.6, crystals: 1.35 },
+    { food: 1.5, water: 1.5, fuel: 1.35, metals: 0.55, electronics: 1, medicine: 1.1, luxury: 1.2, crystals: 1.35 },
     680_000,
   ),
   planet(
@@ -208,7 +219,7 @@ export const PLANETS: Planet[] = [
     '🔬',
     'The densest orbital network in the sector, home to megacorp R&D labs.',
     { x: 78, y: 48 },
-    { electronics: 0.6, medicine: 0.7, luxury: 0.8, crystals: 0.8, food: 1.5, water: 1.4, metals: 1.3, fuel: 1.3 },
+    { food: 1.55, water: 1.55, fuel: 1.2, metals: 1.25, electronics: 0.65, medicine: 1.1, luxury: 1.2, crystals: 1.5 },
     11_000_000,
   ),
   planet(
@@ -218,7 +229,7 @@ export const PLANETS: Planet[] = [
     '🌾',
     'A terraformed colony of orchards and fisheries, exporting premium produce.',
     { x: 12, y: 12 },
-    { food: 0.55, water: 0.65, electronics: 1.6, medicine: 1.45, luxury: 1.5, metals: 1.35, fuel: 1.2, crystals: 1.1 },
+    { food: 0.55, water: 0.55, fuel: 1.2, metals: 1.25, electronics: 1.85, medicine: 2, luxury: 1.2, crystals: 1.5 },
     2_100_000,
   ),
 ]
@@ -262,61 +273,97 @@ export const MARKET_EVENTS: MarketEventDefinition[] = [
     type: 'crop-failure',
     name: 'Crop Failure',
     description: 'Blight has taken the harvests. Food is suddenly scarce.',
-    modifiers: { food: 1.45 },
+    modifiers: { food: 1.6 },
   },
   {
     type: 'bumper-harvest',
     name: 'Bumper Harvest',
     description: 'The fields have never looked better. Food is glutted.',
-    modifiers: { food: 0.75 },
+    modifiers: { food: 0.65 },
   },
   {
     type: 'water-shortage',
     name: 'Water Shortage',
     description: 'Aquifers are running dry and every tanker is spoken for.',
-    modifiers: { water: 1.45 },
+    modifiers: { water: 1.6 },
   },
   {
     type: 'fuel-crisis',
     name: 'Fuel Crisis',
     description: 'Refinery output is down sector-wide. Fuel commands a premium.',
-    modifiers: { fuel: 1.35 },
+    modifiers: { fuel: 1.5 },
   },
   {
     type: 'mining-strike',
     name: 'Mining Strike',
     description: 'The pits are picket-lined. Metals are not moving.',
-    modifiers: { metals: 1.4 },
+    modifiers: { metals: 1.55 },
   },
   {
     type: 'mineral-discovery',
     name: 'Mineral Discovery',
     description: 'A rich seam has been mapped. Metals are flooding the market.',
-    modifiers: { metals: 0.75 },
+    modifiers: { metals: 0.65 },
   },
   {
     type: 'technology-expo',
     name: 'Technology Expo',
     description: 'Exhibitors are dumping surplus components. Electronics are cheap.',
-    modifiers: { electronics: 0.8 },
+    modifiers: { electronics: 0.7 },
   },
   {
     type: 'medical-emergency',
     name: 'Medical Emergency',
     description: 'An outbreak has emptied the shelves. Medicine is rationed.',
-    modifiers: { medicine: 1.45 },
+    modifiers: { medicine: 1.6 },
   },
   {
     type: 'luxury-festival',
     name: 'Luxury Festival',
     description: 'The season has opened and everyone wants the good life.',
-    modifiers: { luxury: 1.35 },
+    modifiers: { luxury: 1.5 },
   },
   {
     type: 'crystal-discovery',
     name: 'Crystal Discovery',
     description: 'A new crystal bed has been cut. Rare Crystals are cheap.',
-    modifiers: { crystals: 0.75 },
+    modifiers: { crystals: 0.7 },
+  },
+  {
+    type: 'refinery-surplus',
+    name: 'Refinery Surplus',
+    description: 'The tank farms are full and the refiners are selling low. Fuel is cheap.',
+    modifiers: { fuel: 0.7 },
+  },
+  {
+    type: 'chip-shortage',
+    name: 'Chip Shortage',
+    description: 'A fabrication line is down and nobody has parts. Electronics are dear.',
+    modifiers: { electronics: 1.5 },
+  },
+  {
+    type: 'medicine-surplus',
+    name: 'Medicine Surplus',
+    description: 'A relief shipment went unclaimed. Medicine is being sold off.',
+    modifiers: { medicine: 0.7 },
+  },
+  {
+    type: 'luxury-slump',
+    name: 'Luxury Slump',
+    description: 'Belts are tight and the boutiques are quiet. Luxury goods are marked down.',
+    modifiers: { luxury: 0.7 },
+  },
+  {
+    type: 'crystal-rush',
+    name: 'Crystal Rush',
+    description: 'Reactor builders are buying every crystal they can find.',
+    modifiers: { crystals: 1.45 },
+  },
+  {
+    type: 'dry-season',
+    name: 'Water Glut',
+    description: 'The ice haulers all came in at once. Water is nearly free.',
+    modifiers: { water: 0.65 },
   },
 ]
 
@@ -329,23 +376,27 @@ export const MARKET_EVENT_MAP: Record<string, MarketEventDefinition> = MARKET_EV
 )
 
 /**
- * Ceiling on events running anywhere in the sector at once.
+ * Ceiling on events known anywhere in the sector at once, running or still to come.
  *
  * A handful, so an alert still means something: a screen full of them would
  * make every route unusual and no route worth acting on.
  */
-export const MAX_ACTIVE_EVENTS = 3
+export const MAX_ACTIVE_EVENTS = 5
 
 /**
- * Chance a new event starts on a given day, out of 100. A flat roll, not a
- * guarantee - the target is roughly one event somewhere in the sector every
- * 3-5 days, and days that roll nothing simply have no event.
+ * Chance a new event is announced on a given day, out of 100. A flat roll, not a
+ * guarantee - the target is one somewhere in the sector every two or three days (#183).
  */
-export const EVENT_SPAWN_CHANCE_PERCENT = 25
+export const EVENT_SPAWN_CHANCE_PERCENT = 40
 
-/** Events run for 3-8 days: long enough to cross a short hop, short enough to matter. */
-export const EVENT_MIN_DAYS = 3
-export const EVENT_MAX_DAYS = 8
+/**
+ * Events are news before they are prices (#183): announced this many days before they start, and
+ * then they run for 6 to 12 days. The longest road is nine days, so a trader who reads the news
+ * can reach any of them while it still pays.
+ */
+export const EVENT_NOTICE_DAYS = 3
+export const EVENT_MIN_DAYS = 6
+export const EVENT_MAX_DAYS = 12
 
 interface CargoTier {
   level: number
@@ -396,8 +447,8 @@ export const UPGRADE_META: Record<
   { name: string; description: string; icon: string }
 > = {
   cargo: {
-    name: 'Cargo Hold',
-    description: 'Increases the ship cargo capacity.',
+    name: 'Trailer',
+    description: 'Increases what the trailer carries.',
     icon: '📦',
   },
   engine: {
@@ -500,8 +551,10 @@ export function dailyUpkeep(
 }
 
 export const STARTING_SHIP = {
-  name: 'Starhopper',
-  className: 'Light Freighter Mark I',
+  name: CABS[STARTER_CAB].name,
+  className: rigClass(STARTER_CAB, STARTER_TRAILER),
+  cab: STARTER_CAB,
+  trailer: STARTER_TRAILER,
   cargoLevel: 0,
   engineLevel: 0,
   navLevel: 0,
@@ -513,61 +566,15 @@ export const STARTING_SHIP = {
 }
 
 /**
- * Delivery contracts: carry a load you bought yourself to a named planet by a
- * named day, and be paid a fixed fee for handing it over.
- *
- * A contract is a small second economy sitting on top of the market, never a
- * replacement for it. Nothing here is delivered for free: the goods are bought
- * from the same market every other trade uses, the reward is cash on top of a
- * trip the player chose, and neither price is touched by the contract.
+ * Delivery contracts left over from older saves (#179): the words a carried one
+ * is described with, and the limits `migrate` holds a save to.
  */
 
-/** Jobs on the board at once. Small, so the board is worth reading. */
+/** Offers an older save may still list. They are dropped when it is loaded. */
 export const MAX_AVAILABLE_CONTRACTS = 3
 
 /** Carried contracts at once. Two, so the hold is a choice. */
 export const MAX_ACTIVE_CONTRACTS = 2
-
-/**
- * Contract loads, as a share of the cargo hold.
- *
- * Capped well below a full hold on purpose: a load that exactly fills the ship
- * leaves nothing for the rest of the business, and the early game has a 12-unit
- * hold that a 25-75% band already makes meaningful.
- */
-export const CONTRACT_QTY_MIN_SHARE = 0.25
-export const CONTRACT_QTY_MAX_SHARE = 0.75
-
-/**
- * Slack on top of the flight itself, in days.
- *
- * The deadline is never a puzzle to time: it is the trip plus a couple of days
- * to buy the load, find a berth or recover from a mistimed jump. Two at the
- * tight end is enough that a same-day purchase and jump clears it; five at the
- * slack end is a contract that can wait for a cheap market first.
- */
-export const CONTRACT_DEADLINE_MIN_BUFFER = 2
-export const CONTRACT_DEADLINE_MAX_BUFFER = 5
-
-/**
- * What the client pays over the value of the goods plus the fuel to move them.
- *
- * Bounded, and applied once when the contract is generated. A percentage that
- * scaled with distance or cargo would turn long hauls into a strictly better
- * rate of return and the shorter contracts would stop being worth taking.
- */
-export const CONTRACT_PREMIUM_MIN = 0.2
-export const CONTRACT_PREMIUM_MAX = 0.4
-
-/**
- * The credits a generated load is sized against, floored at this.
- *
- * A pilot reduced to nothing would otherwise only ever be offered 1-unit jobs,
- * which is the opposite of the recovery the board is there to offer. The floor
- * is deliberately below the starting balance: an early offer has to be
- * affordable, not merely possible.
- */
-export const CONTRACT_MIN_OFFER_CREDITS = 200
 
 /** Two per commodity, so the same load can be offered as different work. */
 export const CONTRACT_TITLES: Record<CommodityId, [string, string]> = {
@@ -677,7 +684,7 @@ export const TRAVEL_ENCOUNTERS: TravelEncounterDefinition[] = [
       {
         id: 'salvage',
         label: 'Salvage',
-        detail: 'Haul it aboard if the hold has room.',
+        detail: 'Haul it aboard if the trailer has room.',
         cost: [0, 0],
         log: 'salvaged an abandoned cargo pod',
       },
@@ -755,7 +762,7 @@ export const TRAVEL_ENCOUNTERS: TravelEncounterDefinition[] = [
         label: 'Push through',
         detail: 'Straight over, watching the plating.',
         cost: [0, 0],
-        risk: 'Something may scrape the hull.',
+        risk: 'Something may scrape the trailer.',
         log: 'pushed through a debris field',
       },
     ],
@@ -771,7 +778,7 @@ export const TRAVEL_ENCOUNTERS: TravelEncounterDefinition[] = [
         label: 'Buy the pallet',
         detail: 'Take a few units off their hands at a discount.',
         cost: [0, 0],
-        risk: 'Uses hold space.',
+        risk: 'Uses trailer space.',
         log: 'bought from a passing convoy',
       },
       {

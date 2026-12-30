@@ -11,12 +11,12 @@ import { rulesNow } from '../utils/expansion'
 import { buyPolicy, cancelPolicy, type Quote } from '../services/insuranceService'
 import type { FuelChoice } from '../services/fuelService'
 import type { RescueOffer } from '../services/fuelRescueService'
-import { exchangeShip, type ShipOffer } from '../services/shipyardService'
+import { exchangeRig, type RigOffer } from '../services/shipyardService'
 import { confirmOutfit, type OutfitOffer } from '../services/outfittingService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
 import {
-  acceptContract as acceptContractService,
+  dropContract as dropContractService,
   deliverContract as deliverContractService,
   describeAcceptance,
   describeContract,
@@ -60,8 +60,8 @@ interface GameContextValue {
   /** Runs one confirmed way of paying what is owed. See `hardshipService`. */
   applyRemedy: (change: (state: GameState) => { state: GameState; error?: string }, done: string) => ActionResult
   /** Trades the ship in on the one the player was shown. See `shipyardService`. */
-  tradeShip: (offer: ShipOffer) => ActionResult
-  acceptContract: (contractId: string) => ActionResult
+  tradeShip: (offer: RigOffer) => ActionResult
+  dropContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
    * Highway flights. `game.journey` is the flight as last saved, which is enough
@@ -270,13 +270,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     (commodityId: CommodityId, qty: number): ActionResult =>
       session.act(
         (state) => sellCommodity(state, commodityId, qty),
-        (before, after) => {
+        (before, after, { proceeds: earned = 0 }) => {
           // Read through the same basis helper the sale used, so the profit the
           // log reports is the profit the sale booked. Not `before.markets[...]`
           // inline: that was a third copy of the fallback, and it indexed
           // markets without a guard.
           const basis = cargoBasisAt(before, commodityId)
-          const earned = after.credits - before.credits
           return {
             icon: '💰',
             text: `Sold ${qty}× ${COMMODITY_MAP[commodityId].name} for ${earned} cr${atPlanet(
@@ -284,7 +283,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
             )}${logProfit(earned - basis * qty)}.`,
           }
         },
-        () => ({ message: 'Sale complete.' }),
+        (_after, { repaid = 0 }) => ({ message: repaid > 0 ? `Sale complete. ${repaid} cr of it went to what you owe.` : 'Sale complete.' }),
       ),
     [session],
   )
@@ -408,33 +407,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
   )
 
   const tradeShip = useCallback(
-    (offer: ShipOffer): ActionResult =>
-      session.act((state) => exchangeShip(state, offer, rulesNow), () => [], () => ({ message: 'Ship exchanged.' })),
+    (offer: RigOffer): ActionResult =>
+      session.act((state) => exchangeRig(state, offer, rulesNow), () => [], () => ({ message: `${offer.name} hitched up.` })),
     [session],
   )
 
-  const acceptContract = useCallback(
+  const dropContract = useCallback(
     (contractId: string): ActionResult =>
-      session.act(
-        (state) => acceptContractService(state, contractId),
-        (_before, after) => {
-          // Read from after: a long-haul job is not on the books until taken.
-          const contract = after.contracts.find((c) => c.id === contractId)
-          if (!contract) return { icon: '📜', text: 'Accepted a contract.' }
-          return {
-            icon: '📜',
-            text: `Accepted ${describeContract(contract).title}: ${describeAcceptance(contract)}.`,
-          }
-        },
-        (_after, r) => {
-          // The accepted contract is still on the book, so the summary reads off
-          // the result rather than being threaded through the call.
-          const taken = r.state.contracts.find((c) => c.id === contractId)
-          return {
-            message: taken ? `On the books: ${describeAcceptance(taken)}` : 'Contract accepted.',
-          }
-        },
-      ),
+      session.act((state) => dropContractService(state, contractId), () => [], () => ({ message: 'Contract dropped.' })),
     [session],
   )
 
@@ -523,7 +503,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       cancelInsurance,
       applyRemedy,
       tradeShip,
-      acceptContract,
+      dropContract,
       deliverContract,
       bookJourney,
       tickJourney,
@@ -576,7 +556,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       cancelInsurance,
       applyRemedy,
       tradeShip,
-      acceptContract,
+      dropContract,
       deliverContract,
       bookJourney,
       tickJourney,

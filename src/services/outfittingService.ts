@@ -11,18 +11,19 @@
  */
 import type { EngineMake, GameState, Rules, Ship } from '../types/game'
 import { NAV_UPGRADES, withLog } from '../data/gameData'
+import { trailerOf } from '../data/rigs'
 import { fuelBill, portPrice } from './fuelService'
+import { lenderHold } from './hardshipService'
 import { ledgerId, settle } from './ledgerService'
 import { cargoUsed } from './marketService'
 import {
   ENGINE_MAKES,
-  maxStep,
+  MAX_STEP,
   STEPS_PER_LEVEL,
   cargoStep,
   costBetweenSteps,
   engineStep,
   holdCapacity,
-  hullSpec,
   nextStep,
   withStep,
   type SteppedPart,
@@ -35,7 +36,7 @@ export const NAV_TIER_COST: readonly number[] = [0, 2500, 5000]
 export const NAV_TIER_NAME: readonly string[] = ['No route computer', 'Route computer', 'Economy computer']
 export const SHIELD_COST: readonly number[] = [0, 600, 1800]
 export const SHIELD_NAME: readonly string[] = ['No shielding', 'Cargo netting', 'Armoured bulkheads']
-/** Share of the cargo a crash would lose that the shielding saves. Heavy shielding needs a Level 2 hold. */
+/** Share of the cargo a crash would lose that the shielding saves. Heavy shielding needs a Level 2 trailer. */
 export const SHIELD_SAVES: readonly number[] = [0, 0.3, 0.6]
 export const RESERVE_COST = 900
 export const RESERVE_CAPACITY = 8
@@ -73,7 +74,7 @@ const resale = (paid: number): number => Math.floor(paid * RESALE_SHARE)
 /** Why a ship stepped down to this could not keep what is fitted to it. Null when it could. */
 export function cannotCarry(next: Ship): string | null {
   if (next.engineMake && engineStep(next) < STEPS_PER_LEVEL) return `The fitted maker's engine needs step ${STEPS_PER_LEVEL}. Refit the yard engine first.`
-  if ((next.shielding ?? 0) >= 2 && cargoStep(next) < 2 * STEPS_PER_LEVEL) return 'Armoured bulkheads need a Level 2 hold. Remove them first.'
+  if ((next.shielding ?? 0) >= 2 && cargoStep(next) < 2 * STEPS_PER_LEVEL) return 'Armoured bulkheads need a Level 2 trailer. Remove them first.'
   return null
 }
 
@@ -84,9 +85,10 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
 
   const add = (offer: Omit<OutfitOffer, 'refusal'>, refusal: string | null = null) => {
     let why = refusal
+    if (!why && offer.price > 0) why = lenderHold(state)
     if (!why && offer.price > state.credits) why = `Needs ${offer.price} cr.`
     if (!why && cargoUsed(state) > holdCapacity(offer.ship)) why = `Your cargo would not fit in ${holdCapacity(offer.ship)} bays. Sell some first.`
-    if (!docked) why = 'Outfitting is done in port.'
+    if (!docked) why = 'The truck shop is in port.'
     offers.push({ ...offer, refusal: why })
   }
   const buy = (id: string, part: OutfitPart, title: string, detail: string, price: number, next: Ship, refusal?: string | null) =>
@@ -96,13 +98,13 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
 
   for (const part of ['engine', 'cargo'] as const) {
     const at = part === 'engine' ? engineStep(ship) : cargoStep(ship)
-    const name = part === 'engine' ? 'engine' : 'cargo hold'
-    if (at < maxStep(ship, part)) {
-      const to = nextStep(part, at, hullSpec(ship).hold)
+    const name = part === 'engine' ? 'engine' : 'trailer'
+    if (at < MAX_STEP) {
+      const to = nextStep(part, at, trailerOf(ship).hold)
       buy(`${part}-up-${to}`, part, `Improve the ${name} to step ${to}`, `Every ${STEPS_PER_LEVEL} steps changes its shape.`, costBetweenSteps(part, at, to), withStep(ship, part, to))
     }
     if (at > 0) {
-      const to = previousStep(part, at, hullSpec(ship).hold)
+      const to = previousStep(part, at, trailerOf(ship).hold)
       sell(`${part}-down-${to}`, part, `Take the ${name} down to step ${to}`, 'The yard pays half of what the step cost.', costBetweenSteps(part, to, at), withStep(ship, part, to), cannotCarry(withStep(ship, part, to)))
     }
   }
@@ -138,7 +140,7 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
     const price = SHIELD_COST[to] - resale(SHIELD_COST[shield])
     add(
       { id: `shield-${to}`, part: 'shield', title: SHIELD_NAME[to], detail: `Saves ${SHIELD_SAVES[to] * 100}% of the cargo a crash would lose. Adds ${to * 1.5} t.`, price, invested: SHIELD_COST[to] - SHIELD_COST[shield], ship: { ...ship, shielding: to } },
-      to === 2 && cargoStep(ship) < 2 * STEPS_PER_LEVEL ? 'Needs a Level 2 hold.' : null,
+      to === 2 && cargoStep(ship) < 2 * STEPS_PER_LEVEL ? 'Needs a Level 2 trailer.' : null,
     )
   }
   if (shield > 0) sell('shield-0', 'shield', 'Remove the shielding', 'Cargo is unprotected again.', SHIELD_COST[shield], { ...ship, shielding: 0 })

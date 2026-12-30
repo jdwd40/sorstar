@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url'
 import { createNewGame } from '../src/services/gameService'
 import { buyCommodity, sellCommodity } from '../src/services/marketService'
 import { arrive, travelCost } from '../src/services/travelService'
-import { generateContract } from '../src/services/contractService'
 import { buyUpgrade } from '../src/services/playerService'
 import { journeyRoute } from '../src/services/journeyService'
 import {
@@ -452,8 +451,7 @@ function verifyFuel(check: Check): void {
     'services: a top-up changes credits and nothing else: hold, cost basis, trading profit and contracts stay put',
   )
 
-  // Contract fees are priced on the standard route cost.
-  const board = (g: GameState) => PLANETS.map((p) => [0, 1, 2].map((slot) => generateContract(g, p.id, 5, slot)))
+  // The standard route cost is what a full tank is measured against.
   let fees = true
   for (const { level } of ENGINE_UPGRADES) {
     const g = { ...game, ship: { ...game.ship, engineLevel: level } }
@@ -464,8 +462,8 @@ function verifyFuel(check: Check): void {
     }
   }
   check(
-    fees && same(board(topped.game), board(haulerFlight.game)),
-    'services: a full tank leaves the standard route cost, and so every delivery fee, where it was',
+    fees,
+    'services: a full tank leaves the standard route cost where it was',
   )
 
   // Epic baseline, with and without a stop at the depot.
@@ -480,11 +478,11 @@ function verifyFuel(check: Check): void {
   const plain = roundTrip(false)
   const stopped = roundTrip(true)
   check(
-    plain.game.credits === 1_603 && plain.game.stats.tradingProfit === 439 && plain.game.day === 7,
-    `services: with no depot visit the first round trip still ends at 1,603 cr with 439 cr of trading profit (${plain.game.credits}, ${plain.game.stats.tradingProfit})`,
+    plain.game.credits === 1_666 && plain.game.stats.tradingProfit === 502 && plain.game.day === 7,
+    `services: with no depot visit the first round trip still ends at 1,666 cr with 502 cr of trading profit (${plain.game.credits}, ${plain.game.stats.tradingProfit})`,
   )
   check(
-    stopped.game.credits === 1_604 && same(tradingSide(stopped.game), tradingSide(plain.game)),
+    stopped.game.credits === 1_667 && same(tradingSide(stopped.game), tradingSide(plain.game)),
     'services: with one top-up it ends 1 cr better off, and is otherwise the same game',
   )
 

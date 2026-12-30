@@ -119,6 +119,11 @@ export interface FlightRoute {
   distanceLy: number
   /** Standard autopilot time, departure to docked. */
   scheduledMs: number
+  /**
+   * What the timetable holds on open road, in m/s, where that is not `CRUISE_SPEED`: a ship with a
+   * better engine flies the same road on a shorter timetable. See `withCruise`.
+   */
+  cruiseSpeed?: number
   /** Road length in metres. */
   length: number
   segments: RouteSegment[]
@@ -454,6 +459,47 @@ export function planFlight(
   signs.push({ kind: 'port', distance: approach.start, appliesAt: length, planetId: to.id })
   signs.sort((a, b) => a.distance - b.distance)
   return { ok: true, route }
+}
+
+/** No timetable is slower than this on open road, in m/s, however heavy the load. */
+export const SLOWEST_CRUISE = 200
+
+/** The speed a ship on this timetable holds on open road. Pace 1 is this. */
+export const cruiseOf = (route: Pick<FlightRoute, 'cruiseSpeed'>): number => route.cruiseSpeed ?? CRUISE_SPEED
+
+const faster = new Map<string, FlightRoute>()
+
+/**
+ * The same road on the timetable of a ship that cruises at `speed` (#178): faster than the standard
+ * ship with a better cab or engine, slower with more behind it than the cab pulls.
+ *
+ * Only the clock changes. Every distance is where it was - lanes, exits, signs, stages, stations, the
+ * length - so the traffic, the depots and the fuel a light year are the ones the standard ship meets.
+ * The merge ends at the new speed, the open road is held at it, and the ship comes down from it over
+ * the same stretch before the approach; the port's own parts are flown as they always were. Pace 1 is
+ * this timetable, so effort is counted from this speed and the posted limit is still 300 m/s.
+ */
+export function withCruise(route: FlightRoute, speed: number | undefined): FlightRoute {
+  if (speed === undefined || !Number.isFinite(speed)) return route
+  const cruise = Math.min(CRUISE_LIMIT, Math.max(SLOWEST_CRUISE, speed))
+  if (cruise === cruiseOf(route)) return route
+  // By edition too: the same road in another edition meets other traffic and events.
+  const key = `${route.id}@${route.rules}#${editionOf(route)}@${cruise}`
+  const known = faster.get(key)
+  if (known) return known
+  const profile: ProfilePiece[] = []
+  let ms = 0
+  route.profile.forEach((piece, i) => {
+    // 1 is the merge, 2 the open road, 3 the run down to the approach. See `planFlight`.
+    const startSpeed = i === 2 || i === 3 ? cruise : piece.startSpeed
+    const endSpeed = i === 1 || i === 2 ? cruise : piece.endSpeed
+    const duration = ((piece.endDistance - piece.startDistance) / ((startSpeed + endSpeed) / 2)) * 1000
+    profile.push({ ...piece, startMs: ms, endMs: ms + duration, startSpeed, endSpeed })
+    ms += duration
+  })
+  const made: FlightRoute = { ...route, profile, scheduledMs: ms, cruiseSpeed: cruise }
+  faster.set(key, made)
+  return made
 }
 
 function pieceAtMs(route: FlightRoute, ms: number): ProfilePiece {

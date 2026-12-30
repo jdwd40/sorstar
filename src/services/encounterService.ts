@@ -248,7 +248,7 @@ export function choiceBlockReason(
   if (cost > state.credits) {
     return `Needs ${cost} cr - you have ${state.credits} cr.`
   }
-  if (choiceFillsHold(pending.type, choiceId) && cargoFree(state) <= 0) return 'The hold is full.'
+  if (choiceFillsHold(pending.type, choiceId) && cargoFree(state) <= 0) return 'The trailer is full.'
   return undefined
 }
 
@@ -342,7 +342,7 @@ export function resolveEncounterChoice(
     case 'derelict-pod': {
       if (choiceId !== 'salvage') return { message: 'You left it drifting.' }
       const free = cargoFree(state)
-      if (free <= 0) return { message: 'No room in the hold for it.' }
+      if (free <= 0) return { message: 'No room on the trailer for it.' }
       const commodity = COMMODITIES[hashString(`${key}:pod`) % COMMODITIES.length]
       const units = Math.min(draw(`${key}:units`, ENCOUNTER_CARGO_MIN_UNITS, ENCOUNTER_CARGO_MAX_UNITS), free)
       return {
@@ -388,7 +388,7 @@ export function resolveEncounterChoice(
 
     case 'merchant-convoy': {
       if (choiceId !== 'buy') return { message: 'You waved them on.' }
-      if (cargoFree(state) <= 0) return { message: 'No room in the hold for a pallet.' }
+      if (cargoFree(state) <= 0) return { message: 'No room on the trailer for a pallet.' }
       const { commodity, unit, units } = convoyPallet(state, pending, choiceId)
       if (units <= 0) return { message: 'Could not afford the pallet.' }
       return {

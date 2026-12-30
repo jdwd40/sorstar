@@ -7,11 +7,12 @@
  * server is a few lines behind `fetch`. A "reload" is a new session and a new
  * store over the same storage, which is all a browser reload leaves behind.
  */
+import { oldJob } from './fixtures/oldJob'
 import { createNewGame } from '../src/services/gameService'
 import { buyCommodity, sellCommodity, waitDay } from '../src/services/marketService'
 import { arrive, canTravel, depart, resolveEncounter, travel } from '../src/services/travelService'
 import { encounterOptions } from '../src/services/encounterService'
-import { acceptContract, settleContracts } from '../src/services/contractService'
+import { dropContract, settleContracts } from '../src/services/contractService'
 import { buyUpgrade } from '../src/services/playerService'
 import { bookJourney, cleanJourney, journeyRoute, syncJourney } from '../src/services/journeyService'
 import { CHECKPOINT_MS, GameSession, type ActionResult } from '../src/services/gameSession'
@@ -233,7 +234,7 @@ async function verifyLedger(check: Check): Promise<void> {
     const { browser, tab, midway, ok } = await roundTrip(leg)
     const s = tab.game
     check(
-      ok && s.day === 7 && s.credits === 1603 && s.stats.tradingProfit === 439 && s.stats.tripsMade === 2,
+      ok && s.day === 7 && s.credits === 1666 && s.stats.tradingProfit === 502 && s.stats.tripsMade === 2,
       `journey: the epic round trip ${name}: day ${s.day}, ${s.credits} cr, ${s.stats.tradingProfit} cr trading profit, ${s.stats.tripsMade} trips`,
     )
     check(
@@ -256,7 +257,7 @@ async function verifyLedger(check: Check): Promise<void> {
 async function verifyEveryRoute(check: Check): Promise<void> {
   // A played-in save, so there are events and accepted contracts to settle.
   let start = createNewGame()
-  start = acceptContract(start, start.contracts[0].id).state
+  start = { ...start, contracts: [oldJob(start)] }
   for (let i = 0; i < 9; i++) start = waitDay(start).state
   let compared = 0
   let agreed = 0
@@ -321,7 +322,7 @@ async function verifyGuards(check: Check): Promise<void> {
     act((s) => sellCommodity(s, 'food', 1)),
     act(waitDay),
     act((s) => buyUpgrade(s, 'cargo')),
-    act((s) => acceptContract(s, s.contracts[0].id)),
+    act((s) => dropContract(s, 'any')),
     act((s) => travel(s, 'drax')),
     tab.session.bookJourney('ironreach'),
     tab.session.bookJourney('drax'),
@@ -877,7 +878,7 @@ async function verifyPocketBase(check: Check): Promise<void> {
     c.sell('food', 12)
     await network()
     check(
-      game().day === 4 && game().credits === 1323 && game().stats.tripsMade === 1 && jumpLines(game()) === 1,
+      game().day === 4 && game().credits === 1338 && game().stats.tripsMade === 1 && jumpLines(game()) === 1,
       `journey: the first leg settles once on PocketBase too (day ${game().day}, ${game().credits} cr)`,
     )
 
@@ -957,7 +958,7 @@ function asV6(state: GameState): Record<string, unknown> {
 async function verifyOldSaves(check: Check): Promise<void> {
   {
     let s = buyCommodity(createNewGame(), 'food', 5).state
-    s = acceptContract(s, s.contracts[0].id).state
+    s = { ...s, contracts: [oldJob(s)] }
     for (let i = 0; i < 4; i++) s = waitDay(s).state
     const browser = new Browser()
     const old = asV6(s)
@@ -982,7 +983,7 @@ async function verifyOldSaves(check: Check): Promise<void> {
       ...base,
       credits: 5000,
       // Due while the ship is out there, which is what a reload used to settle early.
-      contracts: base.contracts.map((c, i) => (i === 0 ? { ...c, status: 'accepted', offeredDay: day - 1, deadlineDay: day } : c)),
+      contracts: [oldJob(base, { offeredDay: day - 1, deadlineDay: day })],
     }
     for (const to of ['drax', 'ironreach', 'nextera']) {
       const jump = travel(base, to)

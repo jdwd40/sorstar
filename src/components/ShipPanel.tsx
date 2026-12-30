@@ -1,10 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { GameState, ShipUpgradeType } from '../types/game'
 import { outfitOffers, type OutfitOffer } from '../services/outfittingService'
-import OutfittingPanel from './outfitting/OutfittingPanel'
-import ShipyardPanel from './outfitting/ShipyardPanel'
-import { shipOffer, type ShipOffer } from '../services/shipyardService'
-import type { HullId } from '../types/game'
+import TruckShop from './outfitting/TruckShop'
+import { rigOffer, type RigChoice, type RigOffer } from '../services/shipyardService'
 import type { PartId } from './hangar/hulls'
 import {
   CARGO_UPGRADES,
@@ -47,7 +45,7 @@ interface ShipPanelProps {
   travelUpgrade: (type: ShipUpgradeType, toStep?: number) => ActionResult
   resetGame: () => void
   outfit: (offer: OutfitOffer) => ActionResult
-  tradeShip: (offer: ShipOffer) => ActionResult
+  tradeShip: (offer: RigOffer) => ActionResult
 }
 
 // Drawn rather than typed, so the three cards line up on every platform.
@@ -202,15 +200,15 @@ function UpgradeCard({
 }
 
 export default function ShipPanel({ game, covered, travelUpgrade, resetGame, outfit, tradeShip }: ShipPanelProps) {
-  const [hull, setHull] = useState<HullId | null>(null)
-  const trade = useMemo(() => hull && hull !== (game.ship.hull ?? 'starhopper') ? shipOffer(game, hull) : null, [game, hull])
+  const [rig, setRig] = useState<RigChoice | null>(null)
+  const trade = useMemo(() => (rig ? rigOffer(game, rig) : null), [game, rig])
   const [preview, setPreview] = useState<OutfitOffer | null>(null)
   // A preview dies with the ship it was quoted for.
   const open = preview && outfitOffers(game).some((o) => o.id === preview.id && JSON.stringify(o.ship) === JSON.stringify(preview.ship)) ? preview : null
   const shownPart = useMemo(
     () =>
       trade
-        ? { ship: trade.ship, part: 'cargo' as PartId }
+        ? { ship: trade.ship, part: (trade.choice.part === 'cab' ? 'engine' : 'cargo') as PartId }
         : open && { ship: open.ship, part: (open.part === 'shield' ? 'cargo' : open.part === 'reserve' ? 'engine' : open.part) as PartId },
     [open, trade],
   )
@@ -239,7 +237,7 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
                 <span className="text-sm font-normal text-slate-400">{game.ship.className}</span>
               </h2>
               <p className="num text-sm text-slate-400">
-                Your trusty merchant freighter. Net worth{' '}
+                Your truck. Net worth{' '}
                 <span className="font-semibold text-indigo-200">{fmtMoney(nw)}</span>.
               </p>
             </div>
@@ -254,7 +252,7 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
 
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <StatTile
-            label="Cargo"
+            label="Load"
             value={`${fmt(used)}/${fmt(capacity)}`}
             tone={free === 0 ? 'text-rose-300' : 'text-white'}
             hint={`${fmt(free)} bays free`}
@@ -262,7 +260,7 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
           <StatTile
             label="Engine"
             value={`${engineSpec(game.ship).fuelPerLy}`}
-            hint="cr per light year"
+            hint={`${expansionOn ? 'units of fuel' : 'cr'} per light year`}
           />
           <StatTile
             label="Nav array"
@@ -281,10 +279,10 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
               value={`${loaded.total.toFixed(1)} t`}
               hint={
                 loaded.cargo > 0
-                  ? `${loaded.cargo.toFixed(1)} t of cargo: gathers speed at ${share(loaded.handling.acceleration)}, brakes at ${share(loaded.handling.braking)}`
+                  ? `${loaded.cargo.toFixed(1)} t of load: gathers speed at ${share(loaded.handling.acceleration)}, brakes at ${share(loaded.handling.braking)}`
                   : 'empty, at its quickest'
               }
-              title="A heavy load makes the ship slower to speed up, brake and change lanes. It never lowers the top speed."
+              title="A heavy load makes the truck slower to speed up, brake and change lanes. It never lowers the top speed."
             />
           )}
           {/* An engine only wears when flown hard by hand. */}
@@ -307,7 +305,7 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
                   ? `${fmtUnits(tank.committed)} for this flight, ${fmtUnits(tank.stored)} spare`
                   : 'prepaid, used before credits'
               }
-              title="Fuel the ship burns. It is separate from Fuel you carry as cargo, and cannot be sold."
+              title="Fuel the truck burns. It is separate from Fuel you carry as a load, and cannot be sold."
             />
           )}
         </div>
@@ -329,14 +327,23 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
       </section>
 
       {expansionOn ? (
-        <OutfittingPanel
+        <TruckShop
           game={game}
-          preview={open}
-          setPreview={(offer) => {
-            setHull(null)
+          rig={rig}
+          setRig={(next) => {
+            setPreview(null)
+            setRig(next)
+          }}
+          fitting={open}
+          setFitting={(offer) => {
+            setRig(null)
             setPreview(offer)
           }}
-          confirm={(offer) => {
+          tradeIn={(offer) => {
+            tradeShip(offer)
+            setRig(null)
+          }}
+          fit={(offer) => {
             outfit(offer)
             setPreview(null)
           }}
@@ -352,28 +359,13 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
       </section>
       )}
 
-      {expansionOn && (
-        <ShipyardPanel
-          game={game}
-          preview={hull}
-          setPreview={(next) => {
-            setPreview(null)
-            setHull(next)
-          }}
-          confirm={(offer) => {
-            tradeShip(offer)
-            setHull(null)
-          }}
-        />
-      )}
-
       <section className="card p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold text-white">Cargo hold</h3>
+          <h3 className="font-semibold text-white">Your load</h3>
           {sellsFor > 0 && (
             <div
               className="num text-sm text-slate-400"
-              title="What selling the whole hold here would credit. It already allows for the market moving under your own order, so it is less than Qty x Price Here."
+              title="What selling the whole load here would credit. It already allows for the market moving under your own order, so it is less than Qty x Price Here."
             >
               Sells here:{' '}
               <span className="font-bold text-cyan-200">{fmtMoney(sellsFor)}</span>
@@ -387,7 +379,7 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
         </div>
         {goods.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-500">
-            Your hold is empty. Head to the Trade tab and pick up cargo.
+            Your trailer is empty. Head to the Trade tab and load it up.
           </div>
         ) : (
           <div className="table-wrap -mx-4 px-4 sm:mx-0 sm:px-0">

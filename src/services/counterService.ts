@@ -1,7 +1,6 @@
-import type { Contract, GameState } from '../types/game'
-import { MAX_ACTIVE_CONTRACTS, withLog } from '../data/gameData'
+import type { GameState } from '../types/game'
+import { withLog } from '../data/gameData'
 import { hashString } from '../utils/hash'
-import { activeContracts, describeAcceptance, generateContract } from './contractService'
 import { conditionPercent, repairCost } from './engineConditionService'
 import { balanceSheet } from './gameService'
 import { rulesOf } from './journeyService'
@@ -11,7 +10,7 @@ import { berthOf, type StationService } from './stationService'
 
 /**
  * What a service stop sells besides fuel and a full engine service: a part for
- * this ship, a care kit, now and then a special, and one local freight notice.
+ * this ship, a care kit and now and then a special.
  *
  * Every offer is worked out from the save, named, and good for one purchase. All
  * of it is optional, and nothing here is ever bought by the autopilot. No stop
@@ -21,16 +20,12 @@ import { berthOf, type StationService } from './stationService'
 /** How long a special stands once the ship has parked, in time spent at the berth. */
 export const SPECIAL_MS = 60_000
 export const SPECIAL_DISCOUNT = 0.25
-/** One visit in this many has a special, and one in this many a freight notice. */
+/** One visit in this many has a special. */
 const SPECIAL_EVERY = 3
-const NOTICE_EVERY = 2
 /** Points of engine condition in a care kit, and its price beside a garage's for the same work. */
 export const KIT_POINTS = 10
 export const KIT_SHARE = 0.8
-/** The board position a notice is struck under, clear of the ones at a port. */
-const NOTICE_SLOT = 90
-
-export type CounterKind = 'part' | 'kit' | 'special' | 'freight'
+export type CounterKind = 'part' | 'kit' | 'special'
 
 export interface CounterOffer {
   /** Good for one purchase. */
@@ -40,13 +35,12 @@ export interface CounterOffer {
   kind: CounterKind
   title: string
   detail: string
-  /** Credits. A freight notice costs nothing to take. */
+  /** Credits. */
   cost: number
   /** The usual price, on a special. */
   usual?: number
   /** Time left to take it. */
   expiresInMs?: number
-  contract?: Contract
   /** Why it cannot be had, in words for the player. Null when it can. */
   refusal: string | null
 }
@@ -108,35 +102,7 @@ export function counterOffers(state: GameState, stopId: string): CounterOffer[] 
     })
   }
 
-  const notice = freightNotice(state, visit)
-  if (notice) {
-    const taken = state.contracts.some((c) => c.id === notice.id)
-    offers.push({
-      id: notice.id,
-      counter: 'freight',
-      kind: 'freight',
-      title: 'Freight notice',
-      detail: `Buy the load at the port ahead, then ${describeAcceptance(notice)}.`,
-      cost: 0,
-      contract: notice,
-      refusal: taken
-        ? 'You have taken this job.'
-        : activeContracts(state).length >= MAX_ACTIVE_CONTRACTS
-          ? `You can carry at most ${MAX_ACTIVE_CONTRACTS} contracts at once.`
-          : null,
-    })
-  }
   return offers
-}
-
-/** The one job posted here, from the port the ship is bound for. Struck by the same rules as the board there. */
-function freightNotice(state: GameState, visit: string): Contract | null {
-  const { journey } = state
-  if (!journey || hashString(`${visit}/notice`) % NOTICE_EVERY !== 0) return null
-  const id = `${journey.destinationPlanetId}#${journey.departureDay + journey.gameDays}#${NOTICE_SLOT}`
-  // Once taken it is the contract, however prices or credits have moved since.
-  const taken = state.contracts.find((c) => c.id === id)
-  return taken ?? generateContract(state, journey.destinationPlanetId, journey.departureDay + journey.gameDays, NOTICE_SLOT)
 }
 
 /** Buys the offer the player was shown, once. A second tap names an offer that has gone. */
@@ -145,12 +111,6 @@ export function buyCounterOffer(state: GameState, stopId: string, offerId: strin
   const { journey } = state
   if (!offer || !journey) return { state, error: 'That is no longer on offer.' }
   if (offer.refusal) return { state, error: offer.refusal }
-  if (offer.contract) {
-    const contract: Contract = { ...offer.contract, status: 'accepted' }
-    return {
-      state: withLog({ ...state, contracts: [...state.contracts, contract] }, '📜', `Took a freight notice: ${describeAcceptance(contract)}.`),
-    }
-  }
   const { kind, cost, title } = offer
   const fitted = (s: GameState): GameState => {
     if (kind === 'part') {

@@ -18,6 +18,7 @@ import {
   TRAVEL_ENCOUNTER_MAP,
 } from '../data/gameData'
 import { marketEventId } from './marketEventService'
+import { deepenMarkets } from './marketService'
 import { contractId } from './contractService'
 import { encounterId } from './encounterService'
 import { cleanJourney, cleanVoyage } from './journeyService'
@@ -28,7 +29,9 @@ import { cleanHardship } from './hardshipService'
 import { cleanRecoveries } from './recoveryService'
 import { cleanPriceHistory } from './priceHistoryService'
 import { RESERVE_CAPACITY } from './outfittingService'
-import { ENGINE_MAKES, HULL_SPECS } from './shipService'
+import { cabOf, trailerOf } from '../data/rigs'
+import { ENGINE_MAKES } from './shipService'
+import { toRig } from './toRig'
 import { cargoStep, engineStep, withStep } from './shipService'
 import { cleanCondition, cleanRepairs, cleanStrainMs } from './engineConditionService'
 import { cleanReceipts, cleanStoredUnits } from './propulsionService'
@@ -271,6 +274,13 @@ export function migrate(raw: GameState): GameState {
     state = { ...state, version: 8 }
   }
 
+  if (state.version < 9) {
+    // v9: the ship becomes a cab and a trailer (#176). `toRig` makes them, on
+    // every load and not only here, for a save an older tab has had since.
+    state = { ...state, version: 9 }
+  }
+  state = toRig(state)
+
   // Self-healing pass. Runs on every load, not just version upgrades, because
   // the realistic way to reach one of these is a save edited by hand or
   // written by a future bug, not an old build.
@@ -296,7 +306,8 @@ export function migrate(raw: GameState): GameState {
     // The market panel draws its day-over-day arrow from `prevPrice`. A
     // listing missing it (or holding a non-number) renders "NaN%" next to a
     // price, so fall back to treating the price as unchanged.
-    markets: repairPrevPrices(state.markets),
+    // And every market at the depth worlds have today, whatever it was saved with (#183).
+    markets: deepenMarkets(repairPrevPrices(state.markets), state.day, cleanEvents(state.activeEvents, state.day)),
     activeEvents: cleanEvents(state.activeEvents, state.day),
     contracts: cleanContracts(state.contracts),
     pendingEncounter,
@@ -350,8 +361,8 @@ function cleanOutfit(ship: GameState['ship']): Partial<GameState['ship']> {
     ...(ship.navTier === undefined ? {} : { navTier: within(ship.navTier, 2) }),
     ...(ship.shielding === undefined ? {} : { shielding: within(ship.shielding, 2) }),
     ...(ship.reserveUnits === undefined ? {} : { reserveUnits: within(ship.reserveUnits, RESERVE_CAPACITY) }),
-    ...(ship.hull === undefined ? {} : { hull: ship.hull in HULL_SPECS ? ship.hull : undefined }),
-    ...(ship.hullPaid === undefined ? {} : { hullPaid: within(ship.hullPaid, Number.MAX_SAFE_INTEGER) }),
+    ...(ship.cabPaid === undefined ? {} : { cabPaid: within(ship.cabPaid, cabOf(ship).price) }),
+    ...(ship.trailerPaid === undefined ? {} : { trailerPaid: within(ship.trailerPaid, trailerOf(ship).price) }),
     ...(ship.refits === undefined ? {} : { refits: within(ship.refits, Number.MAX_SAFE_INTEGER) }),
   }
 }
@@ -359,6 +370,7 @@ function cleanOutfit(ship: GameState['ship']): Partial<GameState['ship']> {
 /** A loan's figures, where they can be read; anything a later build added, as it was. */
 function cleanDebtTerms(raw: Record<string, unknown>): Partial<Debt> {
   const kept = { ...raw }
+  if (kept.fromSales !== true) delete kept.fromSales
   for (const name of ['payments', 'principal', 'rate', 'instalment', 'dueDay', 'interest', 'missed']) {
     const v = kept[name]
     if (v !== undefined && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) delete kept[name]

@@ -56,7 +56,7 @@ export default function VictoryModal({
             label="Upgrade spend"
             value={fmtMoney(game.stats.upgradesInvested)}
             tone="text-indigo-200"
-            title="Credits sunk into ship upgrades. Net worth adds this back, so buying an upgrade never moves the goal on its own."
+            title="Credits sunk into truck upgrades. Net worth adds this back, so buying an upgrade never moves the goal on its own."
           />
         </div>
 

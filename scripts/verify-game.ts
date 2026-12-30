@@ -2,6 +2,7 @@
  * Manual game-logic verification script.
  * Run with: npx tsx scripts/verify-game.ts
  */
+import { oldJob } from './fixtures/oldJob'
 import { carriedGoods, createNewGame, netWorth } from '../src/services/gameService'
 import {
   advanceDay,
@@ -27,13 +28,9 @@ import {
 import { travel, travelCost, resolveEncounter } from '../src/services/travelService'
 import { encounterId, encounterOptions } from '../src/services/encounterService'
 import {
-  acceptContract,
   activeContracts,
-  availableContracts,
-  contractRoute,
   deliverContract,
-  describeContract,
-  generateContract,
+  dropContract,
   settleContracts,
 } from '../src/services/contractService'
 import { resumableIdentity } from '../src/services/pocketBaseStore'
@@ -65,6 +62,8 @@ import { verifyContact } from './verify-contact'
 import { verifyMerge } from './verify-merge'
 import { verifyWorks } from './verify-works'
 import { verifyRoadside } from './verify-roadside'
+import { verifyCruise } from './verify-cruise'
+import { verifyTrade } from './verify-trade'
 import { verifyRescue } from './verify-rescue'
 import { verifyRecovery } from './verify-recovery'
 import { verifyManual } from './verify-manual'
@@ -89,6 +88,7 @@ import { verifyCameraDrawing } from './verify-camera-drawing'
 import { verifyOutfitting } from './verify-outfitting'
 import { verifyHardship } from './verify-hardship'
 import { verifyShipyard } from './verify-shipyard'
+import { verifyRigs } from './verify-rigs'
 import { verifyCockpitFlight } from './verify-cockpit-flight'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
@@ -102,20 +102,12 @@ import type {
 } from '../src/types/game'
 import {
   COMMODITY_MAP,
-  CONTRACT_DEADLINE_MAX_BUFFER,
-  CONTRACT_DEADLINE_MIN_BUFFER,
-  CONTRACT_PREMIUM_MAX,
-  CONTRACT_PREMIUM_MIN,
-  CONTRACT_QTY_MAX_SHARE,
-  CONTRACT_QTY_MIN_SHARE,
   EVENT_MAX_DAYS,
   EVENT_MIN_DAYS,
   GAME_VERSION,
   MARKET_EVENTS,
   MARKET_EVENT_MAP,
-  MAX_ACTIVE_CONTRACTS,
   MAX_ACTIVE_EVENTS,
-  MAX_AVAILABLE_CONTRACTS,
   PLANETS,
   TRAVEL_ENCOUNTERS,
   TRAVEL_ENCOUNTER_MAP,
@@ -127,7 +119,6 @@ import {
   dailyUpkeep,
   distanceBetween,
   fuelCostAtLevel,
-  fuelCostBetween,
 } from '../src/data/gameData'
 
 let failures = 0
@@ -935,7 +926,7 @@ check(
         `cargo Lv${res.state.ship.cargoLevel} reports "${to} units (+${to - from})" (got ${JSON.stringify(res.upgradeDetail)})`,
       )
       check(
-        line === `Installed Cargo Hold Lv${res.state.ship.cargoLevel} — ${to} units (+${to - from}).`,
+        line === `Installed Trailer Lv${res.state.ship.cargoLevel} — ${to} units (+${to - from}).`,
         `the cargo log line states the increment, not the total: ${line}`,
       )
     }
@@ -1039,7 +1030,7 @@ check(
 {
   // --- the definitions themselves -------------------------------------------------
   check(
-    MARKET_EVENTS.length === 10,
+    MARKET_EVENTS.length === 16,
     `there are ${MARKET_EVENTS.length} market event definitions`,
   )
   check(
@@ -1049,8 +1040,8 @@ check(
   const swings = MARKET_EVENTS.flatMap((def) => Object.values(def.modifiers))
   check(
     swings.length === MARKET_EVENTS.length &&
-      swings.every((m) => (m <= 0.85 && m >= 0.7) || (m >= 1.2 && m <= 1.5)),
-    `every multiplier sits in the cheap (0.70-0.85) or dear (1.20-1.50) band (${swings.join(', ')})`,
+      swings.every((m) => (m <= 0.7 && m >= 0.65) || (m >= 1.45 && m <= 1.6)),
+    `every multiplier sits in the cheap (0.65-0.70) or dear (1.45-1.60) band (${swings.join(', ')})`,
   )
 
   // --- generation ------------------------------------------------------------------
@@ -1091,7 +1082,8 @@ check(
       if (span < EVENT_MIN_DAYS || span > EVENT_MAX_DAYS) badDuration++
     }
     const active = sectorEvents(walk.activeEvents, walk.day)
-    peakActive = Math.max(peakActive, active.length)
+    // Announced ones count towards the ceiling too.
+    peakActive = Math.max(peakActive, walk.activeEvents.length)
     for (let i = 0; i < active.length; i++) {
       for (let j = i + 1; j < active.length; j++) {
         const a = eventMoves(active[i])
@@ -1122,8 +1114,8 @@ check(
   check(starts > 0, `events are generated over ${WALK_DAYS} days (${starts} started)`)
   const gap = WALK_DAYS / Math.max(1, starts)
   check(
-    gap >= 2.5 && gap <= 5.5,
-    `roughly one event every 3-5 days (one every ${gap.toFixed(1)})`,
+    gap >= 1.8 && gap <= 3.5,
+    `roughly one event every 2-3 days (one every ${gap.toFixed(1)})`,
   )
   check(
     peakActive <= MAX_ACTIVE_EVENTS,
@@ -1201,7 +1193,8 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   const done = advanceDay(mid)
   check(
     eventsAt(done.activeEvents, 'eden', done.day).length === 0 &&
-      done.activeEvents.length === 0,
+      // Only news of something still to come may be there, announced that day.
+      done.activeEvents.every((e) => e.startDay > done.day),
     'an event is dropped the moment its span ends',
   )
   check(
@@ -1325,7 +1318,7 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   )
   const distant = marketEventLogEntries([], [forced('crop-failure', 'korbant', day1.day, 3)], 'eden', day1.day)
   check(
-    born.length === 1 && born[0].text.includes('Crop Failure') && born[0].text.includes('+45%'),
+    born.length === 1 && born[0].text.includes('Crop Failure') && born[0].text.includes('+60%'),
     `an event beginning at the player's planet is logged (${born[0]?.text ?? 'nothing'})`,
   )
   check(
@@ -1334,7 +1327,12 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   )
   check(
     distant.length === 0,
-    'an event elsewhere in the sector is not logged',
+    'an event already running elsewhere in the sector is not logged',
+  )
+  const news = marketEventLogEntries([], [forced('crop-failure', 'eden', day1.day + 3, 8)], 'eden', day1.day)
+  check(
+    news.length === 1 && news[0].text.startsWith('News: Crop Failure expected at Eden Prime in 3 days') && news[0].text.includes('for 8 days'),
+    `one that has only been announced here is logged as news, with the days there are to act on it (${news[0]?.text ?? 'nothing'})`,
   )
 
   // --- save state -----------------------------------------------------------------
@@ -1369,134 +1367,31 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   )
 }
 
-// 20. Delivery contracts: buy the load yourself, fly it, hand it over. A second
-//     economy that must never touch the market, the trading profit stat, or
-//     the cargo basis.
+// 20. Delivery contracts from older saves: no new ones, and one already taken
+//     on can be delivered or dropped. It must never touch the market, the
+//     trading profit stat, or the cargo basis.
 {
-  const capacity = cargoCapacityAtLevel(STARTING_SHIP.cargoLevel)
   const start = createNewGame()
   const origin = start.planetId
 
-  // --- the board --------------------------------------------------------------------
-  const offers = availableContracts(start)
-  check(
-    offers.length === MAX_AVAILABLE_CONTRACTS,
-    `a new game opens with ${MAX_AVAILABLE_CONTRACTS} offers (${offers.length})`,
-  )
-  check(
-    offers.every(
-      (c) =>
-        c.status === 'available' &&
-        c.originPlanetId === origin &&
-        c.destinationPlanetId !== origin &&
-        PLANET_MAP[c.destinationPlanetId] !== undefined,
-    ),
-    'every offer is standing, local, and names a different real planet',
-  )
-  check(
-    offers.every((c) => Number.isInteger(c.quantity) && c.quantity >= 1),
-    'every offer is for a whole number of units',
-  )
-  check(
-    offers.every(
-      (c) =>
-        c.quantity >= Math.floor(capacity * CONTRACT_QTY_MIN_SHARE) &&
-        c.quantity <= Math.ceil(capacity * CONTRACT_QTY_MAX_SHARE),
-    ),
-    'every load is a slice of the hold, never the whole hold',
-  )
-  check(
-    offers.every((c) => c.reward >= 1 && Number.isFinite(c.reward)),
-    'every offer pays something',
-  )
-  check(
-    offers.every((c) => {
-      const route = contractRoute(c, start.ship.engineLevel)
-      return (
-        c.deadlineDay >= c.offeredDay + route.days + CONTRACT_DEADLINE_MIN_BUFFER &&
-        c.deadlineDay <= c.offeredDay + route.days + CONTRACT_DEADLINE_MAX_BUFFER
-      )
-    }),
-    'every deadline is the flight plus its buffer, so no contract is undeliverable',
-  )
-  check(
-    new Set(offers.map((c) => c.id)).size === offers.length,
-    'no two offers share an id',
-  )
-  // The premium is the client's margin on the goods plus the flight it saves.
-  const premiums = offers.map((c) => {
-    const unit =
-      start.markets[c.originPlanetId][c.commodityId].price ?? COMMODITY_MAP[c.commodityId].basePrice
-    const goods = unit * c.quantity
-    const fuel = fuelCostBetween(c.originPlanetId, c.destinationPlanetId, start.ship.engineLevel)
-    return c.reward / (goods + fuel) - 1
-  })
-  check(
-    premiums.every((p) => p >= CONTRACT_PREMIUM_MIN - 0.02 && p <= CONTRACT_PREMIUM_MAX + 0.02),
-    `every fee is the goods plus fuel plus a ${CONTRACT_PREMIUM_MIN}-${CONTRACT_PREMIUM_MAX} premium (${premiums
-      .map((p) => p.toFixed(2))
-      .join(', ')})`,
-  )
+  // --- no new jobs ------------------------------------------------------------------
+  check(start.contracts.length === 0, 'a new game has no jobs')
+  const stale = { ...start, contracts: [oldJob(start, { status: 'available' })] }
+  check(settleContracts(stale).contracts.length === 0, 'an offer left in an older save is dropped')
+  check(completeJump(travel({ ...start, credits: 1_000_000 }, PLANETS[1].id)).state.contracts.length === 0, 'arriving somewhere draws no jobs')
 
-  // --- generation is deterministic, and reloading changes nothing -------------------
-  const snapshot = JSON.stringify(start)
-  availableContracts(start)
-  activeContracts(start)
-  describeContract(offers[0])
-  check(JSON.stringify(start) === snapshot, 'reading the board never mutates the save')
+  // --- dropping ---------------------------------------------------------------------
+  const first = oldJob(start, { commodityId: 'food', destinationPlanetId: PLANETS[1].id })
+  const another = oldJob(start, { id: `${origin}#1#1`, commodityId: 'water', destinationPlanetId: PLANETS[2].id })
+  const second = { state: { ...start, contracts: [first, another] } as GameState }
+  const offers = [first, another]
+  const dropped = dropContract(second.state, first.id)
   check(
-    JSON.stringify(generateContract(start, origin, start.day, 0)) ===
-      JSON.stringify(generateContract(createNewGame(), origin, start.day, 0)),
-    'the same day and planet generate the same contract, slot for slot',
+    !dropped.error && dropped.state.contracts.length === 1 && dropped.state.credits === second.state.credits &&
+      JSON.stringify(dropped.state.stats) === JSON.stringify(second.state.stats),
+    'dropping a job costs nothing and counts as neither done nor missed',
   )
-  check(
-    generateContract(start, origin, start.day, 0)?.id !== generateContract(start, origin, start.day, 1)?.id,
-    'two slots on one day are two different contracts',
-  )
-  check(generateContract(start, 'nowhere', start.day, 0) === null, 'a non-planet offers nothing')
-
-  // --- accepting --------------------------------------------------------------------
-  const held = start
-  const first = offers[0]
-  const firstId = first.id
-  const afterAccept = acceptContract(held, firstId)
-  check(!afterAccept.error, 'an offer on the board can be accepted')
-  check(
-    afterAccept.state.credits === held.credits &&
-      JSON.stringify(afterAccept.state.cargo) === JSON.stringify(held.cargo) &&
-      JSON.stringify(afterAccept.state.markets) === JSON.stringify(held.markets),
-    'accepting moves no credits, no cargo and no market stock',
-  )
-  const accepted = afterAccept.state
-  check(
-    accepted.contracts.filter((c) => c.id === firstId).every((c) => c.status === 'accepted'),
-    'the accepted contract is on the books as carried',
-  )
-  check(
-    availableContracts(accepted).length === MAX_AVAILABLE_CONTRACTS,
-    'the board refills to full the moment an offer is taken',
-  )
-  const secondId = availableContracts(accepted)[0].id
-  const second = acceptContract(accepted, secondId)
-  check(!second.error, 'a second contract can be accepted')
-  const third = acceptContract(second.state, availableContracts(second.state)[0].id)
-  check(
-    third.error !== undefined && activeContracts(second.state).length === MAX_ACTIVE_CONTRACTS,
-    `a third contract is refused: the hold carries at most ${MAX_ACTIVE_CONTRACTS}`,
-  )
-  check(third.state === second.state, 'a refused acceptance leaves the state untouched')
-  check(
-    acceptContract(second.state, 'nope') .error !== undefined,
-    'accepting a contract that is not on the board is refused',
-  )
-
-  // An offer struck elsewhere is not a standing offer here.
-  const foreign = { ...offers[0], id: 'elsewhere#1#0', originPlanetId: PLANETS[1].id }
-  check(
-    acceptContract(second.state, foreign.id).error !== undefined &&
-      availableContracts({ ...second.state, contracts: [foreign] }).length === 0,
-    'an offer from another planet cannot be taken from here',
-  )
+  check(dropContract(dropped.state, first.id).state === dropped.state, 'a job cannot be dropped twice')
 
   // --- delivering -------------------------------------------------------------------
   const carried = activeContracts(second.state)[0]
@@ -1560,11 +1455,6 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
     deliverContract(done.state, carried.id).error !== undefined,
     'a paid contract cannot be paid twice',
   )
-  check(
-    availableContracts(done.state).length === MAX_AVAILABLE_CONTRACTS,
-    'the board refills after a delivery',
-  )
-
   // Partial delivery of a stack: the basis is per unit, so what is left stays on
   // exactly the same basis, and only an emptied line is dropped.
   const partial: GameState = {
@@ -1608,7 +1498,7 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
   )
 
   // The clock is the game's, so `waitDay` and `travel` are what move it.
-  let waited = acceptContract({ ...start, credits: 1_000_000 }, offers[1].id).state
+  let waited: GameState = { ...start, credits: 1_000_000, contracts: [offers[1]] }
   const waitedId = activeContracts(waited)[0].id
   for (let d = 0; d < 60; d++) waited = waitDay(waited).state
   check(
@@ -1637,20 +1527,6 @@ const crisis = withEvents([forced('crop-failure', 'eden', day1.day, 4)])
     'the failure is logged once, not once per day in transit',
   )
   check(trip > 1, 'the jump under test really did span more than one day')
-
-  // Offers are local: the board at A is not a standing offer at B.
-  const elsewhere: GameState = { ...start, planetId: PLANETS[1].id }
-  check(
-    availableContracts(elsewhere).every((c) => c.originPlanetId === PLANETS[1].id),
-    'the board only ever offers work struck at the planet you are at',
-  )
-  const arrivedAtB = completeJump(travel({ ...start, credits: 1_000_000 }, PLANETS[1].id))
-  check(
-    availableContracts(arrivedAtB.state).every((c) => c.originPlanetId === PLANETS[1].id) &&
-      arrivedAtB.state.contracts.filter((c) => c.status === 'available' && c.originPlanetId === origin)
-        .length === 0,
-    'arriving somewhere new draws a fresh local board and drops the old offers',
-  )
 
   // A fee is fixed when the contract is drawn, not re-priced by the market later.
   const repriced: GameState = {
@@ -2202,6 +2078,8 @@ verifyWorks(check)
 
 // The works edition of the road: more in the way, and scenes beside it (#158).
 verifyRoadside(check)
+verifyCruise(check)
+verifyTrade(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)
@@ -2239,6 +2117,7 @@ verifyBalance(check)
 verifyRunningCosts(check)
 verifyLongCareers(check)
 verifyShipyard(check)
+await verifyRigs(check)
 await verifyCockpitFlight(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)

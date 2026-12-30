@@ -5,7 +5,6 @@
  */
 import { createNewGame, netWorth } from '../src/services/gameService'
 import { buyCommodity } from '../src/services/marketService'
-import { availableContracts } from '../src/services/contractService'
 import { getTradeLeads } from '../src/services/intelService'
 import { buyUpgrade } from '../src/services/playerService'
 import { bookJourney } from '../src/services/journeyService'
@@ -193,7 +192,7 @@ async function verifyTwoLegs(check: Check): Promise<void> {
   check(
     lines.some((t) => t.includes('(18 cr fuel, 3 days)')) &&
       lines.some((t) => t.includes('(8 cr fuel and 10 units from the tank, 3 days)')) &&
-      lines.filter((t) => t.startsWith('Topped up 10 units of ship fuel for 9 cr')).length === 1,
+      lines.filter((t) => t.startsWith('Topped up 10 units of truck fuel for 9 cr')).length === 1,
     'fuel: the log has the pack once, and each trip with what was paid',
   )
   check(
@@ -317,17 +316,13 @@ async function verifyPurchases(check: Check): Promise<void> {
 function verifyLeads(check: Check): void {
   let compared = 0
   let steady = 0
-  let board = 0
   for (const from of PLANETS) {
     const empty = game({ planetId: from.id, credits: 100_000 })
     const full = withShip(empty, { propulsionUnits: 60 })
     compared++
     if (same(getTradeLeads(empty), getTradeLeads(full))) steady++
-    const offered = (s: GameState) => availableContracts(travel(s, from.id === 'eden' ? 'ironreach' : 'eden').state).map((c) => c.reward)
-    if (same(offered(empty), offered(full))) board++
   }
   check(steady === compared, `fuel: a full tank makes no trade lead look better (${steady}/${compared})`)
-  check(board === compared, `fuel: ... and moves no contract fee (${board}/${compared})`)
   const poor = game({ credits: 60 })
   const best = (s: GameState) => getTradeLeads(s)[0]?.runQty ?? 0
   check(

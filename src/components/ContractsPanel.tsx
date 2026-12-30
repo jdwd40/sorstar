@@ -1,13 +1,10 @@
 import { engineRating } from '../services/shipService'
 import type { ReactNode } from 'react'
 import type { CommodityId, Contract, GameState } from '../types/game'
-import { COMMODITY_MAP, MAX_ACTIVE_CONTRACTS, PLANET_MAP } from '../data/gameData'
+import { COMMODITY_MAP, PLANET_MAP } from '../data/gameData'
 import {
   activeContracts,
-  availableContracts,
   isLongHaul,
-  longHaulOffers,
-  longHaulPremium,
   contractRoute,
   describeContract,
   routeFromHere,
@@ -19,11 +16,11 @@ import { rulesNow } from '../utils/expansion'
 import type { ActionResult } from '../context/GameContext'
 import PlanetVisual from './ui/PlanetVisual'
 import GameBadge, { type BadgeTone } from './ui/GameBadge'
-import { IconCheck, IconClock, IconContract, IconScroll } from './ui/Icons'
+import { IconCheck, IconClock, IconContract } from './ui/Icons'
 
 interface ContractsPanelProps {
   game: GameState
-  acceptContract: (contractId: string) => ActionResult
+  dropContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
 }
 
@@ -94,13 +91,12 @@ function LoadMeter({ have, need, name }: { have: number; need: number; name: str
   )
 }
 
-type CardState = 'ready' | 'urgent' | 'carried' | 'offer'
+type CardState = 'ready' | 'urgent' | 'carried'
 
 const CARD_STYLE: Record<CardState, string> = {
   ready: 'ready-glow border-emerald-400/50 bg-emerald-500/[0.07]',
   urgent: 'border-amber-400/45 bg-amber-500/[0.06]',
   carried: 'border-violet-400/25 bg-slate-900/50',
-  offer: 'border-slate-700/70 bg-slate-900/40',
 }
 
 /** One contract: who wants what, where it has to go, and what it pays. */
@@ -163,7 +159,7 @@ function ContractCard({
 
       {isLongHaul(contract) && (
         <div className="num text-xs text-cyan-200">
-          Long haul: the fee includes {fmtMoney(longHaulPremium(contract))} for the time on the road. One at a time, and not by hypergate.
+          Long haul: this load goes by road, not by hypergate.
         </div>
       )}
 
@@ -176,71 +172,34 @@ function ContractCard({
 
 export default function ContractsPanel({
   game,
-  acceptContract,
+  dropContract,
   deliverContract,
 }: ContractsPanelProps) {
-  const offers = [...availableContracts(game), ...(rulesNow === 'chill' ? longHaulOffers(game) : [])]
   const active = activeContracts(game)
-  const atCap = active.length >= MAX_ACTIVE_CONTRACTS
 
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 text-lg font-semibold text-indigo-300">
-            <IconContract className="h-4 w-4" />
-            Delivery contracts
-          </h3>
-          <div className="flex items-center gap-1.5">
-            <GameBadge tone={atCap ? 'warn' : 'info'} title="Contracts you have accepted">
-              {active.length}/{MAX_ACTIVE_CONTRACTS} carried
-            </GameBadge>
-            <GameBadge tone="neutral" title="Jobs on offer at this planet">
-              {offers.length} on offer
-            </GameBadge>
-          </div>
-        </div>
+        <h3 className="flex items-center gap-2 text-lg font-semibold text-indigo-300">
+          <IconContract className="h-4 w-4" />
+          Old contracts
+        </h3>
         <p className="mt-2 text-xs text-slate-500">
-          Buy the load yourself on the origin market, fly it, and hand it over at the
-          destination. Accepting a contract moves nothing — the goods, the fuel and the
-          deadline are all yours to manage.
+          No new jobs are offered. Deliver what you have taken on, or drop it at no cost.
         </p>
       </div>
 
       <div className="card space-y-3 p-4">
         <h4 className="panel-heading">Carried · {fmt(active.length)}</h4>
-        {active.length === 0 ? (
-          <p className="text-sm text-slate-500">Nothing on the books.</p>
-        ) : (
-          active.map((contract) => (
-            <ActiveContractCard
-              key={contract.id}
-              game={game}
-              contract={contract}
-              deliver={() => deliverContract(contract.id)}
-            />
-          ))
-        )}
-      </div>
-
-      <div className="card space-y-3 p-4">
-        <h4 className="panel-heading">On offer here · {fmt(offers.length)}</h4>
-        {offers.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm text-slate-500">
-            <IconScroll className="h-4 w-4" />
-            No work on offer at this planet.
-          </p>
-        ) : (
-          offers.map((contract) => (
-            <OfferCard
-              key={contract.id}
-              game={game}
-              contract={contract}
-              blocked={atCap}
-              accept={() => acceptContract(contract.id)}
-            />
-          ))
-        )}
+        {active.map((contract) => (
+          <ActiveContractCard
+            key={contract.id}
+            game={game}
+            contract={contract}
+            deliver={() => deliverContract(contract.id)}
+            drop={() => dropContract(contract.id)}
+          />
+        ))}
       </div>
     </div>
   )
@@ -250,10 +209,12 @@ function ActiveContractCard({
   game,
   contract,
   deliver,
+  drop,
 }: {
   game: GameState
   contract: Contract
   deliver: () => ActionResult
+  drop: () => ActionResult
 }) {
   const destination = PLANET_MAP[contract.destinationPlanetId]?.name ?? contract.destinationPlanetId
   const here = game.planetId === contract.destinationPlanetId
@@ -292,6 +253,9 @@ function ActiveContractCard({
             ? `Need ${fmt(short)} more aboard`
             : `Deliver at ${destination}`}
       </button>
+      <button onClick={drop} className="btn-ghost btn-sm min-h-11 w-full text-slate-400">
+        Drop, at no cost
+      </button>
     </ContractCard>
   )
 }
@@ -319,7 +283,7 @@ function RouteHint({ game, contract }: { game: GameState; contract: Contract }) 
         Buy {fmt(contract.quantity - aboard)}× {commodityName(contract.commodityId)} on this
         market for {fmtMoney(cost)}
         {free < contract.quantity - aboard ? (
-          <span className="text-amber-300"> — hold has room for {fmt(free)}</span>
+          <span className="text-amber-300"> — trailer has room for {fmt(free)}</span>
         ) : null}
         {cost > game.credits ? <span className="text-amber-300"> — short of credits</span> : null}
       </div>
@@ -327,48 +291,5 @@ function RouteHint({ game, contract }: { game: GameState; contract: Contract }) 
         <div className="num text-slate-500">Already aboard: {fmt(aboard)}×</div>
       ) : null}
     </div>
-  )
-}
-
-function OfferCard({
-  game,
-  contract,
-  blocked,
-  accept,
-}: {
-  game: GameState
-  contract: Contract
-  blocked: boolean
-  accept: () => ActionResult
-}) {
-  const route = contractRoute(contract, engineRating(game.ship), rulesNow)
-  const buyCost = localBuyCost(game, contract.commodityId, contract.quantity)
-  const origin = PLANET_MAP[contract.originPlanetId]?.name ?? contract.originPlanetId
-  const margin = contract.reward - buyCost - route.fuelCost
-
-  return (
-    <ContractCard game={game} contract={contract} state="offer">
-      <div className="space-y-0.5 text-xs text-slate-400">
-        <div className="flex flex-wrap items-center gap-x-2">
-          <span className="flex items-center gap-1">
-            Offered at
-            <PlanetVisual planet={PLANET_MAP[contract.originPlanetId]} size="xs" />
-            <span className="font-medium text-slate-200">{origin}</span>
-          </span>
-          <span className="num text-slate-500">load costs {fmtMoney(buyCost)} here</span>
-        </div>
-        <div className={`num ${margin >= 0 ? 'text-slate-400' : 'text-amber-300/90'}`}>
-          ≈ {margin >= 0 ? '+' : '-'}
-          {fmtMoney(Math.abs(margin))} over goods and fuel
-        </div>
-      </div>
-      <button
-        onClick={accept}
-        disabled={blocked}
-        className={`w-full py-2 text-sm ${blocked ? 'btn-ghost text-slate-500' : 'btn-primary'}`}
-      >
-        {blocked ? `Carrying ${MAX_ACTIVE_CONTRACTS} contracts` : 'Accept contract'}
-      </button>
-    </ContractCard>
   )
 }

@@ -53,8 +53,12 @@ export class Kit {
   /**
    * `built` for ports, stations and bridges: their painted surfaces are plated,
    * and `bake` welds all of their plain colours together, not each by itself.
+   * `welded` for the welding without the plates.
    */
-  constructor(private readonly built = false) {}
+  constructor(
+    private readonly built = false,
+    private readonly welded = built,
+  ) {}
 
   /** Leaves the plates out, where detail is dear. */
   setFine(fine: boolean): void {
@@ -103,7 +107,7 @@ export class Kit {
 
   /** The one material that welded parts of plain colours share, their colours being in the mesh. */
   private shared(material: Material): Material | null {
-    const kind = this.built && this.plain.get(material)
+    const kind = this.welded && this.plain.get(material)
     if (!kind) return null
     const { fog } = material as MeshBasicMaterial
     return kind === 'paint' ? this.painted(`p*${fog}`, { fog, vertexColors: true }) : this.lit(`l*${fog}`, { fog, vertexColors: true })

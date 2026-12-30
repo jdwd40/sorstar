@@ -17,7 +17,7 @@ export default function FuelPlan({ plan, port, to, choose }: {
   return (
     <section aria-labelledby="fuel-plan" className="mb-4 text-sm text-slate-200">
       <h3 id="fuel-plan" className="panel-heading mb-2">
-        Ship fuel, {fmtPrice(plan.price)} a unit at {port}
+        Truck fuel, {fmtPrice(plan.price)} a unit at {port}
       </h3>
       <div role="radiogroup" aria-labelledby="fuel-plan" className="mb-3 grid grid-cols-3 gap-2">
         {CHOICES.map(({ id, label, note }) => (

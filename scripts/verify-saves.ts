@@ -56,8 +56,31 @@ function asV7(state: GameState): GameState {
   const old = copy(state) as unknown as Record<string, unknown> & { ship: Record<string, unknown> }
   for (const key of ['voyage', 'ledger', 'debts']) delete old[key]
   for (const key of ['engineStep', 'cargoStep']) delete old.ship[key]
+  // The starter is a cab and a box trailer since (#177), which weigh, hold and cost what it did.
+  for (const key of ['cab', 'trailer', 'cabPaid', 'trailerPaid']) delete old.ship[key]
+  Object.assign(old.ship, { name: 'Starhopper', className: 'Light Freighter Mark I' })
   if (old.journey) for (const key of ['rules', 'edition']) delete (old.journey as Record<string, unknown>)[key]
   return { ...old, version: 7, revision: 0 } as unknown as GameState
+}
+
+/** Everything but the markets, which come to today's depth on load (#183). */
+const besidesMarkets = (state: GameState): GameState => ({ ...state, markets: {} })
+
+/** Every market at the depth a new game has, each stock keeping its share of it. */
+function deepened(moved: GameState, save: GameState): boolean {
+  const today = createNewGame().markets
+  return Object.entries(moved.markets).every(([planetId, record]) =>
+    Object.entries(record).every(([good, listing]) => {
+      const now = today[planetId][good as keyof typeof record]
+      const was = save.markets[planetId][good as keyof typeof record]
+      return (
+        listing.baseStock === now.baseStock &&
+        listing.stockMax === now.stockMax &&
+        Math.abs(listing.stock - Math.min(now.stockMax, (was.stock / was.baseStock) * now.baseStock)) <= 0.5 &&
+        listing.prevPrice === was.prevPrice
+      )
+    }),
+  )
 }
 
 /** A flight booked under the new rules starts on its own road's slip: the same place, in another lane. */
@@ -142,13 +165,14 @@ async function verifyCareers(check: Check): Promise<void> {
     const worth = save.credits + save.stats.upgradesInvested
     check(
       moved.version === GAME_VERSION &&
-        alike(asV7(moved), { ...save, revision: 0 }) &&
+        alike(besidesMarkets(asV7(moved)), besidesMarkets({ ...save, revision: 0 })) &&
+        deepened(moved, save) &&
         moved.ship.engineStep === save.ship.engineLevel * 10 &&
         moved.ship.cargoStep === save.ship.cargoLevel * 10 &&
         netWorth(moved) >= worth &&
         earnedWorth(moved) === netWorth(moved) &&
         !moved.stats.victory,
-      `saves: the v7 "${name}" career comes to v${GAME_VERSION} with nothing in it changed, and has not won`,
+      `saves: the v7 "${name}" career comes to v${GAME_VERSION} with nothing in it changed but the depth of its markets, and has not won`,
     )
     const at = save.journey?.checkpointAt ?? START
     const { browser, tab } = await open(save, at)
@@ -199,7 +223,10 @@ async function verifyOnServer(check: Check): Promise<void> {
       const stored = copy(server.record.game as GameState)
       const b = await open()
       const kept = { ...asV7(stored), markedPlanetId: save.markedPlanetId }
-      if (stored.version === GAME_VERSION && alike(kept, { ...save, revision: 0 }) && alike(b.game, stored)) sound++
+      // A docked load drops the old job board's offers; a job taken on is kept (#179).
+      // In flight or mid-encounter they go when the ship docks.
+      const taken = save.journey || save.pendingEncounter ? save.contracts : save.contracts.filter((c) => c.status === 'accepted')
+      if (stored.version === GAME_VERSION && alike(besidesMarkets(kept), besidesMarkets({ ...save, contracts: taken, revision: 0 })) && deepened(stored, save) && alike(b.game, stored)) sound++
     }
     const total = Object.keys(fixtures.saves).length
     check(sound === total, `saves: every v7 career goes to PocketBase and back as v${GAME_VERSION} whole (${sound}/${total})`)

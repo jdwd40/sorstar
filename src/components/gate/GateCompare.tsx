@@ -35,12 +35,12 @@ export default function GateCompare({ game, dest, gate, highway, way, choose }: 
     cargo.reduce((sum, [id, qty]) => sum + (forecastSale(game, dest.id, id, qty, after)?.expected.proceeds ?? 0), 0)
   const rows: [string, string, string][] = [
     ['You pay', highway.cost > 0 ? `${fmtMoney(highway.cost)} fuel` : 'nothing', `${fmtMoney(gate.toll)} toll`],
-    ['Ship fuel burned', `${fmtUnits(highway.units)} units`, 'none'],
+    ['Truck fuel burned', `${fmtUnits(highway.units)} units`, 'none'],
     ['Flying time', fmtClock(highway.ms), 'seconds'],
     ['Arrives', `Day ${fmt(highway.arriveDay)}`, `Day ${fmt(gate.arriveDay)}`],
     ['Cash after', fmtMoney(game.credits - highway.cost), fmtMoney(gate.left)],
   ]
-  if (jobs.length) rows.push(['Jobs here in time', onTime(highway.arriveDay), onTime(gate.arriveDay)])
+  if (jobs.length) rows.push(['Contracts here in time', onTime(highway.arriveDay), onTime(gate.arriveDay)])
   if (nav && cargo.length) rows.push(['Your cargo there, about', fmtMoney(worth(days.highway)), fmtMoney(worth(days.gate))])
   const events = sectorEvents(game.activeEvents, game.day).filter((e) => e.planetId === dest.id)
 

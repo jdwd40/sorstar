@@ -11,7 +11,7 @@ import {
 } from '../../flight'
 import { PLANET_MAP } from '../../data/gameData'
 import { blinkAt } from './blink'
-import { HAZARD_LIGHTS, NOSE, crashCones, crashPicture, type CrashPicture } from './recoveryScene'
+import { hazardLights, crashCones, crashPicture, type CrashPicture } from './recoveryScene'
 import { boardsOf, conesOf, type Cone, type HazardBoard } from './hazards'
 import { arrowsOn } from './highway/roadMarks'
 import { SHOULDER_WIDTH, roadShape, type RoadShape } from './highway/roadShape'
@@ -29,6 +29,8 @@ interface RoadPlanProps {
   /** Pixels per metre along the road and across it, shared with the road view. */
   roadScale: number
   laneScale: number
+  /** Half the length of the player's truck as this view draws it, in pixels. */
+  half: number
 }
 
 /** Where the ship is across the view, as a share of its width. */
@@ -55,7 +57,7 @@ interface Frame extends PlanView {
  * road the other way, tunnels, crossings and the boards over it. The same
  * sections, arrows and signs as the 3D view, so the two never disagree.
  */
-export default function RoadPlan({ route, readout, traffic, conditions, layer, roadScale, laneScale }: RoadPlanProps) {
+export default function RoadPlan({ route, readout, traffic, conditions, layer, roadScale, laneScale, half }: RoadPlanProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -123,12 +125,12 @@ export default function RoadPlan({ route, readout, traffic, conditions, layer, r
         drawVehicle(view, v)
       }
       g.globalAlpha = 1
-      if (picture) drawTow(view, picture, now)
+      if (picture) drawTow(view, picture, now, half)
       for (const stop of stops) drawYard(view, route, stop, now.elapsedMs, true)
     }
     draw()
     return () => cancelAnimationFrame(frame)
-  }, [route, readout, traffic, conditions, layer, roadScale, laneScale])
+  }, [route, readout, traffic, conditions, layer, roadScale, laneScale, half])
 
   // Twice as tall as the view, so that following the ship across the road never runs off its edge.
   return <canvas ref={canvas} className="absolute inset-x-0 -top-1/2 h-[200%] w-full" />
@@ -257,19 +259,19 @@ function drawCrossing(view: Frame, crossing: RoadCrossing, traffic: TrafficVehic
 }
 
 /** The ship's own hazard lights, and the line to the recovery ship. */
-function drawTow({ g, x, y, blink }: Frame, { towedBy, coned }: CrashPicture, now: FlightReadout): void {
+function drawTow({ g, x, y, blink }: Frame, { towedBy, coned }: CrashPicture, now: FlightReadout, half: number): void {
   if (towedBy) {
     g.strokeStyle = '#67e8f9'
     g.lineWidth = 2
     g.beginPath()
-    g.moveTo(x(now.distance + NOSE), y(now.lateral))
+    g.moveTo(x(now.distance) + half, y(now.lateral))
     g.lineTo(x(towedBy.distance - towedBy.length / 2), y(towedBy.lateral))
     g.stroke()
   }
   if (!coned || !blink) return
   g.fillStyle = '#fbbf24'
-  // The ship is drawn larger than life here.
-  for (const [along, across] of HAZARD_LIGHTS) g.fillRect(x(now.distance + along * 3) - 3, y(now.lateral + across * 1.6) - 3, 6, 6)
+  // The truck is drawn larger than life here.
+  for (const [along, across] of hazardLights(half)) g.fillRect(x(now.distance) + along - 3, y(now.lateral) + across * 1.6 - 3, 6, 6)
 }
 
 /** Cones along a shut lane, and the lane itself hatched off. */

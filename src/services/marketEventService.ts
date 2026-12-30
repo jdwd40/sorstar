@@ -3,6 +3,7 @@ import {
   COMMODITY_MAP,
   EVENT_MAX_DAYS,
   EVENT_MIN_DAYS,
+  EVENT_NOTICE_DAYS,
   EVENT_SPAWN_CHANCE_PERCENT,
   MARKET_EVENTS,
   MARKET_EVENT_MAP,
@@ -35,6 +36,23 @@ export function marketEventId(eventType: string, planetId: string, startDay: num
 /** Active on `startDay` through `endDay - 1`, and gone on `endDay` itself. */
 export function isEventActive(event: MarketEvent, day: number): boolean {
   return day >= event.startDay && day < event.endDay
+}
+
+/** Announced and still to start: it moves no price yet. */
+export function isEventForecast(event: MarketEvent, day: number): boolean {
+  return day < event.startDay
+}
+
+/** Whole days until it starts. Zero once it has. */
+export function eventDaysUntil(event: MarketEvent, day: number): number {
+  return Math.max(0, event.startDay - day)
+}
+
+/** "in 3 days, for 8" before it starts, "5 days left" once it has. */
+export function eventTiming(event: MarketEvent, day: number): string {
+  const plural = (n: number) => `${n} day${n === 1 ? '' : 's'}`
+  if (isEventForecast(event, day)) return `in ${plural(eventDaysUntil(event, day))}, for ${event.endDay - event.startDay}`
+  return `${plural(eventDaysRemaining(event, day))} left`
 }
 
 /** Whole days left, counting today. Zero on the event's final day. */
@@ -78,6 +96,12 @@ export function eventsAt(
 /** Every active event in the sector, soonest to end first. */
 export function sectorEvents(events: readonly MarketEvent[], day: number): MarketEvent[] {
   return events.filter((e) => isEventActive(e, day)).sort((a, b) => a.endDay - b.endDay)
+}
+
+/** Everything known in the sector: what is running, then what has been announced, soonest first. */
+export function sectorNews(events: readonly MarketEvent[], day: number): MarketEvent[] {
+  const coming = events.filter((e) => isEventForecast(e, day)).sort((a, b) => a.startDay - b.startDay)
+  return [...sectorEvents(events, day), ...coming]
 }
 
 /**
@@ -142,12 +166,14 @@ function rollEventForDay(day: number, active: readonly MarketEvent[]): MarketEve
     const planet = PLANETS[slot % PLANETS.length]
     const def = MARKET_EVENTS[Math.floor(slot / PLANETS.length)]
     if (conflictsWith(active, planet.id, def)) continue
+    // Announced today, felt from `startDay`: the days between are the trader's to use.
+    const startDay = day + EVENT_NOTICE_DAYS
     return {
-      id: marketEventId(def.type, planet.id, day),
+      id: marketEventId(def.type, planet.id, startDay),
       eventType: def.type,
       planetId: planet.id,
-      startDay: day,
-      endDay: day + duration,
+      startDay,
+      endDay: startDay + duration,
     }
   }
   return null
@@ -162,9 +188,23 @@ export function advanceMarketEvents(
   events: readonly MarketEvent[],
   day: number,
 ): MarketEvent[] {
-  const kept = events.filter((e) => isEventActive(e, day))
+  // Running or still to come: an announced event is kept until it has run its course.
+  const kept = events.filter((e) => day < e.endDay)
   const started = rollEventForDay(day, kept)
   return started ? [...kept, started] : kept
+}
+
+/** "Crop Failure expected at Korbant Reach in 3 days: Food +60% for 8 days." For the log and the news list. */
+export function newsLine(event: MarketEvent, day: number): string {
+  const name = MARKET_EVENT_MAP[event.eventType]?.name ?? event.eventType
+  const where = PLANET_MAP[event.planetId]?.name ?? event.planetId
+  const until = eventDaysUntil(event, day)
+  return `${name} expected at ${where} in ${until} day${until === 1 ? '' : 's'}: ${describeEventMoves(event)} for ${event.endDay - event.startDay} days.`
+}
+
+/** What has been announced anywhere and has not started: the news, soonest first. Shown to everyone. */
+export function sectorForecasts(events: readonly MarketEvent[], day: number): MarketEvent[] {
+  return events.filter((e) => isEventForecast(e, day)).sort((a, b) => a.startDay - b.startDay)
 }
 
 /** "Food +45%, Water -20%", for the log and the alert panels. */
@@ -178,7 +218,7 @@ export function describeEventMoves(event: MarketEvent): string {
 }
 
 /**
- * Log lines for the events that began or ended at the player's planet.
+ * Log lines for the events that were announced, began or ended at the player's planet.
  *
  * Scoped to one planet on purpose: a jump can cross days in which events
  * started and finished everywhere else in the sector, and logging those would
@@ -191,15 +231,24 @@ export function marketEventLogEntries(
   after: readonly MarketEvent[],
   planetId: string,
   day: number,
+  /** The day `before` was true of. One that was only news then and is running now is logged as begun. */
+  dayBefore: number = day,
 ): LogEntry[] {
-  const previousIds = new Set(before.filter((e) => e.planetId === planetId).map((e) => e.id))
+  const previousIds = new Set(
+    before.filter((e) => e.planetId === planetId && !(isEventForecast(e, dayBefore) && isEventActive(e, day))).map((e) => e.id),
+  )
   const entries: LogEntry[] = []
 
   for (const event of after) {
     if (event.planetId !== planetId || previousIds.has(event.id)) continue
     const def = MARKET_EVENT_MAP[event.eventType]
-    const planetName = PLANET_MAP[planetId]?.name ?? planetId
     if (!def) continue
+    // Announced and still to come (#183): said as news, with the days there are to act on it.
+    if (isEventForecast(event, day)) {
+      entries.push({ day, icon: '📰', text: `News: ${newsLine(event, day)}` })
+      continue
+    }
+    const planetName = PLANET_MAP[planetId]?.name ?? planetId
     entries.push({
       day,
       icon: '⚠️',

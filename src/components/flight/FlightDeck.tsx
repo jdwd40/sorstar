@@ -18,7 +18,7 @@ import {
 import { journeyRoute } from '../../services/journeyService'
 import type { TankReading } from '../../services/propulsionService'
 import type { GameState, Journey, Ship } from '../../types/game'
-import { shipLook } from '../hangar/hulls'
+import { holdBays, shipLook } from '../hangar/hulls'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconPause, IconPlay } from '../ui/Icons'
 import { stationsOn } from '../../services/stationService'
@@ -105,11 +105,11 @@ function useFlight(
   const [shown, setShown] = useState(() => readFlight(journeyRoute(journey), journey.flight))
   const live = useRef(shown)
   const traffic = useRef<TrafficVehicle[]>([])
-  const { id, seed, originPlanetId, destinationPlanetId, rules, edition } = journey
+  const { id, seed, originPlanetId, destinationPlanetId, rules, edition, cruise } = journey
   useEffect(() => {
     // Traffic and the autopilot that flies through it. Rebuilt from the
     // journey seed on every mount; nothing about it is saved.
-    const route = journeyRoute({ originPlanetId, destinationPlanetId, rules, edition })
+    const route = journeyRoute({ originPlanetId, destinationPlanetId, rules, edition, cruise })
     let move: () => FlightReadout | null
     if (rules === 'chill') {
       const road = new Drive(route, seed, live.current, { crashes: CRASHES_ON })
@@ -147,7 +147,7 @@ function useFlight(
     }
     frame = requestAnimationFrame(next)
     return () => cancelAnimationFrame(frame)
-  }, [tick, yieldLane, seeRoad, drive, onContact, id, seed, originPlanetId, destinationPlanetId, rules, edition])
+  }, [tick, yieldLane, seeRoad, drive, onContact, id, seed, originPlanetId, destinationPlanetId, rules, edition, cruise])
   return [shown, live, traffic]
 }
 
@@ -182,7 +182,7 @@ function useBareDeck(): [boolean, (bare: boolean) => void] {
  */
 export default function FlightDeck({
   journey,
-  ship: { cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull },
+  ship: { cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull, cab, trailer },
   cargo,
   capacity,
   tank,
@@ -201,9 +201,12 @@ export default function FlightDeck({
 }: FlightDeckProps) {
   const route = journeyRoute(journey)
   const look = useMemo(
-    () => shipLook({ cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull }),
-    [cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull],
+    () => shipLook({ cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull, cab, trailer }),
+    [cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull, cab, trailer],
   )
+  // The hold may be a new object at every save: only what is in it counts.
+  const aboard = JSON.stringify(cargo)
+  const load = useMemo(() => holdBays(look, capacity, JSON.parse(aboard)), [look, capacity, aboard])
   const conditions = useMemo(() => routeConditions(route, journey.seed), [route, journey.seed])
   const helm = useHelm(journey, tick, setManual)
   const [now, live, traffic] = useFlight(journey, helm, { drive, onContact })
@@ -288,7 +291,7 @@ export default function FlightDeck({
         />
 
         <div className="cab-windscreen relative">
-          <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} />
+          <FlightStage journey={journey} route={route} look={look} load={load} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} />
         </div>
 
         {!recovery && (
@@ -386,7 +389,7 @@ export default function FlightDeck({
         {!recovery && !visiting && stops?.(now)}
         {!recovery && children?.(now)}
         <p className="text-xs text-slate-300">
-          Trading, contracts and upgrades reopen when you dock. The flight carries on if you switch tabs or close the
+          Trading and upgrades reopen when you dock. The flight carries on if you switch tabs or close the
           game.
         </p>
       </div>

@@ -2,6 +2,7 @@ import type { GameState } from '../types/game'
 import { fmt, fmtMoney } from '../utils/format'
 import { StatTile } from './ui/StatusChip'
 import { IconLog } from './ui/Icons'
+import { activeContracts } from '../services/contractService'
 
 export default function LogPanel({ game }: { game: GameState }) {
   const profit = game.stats.tradingProfit
@@ -34,16 +35,18 @@ export default function LogPanel({ game }: { game: GameState }) {
             value={fmt(game.stats.goodsBought + game.stats.goodsSold)}
             hint={`${fmt(game.stats.goodsBought)} in · ${fmt(game.stats.goodsSold)} out`}
           />
-          <StatTile
-            label="Contracts"
-            value={fmt(game.stats.contractsCompleted)}
-            tone={game.stats.contractsFailed > 0 ? 'text-white' : 'text-emerald-300'}
-            hint={
-              game.stats.contractsFailed > 0
-                ? `${fmt(game.stats.contractsFailed)} missed`
-                : `${fmtMoney(game.stats.contractRevenue)} in fees`
-            }
-          />
+          {activeContracts(game).length > 0 && (
+            <StatTile
+              label="Contracts"
+              value={fmt(game.stats.contractsCompleted)}
+              tone={game.stats.contractsFailed > 0 ? 'text-white' : 'text-emerald-300'}
+              hint={
+                game.stats.contractsFailed > 0
+                  ? `${fmt(game.stats.contractsFailed)} missed`
+                  : `${fmtMoney(game.stats.contractRevenue)} in fees`
+              }
+            />
+          )}
           <StatTile
             label="Jumps"
             value={fmt(game.stats.tripsMade)}

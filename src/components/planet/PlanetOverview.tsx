@@ -19,7 +19,8 @@ interface PlanetOverviewProps {
   receipt?: ReactNode
   /** These only leave the screen. Nothing is bought, sold or delivered here. */
   onMarket: () => void
-  onContracts: () => void
+  /** Absent unless an old contract is still open. */
+  onContracts?: () => void
   /** Back and Escape: to the arrival report, for a ship that has just docked. */
   onBack: () => void
 }
@@ -138,12 +139,12 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, receip
             </table>
             <p className="mt-2 text-slate-300">
               {aboard === 0 ? (
-                'Your hold is empty.'
+                'Your trailer is empty.'
               ) : promised === aboard ? (
-                'Everything in your hold is promised to contracts.'
+                'Your whole load is promised to contracts.'
               ) : (
                 <>
-                  {promised > 0 ? 'Goods not promised to a contract sell' : 'Your whole hold sells'} here for{' '}
+                  {promised > 0 ? 'Goods not promised to a contract sell' : 'Your whole load sells'} here for{' '}
                   <span className="num font-bold text-cyan-100">{fmtMoney(facts.spareValue)}</span>.
                 </>
               )}
@@ -187,9 +188,11 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, receip
       </div>
 
       <div className="planet-actions">
-        <button type="button" onClick={onContracts} className="btn-ghost min-h-11 !px-1">
-          Contracts
-        </button>
+        {onContracts && (
+          <button type="button" onClick={onContracts} className="btn-ghost min-h-11 !px-1">
+            Contracts
+          </button>
+        )}
         <button type="button" onClick={onMarket} className="btn-primary min-h-11 !px-1">
           Open market
         </button>

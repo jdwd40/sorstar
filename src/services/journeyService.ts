@@ -5,6 +5,7 @@ import {
   CRUISE_SPEED,
   MAX_PACE,
   ROAD_EDITION,
+  SLOWEST_CRUISE,
   RECOVERY_MS,
   SLIDE_MS,
   TRAFFIC_GAP_MS,
@@ -17,6 +18,8 @@ import {
   createRoadside,
   isManoeuvreStop,
   planFlight,
+  cruiseOf,
+  withCruise,
   type RoadRules,
   readFlight,
   readRoadside,
@@ -37,7 +40,7 @@ import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { engineLoad, paceGain, wearEngine } from './engineConditionService'
 import { journeyEnforcement, journeyPatrols, logFines, measured } from './patrolService'
-import { flightHandling } from './massService'
+import { feltAgainst, flightHandling, loadedShip } from './massService'
 import { summariseTripFuel, type TripFuelSummary } from './propulsionService'
 import {
   cheapestWayOut,
@@ -56,6 +59,7 @@ import {
 } from './fuelService'
 import { cleanIncident, incidentUnderWay, sceneOf } from './incidentService'
 import { recover, skipRecovery } from './recoveryService'
+import { billBeforeLeaving } from './insuranceService'
 import { ledgerId, settle, tripEntries } from './ledgerService'
 import { PLANNED_STOP_MS, itineraryOf, servePlan, stopsLeft } from './pumpService'
 import { engineRating, engineSpec } from './shipService'
@@ -88,7 +92,7 @@ const routes = new Map<string, FlightRoute>()
  * to its dock, and one under the expansion's flies a keep-left road.
  */
 export function journeyRoute(
-  journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'> & { rules?: Rules; edition?: number },
+  journey: Pick<Journey, 'originPlanetId' | 'destinationPlanetId'> & { rules?: Rules; edition?: number; cruise?: number },
 ): FlightRoute {
   const road: RoadRules = journey.rules === 'chill' ? 'keep-left' : 'v7'
   const edition = road === 'v7' ? 1 : Math.min(cleanEdition(journey.edition), ROAD_EDITION)
@@ -101,7 +105,8 @@ export function journeyRoute(
     route = edition > 1 ? { ...plan.route, edition } : plan.route
     routes.set(key, route)
   }
-  return route
+  // A quicker truck flies the same road on a shorter timetable, and an overloaded one on a longer, under the expansion's rules only.
+  return road === 'keep-left' ? withCruise(route, journey.cruise) : route
 }
 
 /**
@@ -112,6 +117,23 @@ export function journeyRoute(
 const cleanEdition = (raw: unknown): number =>
   typeof raw === 'number' && Number.isInteger(raw) && raw > 1 && raw < 10_000 ? raw : 1
 
+/**
+ * What this truck's autopilot would hold on open road if it left now, load included (#178), for a
+ * journey record or a quote. Nothing to say on the old rules, or where it is the standard speed.
+ */
+export function cruiseFor(state: Pick<GameState, 'ship' | 'cargo'>, rules: Rules): number | undefined {
+  if (rules !== 'chill') return undefined
+  return cleanCruise(loadedShip(state).cruise)
+}
+
+/** A cruise as saved: a speed a timetable can be made for, or nothing for the standard one. */
+const cleanCruise = (raw: unknown): number | undefined =>
+  typeof raw === 'number' && Number.isFinite(raw) && raw !== CRUISE_SPEED ? Math.min(CRUISE_LIMIT, Math.max(SLOWEST_CRUISE, raw)) : undefined
+
+/** The road a truck docked here would fly to `destId` if it left now, on its own timetable. */
+export const routeFrom = (state: Pick<GameState, 'planetId' | 'ship' | 'cargo'>, destId: string, rules: Rules): FlightRoute =>
+  journeyRoute({ originPlanetId: state.planetId, destinationPlanetId: destId, rules, cruise: cruiseFor(state, rules) })
+
 const journeyId = (from: string, to: string, day: number, trip: number): string =>
   `jrn@${from}>${to}@${day}#${trip}`
 
@@ -120,24 +142,28 @@ const journeyId = (from: string, to: string, day: number, trip: number): string 
  * in the economy moves until it docks. No encounter is rolled.
  */
 export function bookJourney(
-  state: GameState,
+  shown: GameState,
   destId: string,
   now: number,
   rules: Rules = 'classic',
   fuel?: FuelChoice,
 ): { state: GameState; error?: string } {
+  // A premium still owed is asked for before the fuel: nobody leaves on cover that is not paid for.
+  const state = cannotLeave(shown, destId) ? shown : billBeforeLeaving(shown)
   const departure = rules === 'chill' ? departMetered(state, destId, fuel) : depart(state, destId)
-  if ('error' in departure) return { state, error: departure.error }
+  if ('error' in departure) return { state: shown, error: departure.error }
   const { from, to, days, cost } = departure
   // The save's word for it is the voyage's, which an older build passes on whole.
   const edition = rules === 'chill' ? cleanEdition(departure.state.voyage?.edition ?? ROAD_EDITION) : 1
-  const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules, edition })
+  const cruise = cruiseFor(state, rules)
+  const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules, edition, cruise })
   const id = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
   return {
     state: {
       ...departure.state,
       receipts: [],
-      voyage: rules === 'classic' ? null : (departure.state.voyage ?? { tripId: id, rules, edition }),
+      // The save's word for the cruise is the voyage's too, for the same reason as the edition.
+      voyage: rules === 'classic' ? null : { ...(departure.state.voyage ?? { tripId: id, rules, edition }), ...(cruise === undefined ? {} : { cruise }) },
       journey: {
         id,
         seed: hashString(id),
@@ -156,6 +182,7 @@ export function bookJourney(
         roadside: createRoadside(),
         ...(rules === 'classic' ? {} : { rules }),
         ...(edition > 1 ? { edition } : {}),
+        ...(cruise === undefined ? {} : { cruise }),
       },
     },
   }
@@ -174,9 +201,11 @@ function departMetered(state: GameState, destId: string, choice?: FuelChoice): R
   if (plan.refusal) return { error: plan.refusal }
   const tripId = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
   const fuel: VoyageFuel = { need: plan.need, filled: plan.aboard + plan.buy, effort: 0, spare: 0, stops: plan.stops }
+  // What the load does to the cab is settled here, for the whole trip.
+  const { pullShare } = loadedShip(state)
   const leave = (s: GameState): GameState =>
     withFuel(
-      { ...s, voyage: { tripId, rules: 'chill', edition: ROAD_EDITION }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
+      { ...s, voyage: { tripId, rules: 'chill', edition: ROAD_EDITION, feltAgainst: feltAgainst(state.ship), ...(pullShare < 1 ? { pullShare } : {}) }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
       fuel,
       journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules: 'chill' }),
       0,
@@ -251,8 +280,9 @@ function journeyRoadworks(route: FlightRoute, { seed }: Journey): NonNullable<ty
 }
 
 /** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
-function throughWorn(input: FlightInput, ship: Ship, pace: number): FlightInput {
-  const asked = throughEngine(input, engineSpec(ship))
+function throughWorn(input: FlightInput, ship: Ship, pace: number, route: FlightRoute, pullShare = 1): FlightInput {
+  const engine = engineSpec(ship)
+  const asked = throughEngine(input, { ...engine, acceleration: engine.acceleration * pullShare, cruise: cruiseOf(route) })
   return { ...asked, paceGain: paceGain(asked.paceGain!, pace, ship.engineCondition) }
 }
 
@@ -274,7 +304,7 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
   // Fields this build does not know are a later one's, and are handed on.
-  const { tripId, rules, edition, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  const { tripId, rules, edition, pullShare, feltAgainst: felt, cruise, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
   const metered = cleanVoyageFuel(fuel)
@@ -284,6 +314,9 @@ export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | nu
     tripId,
     rules,
     ...(cleanEdition(edition) > 1 ? { edition: cleanEdition(edition) } : {}),
+    ...(typeof pullShare === 'number' && pullShare > 0 && pullShare < 1 ? { pullShare } : {}),
+    ...(typeof felt === 'number' && felt >= 1 && felt <= 1_000 ? { feltAgainst: felt } : {}),
+    ...(cleanCruise(cruise) === undefined ? {} : { cruise: cleanCruise(cruise) }),
     ...(planned === undefined ? {} : { reserved: planned }),
     ...(metered ? { fuel: metered } : {}),
     ...(crash ? { incident: crash } : {}),
@@ -340,7 +373,7 @@ export function syncJourney(
   // Traffic steers the autopilot too, but only while something is watching it:
   // a lane, a ceiling on speed, and a cruise speed never above the limit.
   const watched = elapsed <= MANUAL_GAP_MS
-  const pilot = manual ? throughWorn({ ...input, lane }, state.ship, journey.flight.pace) : undefined
+  const pilot = manual ? throughWorn({ ...input, lane }, state.ship, journey.flight.pace, route, state.voyage?.pullShare) : undefined
   const autopilot: FlightInput = watched
     ? {
         speedCap: input?.speedCap,
@@ -355,7 +388,7 @@ export function syncJourney(
   // the rest of the plan can spare.
   const fuel = rulesOf(journey) === 'chill' ? fuelOf(state, journey) : null
   const gauge = fuel && readFuel(fuel, route, state.ship, journey.flight.distance)
-  if (fuel && autopilot.cruiseSpeed !== undefined) autopilot.cruiseSpeed = Math.min(autopilot.cruiseSpeed, CRUISE_SPEED)
+  if (fuel && autopilot.cruiseSpeed !== undefined) autopilot.cruiseSpeed = Math.min(autopilot.cruiseSpeed, cruiseOf(route))
   const start = fuel ? { ...journey.flight, effort: fuel.effort } : journey.flight
   // Time nobody watched is flown through the same traffic as time on screen (#49): on a keep-left road
   // a ship left behind an ore train is still behind it when the tab comes back.
@@ -404,7 +437,8 @@ export function syncJourney(
   readout.handling = handling
   readout.roadside = readRoadside(route, patrols, step.flight, step.roadside, closures)
   const fines = step.events.flatMap((e) => (e.type === 'fine' ? [e.receipt] : []))
-  const load = manual && byHand ? engineLoad(step.flight.pace, MAX_PACE.cruise) : 0
+  // Load is counted from the speed the road's timetable holds up to the most any ship can do.
+  const load = manual && byHand ? engineLoad(step.flight.pace, (MAX_PACE.cruise * CRUISE_SPEED) / cruiseOf(route)) : 0
   // On the expansion's rules each fine is a receipt in the ledger, charged once whatever replays.
   const billed =
     route.rules === 'v7'
@@ -543,10 +577,10 @@ export function recoveryAhead(state: GameState): RecoveryReport | null {
 export function releaseStop(state: GameState, stopId: string): { state: GameState; error?: string } {
   const journey = state.journey
   if (!journey || journey.flight.holdingStopId !== stopId) {
-    return { state, error: 'The ship is not waiting there.' }
+    return { state, error: 'Your truck is not waiting there.' }
   }
   // A patrol lets the ship go when it is done, into a gap.
-  if (isManoeuvreStop(stopId)) return { state, error: 'The ship leaves this stop by itself.' }
+  if (isManoeuvreStop(stopId)) return { state, error: 'Your truck leaves this stop by itself.' }
   const step = advanceFlight(journeyRoute(journey), journey.flight, 0, { releaseStopId: stopId })
   return { state: { ...state, journey: { ...journey, flight: step.state } } }
 }
@@ -596,7 +630,9 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
   const rules = voyage?.rules
   // Read from the voyage, never from the journey itself: an older build puts a journey back without it.
   const edition = rules === 'chill' ? cleanEdition(voyage?.edition) : 1
-  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination, rules, edition })
+  // The cruise the flight left with, not what the engine would give it today.
+  const cruise = rules === 'chill' ? cleanCruise(voyage?.cruise ?? saved.cruise) : undefined
+  const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination, rules, edition, cruise })
   const { flight, roadside } = restoreRoadside(
     route,
     restoreFlight(route, saved.flight, saved.roadLength),
@@ -620,5 +656,6 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
     roadside,
     ...(rules ? { rules } : {}),
     ...(edition > 1 ? { edition } : {}),
+    ...(cruise === undefined ? {} : { cruise }),
   }
 }
