@@ -253,6 +253,11 @@ export function verifyFast(check: Check): void {
     blamed.length >= 4 && blamed.every((t) => t.hit!.fault === 'player'),
     `fast: blame and outcome agree: of ${blamed.length} crashes at 1.75 and 2 s, where the driver could not have stopped, none is held against the driver`,
   )
+  const eased = run(5, 12)
+  check(
+    eased.length >= 8 && eased.every((t) => !t.cutUp && !t.hit),
+    `fast: pulling out 5 s ahead of one is not cutting it up: no flash or horn and no crash in ${eased.length} tries; it eases off or goes round`,
+  )
   const braked = run(3, 12, true, true).filter((t) => t.hit)
   check(
     braked.length >= 3 && braked.every((t) => t.hit!.fault === 'player'),
