@@ -172,7 +172,7 @@ export default function HangarBay({
         // The keys work on the picture, so the page still scrolls everywhere else.
         tabIndex={flat ? undefined : 0}
         role="group"
-        aria-label={flat ? 'Ship' : 'Ship. Arrow keys turn it, plus and minus zoom, 0 resets.'}
+        aria-label={flat ? 'Truck' : 'Truck. Arrow keys turn it, plus and minus zoom, 0 resets.'}
         onKeyDown={onKeyDown}
         className="relative h-64 overflow-hidden rounded-xl border border-indigo-400/20 bg-[#070b18] outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 sm:h-80"
       >
@@ -200,7 +200,7 @@ export default function HangarBay({
         )}
       </div>
 
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="View of the ship">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="View of the truck">
         {!flat && (
           <>
             {button('◀', () => view.current?.turn(-0.4, 0), undefined, 'Turn left')}
@@ -218,7 +218,7 @@ export default function HangarBay({
         {away ? 'Under way. The hangar opens when you dock.' : notice && NOTICE[notice]}
       </p>
 
-      <ul className="grid gap-1.5 sm:grid-cols-3" aria-label="Parts of the ship">
+      <ul className="grid gap-1.5 sm:grid-cols-3" aria-label="Parts of the truck">
         {PART_IDS.map((part) => (
           <li key={part}>
             <button
@@ -257,7 +257,7 @@ export default function HangarBay({
             ))}
           </dl>
           {picked === 'cargo' && used > 0 && (
-            <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-200" aria-label="In the hold">
+            <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-200" aria-label="On the trailer">
               {carriedGoods(game).map(({ commodity, qty }) => (
                 <li key={commodity.id} className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-sm" style={{ background: CRATE_TONE[commodity.id] }} aria-hidden="true" />
@@ -273,7 +273,7 @@ export default function HangarBay({
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               {button(
-                trying ? 'Show my ship' : 'Preview next level',
+                trying ? 'Show my truck' : 'Preview next level',
                 () => setTrial(trying ? null : { part: picked, level: ship[LEVEL[picked]] }),
               )}
               {trying && <p className="text-xs text-indigo-200">Preview only. Nothing has been bought.</p>}
