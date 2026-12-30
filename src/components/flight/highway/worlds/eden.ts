@@ -58,7 +58,8 @@ export const eden: WorldLook = {
     for (const side of [-1, 1]) {
       for (let i = 0; i < 6; i++) {
         const x = side * (side < 0 ? 330 : 215) + side * (i % 2) * 150
-        const y = -40 + (i % 3) * 26
+        // The world itself is low on the one hand: there they hang below the road, with only their tops against it.
+        const y = side > 0 ? -88 + (i % 3) * 12 : -40 + (i % 3) * 26
         const z = 120 + i * 230
         // A farm: beds held out like petals round a long spine, a tank of water at each end of it.
         const farm = new Girders(kit, station, [x, y + 16, z], true, frame)

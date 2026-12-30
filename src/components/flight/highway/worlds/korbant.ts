@@ -68,8 +68,8 @@ export const korbant: WorldLook = {
     for (let i = 0; i < 9; i++) {
       const z = -330 + i * 190
       // Every other one rides high, with stars under it.
-      butte(-265, z, 150, i % 2 ? 150 : 176, 200 + random() * 110, i % 2 ? 6 : -120)
-      butte(165, z + 60, 140, i % 2 ? 176 : 150, 180 + random() * 110, i % 2 ? -120 : 10)
+      butte(-265, z, 150, i % 2 ? 150 : 176, (i % 2 ? 120 : 200) + random() * 110, i % 2 ? 6 : -120)
+      butte(165, z + 60, 140, i % 2 ? 176 : 150, (i % 2 ? 180 : 90) + random() * 90, i % 2 ? -120 : 10)
     }
 
     // The arch: two piers and a sagging bridge of stone over every lane.
