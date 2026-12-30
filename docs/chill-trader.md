@@ -154,11 +154,11 @@ Measured, 72 roads at each speed, autopilot alone: all dock, nothing is moved ou
 
 | Cruise | Late on the timetable, mean | Inside the quoted range |
 |---|---|---|
-| 210 m/s | 3.7 s | see the PR |
+| 210 m/s | 3.7 s | 67 of 72, one over by 4 s |
 | 240 | 23.0 s | 69 of 72, none over |
 | 258 | 20.5 s | 69 of 72, none over |
 | 276 | 22.0 s | 69 of 72, none over |
-| 290 | 23.3 s | see the PR |
+| 290 | 22.2 s | 70 of 72, none over |
 
 ## When things go wrong
 
