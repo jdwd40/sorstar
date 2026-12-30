@@ -1,5 +1,6 @@
-import { CRUISE_SPEED, eventAhead, type CameraSign, type FlightReadout, type FlightRoute, type RoadEvent } from '../../../flight'
+import { cruiseOf, eventAhead, type CameraSign, type FlightReadout, type FlightRoute, type RoadEvent } from '../../../flight'
 import { fuelOutlook, type FuelOutlook } from '../../../services/fuelRescueService'
+import { journeyRoute } from '../../../services/journeyService'
 import type { GameState } from '../../../types/game'
 import { fmt } from '../../../utils/format'
 import { closureText, mergeSide, warningText } from '../hazards'
@@ -54,7 +55,8 @@ export function outlookNow(game: GameState, now: FlightReadout): FuelOutlook | n
   const at = { ...game, journey: { ...journey, flight: { ...journey.flight, distance: now.distance, speed: now.speed, lane: now.lane } } }
   const fuel = game.voyage?.fuel
   const seen = fuel && now.fuel ? { ...at, voyage: { ...game.voyage!, fuel: { ...fuel, effort: now.fuel.effort, coasted: now.fuel.coasted } } } : at
-  return fuelOutlook(seen, now.speed / CRUISE_SPEED)
+  // Fuel is counted from the truck's own cruise up (#178), whatever that is on this trip.
+  return fuelOutlook(seen, now.speed / cruiseOf(journeyRoute(journey)))
 }
 
 const FUEL_TEXT = {

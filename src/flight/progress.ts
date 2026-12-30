@@ -234,6 +234,13 @@ export const burnAt = (pace: number): number => Math.max(1, pace) ** 2
 const effortToEase = (pace: number, shedPerSecond: number, cruise: number): number =>
   pace <= 1 ? 0 : (cruise * (pace * pace - 1) ** 2) / (4 * shedPerSecond)
 
+/**
+ * A ceiling this near what the autopilot wants anyway is for something far ahead: speed above cruise is
+ * let go of gently on the way down to it, as with nothing ahead at all. A quicker truck handed back at
+ * the limit meets this, with a hauler half a kilometre on; the standard ship's cruise is under any such ceiling.
+ */
+const MILD_CAP = 0.9
+
 /** One tick. Mutates the working copy advanceFlight made. */
 function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: FlightEvent[]): void {
   const dt = TICK_MS / 1000
@@ -257,7 +264,7 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   s.pace =
     s.pace < target
       ? Math.min(target, s.pace + (input.paceGain ?? PACE_GAIN_PER_SECOND) * acceleration * dt)
-      : Math.max(target, s.pace - (input.easeDown && target === uncapped && s.pace > 1 ? Math.min(shed, PACE_EASE_PER_SECOND) : shed) * dt)
+      : Math.max(target, s.pace - (input.easeDown && s.pace > 1 && (target === uncapped || target >= MILD_CAP * uncapped) ? Math.min(shed, PACE_EASE_PER_SECOND) : shed) * dt)
 
   // The ship moves along the standard profile at `pace` times its rate, so it
   // slows where the profile slows and stops where the profile stops. Flying

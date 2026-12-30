@@ -372,6 +372,8 @@ export interface Voyage {
   rules: Rules
   /** The edition of the road this flight set out on (`ROAD_EDITION`); absent means the first. */
   edition?: number
+  /** What the autopilot holds on open road on this flight, as `Journey.cruise`; absent means the standard speed. */
+  cruise?: number
   /** Credits the player has set aside for approved services on this trip. */
   reserved?: number
   /** Metered fuel. See `fuelService`. */

@@ -414,6 +414,8 @@ const PASS_MARGIN = 8
 export const KEEP_LEFT_PASS_MARGIN = 40
 /** A quicker ship on a keep-left road does not pass with any of these this near ahead, in metres. */
 export const NO_PASS_LOOK = 2500
+/** With one this near it comes back in as a change the road demands, signalling and slowing for a gap. */
+const NO_PASS_NEAR = 150
 const NO_PASS_BEHIND = 200
 /** Nor with a stop it has asked for this near. */
 export const NO_PASS_BEFORE_STOP = 5000
@@ -1639,24 +1641,27 @@ function clearToPass(
   readout: FlightReadout,
   patrols: readonly Patrol[],
   ahead: (lane: number) => { gap: number; speed: number } | null,
+  look: number,
 ): boolean {
+  const starting = look > NO_PASS_NEAR
   const from = readout.distance - NO_PASS_BEHIND
-  const to = readout.distance + NO_PASS_LOOK
+  const to = readout.distance + look
   const here = sectionAt(road, readout.distance).lanes
   for (const s of road.sections) {
     if (s.end <= from || s.start >= to) continue
     if (s.shut || s.lanes < here || s.feature === 'narrowing' || s.feature === 'interchange') return false
   }
   for (const patrol of patrols) {
-    if (patrol.to > from && patrol.from - PATROL_NOTICE < to) return false
+    // Back on the left before the patrol is announced; inside its range, at once.
+    if (patrol.to > from && patrol.from - (starting ? PATROL_NOTICE : 0) < to) return false
   }
   const roadside = readout.roadside
-  if (roadside?.patrolAhead || roadside?.warning || roadside?.offence) return false
-  if (roadside?.exit?.requested && roadside.exit.distanceAhead < NO_PASS_BEFORE_STOP) return false
+  if (roadside?.warning || roadside?.offence || (starting && roadside?.patrolAhead)) return false
+  if (roadside?.exit?.requested && roadside.exit.distanceAhead < NO_PASS_BEFORE_STOP - NO_PASS_LOOK + look) return false
   // A queue: something crawling in its own lane or the one beside it.
   for (const lane of [readout.lane, readout.lane - 1, readout.lane + 1]) {
     const lead = ahead(lane)
-    if (lead && lead.speed < QUEUE_SPEED && lead.gap < NO_PASS_LOOK) return false
+    if (lead && lead.speed < QUEUE_SPEED && lead.gap < look) return false
   }
   return true
 }
@@ -1719,7 +1724,11 @@ export function autopilot(
       : steadyLane(road, Math.max(cruiseLane(readout.distance), cruiseLane(lookTo)), readout.distance, lookTo)
   // The fastest lane that stays open for the length of a pass.
   const fastest = fastLaneBetween(road, readout.distance, Math.min(route.length, readout.distance + NARROWING_LOOK))
-  const passing = (!steady || (quick && clearToPass(road, readout, (traffic.patrols ??= placePatrols(route, traffic.seed)), ahead))) && phase === 'cruise' && toApproach > EXIT_PREP
+  // A quicker truck starts no pass with something ahead it may not pass at, and from then on comes
+  // back in at the first gap; nearer still, coming back is something the road demands.
+  const clear = (look: number): boolean => clearToPass(road, readout, (traffic.patrols ??= placePatrols(route, traffic.seed)), ahead, look)
+  const mayStart = !quick || clear(NO_PASS_LOOK)
+  const passing = (!steady || (quick && (mayStart || clear(NO_PASS_NEAR)))) && phase === 'cruise' && toApproach > EXIT_PREP
   const base =
     phase === 'departure' || phase === 'approach' || phase === 'docking' ? slip : toApproach < 400 ? slow : cruising
   let want = lane
@@ -1735,9 +1744,9 @@ export function autopilot(
       required = true
     } else if (lane < base) {
       // Out passing. On past the next slow one if there is a lane for it, else back once the pass is done.
-      if (slowAhead(lane) && lane - 1 >= fastest) want = lane - 1
-      else if (!slowAhead(lane + 1)) want = lane + 1
-    } else if (passing && base === cruising && lane - 1 >= fastest && slowAhead(lane)) {
+      if (mayStart && slowAhead(lane) && lane - 1 >= fastest) want = lane - 1
+      else if (!mayStart || !slowAhead(lane + 1)) want = lane + 1
+    } else if (passing && mayStart && base === cruising && lane - 1 >= fastest && slowAhead(lane)) {
       want = lane - 1
     }
   }

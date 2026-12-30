@@ -224,16 +224,23 @@ export function verifyCruise(check: Check): void {
   const partWay = syncJourney(booked, START + 120_000).state
   const better = reload({ ...partWay, ship: withStep(partWay.ship, 'engine', 50) })
   const worse = reload({ ...partWay, ship: withStep(partWay.ship, 'engine', 0) })
-  const old = reload({ ...partWay, journey: { ...partWay.journey!, cruise: undefined } })
+  const noWord = { ...partWay.voyage!, cruise: undefined }
+  const old = reload({ ...partWay, voyage: noWord, journey: { ...partWay.journey!, cruise: undefined } })
+  // An older tab rebuilds the journey field by field and drops what it does not know; the voyage is handed on whole.
+  const olderTab = reload({ ...partWay, journey: { ...partWay.journey!, cruise: undefined } })
   check(
     reload(partWay).journey!.cruise === 259 && better.journey!.cruise === 259 && worse.journey!.cruise === 259 &&
       Math.abs(better.journey!.flight.distance - partWay.journey!.flight.distance) < 1e-6 && better.journey!.scheduledMs === booked.journey!.scheduledMs,
     'cruise: a flight under way reloads with the cruise it left with, whatever the engine is now',
   )
   check(
+    partWay.voyage!.cruise === 259 && olderTab.journey!.cruise === 259 && olderTab.journey!.scheduledMs === booked.journey!.scheduledMs,
+    'cruise: the voyage carries it too, so a journey put back by an older tab without it keeps its timetable',
+  )
+  check(
     old.journey !== null && old.journey.cruise === undefined && cruiseOf(journeyRoute(old.journey)) === CRUISE_SPEED && Math.abs(old.journey.flight.distance - partWay.journey!.flight.distance) < 1 &&
-      reload({ ...partWay, journey: { ...partWay.journey!, cruise: 999 } }).journey!.cruise === CRUISE_LIMIT &&
-      reload({ ...partWay, journey: { ...partWay.journey!, cruise: 'fast' as unknown as number } }).journey!.cruise === undefined,
+      reload({ ...partWay, voyage: { ...noWord, cruise: 999 } }).journey!.cruise === CRUISE_LIMIT &&
+      reload({ ...partWay, voyage: noWord, journey: { ...partWay.journey!, cruise: 'fast' as unknown as number } }).journey!.cruise === undefined,
     'cruise: a save from before this, with no cruise in it, carries on at the standard speed from the same place; a cruise that cannot be is brought inside the limit or ignored',
   )
 

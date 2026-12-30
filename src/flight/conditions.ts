@@ -436,8 +436,8 @@ export function routeConditions(route: FlightRoute, seed: number, options: Condi
   // next to nothing behind them or in works; a quick one has a little more to lose behind what it
   // may not pass. Measured over 72 journeys at each of 210, 258, 276 and 290 m/s.
   const cruise = cruiseOf(route)
-  const eased = cruise < CRUISE_SPEED ? Math.max(0.1, (cruise - SLOWEST_HAULER) / (CRUISE_SPEED - SLOWEST_HAULER)) : 1
-  const keen = Math.max(1, cruise / CRUISE_SPEED)
+  const eased = cruise < CRUISE_SPEED ? Math.max(0.25, (cruise - SLOWEST_HAULER) / (CRUISE_SPEED - SLOWEST_HAULER)) : 1
+  const keen = Math.max(1, cruise / CRUISE_SPEED) ** 2
   const things = events.map((event) => event.label.toLowerCase())
   return {
     departureHour: hour,

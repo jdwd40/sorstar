@@ -159,7 +159,8 @@ export function bookJourney(
     state: {
       ...departure.state,
       receipts: [],
-      voyage: rules === 'classic' ? null : (departure.state.voyage ?? { tripId: id, rules, edition }),
+      // The save's word for the cruise is the voyage's too, for the same reason as the edition.
+      voyage: rules === 'classic' ? null : { ...(departure.state.voyage ?? { tripId: id, rules, edition }), ...(cruise === undefined ? {} : { cruise }) },
       journey: {
         id,
         seed: hashString(id),
@@ -297,7 +298,7 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
   // Fields this build does not know are a later one's, and are handed on.
-  const { tripId, rules, edition, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  const { tripId, rules, edition, cruise, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
   const metered = cleanVoyageFuel(fuel)
@@ -307,6 +308,7 @@ export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | nu
     tripId,
     rules,
     ...(cleanEdition(edition) > 1 ? { edition: cleanEdition(edition) } : {}),
+    ...(cleanCruise(cruise) === undefined ? {} : { cruise: cleanCruise(cruise) }),
     ...(planned === undefined ? {} : { reserved: planned }),
     ...(metered ? { fuel: metered } : {}),
     ...(crash ? { incident: crash } : {}),
@@ -621,7 +623,7 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
   // Read from the voyage, never from the journey itself: an older build puts a journey back without it.
   const edition = rules === 'chill' ? cleanEdition(voyage?.edition) : 1
   // The cruise the flight left with, not what the engine would give it today.
-  const cruise = rules === 'chill' ? cleanCruise(saved.cruise) : undefined
+  const cruise = rules === 'chill' ? cleanCruise(voyage?.cruise ?? saved.cruise) : undefined
   const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination, rules, edition, cruise })
   const { flight, roadside } = restoreRoadside(
     route,
