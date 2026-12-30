@@ -42,7 +42,7 @@ function figures(game: GameState, ship: Ship, side: Side): Figure[] {
     speed(`Cruise full of ${HEAVIEST.name.toLowerCase()}`, heavy.cruise),
     ...(side === 'cab' ? [pull] : [pulled]),
     { name: 'Acceleration', value: off, text: `${off} m/s²`, more: true },
-    { name: 'Fuel', value: round(fuelPerLy, 2), text: `${round(fuelPerLy, 2)} cr/ly`, more: false },
+    { name: 'Fuel', value: round(fuelPerLy, 2), text: `${round(fuelPerLy, 2)} units/ly`, more: false },
     { name: 'Tank', value: tankCapacity(ship), text: `${tankCapacity(ship)} units`, more: true },
     { name: 'Load saved in a crash', value: saved, text: `${saved}%`, more: true },
     { name: 'Fuel reserve', value: ship.reserveUnits ?? 0, text: ship.reserveUnits === undefined ? 'none' : `${ship.reserveUnits} units`, more: true },
@@ -306,7 +306,7 @@ export default function TruckShop({ game, rig, setRig, fitting, setFitting, trad
           [
             ['Cruise', `${loaded.cruise} m/s`],
             ['Pull', `${round(loaded.pulled)} of ${loaded.pull} t`],
-            ['Fuel', `${round(engineSpec(ship).fuelPerLy, 2)} cr/ly`],
+            ['Fuel', `${round(engineSpec(ship).fuelPerLy, 2)} units/ly`],
           ],
           (Object.keys(CABS) as CabId[]).filter((id) => id !== cab.id).map((id) => ({ part: 'cab', id })),
           extras.filter((o) => o.part === 'engine' || o.part === 'nav' || o.part === 'reserve'),

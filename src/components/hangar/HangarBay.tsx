@@ -6,6 +6,7 @@ import { cargoUsed } from '../../services/marketService'
 import { carriedGoods } from '../../services/gameService'
 import { STEPS_PER_LEVEL, cargoStep, engineSpec, engineStep, holdCapacity, nextAnchor, withStep } from '../../services/shipService'
 import type { GameState, Ship } from '../../types/game'
+import { expansionOn } from '../../utils/expansion'
 import { fmt } from '../../utils/format'
 import { readViewPrefs, writeViewPrefs } from '../flight/highway/viewPrefs'
 import { startingFallback, viewChoice, type FallbackReason } from '../flight/viewChoice'
@@ -70,7 +71,7 @@ function spec(part: PartId, ship: Ship, used: number): { fitted: string; conditi
       return {
         fitted: levelName(engineStep(ship)),
         condition: `${conditionPercent(ship.engineCondition)}%`,
-        ability: `${figure(fuelPerLy)} cr of fuel per light year, ${figure(acceleration)} m/s² and ${figure(topSpeed)} m/s when overtaking`,
+        ability: `${figure(fuelPerLy)} ${expansionOn ? 'units' : 'cr'} of fuel per light year, ${figure(acceleration)} m/s² and ${figure(topSpeed)} m/s when overtaking`,
       }
     }
     case 'cargo': {
