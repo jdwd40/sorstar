@@ -108,6 +108,8 @@ export interface Policy {
   renews: boolean
   /** A claim has been made since the last bill. */
   claimed: boolean
+  /** The payment day the pilot has been told is unpaid. Cover holds in port until the ship leaves (#145). */
+  noticed?: number
   ended?: 'cancelled' | 'lapsed' | 'replaced' | 'requote'
   endedDay?: number
 }

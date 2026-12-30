@@ -2,9 +2,12 @@
  * Insurers, policies, premiums and claims (#55).
  *
  * Nothing here runs unless a player has bought a policy, so a calm career never
- * needs one. Premiums fall due every 30 days and are billed by `advanceDay`,
- * whatever moved the day. There is no borrowing: a premium that cannot be paid
- * from free money, keeping the fare out of port, lapses the policy.
+ * needs one. Premiums fall due every 30 days. One that falls due in flight is
+ * asked for after the ship has docked and been paid (`arrive`), since until then
+ * the money is in the hold; one that falls due in port is asked for that day.
+ * There is no borrowing: a premium that cannot be paid from free money, keeping
+ * the fare out of port, is asked for again at each sale and delivery and when
+ * the ship leaves, and lapses the policy if it is still unpaid then (#145).
  *
  * Money for a premium moves here, through `settle`. A claim is only worked out
  * and recorded here: recovery (#54) settles it together with the rest of the
@@ -69,8 +72,9 @@ export const EXCLUSIONS: readonly string[] = [
 ]
 
 export const LAPSE_RULE =
-  `A premium is due every ${PERIOD_DAYS} days. If your free money cannot pay it and still leave the fare out of port, ` +
-  'the policy lapses at once. Nothing is borrowed. Cancelling stops renewal; cover runs to the next payment day with no refund.'
+  `A premium is due every ${PERIOD_DAYS} days. One that falls due in flight is taken after you dock and are paid. ` +
+  'If your free money cannot pay it and still leave the fare out of port, it is taken as soon as a sale or a delivery covers it. ' +
+  'Still unpaid when you leave port, the policy lapses. Nothing is borrowed. Cancelling stops renewal; cover runs to the next payment day with no refund.'
 
 export const emptyInsurance = (): Insurance => ({ sold: 0, policies: [], faultDays: [], noClaims: 0, claims: [] })
 
@@ -117,8 +121,9 @@ export function quote(state: GameState, insurerId: string, cover: Cover, cargo: 
   }
 }
 
+/** Cover holds past the payment day for as long as the premium is still being asked for: `renews`, and not ended. */
 const covers = (p: Policy, day: number): boolean =>
-  day >= p.startDay && day < p.paidThrough && !(p.ended === 'replaced' && day > (p.endedDay ?? day))
+  day >= p.startDay && (day < p.paidThrough || (p.renews && !p.ended)) && !(p.ended === 'replaced' && day > (p.endedDay ?? day))
 
 /** The policy covering this day, newest first. What a new incident records. */
 export function policyInForce(state: Pick<GameState, 'insurance' | 'day'>, day = state.day): Policy | null {
@@ -197,25 +202,63 @@ export function buyPolicy(state: GameState, confirmed: Quote, rules: Rules): { s
 
 /** Stops renewal. Cover runs to the next payment day. */
 export function cancelPolicy(state: GameState): { state: GameState; error?: string } {
-  const held = policyInForce(state)
-  if (!held || !held.renews) return { state, error: 'There is no policy to cancel.' }
-  const next: Policy = { ...held, renews: false, ended: 'cancelled', endedDay: state.day }
+  if (!policyInForce(state)?.renews) return { state, error: 'There is no policy to cancel.' }
+  if (premiumOwed(state) && (state.journey || state.pendingEncounter)) {
+    return { state, error: 'A premium is due. Cancel in port.' }
+  }
+  // A period that has begun is owed: it is asked for before the renewal stops.
+  const asked = billPremiums(state)
+  const held = policyInForce(asked)
+  if (!held || !held.renews) return { state: asked }
+  const unpaid = asked.day >= held.paidThrough
+  const next: Policy = { ...held, renews: false, ended: 'cancelled', endedDay: asked.day }
   return {
     state: withLog(
-      withInsurance(state, { policies: replacePolicy(of(state).policies, next) }),
+      withInsurance(asked, { policies: replacePolicy(of(asked).policies, next) }),
       '🛡️',
-      `${insurerName(held.insurerId)} policy cancelled. Cover ends on day ${held.paidThrough}.`,
+      unpaid
+        ? `${insurerName(held.insurerId)} policy cancelled with a premium unpaid. Cover has ended.`
+        : `${insurerName(held.insurerId)} policy cancelled. Cover ends on day ${held.paidThrough}.`,
     ),
   }
 }
 
+/** When a premium is being asked for. */
+export type Billing =
+  /** Days passing on the way: nothing is asked for until the ship has docked and been paid. */
+  | 'flight'
+  /** In port: taken if it can be. If not, the pilot is told once and cover holds. */
+  | 'port'
+  /** Setting off: taken if it can be, and the policy lapses if not. */
+  | 'leaving'
+
+/** The premium being asked for now, at today's price, or null. For the screens. */
+export function premiumOwed(state: GameState): { policy: Policy; premium: number } | null {
+  const policy = of(state).policies.find((p) => p.renews && !p.ended && state.day >= p.paidThrough)
+  const insurer = policy && INSURERS.find((i) => i.id === policy.insurerId)
+  if (!policy || !insurer) return null
+  const noClaims = policy.claimed ? of(state).noClaims : Math.min(MAX_NO_CLAIMS, of(state).noClaims + 1)
+  return { policy, premium: price(state, insurer, policy.cover, policy.cargo, noClaims) }
+}
+
 /**
- * Bills whatever has fallen due by the save's day. Called by `advanceDay`, so
+ * Asks, as the ship sets off, for whatever is still owed. Every way of leaving
+ * port calls it first, so nobody flies on cover that has not been paid for.
+ */
+export const billBeforeLeaving = (state: GameState): GameState => billPremiums(state, state.planetId, 'leaving')
+
+/**
+ * Bills whatever has fallen due by the save's day. Called by `advanceDay`, by
+ * `arrive` once the ship is in and paid, and by everything that leaves port, so
  * waiting, flights, gates and delays all bill the same periods, each once. `port`
  * is where the ship is, or is bound for while days pass in flight.
  */
-export function billPremiums(state: GameState, port = state.planetId): GameState {
-  if (!state.insurance) return state
+export function billPremiums(
+  state: GameState,
+  port = state.planetId,
+  when: Billing = port === state.planetId ? 'port' : 'flight',
+): GameState {
+  if (!state.insurance || when === 'flight') return state
   let next = state
   for (const { id } of state.insurance.policies) {
     for (;;) {
@@ -233,7 +276,18 @@ export function billPremiums(state: GameState, port = state.planetId): GameState
       const noClaims = policy.claimed ? of(next).noClaims : Math.min(MAX_NO_CLAIMS, of(next).noClaims + 1)
       const premium = price(next, insurer, policy.cover, policy.cargo, noClaims)
       if (premium > spare(next, port)) {
-        end('lapsed', `${insurer.name} cover lapsed: ${premium} cr was due and could not be paid.`)
+        if (when === 'leaving') {
+          end('lapsed', `${insurer.name} cover lapsed: ${premium} cr was due and was not paid before leaving port.`)
+        } else if (policy.noticed !== policy.paidThrough) {
+          // Said once for each payment day, however long the ship sits.
+          const told: Policy = { ...policy, noticed: policy.paidThrough }
+          next = withLog(
+            withInsurance(next, { policies: replacePolicy(of(next).policies, told) }),
+            '🛡️',
+            `${insurer.name} premium due: ${premium} cr, more than your free credits. Cover holds while you are in port. ` +
+              'It is taken as soon as you have the money, and the cover lapses if it is still unpaid when you leave.',
+          )
+        }
         break
       }
       const periods = policy.periods + 1

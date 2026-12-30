@@ -560,9 +560,11 @@ export function sellCommodity(
       goodsSold: state.stats.goodsSold + qty,
     },
   }
-  // Half goes to what is owed, if anything is.
-  const after = repayFromSale(sold, proceeds)
-  return { state: after, repaid: sold.credits - after.credits }
+  // A premium that fell due while this money was cargo is taken now that it is money (#145).
+  const billed = billPremiums(sold)
+  // Then half goes to what is owed, if anything is.
+  const after = repayFromSale(billed, proceeds)
+  return { state: after, repaid: billed.credits - after.credits }
 }
 
 export function advanceDay(state: GameState, port = state.pendingEncounter?.destinationPlanetId ?? state.planetId): GameState {
