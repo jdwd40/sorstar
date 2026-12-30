@@ -1,8 +1,9 @@
 import { sequence } from '../kit'
 import { RIBS } from '../bay'
+import { FINE, Girders } from '../girders'
 import type { WorldLook } from './look'
 
-/** Straton Core: a city in layers. Lit towers stand at every height, and crossings run between them over the highway. */
+/** Straton Core: a city in layers. Lit towers hang at every height, whole from tip to tip, and crossings run between them over the highway. */
 export const straton: WorldLook = {
   // Its night side, wide and low, with the skyline standing up against it.
   sky: { arriving: [-1500, -5200, -10500, 6000], leaving: [5600, -1500, 7000, 3300] },
@@ -37,17 +38,36 @@ export const straton: WorldLook = {
 
     const tower = (x: number, z: number, wide: number, foot: number, top: number) => {
       const tall = top - foot
-      kit.add(station, kit.box, random() < 0.5 ? wall : dark, [x, foot + tall / 2, z], [wide, tall, wide])
-      // Floors of windows, all the way round.
-      for (let y = foot + 14; y < top - 8; y += 20 + random() * 16) {
-        kit.add(station, kit.box, random() < 0.7 ? window : strip, [x, y, z], [wide + 1, 3.5, wide + 1])
+      const half = wide * 0.62
+      const body = new Girders(kit, station, [x, 0, z], true, dark)
+      // Drums of flats threaded on a spine, the spine showing between them.
+      const drums = Math.max(1, Math.round(tall / 105))
+      const step = tall / drums
+      const skin = random() < 0.5 ? wall : dark
+      for (let k = 0; k < drums; k++) {
+        const [low, high] = [foot + k * step + 5, foot + (k + 1) * step - 5]
+        const size = half * (k % 2 ? 0.8 : 1)
+        body.drum([0, 0], low, high, size, size, skin)
+        // Floors of windows, all the way round.
+        let floor = 0
+        for (let y = low + 10; y < high - 6; y += 25 + random() * 18) {
+          const lit = body.drum([0, 0], y - 1.7, y + 1.7, size + 0.7, size + 0.7, random() < 0.7 ? window : strip, true)
+          if (floor++ % 2) lit.name = FINE
+        }
       }
-      kit.add(station, kit.box, strip, [x, top + 16, z], [2, 32, 2])
+      if (drums > 1) body.box([0, foot + tall / 2, 0], [half * 0.7, tall, half * 0.7])
+      body.drum([0, 0], foot - half * 1.5, foot + 5, half * 0.2, half, skin, true)
+      body.stay([0, foot - half * 1.4, 0], [0, foot - half * 2.8, 0], 2, strip)
+      body.beacon([0, foot - half * 2.8, 0], 4)
+      body.drum([0, 0], top - 5, top + half * 0.7, half * 0.8, half * 0.24, skin, true)
+      body.stay([0, top, 0], [0, top + 32 + half * 0.5, 0], 2, strip)
     }
     for (let i = 0; i < 9; i++) {
       const z = 60 + i * 140
-      tower(215 + random() * 50, z, 44 + random() * 26, -130 + random() * 60, 90 + random() * 170)
-      tower(-300 - random() * 60, z + 50, 44 + random() * 26, -130 + random() * 60, 90 + random() * 190)
+      // Every third one hangs clear above the road.
+      const [near, far] = [i % 3 === 1 ? 118 : 0, i % 3 === 2 ? 124 : 0]
+      tower(215 + random() * 50, z, 44 + random() * 26, -90 + random() * 40 + near, 90 + random() * 150 + near / 2)
+      tower(-300 - random() * 60, z + 50, 44 + random() * 26, -90 + random() * 40 + far, 90 + random() * 170 + far / 2)
     }
     // Downtown, past the berth.
     for (let i = 0; i < 9; i++) tower(110 + i * 62, -260 - random() * 240, 54, -120, 330 - Math.abs(i - 3) * 40 + random() * 50)
@@ -61,7 +81,8 @@ export const straton: WorldLook = {
       for (const edge of [-13.6, 13.6]) kit.add(station, kit.box, strip, [-45, y + 1, z + edge], [620, 2.4, 1])
       for (let x = -320; x < 240; x += 56) kit.add(station, kit.box, window, [x + random() * 20, y + 6, z], [13, 4, 6])
     }
-    // Low blocks beyond the apron.
-    for (let i = 0; i < 6; i++) tower(66, -56 + i * 38, 26, -8, 16 + (i % 3) * 12)
+    // Low ones beyond the apron, coupled in a row.
+    for (let i = 0; i < 6; i++) tower(66, -56 + i * 38, 24, -14, 16 + (i % 3) * 12)
+    new Girders(kit, station, [66, 0, 39], true).truss([0, -8, -96], [0, -8, 96], 8)
   },
 }

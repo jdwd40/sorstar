@@ -1,5 +1,6 @@
 import { Group, type Object3D } from 'three'
 import { LANE_WIDTH, type FlightRoute, type StageKind } from '../../../flight'
+import { DARK, Girders } from './girders'
 import { sequence, type Kit } from './kit'
 import { keepLeftAcross, reshape } from './reshape'
 import { roadShape, type RoadShape } from './roadShape'
@@ -30,22 +31,25 @@ export const CROSSING_ROOM = 1400
  * road has the mirror image, fitted to its lanes.
  */
 export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
-  // Lit pylons with bright boards: the busy stretch.
+  // Lit masts with bright boards: the busy stretch.
   wave: {
     gap: 900,
     range: 3600,
     half: 20,
     out: 380,
     build(kit, parts) {
-      const steel = kit.paint('#475569')
       const board = kit.light('#f472b6')
       const edge = kit.light('#fde68a')
       for (const [x, y] of [[-290, 60], [250, 76]] as const) {
-        kit.add(parts, kit.box, steel, [x, y - 70, 0], [7, 190, 7])
+        const mast = new Girders(kit, parts, [x, y, 0])
+        mast.truss([0, -112, 0], [0, 22, 0], 7)
+        mast.drum([0, 0], -98, -74, 8, 13)
+        mast.drum([0, 0], -86, -84, 12, 12.6, edge, true)
+        mast.tip([0, 0], 22, 5, 20, 1)
+        mast.tip([0, 0], -112, 7, 46)
         for (let i = 0; i < 3; i++) {
           kit.add(parts, kit.box, i % 2 ? edge : board, [x, y - i * 26, 5], [84 - i * 18, 15, 3])
         }
-        kit.add(parts, kit.box, edge, [x, y + 30, 0], [3, 10, 3])
       }
     },
   },
@@ -74,7 +78,6 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
     out: 2000,
     build(kit, parts) {
       const deck = kit.paint('#334155', true)
-      const pier = kit.paint('#475569')
       const white = kit.light('#a5b4fc', true)
       const warm = kit.light('#fb923c', true)
       for (const [y, z, turn, edge] of [[78, 0, 0.32, white], [128, -260, -0.42, warm], [-86, 240, 0.7, white]] as const) {
@@ -84,7 +87,15 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
           line.rotation.y = turn
         }
       }
-      for (const x of [-300, 260]) kit.add(parts, kit.box, pier, [x, -10, -Math.tan(0.32) * (x + 30)], [16, 172, 16])
+      // Both hang from masts beside them, which go on down past the lowest and end there.
+      for (const [x, side] of [[-300, 1], [260, -1]] as const) {
+        const along = -Math.tan(0.32) * (x + 30)
+        const mast = new Girders(kit, parts, [x, 0, along + side * 46], true)
+        mast.truss([0, -130, 0], [0, 176, 0], 13, undefined, 14)
+        mast.tip([0, 0], 176, 8, 34, 1)
+        mast.tip([0, 0], -130, 13, 66)
+        for (const reach of [-150, -80, 80, 150]) mast.stay([0, 168, 0], [reach, 82, -Math.tan(0.32) * reach - side * 12], 1.6)
+      }
     },
   },
   // Stacks of cargo and round tanks: somebody works here.
@@ -97,13 +108,42 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
       const random = sequence(12)
       const colors = ['#0ea5e9', '#f59e0b', '#94a3b8', '#22c55e'].map((color) => kit.paint(color))
       const lamp = kit.light('#fde68a')
-      kit.add(parts, kit.box, kit.paint('#334155'), [-330, -44, 0], [130, 8, 330])
-      for (let i = 0; i < 18; i++) {
-        kit.add(parts, kit.box, colors[Math.floor(random() * 4)], [-370 + (i % 3) * 34, -30 + Math.floor(random() * 3) * 20, -130 + Math.floor(i / 3) * 52], [30, 20, 48])
+      const dark = kit.paint(DARK)
+      // A freight dock: boxes clamped round a long spine, in hoops, the whole of it hanging clear of the road.
+      const dock = new Girders(kit, parts, [-335, 42, 0])
+      dock.truss([0, 0, -138], [0, 0, 138], 11)
+      for (const z of [-124, -24, 24, 124]) dock.ring([0, 0, z], 34, 2, undefined, true, true)
+      for (let i = 0; i < 20; i++) {
+        const [x, y] = [[-16, 0], [16, 0], [0, 16], [0, -16]][i % 4]
+        // Not every clamp is full.
+        if (random() < 0.24) continue
+        dock.box([x, y, (Math.floor(i / 4) - 2) * 48.5], [x ? 19 : 17, x ? 17 : 19, 46], colors[Math.floor(random() * 4)])
       }
-      for (const z of [-100, 0, 100]) {
-        kit.add(parts, kit.ball, colors[2], [280, -18, z], [32, 32, 32])
-        kit.add(parts, kit.box, lamp, [280, 17, z], [5, 3, 5])
+      for (const end of [-1, 1]) {
+        dock.tank([0, 0, end * 146], 13, 26, dark)
+        dock.stay([0, 0, end * 158], [0, 0, end * 172], 1.6)
+        dock.beacon([0, 0, end * 173], 3)
+      }
+      dock.truss([0, -16, 0], [0, -96, 0], 8)
+      dock.tip([0, 0], -96, 9, 50)
+      dock.truss([0, 16, 0], [0, 52, 0], 6)
+      dock.wings([0, 58, 0], 46, 15, 0.8)
+      dock.tip([0, 0], 58, 5, 22, 1)
+      // Round tanks threaded on a mast lying down the road, and a pump house under them.
+      const farm = new Girders(kit, parts, [285, 14, 0])
+      farm.truss([0, 0, -150], [0, 0, 150], 9)
+      for (const z of [-92, 0, 92]) {
+        kit.add(parts, kit.lantern, colors[2], [285, 14, z], [31, 31, 31])
+        farm.drum([0, z], 29, 37, 7, 4, dark)
+        farm.box([0, 38, z], [4, 2.4, 4], lamp)
+      }
+      for (const end of [-1, 1]) {
+        farm.box([0, 0, end * 151], [20, 20, 5], dark)
+        farm.beacon([0, 0, end * 156], 3)
+      }
+      for (const z of [-46, 46]) {
+        farm.truss([0, -4, z], [0, -58, z], 7)
+        farm.tip([0, z], -58, 9, 44)
       }
     },
   },
@@ -118,9 +158,13 @@ export const STAGE_PROPS: Partial<Record<StageKind, StageProp>> = {
       const blue = kit.light('#3b82f6')
       const red = kit.light('#ef4444')
       for (const x of [-285, 270]) {
-        kit.add(parts, kit.box, white, [x, 0, 0], [9, 110, 9])
-        for (const y of [-20, 10, 40]) kit.add(parts, kit.box, blue, [x, y, 0], [10, 9, 10])
-        kit.add(parts, kit.box, white, [x, 58, 0], [30, 9, 24])
+        const post = new Girders(kit, parts, [x, 0, 0])
+        post.drum([0, 0], -52, 54, 5, 5, white, true)
+        for (const y of [-20, 10, 34]) post.drum([0, 0], y - 4, y + 4, 5.8, 5.8, blue)
+        post.drum([0, 0], 44, 54, 6, 19, white)
+        post.drum([0, 0], 54, 62, 19, 14, white)
+        post.ring([0, 24, 0], 20, 2.2, white)
+        post.tip([0, 0], -52, 8, 48)
         kit.add(parts, kit.box, blue, [x - 8, 66, 0], [12, 6, 12])
         kit.add(parts, kit.box, red, [x + 8, 66, 0], [12, 6, 12])
         kit.haze(parts, '#3b82f6', 0.55, [x, 68, 0], [90, 60])

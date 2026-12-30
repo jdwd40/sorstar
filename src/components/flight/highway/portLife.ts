@@ -51,6 +51,8 @@ export class PortLife {
     private readonly end: 1 | -1,
     private readonly hall: boolean,
     private readonly bay: Bay,
+    /** Bracing and the like, which nobody can make out from further off than the rest. */
+    private readonly fine: Group,
   ) {
     this.rim = new Color(rim)
     this.lamps = kit.own(new InstancedMesh(kit.box, kit.own(new MeshBasicMaterial({ fog: false })), CHASE * 2 + 40))
@@ -83,6 +85,7 @@ export class PortLife {
   /** Whether the ship is near enough for any of it to be seen. If so, `update` it. */
   near(past: number): boolean {
     this.group.visible = Math.abs(past) < LIFE_RANGE
+    this.fine.visible = this.group.visible
     if (!this.group.visible) this.bay.inside.visible = false
     return this.group.visible
   }

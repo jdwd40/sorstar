@@ -61,8 +61,8 @@ const RAIL = [-3.2, -1.5] as const
 const KERB = [-4, -3.4] as const
 /** No rail this near a crossing that slip roads run to, nor beside a stop on the way in or out of it. */
 const RAMP_ROOM = 960
-/** A road this far off the ground stands on piers. */
-const PIER_HEIGHT = 5
+/** A road that has climbed this far above its usual level shows the keel it is built on. */
+const KEEL_HEIGHT = 5
 
 /** The walls and roof of a tunnel over a road with these edges, from the left foot round to the right. */
 export function borePoints([left, right]: [number, number]): [number, number][] {
@@ -79,6 +79,9 @@ export function borePoints([left, right]: [number, number]): [number, number][] 
   }
   return [...points, [middle + half, -4.2], [right, -4.2]]
 }
+
+/** The line along the edge lies a little above the road, and laps over it, or there would be a slit to see out by. */
+const EDGE_LAP = 0.3
 
 /** The colour of the road's edge says what kind of road it is before any sign does. */
 const EDGE_TONES: Partial<Record<RoadSection['feature'], string>> = {
@@ -155,8 +158,8 @@ export class RoadSections {
     const inTunnel = (s: number) => keepLeft && shape.section(s).tunnel
     const road = (kind: number, edges: Strip['edges'], height: number, edge: Strip['color'], base: Strip['color']): Strip[] => [
       { color: base, edges, height, kind },
-      { color: edge, edges: (s) => [edges(s)[0] - 1.2, edges(s)[0]], height: height + 0.1 },
-      { color: edge, edges: (s) => [edges(s)[1], edges(s)[1] + 1.2], height: height + 0.1 },
+      { color: edge, edges: (s) => [edges(s)[0] - 1.2, edges(s)[0] + EDGE_LAP], height: height + 0.1 },
+      { color: edge, edges: (s) => [edges(s)[1] - EDGE_LAP, edges(s)[1] + 1.2], height: height + 0.1 },
     ]
     this.steps = keepLeft ? KEEP_LEFT_STEPS : RIBBON_STEPS
     const usual = tint('#818cf8')
@@ -441,7 +444,7 @@ export class RoadSections {
     this.strew(section, start, put)
   }
 
-  /** What a keep-left road has besides its lanes: arrows, a barrier on a trunk road, tunnel lamps, and piers under a flyover. */
+  /** What a keep-left road has besides its lanes: arrows, a barrier on a trunk road, tunnel lamps, and a keel under a flyover. */
   private build(
     start: number,
     addBox: (s: number, lateral: number, height: number, size: number[], paint: string, yaw?: number) => void,
@@ -500,13 +503,23 @@ export class RoadSections {
         for (const side of [-1, 1]) addBox(s, middle + side * 24, 51.8, [12, 0.8, 3], '#e0f2fe')
       }
       const lift = shape.height(s)
-      if (lift < PIER_HEIGHT) continue
-      // A deck under each road, and piers, but not where another road goes through.
+      if (lift < KEEL_HEIGHT) continue
+      // A deck under each road, and a keel under that with masts hung from it, but not where another road goes through.
       addBox(s, (left - SHOULDER_WIDTH + right) / 2, -7.5, [right - left + SHOULDER_WIDTH, 5, DASH_GAP], '#1e293b')
       addBox(s, (from + to + SHOULDER_WIDTH) / 2, shape.otherHeight - 7.5, [to - from + SHOULDER_WIDTH, 5, DASH_GAP], '#1e293b')
       const clear = road.crossings.every((crossing) => Math.abs(crossing.distance - s) > crossing.width / 2 + 12)
-      if (clear && Math.round(s / DASH_GAP) % 2 === 0) {
-        for (const lateral of [left, right, from, to]) addBox(s, lateral, -10 - lift / 2, [5, lift, 5], '#334155')
+      if (!clear) continue
+      const keels = [(left + right) / 2, (from + to) / 2]
+      for (const lateral of keels) addBox(s, lateral, -13, [14, 6, DASH_GAP], '#334155')
+      if (Math.round(s / DASH_GAP) % 2 === 0) addBox(s, (left + to) / 2, -12, [to - left, 3, 5], '#334155')
+      if (Math.round(s / DASH_GAP) % 5 !== 0) continue
+      for (const lateral of keels) {
+        // Each narrower than the one above it, to a red light at the end.
+        addBox(s, lateral, -25, [22, 18, 22], '#2c3748')
+        addBox(s, lateral, -24, [22.6, 1.6, 22.6], '#fde68a')
+        addBox(s, lateral, -44, [12, 20, 12], '#3d4a5f')
+        addBox(s, lateral, -68, [4, 28, 4], '#8796ac')
+        addBox(s, lateral, -83, [3, 3, 3], '#ff4d4d')
       }
     }
   }

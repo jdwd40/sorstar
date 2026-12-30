@@ -1,5 +1,6 @@
 import { Group, TorusGeometry } from 'three'
 import { RIBS } from '../bay'
+import { Girders } from '../girders'
 import type { WorldLook } from './look'
 
 /** Nextera: clean white gantries square over the road, and fields of blue research arrays all turned the same way. */
@@ -31,14 +32,23 @@ export const nextera: WorldLook = {
     // Gantries: thin white frames, exactly alike.
     for (let i = 0; i < 7; i++) {
       const z = 130 + i * 180
-      for (const x of [-262, 62]) kit.add(station, kit.box, white, [x, 42, z], [6, 120, 6])
+      for (const x of [-262, 62]) {
+        const leg = new Girders(kit, station, [x, 0, z], true, white)
+        leg.box([0, 24, 0], [6, 156, 6])
+        leg.drum([0, 0], -40, -14, 9, 13)
+        leg.drum([0, 0], -28, -25.6, 12, 12.4, line, true)
+        leg.tip([0, 0], -52, 8, 50)
+      }
       kit.add(station, kit.box, white, [-100, 100, z], [330, 6, 6])
       kit.add(station, kit.box, line, [-100, 96, z], [318, 1.6, 2])
     }
 
     // Arrays: a mast, a yoke, and a tilted face ruled into cells.
     const array = (x: number, y: number, z: number, size: number) => {
-      kit.add(station, kit.box, white, [x, y - 60 * size, z], [5 * size, 110 * size, 5 * size])
+      const mast = new Girders(kit, station, [x, y, z], true, white)
+      mast.truss([0, -120 * size, 0], [0, -4 * size, 0], 7 * size)
+      mast.drum([0, 0], -96 * size, -70 * size, 8 * size, 15 * size)
+      mast.tip([0, 0], -120 * size, 9 * size, 56 * size)
       // The tilted parts are held together, to survive the port being turned.
       const tilted = new Group()
       tilted.position.set(x, y, z)
@@ -62,7 +72,10 @@ export const nextera: WorldLook = {
     }
 
     // The great dish past the berth, and its ring of receivers.
-    kit.add(station, kit.box, white, [40, 40, -330], [16, 330, 16])
+    const stem = new Girders(kit, station, [40, 0, -330], true, white)
+    stem.truss([0, -110, 0], [0, 205, 0], 20)
+    stem.ring([0, 60, 0], 56, 7)
+    stem.tip([0, 0], -110, 20, 90)
     // Held together, so that it faces the same way when the port is turned.
     const dish = new Group()
     dish.position.set(40, 230, -300)
@@ -72,10 +85,13 @@ export const nextera: WorldLook = {
     kit.add(dish, kit.own(new TorusGeometry(131, 4, 6, 48)), line, [0, 0, 30], [1, 1, 1])
     kit.add(dish, kit.ball, line, [0, 0, 85], [11, 11, 11])
 
-    // White laboratories beyond the apron.
+    // White laboratories beyond the apron, coupled end to end.
+    const labs = new Girders(kit, station, [66, 0, 35], true, white)
+    labs.truss([0, -6, -92], [0, -6, 92], 10)
+    for (const z of [-68, 0, 68]) labs.tip([0, z], -9, 10, 52)
     for (let i = 0; i < 6; i++) {
-      kit.add(station, kit.box, white, [66, 0, -50 + i * 34], [26, 14, 26])
-      kit.add(station, kit.box, line, [66, 3, -50 + i * 34], [26.6, 1.6, 26.6])
+      labs.hull([0, 0, -85 + i * 34], [26, 16, 27], white, 4)
+      labs.box([0, 1, -85 + i * 34], [26.4, 1.6, 22], line)
     }
   },
 }

@@ -1,6 +1,7 @@
 import { TorusGeometry } from 'three'
 import { sequence } from '../kit'
 import { RIBS } from '../bay'
+import { Girders } from '../girders'
 import type { WorldLook } from './look'
 
 /** Ironreach Colony: ring docks the whole highway runs through, and ore gantries with amber lamps. */
@@ -40,7 +41,10 @@ export const ironreach: WorldLook = {
       }
     }
     const random = sequence(7)
-    // Hoppers heaped with ore beyond the apron.
+    // Hoppers heaped with ore beyond the apron, slung along one keel.
+    const keel = new Girders(kit, station, [64, 0, 31], true, iron)
+    keel.truss([0, -11, -112], [0, -11, 112], 8)
+    for (const z of [-78, 0, 78]) keel.tip([0, z], -14, 8, 50)
     for (let i = 0; i < 8; i++) {
       const z = -60 + i * 26
       kit.add(station, kit.box, rust, [64, -2, z], [22, 10, 22])
@@ -54,8 +58,13 @@ export const ironreach: WorldLook = {
         const z = 110 + i * 210
         const tall = 90 + random() * 70
         // A tower, a jib over the ore, a lamp at each end and the ore itself.
-        for (const leg of [-9, 9]) kit.add(station, kit.box, iron, [x + leg, tall / 2 - 40, z], [4, tall, 4])
-        for (let y = -30; y < tall - 50; y += 22) kit.add(station, kit.box, iron, [x, y, z], [20, 2.5, 3])
+        const mast = new Girders(kit, station, [x, 0, z], true, iron)
+        mast.truss([0, -70, 0], [0, tall - 40, 0], 15)
+        mast.drum([0, 0], -30, -4, 15, 21, rust)
+        mast.drum([0, 0], -18, -15.4, 18.6, 19.2, lamp, true)
+        mast.tip([0, 0], -70, 15, 74)
+        mast.tip([0, 0], tall - 38, 8, 30, 1)
+        mast.stay([0, tall - 14, 0], [side * 92, tall - 38, 0], 1.6)
         kit.add(station, kit.box, rust, [x + side * 38, tall - 40, z], [120, 5, 6])
         kit.add(station, kit.box, lamp, [x - side * 20, tall - 45, z], [5, 5, 5])
         kit.add(station, kit.box, lamp, [x + side * 96, tall - 45, z], [5, 5, 5])

@@ -194,7 +194,7 @@ export function verifyRoadDrawing(check: Check): void {
   check(crossingHits === 0, `road drawing: nothing stands in a crossing road's own lanes (${crossingHits} blocked)`)
   check(props === 0, `road drawing: roadside scenery leaves both roads and the berths clear (${props} blocked)`)
 
-  // Piers under a flyover, and a tunnel's roof, are laid with the road.
+  // The keel under a flyover, and a tunnel's roof, are laid with the road.
   const over = routes.find((route) => route.road.crossings.some((c) => c.kind === 'under'))!
   const deepest = over.road.crossings.find((c) => c.kind === 'under')!
   const bored = routes.find((route) => route.road.sections.some((s) => s.tunnel && s.lanes > 1))!
@@ -214,7 +214,7 @@ export function verifyRoadDrawing(check: Check): void {
   const deck = laid(over, deepest.distance)
   const lanesHalf = (deepest.lanes * 30) / 2 - 3
   const struck = blocked(deck, [-700, 700], [-47, -34], lanesHalf, -lanesHalf)
-  check(struck === 0, `road drawing: traffic passes under a flyover between its piers (${struck} blocked)`)
+  check(struck === 0, `road drawing: traffic passes under a flyover clear of its keel and masts (${struck} blocked)`)
   const middle = (bore.start + bore.end) / 2
   const inside = blocked(
     laid(bored, middle),

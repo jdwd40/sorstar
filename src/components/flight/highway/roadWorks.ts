@@ -12,6 +12,7 @@ import {
 } from 'three'
 import { PLANET_MAP } from '../../../data/gameData'
 import { heightAt, highwayFor, laneCentre, sectionAt, type FlightRoute, type RoadCrossing, type RoadSign } from '../../../flight'
+import { DARK, Girders } from './girders'
 import { sequence, tint, type Kit } from './kit'
 import type { RoadPath } from './roadPath'
 import { BORE_MARGIN, SURFACE, borePoints } from './roadSections'
@@ -132,7 +133,7 @@ function crossingRoad(kit: Kit, route: FlightRoute, path: RoadPath, crossing: Ro
     kit.add(parts, kit.box, kit.light(middle ? '#fbbf24' : '#475569'), [0, surface + 0.1, z], [2 * REACH, 0.2, middle ? 1.6 : 0.6])
   }
   if (kind === 'over') {
-    // Girders down to the clearance on the signs, a lit edge to see it coming by, and piers between the roads.
+    // Girders down to the clearance on the signs, and a lit edge to see it coming by. It hangs from masts; nothing holds it from below.
     const under = crossing.clearance - 4
     const depth = surface - under
     for (const side of [-1, 1]) {
@@ -145,18 +146,44 @@ function crossingRoad(kit: Kit, route: FlightRoute, path: RoadPath, crossing: Ro
     for (const x of [(left * 3 + right) / 4, (left + right * 3) / 4, (from * 3 + to) / 4, (from + to * 3) / 4]) {
       for (let z = -width / 2 + 16; z <= width / 2 - 16; z += 22) kit.add(parts, kit.box, kit.light('#fff3c4'), [x, surface - 6.4, z], [5, 0.5, 9])
     }
-    const beyond = SHOULDER_WIDTH + 14
-    for (const x of [left - beyond, (right + from) / 2, to + beyond, -460, -700, to + 260, to + 520]) {
-      for (const z of [-width / 2 + 14, width / 2 - 14]) kit.add(parts, kit.box, steel, [x, under / 2 - 2, z], [7, under + 4, 9])
-      if (x < left && x > left - 60) continue
-      kit.add(parts, kit.box, steel, [x, under - 2, 0], [9, 5, width - 10])
-    }
+    // Ribs across it, underneath, where no road passes below.
+    for (const x of [-460, -700, to + 260, to + 520]) kit.add(parts, kit.box, steel, [x, under - 2, 0], [9, 5, width - 10])
   }
+  hang(kit, parts, path, crossing, surface)
   model.add(...kit.bake(parts).children)
   const slips = road.sections.filter((s) => Math.abs((s.start + s.end) / 2 - distance) < 2000)
   if (slips.some((s) => s.slip === 'exit')) model.add(ramp(kit, route, path, crossing, -1))
   if (slips.some((s) => s.slip === 'acceleration')) model.add(ramp(kit, route, path, crossing, 1))
   return model
+}
+
+/**
+ * What a crossing road hangs from: a mast on each side of it at either hand of
+ * this one, well outside both carriageways, with stays down to the edges of its
+ * deck. Each goes on below as far as it does above, to a tip of its own. Where
+ * the other road is the lower one, no stay may lean over this one.
+ */
+function hang(kit: Kit, parts: Group, path: RoadPath, { distance, width, kind }: RoadCrossing, surface: number): void {
+  const [left] = path.edges(distance)
+  const [, to] = path.shape.other(distance)
+  const beyond = SHOULDER_WIDTH + 34
+  const trim = kit.light('#fde047')
+  for (const [x, out, high] of [[left - beyond, -1, 118], [to + beyond, 1, 118], [-640, -1, 90], [to + 440, 1, 90]] as const) {
+    for (const side of [-1, 1]) {
+      const mast = new Girders(kit, parts, [x, surface, side * (width / 2 + 9)])
+      mast.truss([0, -100, 0], [0, high, 0], 11, undefined, 8)
+      mast.drum([0, 0], -62, -36, 10, 16, kit.paint(DARK))
+      mast.drum([0, 0], -50, -47.6, 13, 13.6, trim, true)
+      mast.tip([0, 0], high, 7, 28, 1)
+      mast.tip([0, 0], -100, 11, 60)
+      mast.box([0, -6, -side * 5], [14, 6, 12])
+      for (const reach of [-170, -105, 105, 170]) if (kind === 'over' || Math.abs(x) > 400 || reach * out > 0) mast.stay([0, high - 6, 0], [reach, 0, -side * 7], 1.3)
+    }
+    // Tied to the one across the deck from it, high over the traffic there.
+    const tie = new Girders(kit, parts, [x, surface + high - 14, 0])
+    tie.truss([0, 0, -width / 2 - 6], [0, 0, width / 2 + 6], 7)
+    tie.beacon([out * 5, 0, 0], 2.4)
+  }
 }
 
 /** The slip road from the exit lane to the crossing road (`way` -1), or from it to the joining lane (1). */

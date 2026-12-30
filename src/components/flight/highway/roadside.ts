@@ -11,6 +11,7 @@ import {
   type Patrol,
 } from '../../../flight'
 import type { Station } from '../../../services/stationService'
+import { DARK, Girders } from './girders'
 import { Kit } from './kit'
 import type { RoadPath } from './roadPath'
 import { StationYard } from './stationYard'
@@ -58,33 +59,45 @@ function cruiser(kit: Kit): Group {
 }
 
 /**
- * The stop, built round a ship resting at the origin: a deck under it, then
- * ahead and on the far side from the road the garage's hangar and beyond it the
- * depot's tanks. Nothing is above the ship or behind it, where the camera sits.
+ * The stop, built round a ship resting at the origin: an open cradle under it,
+ * then ahead and on the far side from the road the garage's hangar and beyond it
+ * the depot's tanks, all of it hung from one spine. Nothing is above the ship or
+ * behind it, where the camera sits.
  */
 export function buildStation(kit: Kit, services: Station['services']): Group {
   const parts = new Group()
-  const steel = kit.paint('#334155')
+  const frame = new Girders(kit, parts, [0, 0, 0])
   const lamp = kit.light('#6ee7b7')
-  kit.add(parts, kit.box, steel, [20, -10, -30], [80, 2, 220])
-  for (const z of [-130, -80, -30, 20, 70]) {
-    kit.add(parts, kit.box, lamp, [-18, -8.6, z], [2, 0.8, 8])
-    kit.add(parts, kit.box, lamp, [58, -8.6, z], [2, 0.8, 8])
-  }
+  const dark = kit.paint(DARK)
+  for (const x of [-18, 18]) frame.box([x, -10, -30], [2.6, 1.6, 220])
+  frame.box([0, -9.8, -30], [7, 0.6, 216], kit.paint('#3a4b63'))
+  for (let z = -138; z <= 78; z += 24) frame.box([0, -10.6, z], [36, 1.2, 2.4])
+  frame.truss([0, -15, -138], [0, -15, 78], 7)
+  frame.truss([58, -15, -138], [58, -15, 50], 9)
+  for (const z of [-109, -42, 30]) frame.truss([-16, -15, z], [84, -15, z], 7)
+  for (const z of [-130, -80, -30, 20, 70]) frame.box([-18, -8.8, z], [2, 0.8, 8], lamp)
+  // The spine, beyond everything a ship comes near.
+  frame.truss([84, -120, -42], [84, 58, -42], 11)
+  frame.drum([84, -42], -36, -8, 13, 18, kit.paint('#64748b'))
+  frame.drum([84, -42], -9.4, -6.8, 18.6, 18.6, kit.light('#fde68a'), true)
+  frame.ring([84, -68, -42], 36, 5, kit.paint('#7c8ba1'))
+  frame.wings([84, 42, -42], 40, 12, 0.8)
+  frame.tip([84, -42], 58, 6, 24, 1)
+  frame.tip([84, -42], -120, 13, 60)
   if (services.includes('fuel')) {
     for (const z of [-124, -94]) {
       kit.add(parts, kit.ball, kit.paint('#fcd34d'), [46, 4, z], [13, 13, 13])
-      kit.add(parts, kit.box, steel, [46, -7, z], [5, 6, 5])
+      frame.drum([46, z], -16, -6, 4, 7, dark)
     }
     kit.add(parts, kit.box, kit.paint('#94a3b8'), [25, -7.5, -109], [34, 1.5, 1.5])
+    frame.tip([46, -109], -18, 9, 44)
   }
   if (services.includes('garage')) {
-    const wall = kit.paint('#64748b')
-    kit.add(parts, kit.box, wall, [46, 6, -42], [24, 30, 56])
-    kit.add(parts, kit.box, kit.paint('#e2e8f0'), [46, 22.5, -42], [28, 3, 60])
+    frame.hull([46, 4, -42], [24, 36, 56], kit.paint('#64748b'), 6)
+    for (const z of [-68, -42, -16]) frame.hull([46, 4, z], [25.4, 37.4, 2], kit.paint('#cbd5e1'), 6)
     // The open bay faces the berth.
-    kit.add(parts, kit.box, kit.paint('#0f172a'), [33.8, 0, -42], [0.6, 17, 36])
-    kit.add(parts, kit.box, kit.light('#fde68a'), [33.6, 10, -42], [0.6, 1.4, 36])
+    kit.add(parts, kit.box, kit.paint('#0f172a'), [33.6, 0, -42], [0.6, 17, 36])
+    kit.add(parts, kit.box, kit.light('#fde68a'), [33.2, 10, -42], [0.6, 1.4, 36])
   }
   return kit.bake(parts)
 }

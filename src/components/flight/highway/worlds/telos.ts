@@ -1,6 +1,7 @@
 import { Group, TorusGeometry } from 'three'
 import { sequence } from '../kit'
 import { RIBS, STEP } from '../bay'
+import { Girders } from '../girders'
 import type { WorldLook } from './look'
 
 /**
@@ -40,7 +41,7 @@ export const telos: WorldLook = {
     const water = kit.light(style.core, true)
     const foam = kit.light(style.detail, true)
     const cork = kit.light('#fb923c', true)
-    const hoop = kit.own(new TorusGeometry(1, 0.045, 4, 36))
+    const hoop = kit.own(new TorusGeometry(1, 0.045, 4, 24))
 
     /** One pen: water in a white hoop, floats round it, and nets hung from a mast. */
     const pen = (x: number, y: number, z: number, wide: number, tall: number) => {
@@ -53,6 +54,11 @@ export const telos: WorldLook = {
         kit.add(station, kit.rock, cork, [x + Math.cos(a) * wide, y + 7, z + Math.sin(a) * wide], [4, 4, 4])
       }
       kit.add(station, kit.box, frame, [x, y + tall / 2, z], [4, tall, 4])
+      // Under the water: the bowl it lies in, and the mast going on through to a tip.
+      const bowl = new Girders(kit, station, [x, y, z], true, deep)
+      bowl.drum([0, 0], -wide * 0.42, -1.4, wide * 0.3, wide * 0.99, deep, true)
+      bowl.drum([0, 0], -wide * 0.2, -wide * 0.17, wide * 0.68, wide * 0.74, foam, true)
+      bowl.tip([0, 0], -wide * 0.42, wide * 0.3, tall * 0.5)
       kit.add(station, kit.rock, cork, [x, y + tall + 3, z], [5, 5, 5])
       // The nets, as the lines they hang by, with two hoops to spread them. Those
       // that lean along the road are held together, to survive the port being turned.
@@ -82,7 +88,7 @@ export const telos: WorldLook = {
     for (let i = 0; i < 5; i++) {
       const z = -30 + i * 78
       kit.add(station, kit.box, frame, [68, -5, z], [5, 5, 68])
-      for (let j = 0; j < 4; j++) kit.add(station, kit.ball, j % 2 ? deep : foam, [68, 1, z - 24 + j * 16], [8.5, 8.5, 8])
+      for (let j = 0; j < 4; j++) kit.add(station, kit.lantern, j % 2 ? deep : foam, [68, 1, z - 24 + j * 16], [8.5, 8.5, 8])
       kit.add(station, kit.box, cork, [59, -5, z], [0.8, 1.6, 40])
     }
 
