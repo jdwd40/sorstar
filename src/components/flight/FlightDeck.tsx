@@ -291,7 +291,7 @@ export default function FlightDeck({
         />
 
         <div className="cab-windscreen relative">
-          <FlightStage journey={journey} route={route} look={look} load={load} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} />
+          <FlightStage journey={journey} route={route} look={look} load={load} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} manual={helm.manual} besideLeft={helm.manual && helm.status.blindLeft} besideRight={helm.manual && helm.status.blindRight} />
         </div>
 
         {!recovery && (

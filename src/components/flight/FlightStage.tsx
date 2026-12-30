@@ -1,8 +1,10 @@
-import { Component, Suspense, lazy, type ReactNode } from 'react'
+import { Component, Suspense, lazy, useState, type ReactNode } from 'react'
 import CabFrame from './cockpit/CabFrame'
 import type { FlightView } from './cockpit/useFlightView'
 import { STAGE_BOX, loadFlightView, type FlightViewProps } from './flightView'
 import RoadView from './RoadView'
+import LookBack from './cockpit/LookBack'
+import RearStrip from './cockpit/RearStrip'
 
 const LoadedView = loadFlightView ? lazy(loadFlightView) : null
 
@@ -27,13 +29,20 @@ type StageProps = Pick<FlightViewProps, 'journey' | 'route' | 'look' | 'load' | 
   view: FlightView
   /** Watched from outside whatever the player's camera: after a collision there is nothing to see from the seat. */
   outside: boolean
+  /** The pilot has the wheel. */
+  manual: boolean
+  besideLeft: boolean
+  besideRight: boolean
 }
 
 /**
  * What is behind the windscreen: the loaded view if there is one and it is
  * wanted, or the road view. Changing between them never touches the flight.
  */
-export default function FlightStage({ view, outside, ...props }: StageProps) {
+export default function FlightStage({ view, outside, manual, besideLeft, besideRight, ...props }: StageProps) {
+  const [back, setBack] = useState(false)
+  const flat = view.view === 'simple'
+  const lookBack = back && !flat && !outside
   const road = (
     <div className={STAGE_BOX}>
       <RoadView {...props} />
@@ -49,6 +58,10 @@ export default function FlightStage({ view, outside, ...props }: StageProps) {
               camera={view.view === 'cockpit' && !outside ? 'forward' : 'chase'}
               calm={view.calm}
               resets={view.resets}
+              mirrors={outside ? 'off' : view.mirrors}
+              lookBack={lookBack}
+              besideLeft={besideLeft}
+              besideRight={besideRight}
               onFail={view.onFail}
               onFrame={view.onFrame}
               maxPixelRatio={view.maxPixelRatio}
@@ -58,7 +71,9 @@ export default function FlightStage({ view, outside, ...props }: StageProps) {
       ) : (
         road
       )}
-      {view.view === 'cockpit' && !outside && <CabFrame />}
+      {view.view === 'cockpit' && !outside && !lookBack && <CabFrame />}
+      {!flat && !outside && <LookBack held={lookBack} hold={setBack} />}
+      {!outside && <RearStrip route={props.route} readout={props.readout} traffic={props.traffic} shown={flat || view.mirrors === 'off'} beside3d={flat && view.to3d !== null} manual={manual} />}
       {/* Behind the ship, where signs and traffic have already gone by. */}
       {view.view === 'simple' && view.to3d && (
         <button
