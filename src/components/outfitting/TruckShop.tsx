@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import type { CabId, Cargo, GameState, Ship, TrailerId } from '../../types/game'
 import { COMMODITIES } from '../../data/gameData'
 import { CABS, TRAILERS, cabOf, trailerOf } from '../../data/rigs'
@@ -130,6 +130,15 @@ export default function TruckShop({ game, rig, setRig, fitting, setFitting, trad
   const promised = activeContracts(game).length
   const history = game.ledger.entries.filter((e) => e.id.includes('/outfit-')).slice(-5).reverse()
 
+  // The next step takes the place of the one bought, so a double tap or a held key must not buy that too.
+  const lastStep = useRef(-Infinity)
+  const buyStep = (offer: OutfitOffer) => {
+    const now = performance.now()
+    if (now - lastStep.current < 500) return
+    lastStep.current = now
+    fit(offer)
+  }
+
   const swap = (choice: RigChoice) => {
     const offer = rigOffer(game, choice)
     const spec = choice.part === 'cab' ? CABS[choice.id] : TRAILERS[choice.id]
@@ -197,7 +206,13 @@ export default function TruckShop({ game, rig, setRig, fitting, setFitting, trad
           <>
             <Compare game={game} ship={offer.ship} side={side} all={false} to="Next" />
             <Why offer={offer} credits={game.credits} />
-            <button type="button" onClick={() => fit(offer)} disabled={offer.refusal !== null} className="btn-primary min-h-11 w-full text-sm">
+            <button
+              type="button"
+              onClick={() => buyStep(offer)}
+              onKeyDown={(e) => e.repeat && e.preventDefault()}
+              disabled={offer.refusal !== null}
+              className="btn-primary min-h-11 w-full text-sm"
+            >
               Improve · {fmtMoney(offer.price)}
             </button>
           </>
