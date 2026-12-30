@@ -19,6 +19,7 @@ type Kind = 'bulk' | 'freighter' | 'liner' | 'courier' | 'tug'
 
 /** What a pilot would call it at a glance. One silhouette or symbol each in the lightweight view. */
 export type VehicleClass =
+  | 'bike'
   | 'car'
   | 'van'
   | 'truck'
@@ -32,6 +33,9 @@ export type VehicleClass =
   | 'rescue'
   | 'maintenance'
   | 'tug'
+
+/** The small fast ones that come up from behind (#205). */
+export type SmallFast = 'space-bike' | 'sports-car' | 'racer' | 'express-van'
 
 export type VehicleModelId =
   | 'runabout'
@@ -70,6 +74,8 @@ export type VehicleModelId =
   | 'city-truck'
   | 'pickup'
   | 'space-car'
+  // The small fast ones (#205).
+  | SmallFast
 
 /** One rigid body, in metres. */
 export interface UnitSize {
@@ -103,12 +109,18 @@ export interface VehicleModel {
 
 /**
  * Which vehicles a journey meets: 1 is the fleet of journeys that set out
- * before #157, kept so that they meet what they set out with; 2 is today's.
+ * before #157, kept so that they meet what they set out with; 2 is that of
+ * journeys from before #205; 3 is today's, with the small fast ones in it.
  */
-export type FleetAge = 1 | 2
+export type FleetAge = 1 | 2 | 3
 
 /** The road edition (`ROAD_EDITION` in route.ts) from which a journey meets the second fleet. */
 export const FLEET_EDITION = 2
+/** And the one from which it meets the small fast ones. */
+export const SMALL_FAST_EDITION = 5
+
+/** The fleet a road of this edition has on it. */
+export const fleetAgeOf = (edition: number): FleetAge => (edition >= SMALL_FAST_EDITION ? 3 : edition >= FLEET_EDITION ? 2 : 1)
 
 const rigid = (length: number, width: number, height: number): UnitSize => ({ length, width, height })
 const model = (
@@ -239,6 +251,11 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
   pickup: model('pickup', 'Pickup', 'courier', 'truck', rigid(19, 10, 7), { cargo: 'machinery', maker: 'Halden', common: 0, since: 2 }),
   // One seat under a bubble.
   'space-car': model('space-car', 'Space car', 'courier', 'car', rigid(8, 6, 5), { maker: 'Aurel', common: 0, since: 2 }),
+  // Small and fast. How often each turns up is set in `THIRD_WEIGHTS`.
+  'space-bike': model('space-bike', 'Space bike', 'courier', 'bike', rigid(6, 3, 4), { maker: 'Kestrel', common: 0, since: 3 }),
+  'sports-car': model('sports-car', 'Sports car', 'courier', 'car', rigid(12, 8, 3), { maker: 'Aurel', common: 0, since: 3 }),
+  racer: model('racer', 'Racer', 'courier', 'car', rigid(15, 9, 4), { maker: 'Vorg', common: 0, since: 3 }),
+  'express-van': model('express-van', 'Express van', 'courier', 'van', rigid(17, 8, 7), { maker: 'Nexa', cargo: 'containers', common: 0, since: 3 }),
 }
 
 /** Bumper to bumper, trailers and hitches included. */
@@ -336,7 +353,7 @@ const INDEPENDENTS: readonly Livery[] = [
   livery('own-rosie', 'Rosie Hauls', null, ['#e86f9a', '#3b1f4a']),
 ]
 
-/** Space cars are their pilots' own, and loud about it. */
+/** Space cars, bikes and racers are their pilots' own, and loud about it. */
 const SPORTS: readonly Livery[] = [
   livery('car-cherry', 'Cherry', null, ['#ff2e3f', '#ffffff']),
   livery('car-lemon', 'Zest', null, ['#ffe135', '#14181f']),
@@ -440,6 +457,22 @@ const SECOND_PREFERS: Readonly<Record<string, Fleet['prefers']>> = {
   telos: { reefer: 3, flatbed: 2, van: 3, 'long-nose': 7 },
 }
 
+/** How often each of the small fast ones turns up in the third fleet. The rest of it is the second's. */
+const THIRD_WEIGHTS: Readonly<Record<SmallFast, number>> = { 'space-bike': 4, 'sports-car': 3.5, racer: 2.5, 'express-van': 3 }
+
+/** What each world sends more or less of among them. */
+const THIRD_PREFERS: Readonly<Record<string, Partial<Record<SmallFast, number>>>> = {
+  ironreach: { 'space-bike': 6, racer: 1 },
+  straton: { 'sports-car': 6, 'space-bike': 5 },
+  nextera: { 'express-van': 8, racer: 4 },
+  aurelia: { 'sports-car': 7, 'space-bike': 2 },
+  drax: { 'space-bike': 8, 'sports-car': 1, racer: 1 },
+  telos: { 'express-van': 5, racer: 1.5 },
+}
+
+export const SMALL_FAST = Object.keys(THIRD_WEIGHTS) as readonly SmallFast[]
+export const isSmallFast = (id: string | undefined): id is SmallFast => id !== undefined && id in THIRD_WEIGHTS
+
 /** A number from 0 up to 1 for a key: the same key, the same number. */
 const chance = (key: string): number => (hashString(key) % 100_000) / 100_000
 
@@ -449,17 +482,29 @@ const chance = (key: string): number => (hashString(key) % 100_000) / 100_000
  * the same key always gives the same model.
  */
 export function pickModel(kind: Kind, world: string | null, key: string, age: FleetAge = 1): VehicleModelId {
-  const prefers = age === 1 ? fleetOf(world).prefers : ((world !== null && SECOND_PREFERS[world]) || {})
+  const prefers: Fleet['prefers'] =
+    age === 1 ? fleetOf(world).prefers : world === null ? {} : { ...SECOND_PREFERS[world], ...THIRD_PREFERS[world] }
   const among = (Object.values(VEHICLE_MODELS) as VehicleModel[]).filter((m) => m.kind === kind && m.since <= age)
-  const weights = among.map((m) => prefers[m.id] ?? (age === 2 ? SECOND_WEIGHTS[m.id] : undefined) ?? m.common)
+  const weights = among.map((m) => prefers[m.id] ?? (age === 1 ? undefined : isSmallFast(m.id) ? THIRD_WEIGHTS[m.id] : SECOND_WEIGHTS[m.id]) ?? m.common)
+  return byWeight(among.map((m) => m.id), weights, chance(`model:${key}`))
+}
+
+/** One of the small fast ones, for a road that sends some on purpose. The same key always gives the same one. */
+export function pickSmallFast(world: string | null, key: string): SmallFast {
+  const prefers = (world !== null && THIRD_PREFERS[world]) || {}
+  return byWeight(SMALL_FAST, SMALL_FAST.map((id) => prefers[id] ?? THIRD_WEIGHTS[id]), chance(`small:${key}`))
+}
+
+/** `at` is from 0 up to 1. */
+function byWeight<T>(among: readonly T[], weights: readonly number[], at: number): T {
   const total = weights.reduce((sum, w) => sum + w, 0)
-  if (total <= 0) return among[0].id
-  let r = chance(`model:${key}`) * total
+  if (total <= 0) return among[0]
+  let r = at * total
   for (let i = 0; i < among.length; i++) {
-    if (r < weights[i]) return among[i].id
+    if (r < weights[i]) return among[i]
     r -= weights[i]
   }
-  return among[among.length - 1].id
+  return among[among.length - 1]
 }
 
 /** What a whole convoy from a world is made of: its trade, or now and then the military. */
@@ -480,8 +525,8 @@ export function pickLivery(modelId: VehicleModelId, world: string | null, key: s
   const carriers = (world !== null && WORLD_LIVERIES[world]) || null
   if (!carriers) return SERVICE_LIVERIES.highways.id
   const r = chance(`livery:${key}`)
-  if (age === 2) {
-    if (modelId === 'space-car') return SPORTS[Math.floor(r * SPORTS.length)].id
+  if (age !== 1) {
+    if (modelId === 'space-car' || modelId === 'space-bike' || modelId === 'sports-car' || modelId === 'racer') return SPORTS[Math.floor(r * SPORTS.length)].id
     // The world's own three or four carriers, and one in three an owner-driver.
     const local = [...carriers, NEWCOMERS[world!]]
     if (r < 2 / 3) return local[Math.floor((r * 3 * local.length) / 2)].id
