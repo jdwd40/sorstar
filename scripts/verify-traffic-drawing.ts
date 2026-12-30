@@ -6,6 +6,7 @@
  */
 import { Box3, Group, InstancedMesh, Matrix4, Mesh, Vector3, type Material, type Object3D } from 'three'
 import { blinkAt } from '../src/components/flight/blink'
+import type { Lifted } from '../src/components/flight/recoveryScene'
 import { boardsOf, closureText, conesOf, mergeSide, passable, warningText } from '../src/components/flight/hazards'
 import { RoadHazards } from '../src/components/flight/highway/roadHazards'
 import { createRoadPath } from '../src/components/flight/highway/roadPath'
@@ -16,6 +17,7 @@ import { Fleet, type Place } from '../src/components/flight/highway/vehicles'
 import {
   HighwayDirector,
   LARGEST_HULL,
+  SMALL_FAST,
   VEHICLE_MODELS,
   advanceFlight,
   createFlight,
@@ -175,6 +177,57 @@ export function verifyTrafficDrawing(check: Check): void {
       Math.abs(heavy.jets[0].x) / heavy.size.width > 0.4 && Math.abs(light.jets[0].x) / light.size.width < 0.25,
     'traffic drawing: a hauler has its lamps and engines at its corners, a car one low bar with them inboard',
   )
+
+  // --- The small fast ones (#205) ------------------------------------------------------
+  /** Meshes of painted bodywork in the last picture: each is one drawing call. */
+  const painted = () => {
+    let n = 0
+    fleet.group.traverse((part) => {
+      if (part instanceof InstancedMesh && part.count > 0 && part.geometry.getAttribute('hullPaint')) n++
+    })
+    return n
+  }
+  const cars = [...SMALL_FAST, 'runabout', 'coupe', 'space-car'] as const
+  fleet.update(cars.map((id, i) => make(id, { id: i + 1, distance: 100 + i * 20 })), new Vector3(0, 0, 0), place)
+  check(
+    fleet.counts()!.shapes === cars.length && painted() === 2,
+    `traffic drawing: the ${cars.length} cars and small fast ones take two drawing calls between them, fine parts included, where the three cars alone took six (${painted()})`,
+  )
+  const looks = SMALL_FAST.map((id) => buildUnit(id, false))
+  check(
+    new Set(looks.map(({ brakes }) => brakes.map(({ x, y, width }) => [x, y, width].map((n) => n.toFixed(1))).join())).size === looks.length &&
+      new Set(looks.map(({ heads, beam }) => `${heads.length} ${beam}`)).size === looks.length && looks[0].heads.length === 1,
+    'traffic drawing: each small fast one has lamps of its own, front and back, and a bike has a single headlight',
+  )
+  const lights = (away: number, over: Partial<Lifted> = {}, blink = true) => {
+    fleet.update([make('racer', { distance: -away, lane: 1, ...over })], new Vector3(0, 0, 0), place, blink)
+    return fleet.counts()!.halos
+  }
+  const thin = [1500, 700, 60].map((away) => {
+    fleet.setDetail(false)
+    const seen = lights(away)
+    fleet.setDetail(true)
+    return seen
+  })
+  check(
+    lights(1500) === 2 && fleet.counts()!.boxes === 1 && thin.join() === '2,2,2' && lights(2500) === 0 && lights(-200) === 1 && lights(60, { parked: true }, false) === lights(60) - 2,
+    'traffic drawing: headlights show in a mirror 1.5 km back, while the vehicle is still a dot, at any quality; never from behind, and not on one that is parked',
+  )
+  const halo = (over: Partial<Lifted>, blink: boolean): number => {
+    lights(500, over, blink)
+    let widest = 0
+    const matrix = new Matrix4()
+    fleet.group.traverse((part) => {
+      if (!(part instanceof InstancedMesh) || !(part.material as Material).transparent) return
+      for (let i = 0; i < part.count; i++) {
+        part.getMatrixAt(i, matrix)
+        widest = Math.max(widest, Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]))
+      }
+    })
+    return widest
+  }
+  const [steady, on, off] = [halo({}, true), halo({ cutUp: true }, true), halo({ cutUp: true }, false)]
+  check(on > steady * 1.5 && off < steady && steady === halo({}, false) && lights(-20, { cutUp: true }) === lights(-20) + 2, `traffic drawing: a driver who is cut up flashes them, on the beat of the indicators (${off.toFixed(0)}, ${on.toFixed(0)} against ${steady.toFixed(0)} m)`)
 
   // --- A busy hour, flown -------------------------------------------------------------
   const director = new HighwayDirector(route, 11, { density: 'busy', conditions: { hour: 8 } })
