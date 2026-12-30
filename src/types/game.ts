@@ -322,6 +322,12 @@ export interface Journey {
   gameDays: number
   /** Credits charged as fuel at departure. */
   fuelPaid: number
+  /**
+   * What the autopilot holds on open road, in m/s, where the engine it left with cruises faster than
+   * the standard ship (#145). Fixed at departure: a flight under way keeps the timetable it was quoted.
+   * Left out, the standard speed, as on every flight booked before.
+   */
+  cruise?: number
   /** The timetable and road length when last saved. See `restoreFlight`. */
   scheduledMs: number
   roadLength: number
@@ -371,6 +377,8 @@ export interface Voyage {
   edition?: number
   /** What the load left of the engine's acceleration when it set out. Absent means all of it. See `loadedShip`. */
   pullShare?: number
+  /** What the autopilot holds on open road on this flight, as `Journey.cruise`; absent means the standard speed. */
+  cruise?: number
   /** Credits the player has set aside for approved services on this trip. */
   reserved?: number
   /** Metered fuel. See `fuelService`. */

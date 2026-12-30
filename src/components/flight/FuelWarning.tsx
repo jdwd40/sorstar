@@ -1,4 +1,4 @@
-import { CRUISE_SPEED, type FlightReadout } from '../../flight'
+import { CRUISE_SPEED, cruiseOf, type FlightReadout } from '../../flight'
 import { journeyRoute } from '../../services/journeyService'
 import { whenDry, type DryEnd } from './cockpit/coasting'
 import { outlookNow } from './cockpit/safety'
@@ -28,7 +28,7 @@ export default function FuelWarning({ game, now, approve }: FuelWarningProps) {
     <div className="rounded-lg border border-amber-400/40 bg-amber-950/40 p-3 text-sm text-amber-100">
       {outlook.warning === 'slow-down' ? (
         <p>
-          At this speed your fuel lasts {ly(outlook.atSpeed)} of the {ly(outlook.toGo)} to go. Slow to {fmt(CRUISE_SPEED)} m/s, or hand back
+          At this speed your fuel lasts {ly(outlook.atSpeed)} of the {ly(outlook.toGo)} to go. Slow to {fmt(game.journey ? cruiseOf(journeyRoute(game.journey)) : CRUISE_SPEED)} m/s, or hand back
           to the autopilot, and you get there.
         </p>
       ) : (
