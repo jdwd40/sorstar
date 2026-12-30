@@ -60,13 +60,22 @@ export function crashPicture(route: FlightRoute, crash: CrashScene, vehicles: re
 /** Far enough round for the ship not to hide the one in front or beside it, and from the side for one that ran into the back of it. */
 const ASIDE = [0.7, 0.4] as const
 const SIDE_ON = [1.45, 0.2] as const
+/** As far round as the walls of a tunnel leave room for, and how far from the ship its ends count. */
+const IN_TUNNEL = [0.25, 0.1] as const
+const TUNNEL_NEAR = 60
+/** There, what is behind the ship shows only if the view looks down at the back of the trailer. */
+const AT_THE_BACK = -12
 
-/** How far to turn a view from behind the ship so that both vehicles are in it. */
-export function crashAngle(route: FlightRoute, { distance, lateral, other }: CrashScene): readonly [yaw: number, pitch: number] {
-  if (other.distance + other.length / 2 > distance) return ASIDE
+/** How far to turn a view from behind the ship so that both vehicles are in it, and where along the road to look if not ahead. */
+export function crashAngle(route: FlightRoute, { distance, lateral, other }: CrashScene): readonly [yaw: number, pitch: number, ahead?: number] {
+  const tunnel = route.road.sections.some((s) => s.tunnel && s.start < distance + TUNNEL_NEAR && s.end > distance - TUNNEL_NEAR)
+  const behind = other.distance + other.length / 2 <= distance
+  if (!tunnel && !behind) return ASIDE
+  const [yaw, pitch] = tunnel ? IN_TUNNEL : SIDE_ON
   // From over the road, not from beyond its edge, where a town or a wall may stand.
   const middle = (laneCentre(route.road, route.road.slow) + laneCentre(route.road, fastLane(route.road, distance))) / 2
-  return [lateral >= middle ? SIDE_ON[0] : -SIDE_ON[0], SIDE_ON[1]]
+  const turn = lateral >= middle ? yaw : -yaw
+  return tunnel && behind ? [turn, pitch, AT_THE_BACK] : [turn, pitch]
 }
 
 /** The shut lanes as the roadworks code wants them. */

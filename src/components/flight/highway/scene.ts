@@ -61,6 +61,8 @@ const ARM_OUT = 9
 /** How far it looks down, in radians, and how much more on the open road: over the load to the cab. */
 const ABOVE = 0.24
 const ABOVE_OUT = 0.09
+/** How far ahead of the ship it looks while it faces forward. */
+const AHEAD = 26
 /**
  * How much more than it really does the cab turns into a lane change, which at
  * these speeds would hardly show, and the most it turns. Each box of the trailer
@@ -168,7 +170,7 @@ export class HighwayScene {
   private centre: RoadPoint
   private mode: CameraMode = 'chase'
   private calm = false
-  private look = { yaw: 0, pitch: 0 }
+  private look = { yaw: 0, pitch: 0, ahead: AHEAD }
   private lookingBack = false
   private readonly mirrors = new Mirrors()
   private quality: MirrorQuality = 'off'
@@ -509,15 +511,16 @@ export class HighwayScene {
     this.stale = true
   }
 
-  /** Turns the view, in radians, as far as looking back over the engines. */
-  turnView(yaw: number, pitch: number): void {
+  /** Turns the view, in radians, as far as looking back over the engines. `ahead` moves what it looks at along the road, in metres from the ship. */
+  turnView(yaw: number, pitch: number, ahead = this.look.ahead): void {
+    this.look.ahead = ahead
     this.look.yaw = Math.min(2.8, Math.max(-2.8, this.look.yaw + yaw))
     this.look.pitch = Math.min(0.9, Math.max(-0.25, this.look.pitch + pitch))
     this.stale = true
   }
 
   resetCamera(): void {
-    this.look = { yaw: 0, pitch: 0 }
+    this.look = { yaw: 0, pitch: 0, ahead: AHEAD }
     this.stale = true
   }
 
@@ -733,7 +736,7 @@ export class HighwayScene {
     const arm = new Vector3(0, 0, ARM + ARM_OUT * room).applyEuler(new Euler(-ABOVE - ABOVE_OUT * room - pitch, -yaw, 0, 'YXZ'))
     camera.position.copy(arm.applyQuaternion(facing)).add(ship)
     // Ahead of the ship while facing forward, the ship itself when turned about.
-    const ahead = Math.max(0, Math.cos(yaw)) * 26
+    const ahead = Math.max(0, Math.cos(yaw)) * look.ahead
     camera.up.set(0, 1, 0)
     camera.lookAt(ship.add(new Vector3(0, 4.5, -ahead).applyQuaternion(facing)))
   }
