@@ -1,10 +1,11 @@
 import { sequence } from '../kit'
 import { RIBS } from '../bay'
+import { Girders } from '../girders'
 import type { WorldLook } from './look'
 
 /**
- * Korbant Reach: the road runs down a rust canyon and out under a stone arch,
- * with ore trains standing below the loading arms.
+ * Korbant Reach: the road runs down a canyon between rust rocks moored side by
+ * side, and out under a stone arch, with ore trains below the loading arms.
  */
 export const korbant: WorldLook = {
   // Big and close, half hidden by the canyon's right wall.
@@ -36,24 +37,39 @@ export const korbant: WorldLook = {
     const rust = kit.paint(style.core, true)
     const pale = kit.paint(style.detail, true)
     const lamp = kit.light(style.rim, true)
+    const steel = kit.paint('#475569', true)
+    const window = kit.light('#ffdcae', true)
     const strata = [dark, rust, dark, pale, rust]
 
-    /** A stack of worn layers, narrower towards the top, with its face to the road at `x`. */
-    const butte = (x: number, z: number, wide: number, long: number, tall: number) => {
+    /** A moored rock of worn layers, narrower towards the top and hewn to a point below, with its face to the road at `x`. */
+    const butte = (x: number, z: number, wide: number, long: number, tall: number, low: number) => {
       const out = Math.sign(x)
-      let y = -130
+      let y = low
+      const middle = x + out * (wide / 2 + 14)
+      // Its underside, a beacon hung from it, and the collars it is moored by.
+      const root = kit.add(station, kit.cone, dark, [middle, low - 58, z], [wide * 0.56, 120, long * 0.52])
+      root.rotation.x = Math.PI
+      const line = new Girders(kit, station, [middle, 0, z], true, steel)
+      line.stay([0, low - 112, 0], [0, low - 150, 0], 2.4)
+      line.beacon([0, low - 151, 0], 5)
+      if (low > -90) line.truss([-out * (wide / 2 - 12), low - 18, 0], [-out * (wide / 2 + 4), low + 34, 0], 7)
       for (let i = 0; i < strata.length; i++) {
         const thick = i === 3 ? 9 : (tall * (0.7 + random() * 0.6)) / 4
         const back = i * 9 + random() * 8
         const w = wide - i * 10
         kit.add(station, kit.box, strata[i], [x + out * (back + w / 2), y + thick / 2, z], [w, thick, long * (1 - i * 0.05 - random() * 0.05)])
+        // Somebody lives in it: a gallery of windows cut in the face that looks on the road.
+        if (i === 0 || i === 2) {
+          for (const at of [-0.3, 0.04, 0.27]) kit.add(station, kit.box, window, [x + out * (back - 0.4), y + thick * (0.5 + at), z + at * long * 0.8], [1.2, 3, long * 0.24])
+        }
         y += thick
       }
     }
     for (let i = 0; i < 9; i++) {
       const z = -330 + i * 190
-      butte(-265, z, 150, 176, 230 + random() * 130)
-      butte(165, z + 60, 140, 176, 200 + random() * 130)
+      // Every other one rides high, with stars under it.
+      butte(-265, z, 150, i % 2 ? 150 : 176, 200 + random() * 110, i % 2 ? 6 : -120)
+      butte(165, z + 60, 140, i % 2 ? 176 : 150, 180 + random() * 110, i % 2 ? -120 : 10)
     }
 
     // The arch: two piers and a sagging bridge of stone over every lane.
@@ -69,9 +85,13 @@ export const korbant: WorldLook = {
       kit.add(station, kit.box, pale, [x, y + h / 2 - 12, -300], [w + 3, 7, 73])
     }
 
-    // One long train on the ledge beyond the apron, heaped with ore.
-    const steel = kit.paint('#475569', true)
-    kit.add(station, kit.box, steel, [82, -12, 380], [16, 3, 1000])
+    // Both ends of it taper off below.
+    for (const x of [-292, 128]) kit.add(station, kit.cone, dark, [x, -200, -300], [48, 100, 42]).rotation.x = Math.PI
+
+    // One long train on a rail beyond the apron, heaped with ore.
+    const rail = new Girders(kit, station, [82, 0, 380], true, steel)
+    rail.truss([0, -15, -500], [0, -15, 500], 9, undefined, 40)
+    for (let z = -400; z <= 400; z += 200) rail.tip([0, z], -19, 8, 44)
     for (let i = 0; i < 34; i++) {
       const z = -96 + i * 29
       kit.add(station, kit.box, i % 2 ? dark : steel, [82, -4, z], [15, 11, 26])
@@ -80,7 +100,9 @@ export const korbant: WorldLook = {
     // Arms reaching from the wall to load it, high enough for the tugs to pass below.
     for (let i = 0; i < 5; i++) {
       const z = 10 + i * 190
-      kit.add(station, kit.box, steel, [150, 26, z], [9, 122, 12])
+      const arm = new Girders(kit, station, [150, 0, z], true, steel)
+      arm.truss([0, -60, 0], [0, 88, 0], 10)
+      arm.tip([0, 0], -60, 10, 60)
       kit.add(station, kit.box, lamp, [150, 90, z], [11, 5, 14])
       kit.add(station, kit.box, steel, [115, 74, z], [86, 6, 8]).rotation.z = 0.2
       kit.add(station, kit.box, dark, [80, 56, z], [8, 22, 8])

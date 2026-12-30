@@ -1,5 +1,6 @@
 import { sequence } from '../kit'
 import { BAY, RIBS } from '../bay'
+import { Girders } from '../girders'
 import type { WorldLook } from './look'
 
 /**
@@ -42,20 +43,27 @@ export const drax: WorldLook = {
     const wink = (x: number, y: number, z: number, size: number) => kit.haze(station, style.rim, 0.75, [x, y, z], [size, size])
 
     // The beacon chain: pairs beside the road, then single file up and away past the berth.
-    const beacon = (x: number, y: number, z: number, size: number, lamps = kit.ball) => {
+    const beacon = (x: number, y: number, z: number, size: number) => {
       kit.add(station, kit.box, steel, [x, y - 14 * size, z], [1.6 * size, 26 * size, 1.6 * size])
       kit.add(station, kit.cone, worn, [x, y - 28 * size, z], [6 * size, 9 * size, 6 * size]).rotation.z = Math.PI
-      kit.add(station, lamps, lamp, [x, y, z], [3 * size, 3 * size, 3 * size])
+      kit.add(station, kit.bead, lamp, [x, y, z], [3 * size, 3 * size, 3 * size])
       wink(x, y, z, 26 * size)
     }
     for (let i = 0; i < 7; i++) {
       beacon(62, 26, 120 + i * 170, 1)
       beacon(-256, 34, 120 + i * 170, 1)
     }
-    for (let i = 0; i < 9; i++) beacon(70 + i * i * 7, 60 + i * 34, -200 - i * 120, 1.5 + i * 0.25, kit.bead)
+    for (let i = 0; i < 9; i++) beacon(70 + i * i * 7, 60 + i * 34, -200 - i * 120, 1.5 + i * 0.25)
 
     // One dome, one mast, one tank, one dish.
-    kit.add(station, kit.box, worn, [84, -8, 60], [50, 8, 90])
+    // All of it on one small station, patched and long past its best.
+    const post = new Girders(kit, station, [84, 0, 60], true, worn)
+    post.drum([0, 0], -26, -4, 22, 30)
+    post.drum([0, 0], -13, -11, 28, 28.6, lamp, true)
+    post.truss([0, -26, 0], [0, -72, 0], 9, steel)
+    post.tank([14, -48, 0], 6, 30, steel, true)
+    post.tip([0, 0], -72, 9, 50)
+    post.wings([-4, -40, 0], 38, 12, 0.8)
     kit.add(station, kit.ball, steel, [84, -4, 76], [21, 19, 21])
     kit.add(station, kit.box, lamp, [63.6, 2, 76], [1, 5, 9])
     kit.add(station, kit.tube, worn, [88, 4, 34], [9, 18, 9])

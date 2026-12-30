@@ -1,4 +1,5 @@
 import { BAY, RIBS } from '../bay'
+import { Girders } from '../girders'
 import type { WorldLook } from './look'
 
 /**
@@ -36,7 +37,7 @@ export const vorgon: WorldLook = {
     const glow = (at: readonly [number, number, number], size: readonly [number, number]) =>
       kit.haze(station, style.rim, 0.5, at, size)
 
-    // Trusses: two chords, posts and crossed braces, on legs clear of every lane and of the tugs.
+    // Trusses: two chords, posts and crossed braces, between masts clear of every lane and of the tugs.
     for (let i = 0; i < 5; i++) {
       const z = -190 + i * 300
       for (const y of [84, 122]) kit.add(station, kit.box, iron, [-59, y, z], [450, 9, 16])
@@ -45,15 +46,28 @@ export const vorgon: WorldLook = {
         kit.add(station, kit.box, plate, [-235 + j * 50, 103, z], [58, 5, 8]).rotation.z = j % 2 ? 0.6 : -0.6
       }
       for (const x of [-268, 150]) {
-        for (const leg of [-11, 11]) kit.add(station, kit.box, iron, [x + leg, 20, z], [8, 210, 14])
-        for (let y = -60; y < 80; y += 34) kit.add(station, kit.box, plate, [x, y, z], [26, 5, 9])
+        const mast = new Girders(kit, station, [x, 0, z], true, iron)
+        mast.truss([0, -96, 0], [0, 150, 0], 24)
+        mast.drum([0, 0], -44, -12, 20, 28, soot)
+        mast.drum([0, 0], -30, -26, 24, 25, lamp, true)
+        mast.tip([0, 0], -96, 22, 90)
+        mast.tip([0, 0], 150, 12, 34, 1)
       }
       for (const x of [-190, -60, 70]) kit.add(station, kit.box, lamp, [x, 78, z], [16, 3, 18])
     }
 
     // Blast furnaces: a wide belly, a throat, and fire at the top.
     const furnace = (x: number, z: number, size: number) => {
-      kit.add(station, kit.tube, soot, [x, -20 * size, z], [46 * size, 120 * size, 46 * size])
+      kit.add(station, kit.tube, soot, [x, -10 * size, z], [46 * size, 100 * size, 46 * size])
+      // It narrows to a taphole, with tanks of ore slung round it.
+      const under = new Girders(kit, station, [x, 0, z], true, iron)
+      under.drum([0, 0], -104 * size, -60 * size, 16 * size, 46 * size, iron)
+      under.drum([0, 0], -112 * size, -104 * size, 13 * size, 13 * size, molten)
+      under.tip([0, 0], -112 * size, 12 * size, 70 * size)
+      for (const side of [-1, 1]) {
+        under.tank([side * 66 * size, 2 * size, 0], 13 * size, 70 * size, plate, true)
+        under.box([side * 50 * size, 8 * size, 0], [16 * size, 5 * size, 5 * size])
+      }
       kit.add(station, kit.cone, iron, [x, 82 * size, z], [46 * size, 90 * size, 46 * size])
       kit.add(station, kit.tube, soot, [x, 105 * size, z], [18 * size, 90 * size, 18 * size])
       for (const y of [-40, 0, 36]) kit.add(station, kit.tube, plate, [x, y * size, z], [48 * size, 5 * size, 48 * size])
@@ -72,7 +86,12 @@ export const vorgon: WorldLook = {
     kit.add(station, kit.tube, soot, [150, 190, -270], [58, 84, 58])
     kit.add(station, kit.tube, plate, [150, 228, -270], [63, 11, 63])
     kit.add(station, kit.tube, molten, [150, 235, -270], [54, 3, 54])
-    for (const x of [78, 222]) kit.add(station, kit.box, iron, [x, 120, -270], [12, 400, 16])
+    for (const x of [78, 222]) {
+      const mast = new Girders(kit, station, [x, 0, -270], true, iron)
+      mast.truss([0, -80, 0], [0, 320, 0], 16)
+      mast.tip([0, 0], -80, 16, 80)
+      mast.tip([0, 0], 322, 10, 40, 1)
+    }
     kit.add(station, kit.box, iron, [150, 318, -270], [170, 14, 18])
     kit.add(station, kit.box, lamp, [90, 90, -262], [12, 220, 8])
     kit.add(station, kit.box, molten, [90, 90, -257], [5, 220, 2])
@@ -84,7 +103,7 @@ export const vorgon: WorldLook = {
       const z = -40 + i * 58
       const tank = kit.add(station, kit.tube, i % 2 ? plate : iron, [66, 0, z], [9, 44, 9])
       tank.rotation.x = Math.PI / 2
-      for (const end of [-22, 22]) kit.add(station, kit.ball, soot, [66, 0, z + end], [9, 9, 6])
+      for (const end of [-22, 22]) kit.add(station, kit.lantern, soot, [66, 0, z + end], [9, 9, 6])
       kit.add(station, kit.box, lamp, [57, 0, z], [0.8, 2, 30])
     }
   },

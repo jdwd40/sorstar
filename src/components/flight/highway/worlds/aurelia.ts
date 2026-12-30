@@ -1,5 +1,6 @@
 import { TorusGeometry } from 'three'
 import { RIBS } from '../bay'
+import { Girders } from '../girders'
 import type { WorldLook } from './look'
 
 /**
@@ -47,7 +48,13 @@ export const aurelia: WorldLook = {
       hoop.rotation.x = Math.PI / 2
     }
     const spire = (x: number, z: number, tall: number, wide: number) => {
-      kit.add(station, kit.tube, ivory, [x, tall / 2 - 60, z], [wide, tall, wide])
+      // As long below the road as above it: gold at both ends.
+      const spindle = new Girders(kit, station, [x, 0, z], true)
+      spindle.drum([0, 0], -40, tall - 60, wide, wide, ivory, true)
+      spindle.drum([0, 0], -40 - wide * 6, -40, wide * 0.12, wide, gold, true)
+      spindle.stay([0, -40 - wide * 6, 0], [0, -40 - wide * 8, 0], 2)
+      spindle.beacon([0, -40 - wide * 8, 0], 4)
+      spindle.ring([0, tall * 0.3 - 60, 0], wide * 2.3, wide * 0.24, gold)
       kit.add(station, kit.cone, gold, [x, tall - 60 + wide * 4, z], [wide, wide * 8, wide])
       kit.add(station, kit.bead, shine, [x, tall - 60 + wide * 8, z], [wide * 0.4, wide * 0.4, wide * 0.4])
       for (const up of [0.35, 0.6, 0.85]) kit.add(station, kit.tube, lilac, [x, tall * up - 60, z], [wide * 1.06, 4, wide * 1.06])
@@ -64,7 +71,7 @@ export const aurelia: WorldLook = {
       const wide = long * 0.085
       const hull = kit.add(station, kit.tube, ivory, [x, y, z], [wide, long, wide * 0.8])
       hull.rotation.x = Math.PI / 2
-      for (const end of [-1, 1]) kit.add(station, kit.ball, ivory, [x, y, z + (end * long) / 2], [wide, wide * 0.8, wide * 2.4])
+      for (const end of [-1, 1]) kit.add(station, kit.lantern, ivory, [x, y, z + (end * long) / 2], [wide, wide * 0.8, wide * 2.4])
       kit.add(station, kit.box, violet, [x, y + wide * 0.9, z], [wide * 1.1, wide * 0.7, long * 0.62])
       kit.add(station, kit.box, gold, [x, y + wide * 1.32, z], [wide * 1.2, wide * 0.16, long * 0.66])
       for (const [up, out] of [[0.3, 0.94], [-0.05, 1.01], [0.95, 0.56]] as const) {
@@ -76,12 +83,18 @@ export const aurelia: WorldLook = {
       liner(-330 - (i % 2) * 40, 44 + i * 10, 60 + i * 390, 290)
     }
 
-    // A promenade beyond the apron, with lamps along it.
-    kit.add(station, kit.box, ivory, [70, -9, 150], [30, 4, 520])
+    // A promenade beyond the apron, along the back of a long white hull, with lamps on it.
+    const walk = new Girders(kit, station, [70, 0, 150], true, ivory)
+    walk.hull([0, -15, 0], [30, 16, 520], ivory, 1.6, 7)
+    for (const end of [-1, 1]) walk.tank([0, -16, end * 262], 7, 34, gold)
+    for (const z of [-170, 0, 170]) {
+      walk.drum([0, z], -42, -23, 5, 10, violet)
+      walk.tip([0, z], -42, 5, 40, -1, gold)
+    }
     kit.add(station, kit.box, gold, [54.4, -7, 150], [1.2, 2, 520])
     for (let i = 0; i < 11; i++) {
       kit.add(station, kit.box, violet, [66, -1, -90 + i * 48], [1.4, 14, 1.4])
-      kit.add(station, kit.ball, shine, [66, 7, -90 + i * 48], [2.4, 2.4, 2.4])
+      kit.add(station, kit.bead, shine, [66, 7, -90 + i * 48], [2.4, 2.4, 2.4])
     }
 
     // Dusk gathered under everything.

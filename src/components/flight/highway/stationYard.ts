@@ -12,6 +12,7 @@ import {
   type Structure,
   type StructureKind,
 } from '../yard'
+import { DARK, Girders } from './girders'
 import { sequence, type Kit } from './kit'
 import type { RoadPath } from './roadPath'
 import { boardHeight, boardPlaces, gantry, signSpots } from './roadWorks'
@@ -23,9 +24,18 @@ import type { Place } from './vehicles'
  * it. The ships parked there are drawn with the rest of the traffic.
  */
 
-/** The top of the yard, level with the road. The deck under the berth is lower, clear of any hull. */
+/** The deck of the yard, level with the road. The cradle under the berth is lower, clear of any hull. */
 const GROUND = -4.2
 const BERTH_DECK = -9
+/** How far out the deck goes: past the row where ships are laid up. The buildings are beyond it, with nothing under them but themselves. */
+const LANE_OUT = 73
+/** Where the flood lamps stand along it. */
+const LIT = [-YARD.along + 20, 0, YARD.along - 20]
+/** The stop's own spine, out behind the buildings, and where it is along the yard. */
+const SPINE = 138
+const SPINE_ALONG = 46
+/** A building's hull goes this far under the deck. */
+const BELLY = 15
 const CREW = 3
 /** Lamps that change: a strobe down each side of the berth, one over every pump and the light of a welder's torch. */
 const LIVE = 24
@@ -100,24 +110,20 @@ export class StationYard {
     const { kit, outward, station } = this
     const parts = new Group()
     const structures = structuresAt(station)
-    const slab = kit.paint('#3a4b63')
-    const line = kit.light('#6ee7b7')
-    const wide = YARD.out - NEAREST
-    kit.add(parts, kit.box, slab, [outward * (NEAREST + wide / 2), GROUND - 1.5, 0], [wide, 3, YARD.along * 2])
-    kit.add(parts, kit.box, kit.paint('#34465f'), [outward * -2, BERTH_DECK - 1, 0], [36, 2, 200])
-    for (let z = -80; z <= 80; z += 40) {
-      for (const x of [-18, 14]) kit.add(parts, kit.box, line, [outward * x, BERTH_DECK + 0.4, z], [1.6, 0.8, 8])
-    }
-    // Bays, painted on the ground: the pump lane, then the row where ships are laid up.
+    const frame = new Girders(kit, parts, [0, 0, 0])
+    this.hold(frame, structures)
+    // The lane past the pumps and the row beside it: the one deck there is, open to the sky at either hand.
+    const [lane, deep] = [(NEAREST + LANE_OUT) / 2, LANE_OUT - NEAREST]
+    kit.add(parts, kit.box, kit.paint('#3a4b63'), [outward * lane, GROUND - 0.8, 0], [deep, 1.6, YARD.along * 2])
+    kit.add(parts, kit.box, kit.light('#6ee7b7'), [outward * (NEAREST - 0.1), GROUND - 1.1, 0], [0.4, 0.5, YARD.along * 2])
+    // Bays, painted on it: the pump lane, then the row where ships are laid up.
     const paint = kit.light('#94a3b8')
     for (const out of [23.5, 44.5, 69.5]) kit.add(parts, kit.box, paint, [outward * out, GROUND + 0.06, 0], [0.5, 0.12, 330])
     for (let z = -150; z <= 150; z += 60) kit.add(parts, kit.box, paint, [outward * 57, GROUND + 0.06, z], [24, 0.12, 0.5])
-    for (const z of [-YARD.along + 20, 0, YARD.along - 20]) {
-      kit.add(parts, kit.box, kit.paint('#475569'), [outward * (YARD.out - 2), GROUND + 20, z], [1.4, 40, 1.4])
-      kit.add(parts, kit.box, kit.light('#e0f2fe'), [outward * (YARD.out - 7), GROUND + 40, z], [12, 1, 3])
-      // What each mast lights: the ground is paler there.
-      kit.add(parts, kit.box, kit.light('#2f3d57'), [outward * (YARD.out - 22), GROUND + 0.03, z], [40, 0.06, 64])
-      kit.add(parts, kit.box, kit.light('#3b4c6b'), [outward * (YARD.out - 18), GROUND + 0.05, z], [24, 0.06, 38])
+    for (const z of LIT) {
+      // What each mast lights: the deck is paler there.
+      kit.add(parts, kit.box, kit.light('#2f3d57'), [outward * 56, GROUND + 0.03, z], [28, 0.06, 64])
+      kit.add(parts, kit.box, kit.light('#3b4c6b'), [outward * 60, GROUND + 0.05, z], [20, 0.06, 38])
     }
     for (const structure of structures) this.raise(parts, structure)
     const model = kit.bake(parts)
@@ -131,6 +137,64 @@ export class StationYard {
       model.add(this.lettering(`FUEL ${price}`, '#6ee7b7', 22, [outward * canopy.out, GROUND + canopy.to + 4, -canopy.along + canopy.length / 2 + 0.6]))
     }
     return model
+  }
+
+  /**
+   * What the stop hangs from. A long truss runs behind the lane with the
+   * buildings plugged into it, each with its own body going down to a tip; a
+   * spine stands beyond them, and an open cradle reaches in under the berth.
+   */
+  private hold(frame: Girders, structures: readonly Structure[]): void {
+    const { kit, outward } = this
+    const dark = kit.paint(DARK)
+    const x = (out: number) => outward * out
+    const [back, under] = [YARD.out - 4, GROUND - 10]
+    frame.truss([x(back), under, -YARD.along], [x(back), under, YARD.along], 9, undefined, 24)
+    frame.truss([x(34), under - 1, -YARD.along + 24], [x(34), under - 1, YARD.along - 24], 11, undefined, 22)
+    for (const z of [-150, -40, 60, 170]) frame.truss([x(34), under - 1, z], [x(SPINE), under - 1, z], 7)
+
+    // The spine: tanks and a wheel of quarters below the road, a dish and sails above it.
+    const z = SPINE_ALONG
+    frame.truss([x(SPINE), -120, z], [x(SPINE), 62, z], 11)
+    frame.drum([x(SPINE), z], -112, 40, 3.4, 3.4, dark, true)
+    frame.drum([x(SPINE), z], -34, -14, 15, 19, kit.paint('#64748b'))
+    frame.drum([x(SPINE), z], -14, 8, 19, 14, kit.paint('#7c8ba1'))
+    frame.drum([x(SPINE), z], -15.4, -12.6, 19.6, 19.6, kit.light('#fde68a'), true)
+    frame.ring([x(SPINE), -68, z], 40, 5.5, kit.paint('#7c8ba1'))
+    frame.wings([x(SPINE), 44, z], 44, 13, 0.8)
+    frame.tip([x(SPINE), z], 62, 6, 26, 1)
+    frame.tip([x(SPINE), z], -120, 13, 62)
+    for (const [i, side] of [-1, 1].entries()) frame.tank([x(SPINE) + side * 11, -98, z], 6.5, 30, kit.paint(i ? '#94a3b8' : '#fcd34d'), true)
+
+    // Each building goes down as well as up.
+    for (const { kind, out, along, width, length } of structures) {
+      if (kind === 'portal') {
+        // The lift that everything coming out of a ramp has come up by.
+        frame.drum([x(out), -along], GROUND - 34, GROUND - 1.6, 9, 15, dark)
+        frame.tip([x(out), -along], GROUND - 34, 9, 30)
+      } else if (kind === 'shop' || kind === 'garage' || kind === 'freight') {
+        const wide = Math.min(width, length) * 0.42
+        frame.drum([x(out), -along], GROUND - 34, GROUND - 14, wide * 0.7, wide, dark)
+        frame.tip([x(out), -along], GROUND - 34, wide * 0.7, kind === 'garage' ? 62 : 40)
+      }
+    }
+    // Flood lamps, on masts that carry on down from the truss.
+    for (const at of LIT) {
+      frame.truss([x(back), under, at], [x(back), GROUND + 38, at], 2.6, undefined, 9)
+      frame.box([x(back - 5), GROUND + 39, at], [13, 0.8, 1.6])
+      frame.box([x(back - 6), GROUND + 38.2, at], [10, 0.8, 3], kit.light('#e0f2fe'))
+      frame.tip([x(back), at], under - 4, 4.5, 26)
+    }
+
+    // The cradle a ship rests over: two rails, ribs between them and a walkway, with space showing through.
+    for (const out of [-18, 14]) frame.box([x(out), BERTH_DECK - 0.8, 0], [2.6, 1.6, 200])
+    frame.box([x(-2), BERTH_DECK - 0.6, 0], [7, 0.6, 196], kit.paint('#3a4b63'))
+    for (let at = -96; at <= 96; at += 24) frame.box([x(-2), BERTH_DECK - 1.3, at], [34, 1.2, 2.4])
+    for (const at of [-72, 0, 72]) frame.truss([x(-16), BERTH_DECK - 5, at], [x(34), BERTH_DECK - 5, at], 6)
+    frame.truss([x(-2), BERTH_DECK - 6, -98], [x(-2), BERTH_DECK - 6, 98], 7)
+    for (const at of [-98, 98]) frame.beacon([x(-2), BERTH_DECK - 6, at], 2)
+    const line = kit.light('#6ee7b7')
+    for (let at = -80; at <= 80; at += 40) for (const out of [-18, 14]) frame.box([x(out), BERTH_DECK + 0.4, at], [1.6, 0.8, 8], line)
   }
 
   private raise(parts: Group, { kind, out, along, width, length, from, to }: Structure): void {
@@ -154,8 +218,10 @@ export class StationYard {
         box(kit.paint('#94a3b8'), [x + side * (width / 2 - 0.8), GROUND + from / 2, z + end * (length / 2 - 2)], [1.2, from, 1.2])
       }
     } else if (kind === 'tank') {
-      kit.add(parts, kit.tube, kit.paint('#fcd34d'), [x, GROUND + to / 2, z], [width / 2, to, width / 2])
-      kit.add(parts, kit.tube, kit.paint('#0f766e'), [x, GROUND + to * 0.7, z], [width / 2 + 0.1, 3, width / 2 + 0.1])
+      const tank = new Girders(kit, parts, [x, GROUND, z])
+      tank.tank([0, to / 2 - 9, 0], width / 2 - 1, to + 18, kit.paint('#fcd34d'), true)
+      for (const up of [-6, to - 8]) tank.drum([0, 0], up, up + 2.4, width / 2 - 0.4, width / 2 - 0.4, kit.paint('#0f766e'))
+      tank.truss([outward * -width * 0.4, -13, 0], [outward * 28, -13, 0], 5)
     } else if (kind === 'portal') {
       // A covered ramp: two walls, a roof, and dark inside.
       for (const side of [-1, 1]) box(kit.paint('#334155'), [x + side * (width / 2 - 0.6), GROUND + to / 2, z], [1.2, to, length])
@@ -163,8 +229,15 @@ export class StationYard {
       box(kit.paint('#020617'), [x, GROUND + to / 2 - 1, z - Math.sign(along) * (length / 2 - 1)], [width - 2, to - 2, 1])
       box(kit.light('#fbbf24'), [x, GROUND + to + 0.4, z + (Math.sign(along) * length) / 2], [width, 0.8, 0.8])
     } else {
-      block(kind === 'garage' ? '#7c5a3a' : kind === 'shop' ? '#5b3f73' : '#334e74')
-      box(kit.paint('#e2e8f0'), [x, GROUND + to + 0.8, z], [width + 2, 1.6, length + 2])
+      // A pressure hull, its lower half below the deck, with a frame round it every so often.
+      const body = new Girders(kit, parts, [x, GROUND + (to - BELLY) / 2, z])
+      const cut = kind === 'garage' ? 7 : 3.4
+      body.hull([0, 0, 0], [width, to + BELLY, length], kit.paint(kind === 'garage' ? '#7c5a3a' : kind === 'shop' ? '#5b3f73' : '#334e74'), cut, 8)
+      for (const end of [-1, -0.36, 0.36, 1]) body.hull([0, 0, end * (length / 2 - 1.6)], [width + 1.4, to + BELLY + 1.4, 1.8], kit.paint('#cbd5e1'), cut, 8)
+      // What it breathes and hears by.
+      for (const side of [-0.24, 0.12]) body.tank([side * width, (to + BELLY) / 2 + 1.6, -length * 0.1], 2.4, length * 0.42, kit.paint('#94a3b8'))
+      body.stay([outward * width * 0.32, (to + BELLY) / 2, length * 0.3], [outward * width * 0.32, (to + BELLY) / 2 + 17, length * 0.3], 0.7)
+      body.beacon([outward * width * 0.32, (to + BELLY) / 2 + 17.6, length * 0.3], 1.4)
       const face = inner - outward * 0.3
       if (kind === 'garage') {
         box(kit.paint('#0b1220'), [face, GROUND + 10, z], [0.6, 20, length * 0.7])

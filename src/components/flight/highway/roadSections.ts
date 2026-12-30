@@ -61,8 +61,8 @@ const RAIL = [-3.2, -1.5] as const
 const KERB = [-4, -3.4] as const
 /** No rail this near a crossing that slip roads run to, nor beside a stop on the way in or out of it. */
 const RAMP_ROOM = 960
-/** A road this far off the ground stands on piers. */
-const PIER_HEIGHT = 5
+/** A road that has climbed this far above its usual level shows the keel it is built on. */
+const KEEL_HEIGHT = 5
 
 /** The walls and roof of a tunnel over a road with these edges, from the left foot round to the right. */
 export function borePoints([left, right]: [number, number]): [number, number][] {
@@ -441,7 +441,7 @@ export class RoadSections {
     this.strew(section, start, put)
   }
 
-  /** What a keep-left road has besides its lanes: arrows, a barrier on a trunk road, tunnel lamps, and piers under a flyover. */
+  /** What a keep-left road has besides its lanes: arrows, a barrier on a trunk road, tunnel lamps, and a keel under a flyover. */
   private build(
     start: number,
     addBox: (s: number, lateral: number, height: number, size: number[], paint: string, yaw?: number) => void,
@@ -500,13 +500,23 @@ export class RoadSections {
         for (const side of [-1, 1]) addBox(s, middle + side * 24, 51.8, [12, 0.8, 3], '#e0f2fe')
       }
       const lift = shape.height(s)
-      if (lift < PIER_HEIGHT) continue
-      // A deck under each road, and piers, but not where another road goes through.
+      if (lift < KEEL_HEIGHT) continue
+      // A deck under each road, and a keel under that with masts hung from it, but not where another road goes through.
       addBox(s, (left - SHOULDER_WIDTH + right) / 2, -7.5, [right - left + SHOULDER_WIDTH, 5, DASH_GAP], '#1e293b')
       addBox(s, (from + to + SHOULDER_WIDTH) / 2, shape.otherHeight - 7.5, [to - from + SHOULDER_WIDTH, 5, DASH_GAP], '#1e293b')
       const clear = road.crossings.every((crossing) => Math.abs(crossing.distance - s) > crossing.width / 2 + 12)
-      if (clear && Math.round(s / DASH_GAP) % 2 === 0) {
-        for (const lateral of [left, right, from, to]) addBox(s, lateral, -10 - lift / 2, [5, lift, 5], '#334155')
+      if (!clear) continue
+      const keels = [(left + right) / 2, (from + to) / 2]
+      for (const lateral of keels) addBox(s, lateral, -13, [14, 6, DASH_GAP], '#334155')
+      if (Math.round(s / DASH_GAP) % 2 === 0) addBox(s, (left + to) / 2, -12, [to - left, 3, 5], '#334155')
+      if (Math.round(s / DASH_GAP) % 5 !== 0) continue
+      for (const lateral of keels) {
+        // Each narrower than the one above it, to a red light at the end.
+        addBox(s, lateral, -25, [22, 18, 22], '#2c3748')
+        addBox(s, lateral, -24, [22.6, 1.6, 22.6], '#fde68a')
+        addBox(s, lateral, -44, [12, 20, 12], '#3d4a5f')
+        addBox(s, lateral, -68, [4, 28, 4], '#8796ac')
+        addBox(s, lateral, -83, [3, 3, 3], '#ff4d4d')
       }
     }
   }

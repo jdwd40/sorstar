@@ -15,6 +15,7 @@ import {
 } from 'three'
 import type { Planet } from '../../../types/game'
 import { planetStyle, type PlanetStyle } from '../../ui/planetStyle'
+import { Girders } from './girders'
 import { sequence, type Kit } from './kit'
 import { BAY, buildBay } from './bay'
 import { CRANE, CRANES, PortLife } from './portLife'
@@ -98,6 +99,12 @@ function buildHall(kit: Kit, station: Group, style: PlanetStyle): void {
   }
   kit.add(station, kit.box, steel, [44, 42.8, -130], [118, 1.6, 82])
   for (const [x, w] of [[2, 14], [36, 22], [78, 12]] as const) kit.add(station, kit.box, steel, [x, 47, -124], [w, 8, 26])
+  // And what it is the top of: a body that narrows to a mast far below, with tanks round it.
+  const under = new Girders(kit, station, [44, 0, -130], true, steel)
+  under.drum([0, 0], -64, -22, 34, 52, kit.paint('#273244', true))
+  under.drum([0, 0], -52, -48, 42, 43, lamp, true)
+  for (const side of [-1, 1]) under.tank([side * 52, -44, 0], 10, 52, steel, true)
+  under.tip([0, 0], -64, 34, 130)
 }
 
 /** The working side of the port, across the apron from the berth: the frames of its cranes, and the stack they feed. */
@@ -107,13 +114,20 @@ function buildYard(kit: Kit, station: Group): void {
   const { near, far, beam } = CRANE
   for (const z of CRANES) {
     for (const x of [near, far]) {
-      for (const leg of [-8, 8]) kit.add(station, kit.box, frame, [x, beam / 2 - 6, z + leg], [2.4, beam + 6, 2.4])
+      const leg = new Girders(kit, station, [x, 0, z], true, frame)
+      leg.truss([0, -30, 0], [0, beam, 0], 9)
+      leg.tip([0, 0], -30, 7, 44)
       kit.add(station, kit.box, frame, [x, 12, z], [1.8, 1.8, 16])
       kit.add(station, kit.box, lamp, [x, 2, z], [3, 1.2, 18.6])
     }
     for (const rail of [-5, 5]) kit.add(station, kit.box, frame, [(near + far) / 2, beam + 1, z + rail], [far - near + 22, 2.6, 1.6])
   }
-  kit.add(station, kit.box, kit.paint('#273244', true), [84, -7, 194], [76, 4, 236])
+  // A narrow deck for the carts, on trusses with nothing under them.
+  kit.add(station, kit.box, kit.paint('#273244', true), [85, -4.4, 194], [17, 1.6, 236])
+  const yard = new Girders(kit, station, [0, 0, 194], true, frame)
+  for (const x of [near, 106]) yard.truss([x, -10, -118], [x, -10, 118], 8, undefined, 14)
+  for (const z of [-116, -58, 0, 58, 116]) yard.truss([near, -10, z], [far, -10, z], 5)
+  yard.box([106, -5.4, 0], [11, 1, 226])
   const tones = ['#0e7490', '#b45309', '#475569', '#4d7c0f'].map((tone) => kit.paint(tone, true))
   const random = sequence(23)
   for (let i = 0; i < 9; i++) {
@@ -122,7 +136,7 @@ function buildYard(kit: Kit, station: Group): void {
   }
 }
 
-/** A town beyond the port, low against the sky: dark towers with a few floors lit. */
+/** More of it beyond the port, low against the sky: dark stations hanging at every height, with a few floors lit. */
 function buildTown(kit: Kit, station: Group, style: PlanetStyle, seed: number): void {
   const random = sequence(seed)
   const walls = [kit.light('#1b3048', true), kit.light('#243d58', true)]
@@ -133,11 +147,17 @@ function buildTown(kit: Kit, station: Group, style: PlanetStyle, seed: number): 
     const z = -420 - random() * 520
     const wide = 26 + random() * 44
     const top = 24 + random() * random() * 150
-    kit.add(station, kit.box, walls[i % 4 === 0 ? 1 : 0], [x, top / 2 - 40, z], [wide, top + 80, wide])
+    const wall = walls[i % 4 === 0 ? 1 : 0]
+    const foot = -26 - (i % 5) * 9
+    const body = new Girders(kit, station, [x, 0, z], true)
+    body.drum([0, 0], foot, top, wide * 0.62, wide * 0.62, wall)
+    body.drum([0, 0], foot - wide * 1.1, foot, wide * 0.1, wide * 0.62, wall, true)
+    body.box([0, (foot + top) / 2 - wide * 0.7, 0], [2, top - foot + wide * 2.6, 2], wall)
+    if (i % 3 === 0) body.ring([0, top * 0.5, 0], wide * 1.15, wide * 0.1, wall)
     const lit = 2 + Math.floor(random() * 3)
     for (let k = 0; k < lit; k++) {
       const share = 0.3 + random() * 0.6
-      kit.add(station, kit.box, floors[random() < 0.12 ? 2 : k % 2], [x + (random() - 0.5) * wide * (1 - share), top * (0.15 + random() * 0.8), z], [wide * share, 1.8, wide + 1])
+      kit.add(station, kit.box, floors[random() < 0.12 ? 2 : k % 2], [x + (random() - 0.5) * wide * (1 - share), top * (0.15 + random() * 0.8), z], [wide * share, 1.8, wide * 1.2])
     }
   }
 }
