@@ -58,6 +58,7 @@ import {
   widestLanes,
   type Road,
 } from './road'
+import { PATROL_NOTICE, placePatrols, type Patrol } from './patrol'
 import {
   editionOf,
   standardMsAtDistance,
@@ -351,6 +352,8 @@ export interface Traffic {
   shutKey?: string
   /** Roadside scenes taken away on this flight because the ship needed the shoulder there. See `scenesStanding`. */
   scenesGone?: Set<string>
+  /** Where the patrols stand on this flight, once the autopilot has had to ask. They follow from the seed. */
+  patrols?: Patrol[]
   /** True while the pilot has the ship. Only then does anyone drive carelessly near it. */
   manual?: boolean
   /** True while the pilot has the ship and can collide (#53). Nothing is then moved out of its way by force. */
@@ -567,9 +570,12 @@ function layRails(
 
   const blocks = Math.max(1, Math.floor((m.openEnd - m.openStart) / BLOCK))
   const half = (m.openStart + m.openEnd) / 2
+  // Spacing is worked out for a ship no slower than the standard one: an overloaded truck is caught by
+  // the haulers, and nothing here may divide by the little or nothing between its speed and theirs.
+  const laidFor = Math.max(CRUISE_SPEED, cruiseOf(route))
   // A ship laid `behind` metres back of another is met this much sooner by a ship on the timetable.
   const sooner = (kind: VehicleKind, behind: number): number =>
-    (behind * cruiseOf(route)) / (cruiseOf(route) - roadSpeed(kind, road))
+    (behind * laidFor) / (laidFor - roadSpeed(kind, road))
   // Nothing may trail back into a quiet stage: a group whose tail would be met there starts further on.
   const clearOfQuiet = (at: number, kind: VehicleKind, behind: number): number => {
     const back = at - sooner(kind, behind)
@@ -1629,9 +1635,9 @@ export function followTraffic(
  * enough ahead that a pass begun before any of them is over by the time it gets there.
  */
 function clearToPass(
-  route: FlightRoute,
   road: Road,
   readout: FlightReadout,
+  patrols: readonly Patrol[],
   ahead: (lane: number) => { gap: number; speed: number } | null,
 ): boolean {
   const from = readout.distance - NO_PASS_BEHIND
@@ -1641,8 +1647,8 @@ function clearToPass(
     if (s.end <= from || s.start >= to) continue
     if (s.shut || s.lanes < here || s.feature === 'narrowing' || s.feature === 'interchange') return false
   }
-  for (const stage of route.stages ?? []) {
-    if (stage.kind === 'patrol' && stage.end > from && stage.start < to) return false
+  for (const patrol of patrols) {
+    if (patrol.to > from && patrol.from - PATROL_NOTICE < to) return false
   }
   const roadside = readout.roadside
   if (roadside?.patrolAhead || roadside?.warning || roadside?.offence) return false
@@ -1713,7 +1719,7 @@ export function autopilot(
       : steadyLane(road, Math.max(cruiseLane(readout.distance), cruiseLane(lookTo)), readout.distance, lookTo)
   // The fastest lane that stays open for the length of a pass.
   const fastest = fastLaneBetween(road, readout.distance, Math.min(route.length, readout.distance + NARROWING_LOOK))
-  const passing = (!steady || (quick && clearToPass(route, road, readout, ahead))) && phase === 'cruise' && toApproach > EXIT_PREP
+  const passing = (!steady || (quick && clearToPass(road, readout, (traffic.patrols ??= placePatrols(route, traffic.seed)), ahead))) && phase === 'cruise' && toApproach > EXIT_PREP
   const base =
     phase === 'departure' || phase === 'approach' || phase === 'docking' ? slip : toApproach < 400 ? slow : cruising
   let want = lane

@@ -361,12 +361,6 @@ export interface EngineTier {
   acceleration: number
   /** The most a pilot can ask for on open road, in m/s. The posted limit there is 300. */
   topSpeed: number
-  /**
-   * What the autopilot holds on open road under the expansion's rules, in m/s (#145). Always under the
-   * limit. It is the speed the engine is built for: fuel is counted from here up, so a better
-   * engine gets there sooner on the same fuel a light year.
-   */
-  cruise: number
 }
 
 interface NavTier {
@@ -384,12 +378,12 @@ export const CARGO_UPGRADES: CargoTier[] = [
 ]
 
 export const ENGINE_UPGRADES: EngineTier[] = [
-  { level: 0, cost: 0, fuelPerLy: 6, acceleration: 24, topSpeed: 300, cruise: 240 },
-  { level: 1, cost: 600, fuelPerLy: 5, acceleration: 30, topSpeed: 310, cruise: 258 },
-  { level: 2, cost: 1600, fuelPerLy: 4, acceleration: 36, topSpeed: 320, cruise: 270 },
-  { level: 3, cost: 3800, fuelPerLy: 3, acceleration: 42, topSpeed: 330, cruise: 279 },
-  { level: 4, cost: 8200, fuelPerLy: 2, acceleration: 50, topSpeed: 345, cruise: 285 },
-  { level: 5, cost: 17000, fuelPerLy: 1.5, acceleration: 60, topSpeed: 360, cruise: 288 },
+  { level: 0, cost: 0, fuelPerLy: 6, acceleration: 24, topSpeed: 300 },
+  { level: 1, cost: 600, fuelPerLy: 5, acceleration: 30, topSpeed: 310 },
+  { level: 2, cost: 1600, fuelPerLy: 4, acceleration: 36, topSpeed: 320 },
+  { level: 3, cost: 3800, fuelPerLy: 3, acceleration: 42, topSpeed: 330 },
+  { level: 4, cost: 8200, fuelPerLy: 2, acceleration: 50, topSpeed: 345 },
+  { level: 5, cost: 17000, fuelPerLy: 1.5, acceleration: 60, topSpeed: 360 },
 ]
 
 export const NAV_UPGRADES: NavTier[] = [
@@ -440,7 +434,6 @@ export function engineAtLevel(level: number): EngineTier {
     fuelPerLy: mix(low.fuelPerLy, high.fuelPerLy),
     acceleration: mix(low.acceleration, high.acceleration),
     topSpeed: mix(low.topSpeed, high.topSpeed),
-    cruise: mix(low.cruise, high.cruise),
   }
 }
 

@@ -461,13 +461,17 @@ export function planFlight(
   return { ok: true, route }
 }
 
+/** No timetable is slower than this on open road, in m/s, however heavy the load. */
+export const SLOWEST_CRUISE = 200
+
 /** The speed a ship on this timetable holds on open road. Pace 1 is this. */
 export const cruiseOf = (route: Pick<FlightRoute, 'cruiseSpeed'>): number => route.cruiseSpeed ?? CRUISE_SPEED
 
 const faster = new Map<string, FlightRoute>()
 
 /**
- * The same road on the timetable of a ship that cruises at `speed` (#145).
+ * The same road on the timetable of a ship that cruises at `speed` (#178): faster than the standard
+ * ship with a better cab or engine, slower with more behind it than the cab pulls.
  *
  * Only the clock changes. Every distance is where it was - lanes, exits, signs, stages, stations, the
  * length - so the traffic, the depots and the fuel a light year are the ones the standard ship meets.
@@ -477,7 +481,7 @@ const faster = new Map<string, FlightRoute>()
  */
 export function withCruise(route: FlightRoute, speed: number | undefined): FlightRoute {
   if (speed === undefined || !Number.isFinite(speed)) return route
-  const cruise = Math.min(CRUISE_LIMIT, Math.max(CRUISE_SPEED, speed))
+  const cruise = Math.min(CRUISE_LIMIT, Math.max(SLOWEST_CRUISE, speed))
   if (cruise === cruiseOf(route)) return route
   const key = `${route.id}@${route.rules}@${cruise}`
   const known = faster.get(key)

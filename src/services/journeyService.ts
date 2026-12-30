@@ -5,6 +5,7 @@ import {
   CRUISE_SPEED,
   MAX_PACE,
   ROAD_EDITION,
+  SLOWEST_CRUISE,
   RECOVERY_MS,
   SLIDE_MS,
   TRAFFIC_GAP_MS,
@@ -39,7 +40,7 @@ import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { engineLoad, paceGain, wearEngine } from './engineConditionService'
 import { journeyEnforcement, journeyPatrols, logFines, measured } from './patrolService'
-import { flightHandling } from './massService'
+import { flightHandling, loadedShip } from './massService'
 import { summariseTripFuel, type TripFuelSummary } from './propulsionService'
 import {
   cheapestWayOut,
@@ -103,7 +104,7 @@ export function journeyRoute(
     route = edition > 1 ? { ...plan.route, edition } : plan.route
     routes.set(key, route)
   }
-  // A better engine flies the same road on a shorter timetable, under the expansion's rules only.
+  // A quicker truck flies the same road on a shorter timetable, and an overloaded one on a longer, under the expansion's rules only.
   return road === 'keep-left' ? withCruise(route, journey.cruise) : route
 }
 
@@ -116,18 +117,21 @@ const cleanEdition = (raw: unknown): number =>
   typeof raw === 'number' && Number.isInteger(raw) && raw > 1 && raw < 10_000 ? raw : 1
 
 /**
- * What this ship's autopilot would hold on open road if it left now, for a journey record or a
- * quote: the engine's cruise under the expansion's rules, and nothing to say on the old ones or
- * for the standard engine.
+ * What this truck's autopilot would hold on open road if it left now, load included (#178), for a
+ * journey record or a quote. Nothing to say on the old rules, or where it is the standard speed.
  */
-export function cruiseFor(ship: Ship, rules: Rules): number | undefined {
-  const { cruise } = engineSpec(ship)
-  return rules === 'chill' && cruise > CRUISE_SPEED ? Math.min(cruise, CRUISE_LIMIT) : undefined
+export function cruiseFor(state: Pick<GameState, 'ship' | 'cargo'>, rules: Rules): number | undefined {
+  if (rules !== 'chill') return undefined
+  return cleanCruise(loadedShip(state).cruise)
 }
 
-/** The road a ship docked here would fly to `destId` if it left now, on its own timetable. */
-export const routeFrom = (state: Pick<GameState, 'planetId' | 'ship'>, destId: string, rules: Rules): FlightRoute =>
-  journeyRoute({ originPlanetId: state.planetId, destinationPlanetId: destId, rules, cruise: cruiseFor(state.ship, rules) })
+/** A cruise as saved: a speed a timetable can be made for, or nothing for the standard one. */
+const cleanCruise = (raw: unknown): number | undefined =>
+  typeof raw === 'number' && Number.isFinite(raw) && raw !== CRUISE_SPEED ? Math.min(CRUISE_LIMIT, Math.max(SLOWEST_CRUISE, raw)) : undefined
+
+/** The road a truck docked here would fly to `destId` if it left now, on its own timetable. */
+export const routeFrom = (state: Pick<GameState, 'planetId' | 'ship' | 'cargo'>, destId: string, rules: Rules): FlightRoute =>
+  journeyRoute({ originPlanetId: state.planetId, destinationPlanetId: destId, rules, cruise: cruiseFor(state, rules) })
 
 const journeyId = (from: string, to: string, day: number, trip: number): string =>
   `jrn@${from}>${to}@${day}#${trip}`
@@ -148,7 +152,7 @@ export function bookJourney(
   const { from, to, days, cost } = departure
   // The save's word for it is the voyage's, which an older build passes on whole.
   const edition = rules === 'chill' ? cleanEdition(departure.state.voyage?.edition ?? ROAD_EDITION) : 1
-  const cruise = cruiseFor(state.ship, rules)
+  const cruise = cruiseFor(state, rules)
   const route = journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules, edition, cruise })
   const id = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
   return {
@@ -617,10 +621,7 @@ export function cleanJourney(raw: unknown, state: GameState): Journey | null {
   // Read from the voyage, never from the journey itself: an older build puts a journey back without it.
   const edition = rules === 'chill' ? cleanEdition(voyage?.edition) : 1
   // The cruise the flight left with, not what the engine would give it today.
-  const cruise =
-    rules === 'chill' && typeof saved.cruise === 'number' && saved.cruise > CRUISE_SPEED && saved.cruise <= CRUISE_LIMIT
-      ? saved.cruise
-      : undefined
+  const cruise = rules === 'chill' ? cleanCruise(saved.cruise) : undefined
   const route = journeyRoute({ originPlanetId: origin, destinationPlanetId: destination, rules, edition, cruise })
   const { flight, roadside } = restoreRoadside(
     route,

@@ -71,7 +71,7 @@ export const costBetweenSteps = (part: SteppedPart, from: number, to: number): n
 export const nextAnchor = (step: number): number =>
   Math.min(MAX_STEP, (Math.floor(step / STEPS_PER_LEVEL) + 1) * STEPS_PER_LEVEL)
 
-export type EngineSpec = Pick<EngineTier, 'fuelPerLy' | 'acceleration' | 'topSpeed' | 'cruise'>
+export type EngineSpec = Pick<EngineTier, 'fuelPerLy' | 'acceleration' | 'topSpeed'>
 
 export interface HullSpec {
   name: string
@@ -117,7 +117,7 @@ export function capacityAt(step: number): number {
 
 /** What this ship's engine does, and how much its hold takes. For every screen and every rule that asks. */
 export function engineSpec(ship: EngineShip): EngineSpec {
-  const { fuelPerLy, acceleration, topSpeed, cruise } = engineSpecAt(engineStep(ship))
+  const { fuelPerLy, acceleration, topSpeed } = engineSpecAt(engineStep(ship))
   const make = ship.engineMake ? ENGINE_MAKES[ship.engineMake] : undefined
   const saved = NAV_FUEL_SAVING[ship.navTier ?? 0] ?? 0
   const round = (v: number) => Math.round(v * 1000) / 1000
@@ -125,7 +125,6 @@ export function engineSpec(ship: EngineShip): EngineSpec {
     fuelPerLy: round(fuelPerLy * (make?.fuel ?? 1) * hullSpec(ship).fuel * (1 - saved)),
     acceleration: round(acceleration * (make?.acceleration ?? 1) * hullSpec(ship).acceleration),
     topSpeed,
-    cruise,
   }
 }
 export const holdCapacity = (ship: CargoShip): number => Math.floor(capacityAt(cargoStep(ship)) * hullSpec(ship).hold)
