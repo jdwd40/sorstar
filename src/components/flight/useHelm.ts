@@ -38,9 +38,9 @@ export interface HelmStatus {
   speedHold: boolean
   /** The speed kept with hands off, in whole m/s. */
   speed: number
-  /** Somebody beside the ship, or about to be, on that side. */
   /** What is alongside, by name, when it is on one side only. */
   beside: string | null
+  /** Somebody beside the ship, or about to be, on that side. */
   blindLeft: boolean
   blindRight: boolean
   /** Closing on the one ahead at this many m/s, soon enough to matter; else null. */

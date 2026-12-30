@@ -36,6 +36,11 @@ export function verifyMirrors(check: Check): void {
 
   const hit = (back: number): CrashScene => ({ id: 'x', distance: now.distance, lane: now.lane, lateral: now.lateral, speed: 200, ms: 0, other: { ...bike, lane: now.lane, class: 'courier', name: 'Space bike', width: 3, speed: 240, distance: now.distance - back } })
   check(Math.abs(crashAngle(route, hit(24))[0]) > 1.2 && crashAngle(route, hit(-40))[0] < 1, 'mirrors: after a crash from behind the view is from the side')
+  const bored = planFlight('eden', 'drax', 'keep-left')
+  const bore = bored.ok ? bored.route.road.sections.find(({ tunnel }) => tunnel) : undefined
+  const inside = bored.ok && bore ? [-27, 27].map((off) => crashAngle(bored.route, { ...hit(0), distance: bore.start + 400, lateral: 0, other: { ...hit(0).other, distance: bore.start + 400 + off } })) : []
+  if (bored.ok && bore) inside.push(crashAngle(bored.route, { ...hit(0), speed: 300, distance: bore.start - 220, other: { ...hit(0).other, distance: bore.start - 247 } }))
+  check(inside.length === 3 && inside.every(([yaw, pitch]) => Math.abs(yaw) <= 0.3 && pitch <= 0.2), 'mirrors: in a tunnel the view of a crash stays inside the bore, also when the truck slides into it')
 
   for (const [width, height] of [[1118, 374], [642, 230], [372, 232], [302, 128], [640, 150]]) {
     for (const seat of [true, false]) {
