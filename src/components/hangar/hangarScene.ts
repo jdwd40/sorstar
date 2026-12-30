@@ -9,23 +9,25 @@ import {
   MeshLambertMaterial,
   PerspectiveCamera,
   PointLight,
-  Quaternion,
   Raycaster,
   Scene,
   Vector2,
-  Vector3,
   WebGLRenderer,
   type Object3D,
 } from 'three'
 import type { Planet } from '../../types/game'
 import { Kit, sequence } from '../flight/highway/kit'
 import { planetStyle, type PlanetStyle } from '../ui/planetStyle'
-import { CRATE_TONE, PART_IDS, type Bay, type PartId, type ShipLook } from './hulls'
-import { closedShip, openShip, outline, type Piece } from './shipModel'
+import { KEEL, PART_IDS, rigOf, type Bay, type PartId, type ShipLook } from './hulls'
+import { PIECES, closedShip, crates, openShip, outline, type Piece, type Pieces } from './shipModel'
 
 /** Three-quarters on, nose towards the front left. */
 const START = { yaw: 2.25, pitch: 0.26, zoom: 1 }
 const DECK = -4.6
+/** The bay is drawn smaller than the truck, all but its people: the longest truck stands on the turntable. */
+const SIZE = 0.56
+/** From the turntable up to the truck's own line, its keel being just off the floor. */
+const STANDS = DECK + 0.75 - KEEL * SIZE
 const VIEW = 36
 const PICKED = '#fde047'
 
@@ -51,6 +53,8 @@ export class HangarScene {
   /** The ship has its own parts box, thrown away whole when the ship changes. */
   private ship: { kit: Kit; model: Group; views: Record<'closed' | 'open', Record<Piece, Object3D>>; marks: Object3D[] } | null = null
   private crates: Object3D | null = null
+  /** Half the length of the truck as it stands here. */
+  private reach = 9
   private look = { ...START }
   private cutaway = false
   private picked: PartId | null = null
@@ -77,11 +81,7 @@ export class HangarScene {
     // The cradle turns with the ship.
     const cradle = new Group()
     const steel = kit.paint('#94a3b8', true)
-    for (const z of [-3.9, 1.8]) {
-      for (const side of [-1, 1]) kit.add(cradle, kit.box, steel, [side * 1.5, -2.7, z], [0.3, 3.6, 0.3])
-      kit.add(cradle, kit.box, steel, [0, -1.25, z], [3.4, 0.2, 0.4])
-      kit.add(cradle, kit.box, steel, [0, DECK + 0.4, z], [4.6, 0.3, 0.7])
-    }
+    for (const side of [-1, 1]) kit.add(cradle, kit.box, steel, [side * 1.1, DECK + 0.48, 0], [0.4, 0.4, 13])
     this.table.add(kit.bake(cradle))
     this.moving.push(...machinery(kit, scene, style), ...crew(kit, scene))
     this.animate(0)
@@ -90,19 +90,24 @@ export class HangarScene {
   /** Puts a ship on the turntable in place of the last one. */
   setShip(look: ShipLook, bays: readonly Bay[]): void {
     this.dropShip()
-    const kit = new Kit()
+    const kit = new Kit(false, true)
     const model = new Group()
-    const weld = (loose: Record<Piece, Group>): Record<Piece, Object3D> => {
+    // Standing still it is all in one line, so each piece is welded across the whole truck.
+    const weld = (units: Pieces[]): Record<Piece, Object3D> => {
       const piece = (name: Piece) => {
-        const welded = kit.bake(loose[name])
+        const welded = kit.bake(new Group().add(...units.map((unit) => unit[name])))
         model.add(welded)
-        return welded
+        return [name, welded]
       }
-      return { body: piece('body'), engine: piece('engine'), cargo: piece('cargo'), nav: piece('nav') }
+      return Object.fromEntries(PIECES.map(piece))
     }
     this.ship = { kit, model, views: { closed: weld(closedShip(kit, look)), open: weld(openShip(kit, look)) }, marks: [] }
     this.crates = crates(kit, bays)
-    model.add(this.crates)
+    if (this.crates) model.add(this.crates)
+    model.add(pads(kit, bays))
+    model.scale.setScalar(SIZE)
+    model.position.y = STANDS
+    this.reach = (rigOf(look).length / 2) * SIZE
     this.table.add(model)
     this.refresh()
   }
@@ -124,7 +129,6 @@ export class HangarScene {
     for (const [name, view] of Object.entries(ship.views)) {
       for (const piece of Object.values(view)) piece.visible = (name === 'open') === cutaway
     }
-    if (this.crates) this.crates.visible = cutaway
     for (const mark of ship.marks) mark.visible = false
     if (!picked) return
     const name = `${picked}${cutaway}`
@@ -182,9 +186,9 @@ export class HangarScene {
     const { yaw, pitch, zoom } = this.look
     // Far enough back for the whole ship, whatever the shape of the picture.
     const half = Math.tan((VIEW * Math.PI) / 360)
-    const back = Math.max(9.8 / (half * this.camera.aspect), 5.3 / half) / zoom + 3
-    this.camera.position.set(0, Math.sin(pitch) * back, Math.cos(pitch) * back)
-    this.camera.lookAt(0, -0.4, 0)
+    const back = Math.max((this.reach + 1.8) / (half * this.camera.aspect), 4.6 / half) / zoom + 3.4
+    this.camera.position.set(0, Math.sin(pitch) * back - 1, Math.cos(pitch) * back)
+    this.camera.lookAt(0, -2, 0)
     this.camera.updateMatrixWorld()
     this.table.rotation.y = yaw
   }
@@ -220,32 +224,15 @@ export class HangarScene {
   }
 }
 
-/** A crate in every full bay, and a pad in every empty one. */
-function crates(kit: Kit, bays: readonly Bay[]): Group {
+/** A pad on the floor of every empty bay. */
+function pads(kit: Kit, bays: readonly Bay[]): Group {
   const all = new Group()
+  const empty = bays.filter(({ holds, at }) => !holds && at[1] === Math.min(...bays.map((bay) => bay.at[1])))
+  if (empty.length === 0) return all
+  const mesh = kit.own(new InstancedMesh(kit.box, kit.own(new MeshBasicMaterial({ color: '#64748b' })), empty.length))
   const at = new Matrix4()
-  const flat = new Quaternion()
-  const place = new Vector3()
-  const size = new Vector3()
-  const add = (some: readonly Bay[], material: MeshLambertMaterial | MeshBasicMaterial, shape: (bay: Bay) => void) => {
-    if (some.length === 0) return
-    const mesh = kit.own(new InstancedMesh(kit.box, material, some.length))
-    some.forEach((bay, i) => {
-      shape(bay)
-      mesh.setMatrixAt(i, at.compose(place, flat, size))
-      if (bay.holds) mesh.setColorAt(i, new Color(CRATE_TONE[bay.holds]))
-    })
-    all.add(mesh)
-  }
-  add(bays.filter((bay) => bay.holds), kit.own(new MeshLambertMaterial({ flatShading: true })), (bay) => {
-    place.set(...bay.at)
-    size.set(...bay.size).multiplyScalar(0.86)
-  })
-  add(bays.filter((bay) => !bay.holds), kit.own(new MeshBasicMaterial({ color: '#475569' })), (bay) => {
-    place.set(bay.at[0], bay.at[1] - bay.size[1] / 2 + 0.12, bay.at[2])
-    size.set(bay.size[0] * 0.8, 0.05, bay.size[2] * 0.8)
-  })
-  return all
+  empty.forEach(({ at: [x, y, z], size: [w, h, d] }, i) => mesh.setMatrixAt(i, at.makeScale(w * 0.8, 0.06, d * 0.8).setPosition(x, y - h / 2 - 0.15, z)))
+  return all.add(mesh)
 }
 
 /** The floor, the wall and its door, and the world outside. */

@@ -18,7 +18,7 @@ import {
 import { journeyRoute } from '../../services/journeyService'
 import type { TankReading } from '../../services/propulsionService'
 import type { GameState, Journey, Ship } from '../../types/game'
-import { shipLook } from '../hangar/hulls'
+import { holdBays, shipLook } from '../hangar/hulls'
 import { useSoundEnabled } from '../../utils/useSoundEnabled'
 import { IconPause, IconPlay } from '../ui/Icons'
 import { stationsOn } from '../../services/stationService'
@@ -204,6 +204,9 @@ export default function FlightDeck({
     () => shipLook({ cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull }),
     [cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull],
   )
+  // The hold may be a new object at every save: only what is in it counts.
+  const aboard = JSON.stringify(cargo)
+  const load = useMemo(() => holdBays(look, capacity, JSON.parse(aboard)), [look, capacity, aboard])
   const conditions = useMemo(() => routeConditions(route, journey.seed), [route, journey.seed])
   const helm = useHelm(journey, tick, setManual)
   const [now, live, traffic] = useFlight(journey, helm, { drive, onContact })
@@ -288,7 +291,7 @@ export default function FlightDeck({
         />
 
         <div className="cab-windscreen relative">
-          <FlightStage journey={journey} route={route} look={look} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} />
+          <FlightStage journey={journey} route={route} look={look} load={load} readout={live} traffic={traffic} view={view} outside={Boolean(recovery)} />
         </div>
 
         {!recovery && (

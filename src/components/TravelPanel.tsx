@@ -1,4 +1,4 @@
-import { engineSpec } from '../services/shipService'
+import { engineSpec, holdCapacity } from '../services/shipService'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState, Planet } from '../types/game'
 import { PLANET_MAP, PLANETS, distanceBetween } from '../data/gameData'
@@ -22,6 +22,7 @@ import SectorMap, { type SectorRoute } from './ui/SectorMap'
 import { fliesHighway } from './flight/pilot'
 import BookingModal from './flight/BookingModal'
 import GateTransit from './gate/GateTransit'
+import { holdBays, shipLook } from './hangar/hulls'
 import { gateBetween, gateToll } from '../services/gateService'
 import PlanetVisual from './ui/PlanetVisual'
 import GameBadge from './ui/GameBadge'
@@ -505,6 +506,8 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
         <GateTransit
           from={crossing.from}
           to={crossing.to}
+          look={shipLook(game.ship)}
+          load={holdBays(shipLook(game.ship), holdCapacity(game.ship), game.cargo)}
           onDone={() => {
             setCrossing(null)
             onArrival(crossing.info)

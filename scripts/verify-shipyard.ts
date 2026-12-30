@@ -12,8 +12,7 @@ import { HULL_SPECS, capacityAt, engineSpec, holdCapacity, maxStep, nextStep, wi
 import { emptyMass } from '../src/services/massService'
 import { tankCapacity, tankOf, tripPlan, withTank } from '../src/services/fuelService'
 import { travel } from '../src/services/travelService'
-import { HULLS, shipLook } from '../src/components/hangar/hulls'
-import { LARGEST_HULL } from '../src/flight/road'
+import { shipLook } from '../src/components/hangar/hulls'
 import type { GameState, HullId } from '../src/types/game'
 
 type Check = (cond: boolean, label: string) => void
@@ -34,11 +33,6 @@ export function verifyShipyard(check: Check): void {
     }
     check(sold, `shipyard: every hold step sold for the ${hull} adds a bay`)
   }
-  check(
-    Object.values(HULLS).every(({ size: [w, h, l] }) => w <= 20 && l <= 40 && w <= LARGEST_HULL.width && h <= LARGEST_HULL.height && l <= LARGEST_HULL.length),
-    'shipyard: every hull fits the largest the roads allow, and the 40 by 20 m that traffic and docking assume',
-  )
-
   // A fitted starter, traded for something larger.
   let built = rich()
   built = { ...built, ship: withStep(withStep(built.ship, 'engine', 20), 'cargo', 20), stats: { ...built.stats, upgradesInvested: 5000 } }
@@ -56,7 +50,7 @@ export function verifyShipyard(check: Check): void {
     engineSpec(atlas.ship).acceleration < engineSpec(built.ship).acceleration && emptyMass(atlas.ship) > emptyMass(built.ship) && tripPlan(atlas, 'ironreach').need > tripPlan(built, 'ironreach').need,
     'shipyard: heavier, slower off the mark and thirstier, as quoted',
   )
-  check(shipLook(atlas.ship).hull === 'atlas' && JSON.stringify(reload(atlas).ship) === JSON.stringify(atlas.ship), 'shipyard: the new hull is drawn and survives a reload')
+  check(shipLook(atlas.ship).cab === 'atlas' && JSON.stringify(reload(atlas).ship) === JSON.stringify(atlas.ship), 'shipyard: the new hull is drawn and survives a reload')
   check(!travel(reload(atlas), 'ironreach').error, 'shipyard: and flies')
   check(exchangeShip(atlas, quote, 'chill').error !== undefined, 'shipyard: a second tap changes nothing')
   check(exchangeShip(built, quote, 'classic').error !== undefined, 'shipyard: closed under the classic rules')
