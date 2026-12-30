@@ -260,7 +260,7 @@ export default function ShipPanel({ game, covered, travelUpgrade, resetGame, out
           <StatTile
             label="Engine"
             value={`${engineSpec(game.ship).fuelPerLy}`}
-            hint="cr per light year"
+            hint={`${expansionOn ? 'units of fuel' : 'cr'} per light year`}
           />
           <StatTile
             label="Nav array"
