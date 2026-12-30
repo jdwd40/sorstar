@@ -36,22 +36,34 @@ function randomFactor(planetId: string, commodityId: string, day: number): numbe
   )
 }
 
-const baseStockFor = (commodityId: CommodityId): number => {
-  switch (commodityId) {
-    case 'food': return 200
-    case 'water': return 220
-    case 'fuel': return 160
-    case 'metals': return 140
-    case 'electronics': return 110
-    case 'medicine': return 100
-    case 'luxury': return 70
-    case 'crystals': return 45
-  }
+/** What a market usually holds of each good, before its world's own appetite. Deep enough for a full trailer (#183). */
+export const BASE_STOCK: Record<CommodityId, number> = {
+  food: 320,
+  water: 320,
+  fuel: 260,
+  metals: 260,
+  electronics: 220,
+  medicine: 200,
+  luxury: 160,
+  crystals: 130,
 }
+const baseStockFor = (commodityId: CommodityId): number => BASE_STOCK[commodityId]
+
+/**
+ * How far a market's price moves with its stock: empty, it is this much over its usual price; half as
+ * much again as usual in store, and it is half of this under.
+ */
+export const STOCK_PRICE_SWING = 0.6
+
+/**
+ * The share of the way back to its usual stock a market goes each day (#183). Slow enough that the
+ * same short hop run again finds the seller still short and the buyer still full.
+ */
+export const STOCK_RECOVERY = 0.1
 
 function stockFactor(stock: number, baseStock: number): number {
   const s = Math.max(0, stock)
-  return 1 + ((baseStock - s) / baseStock) * 0.6
+  return 1 + ((baseStock - s) / baseStock) * STOCK_PRICE_SWING
 }
 
 /**
@@ -60,7 +72,7 @@ function stockFactor(stock: number, baseStock: number): number {
  * so a projected arrival can never drift from the stock the player lands on.
  */
 function regenerateStock(stock: number, baseStock: number, stockMax: number): number {
-  const regen = Math.max(0, stock + (baseStock - stock) * 0.2)
+  const regen = Math.max(0, stock + (baseStock - stock) * STOCK_RECOVERY)
   return Math.max(0, Math.min(stockMax, Math.round(regen)))
 }
 
@@ -149,10 +161,8 @@ function createPlanetMarket(
   const result = {} as Record<CommodityId, MarketListing>
   for (const commodity of Object.values(COMMODITY_MAP)) {
     const mod = Math.max(0.4, planet.priceMods[commodity.id])
-    const baseStock = Math.max(
-      40,
-      Math.round(baseStockFor(commodity.id) / mod),
-    )
+    // A world that makes a good holds more of it, one that wants it less: by the root of its appetite.
+    const baseStock = Math.max(40, Math.round(baseStockFor(commodity.id) / Math.sqrt(mod)))
     const stockMax = Math.min(2000, Math.round(baseStock * 1.5))
     const stock = stockMax
     const listing: MarketListing = { price: 0, prevPrice: 0, stock, stockMax, baseStock }
