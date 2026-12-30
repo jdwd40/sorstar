@@ -19,7 +19,6 @@ import { skipRecovery } from '../src/services/recoveryService'
 import { debtTotal, quoteJob, workJob } from '../src/services/hardshipService'
 import { buyCommodity, sellCommodity } from '../src/services/marketService'
 import { MAX_STEP, capacityAt, cargoStep, costToStep, engineSpecAt, engineStep, withStep } from '../src/services/shipService'
-import { acceptContract, deliverContract, longHaulOffers } from '../src/services/contractService'
 import type { CommodityId, GameState } from '../src/types/game'
 import { bestLeg, outfit, type BestLeg } from './career'
 import { DAYS, TODAY, chill, median, type Rules } from './balance-runner'
@@ -295,30 +294,14 @@ export interface RoundTrip {
   loadedBack: number
 }
 
-/** There and back with the best load each way, over the 30 departure days. `job` takes the long-haul job out, where one is offered. */
-export function roundTrip(rules: Rules, from: string, to: string, job = false): RoundTrip & { jobs: number } {
+/** There and back with the best load each way, over the 30 departure days. */
+export function roundTrip(rules: Rules, from: string, to: string): RoundTrip {
   const trips = DAYS.map((day) => {
     const start = rules.start(day, from)
-    let out = bestLoad(rules, start, to)
-    let took = false
-    if (job) {
-      const offer = longHaulOffers(start).find((j) => j.destinationPlanetId === to)
-      const accepted = offer ? acceptContract(start, offer.id) : null
-      const loaded = offer && accepted && !accepted.error ? buyCommodity(accepted.state, offer.commodityId, offer.quantity) : null
-      if (offer && loaded && !loaded.error) {
-        // The job's own goods, then the best load in what room is left.
-        const room: Rules = { ...rules, holdUnits: (s) => rules.holdUnits(s) - offer.quantity }
-        const rest = bestLoad(room, loaded.state, to)
-        const delivered = deliverContract(rest.state, offer.id)
-        if (!delivered.error && delivered.state.credits > out.state.credits) {
-          out = { ...rest, state: delivered.state, qty: rest.qty + offer.quantity }
-          took = true
-        }
-      }
-    }
+    const out = bestLoad(rules, start, to)
     const back = bestLoad(rules, out.state, from)
     const seconds = out.seconds + back.seconds
-    return { profit: back.state.credits - start.credits, seconds, fuel: out.fuel + back.fuel, out: out.qty, back: back.qty, took }
+    return { profit: back.state.credits - start.credits, seconds, fuel: out.fuel + back.fuel, out: out.qty, back: back.qty }
   })
   return {
     profit: median(trips.map((t) => t.profit)),
@@ -328,7 +311,6 @@ export function roundTrip(rules: Rules, from: string, to: string, job = false): 
     out: median(trips.map((t) => t.out)),
     back: median(trips.map((t) => t.back)),
     loadedBack: trips.filter((t) => t.back > 0).length / trips.length,
-    jobs: trips.filter((t) => t.took).length,
   }
 }
 
@@ -410,7 +392,7 @@ export function verifyLongCareers(check: (cond: boolean, label: string) => void)
   check(rows.every((r, i) => i === 0 || (r.holdProfit >= rows[i - 1].holdProfit && r.engineFuel <= rows[i - 1].engineFuel)), 'steps: a bigger hold never earns less on the first run, and a better engine never burns more')
   const short = roundTrip(atStep(0, 0), 'eden', 'ironreach')
   const long = roundTrip(atStep(0, 0), 'nextera', 'telos')
-  check(short.perMinute > long.perMinute, `round trips: the short hop earns more a minute than the long haul without a job (${short.perMinute.toFixed(0)} against ${long.perMinute.toFixed(0)})`)
+  check(short.perMinute > long.perMinute, `round trips: the short hop earns more a minute than the long haul (${short.perMinute.toFixed(0)} against ${long.perMinute.toFixed(0)})`)
 }
 
 // --- The tables --------------------------------------------------------------------------
@@ -508,13 +490,11 @@ function printPace(): void {
 
 function printTrips(): void {
   console.log('\n### Short hop against long haul, there and back, a real minute of flying\n')
-  console.log('| Round trip | Step | Min | Bays out / back | Days with a load back | Profit | Per min | With the long-haul job out: profit | per min | days offered |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
+  console.log('| Round trip | Step | Min | Bays out / back | Days with a load back | Profit | Per min |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: |')
   for (const [from, to] of TRIPS)
     for (const step of [0, 25]) {
       const plain = roundTrip(atStep(step, step), from, to)
-      const job = roundTrip(atStep(step, step), from, to, true)
-      const withJob = job.jobs ? `${job.profit} | ${job.perMinute.toFixed(0)} | ${job.jobs} of ${DAYS.length}` : '- | - | 0'
-      console.log(`| ${PLANET_MAP[from].name} and ${PLANET_MAP[to].name} | ${step} | ${plain.minutes.toFixed(1)} | ${plain.out} / ${plain.back} | ${Math.round(plain.loadedBack * 100)}% | ${plain.profit} | ${plain.perMinute.toFixed(0)} | ${withJob} |`)
+      console.log(`| ${PLANET_MAP[from].name} and ${PLANET_MAP[to].name} | ${step} | ${plain.minutes.toFixed(1)} | ${plain.out} / ${plain.back} | ${Math.round(plain.loadedBack * 100)}% | ${plain.profit} | ${plain.perMinute.toFixed(0)} |`)
     }
 }
 

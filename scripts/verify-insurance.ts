@@ -9,7 +9,7 @@ import { createNewGame, earnedWorth } from '../src/services/gameService'
 import { advanceDay, buyCommodity, sellCommodity, waitDay } from '../src/services/marketService'
 import { bookJourney } from '../src/services/journeyService'
 import { crossGate, quoteGate } from '../src/services/gateService'
-import { acceptContract, activeContracts, availableContracts, deliverContract } from '../src/services/contractService'
+import { activeContracts, deliverContract } from '../src/services/contractService'
 import { arrive, depart } from '../src/services/travelService'
 import { ledgerId, settle } from '../src/services/ledgerService'
 import { migrate } from '../src/services/migrate'
@@ -28,6 +28,7 @@ import {
   recordClaim,
 } from '../src/services/insuranceService'
 import { PLANETS } from '../src/data/gameData'
+import { oldJob } from './fixtures/oldJob'
 import { cheapestWayOut, tankOf } from '../src/services/fuelService'
 import type { GameState } from '../src/types/game'
 import type { Cover, Fault, Incident, IncidentStatement } from '../src/types/incident'
@@ -315,10 +316,9 @@ export function verifyInsurance(check: Check): void {
   const cash = arrive({ ...inFlight, journey: null, voyage: null, credits: 3_000 }, 'ironreach', inFlight.journey!.gameDays + 3)
   check(premiums(cash).length === 2 && premiumOwed(cash) === null && !/premium due/.test(texts(cash)), 'insurance: a premium that fell due in flight is taken on docking when it can be')
   // A delivery is handed over by the pilot, in port: its fee counts before the ship leaves.
-  const job = availableContracts(rich()).find((c) => c.reward > 150 && c.reward < 400)
-  if (!job) throw new Error('fixture: no small contract on offer')
+  const job = oldJob(rich())
   const dueSoon = (g: GameState): GameState => ({ ...g, insurance: { ...g.insurance!, policies: g.insurance!.policies.map((p) => ({ ...p, paidThrough: 2 })) } })
-  const taken = acceptContract(dueSoon(start), job.id).state
+  const taken = { ...dueSoon(start), contracts: [job] }
   const thin = fareOut(taken, job.destinationPlanetId) + 10
   const hauler = { ...taken, cargo: { ...taken.cargo, [job.commodityId]: job.quantity }, credits: thin }
   const paidIn = arrive(hauler, job.destinationPlanetId, 2)

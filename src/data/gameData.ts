@@ -513,61 +513,15 @@ export const STARTING_SHIP = {
 }
 
 /**
- * Delivery contracts: carry a load you bought yourself to a named planet by a
- * named day, and be paid a fixed fee for handing it over.
- *
- * A contract is a small second economy sitting on top of the market, never a
- * replacement for it. Nothing here is delivered for free: the goods are bought
- * from the same market every other trade uses, the reward is cash on top of a
- * trip the player chose, and neither price is touched by the contract.
+ * Delivery contracts left over from older saves (#179): the words a carried one
+ * is described with, and the limits `migrate` holds a save to.
  */
 
-/** Jobs on the board at once. Small, so the board is worth reading. */
+/** Offers an older save may still list. They are dropped when it is loaded. */
 export const MAX_AVAILABLE_CONTRACTS = 3
 
 /** Carried contracts at once. Two, so the hold is a choice. */
 export const MAX_ACTIVE_CONTRACTS = 2
-
-/**
- * Contract loads, as a share of the cargo hold.
- *
- * Capped well below a full hold on purpose: a load that exactly fills the ship
- * leaves nothing for the rest of the business, and the early game has a 12-unit
- * hold that a 25-75% band already makes meaningful.
- */
-export const CONTRACT_QTY_MIN_SHARE = 0.25
-export const CONTRACT_QTY_MAX_SHARE = 0.75
-
-/**
- * Slack on top of the flight itself, in days.
- *
- * The deadline is never a puzzle to time: it is the trip plus a couple of days
- * to buy the load, find a berth or recover from a mistimed jump. Two at the
- * tight end is enough that a same-day purchase and jump clears it; five at the
- * slack end is a contract that can wait for a cheap market first.
- */
-export const CONTRACT_DEADLINE_MIN_BUFFER = 2
-export const CONTRACT_DEADLINE_MAX_BUFFER = 5
-
-/**
- * What the client pays over the value of the goods plus the fuel to move them.
- *
- * Bounded, and applied once when the contract is generated. A percentage that
- * scaled with distance or cargo would turn long hauls into a strictly better
- * rate of return and the shorter contracts would stop being worth taking.
- */
-export const CONTRACT_PREMIUM_MIN = 0.2
-export const CONTRACT_PREMIUM_MAX = 0.4
-
-/**
- * The credits a generated load is sized against, floored at this.
- *
- * A pilot reduced to nothing would otherwise only ever be offered 1-unit jobs,
- * which is the opposite of the recovery the board is there to offer. The floor
- * is deliberately below the starting balance: an early offer has to be
- * affordable, not merely possible.
- */
-export const CONTRACT_MIN_OFFER_CREDITS = 200
 
 /** Two per commodity, so the same load can be offered as different work. */
 export const CONTRACT_TITLES: Record<CommodityId, [string, string]> = {

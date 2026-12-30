@@ -199,7 +199,10 @@ async function verifyOnServer(check: Check): Promise<void> {
       const stored = copy(server.record.game as GameState)
       const b = await open()
       const kept = { ...asV7(stored), markedPlanetId: save.markedPlanetId }
-      if (stored.version === GAME_VERSION && alike(kept, { ...save, revision: 0 }) && alike(b.game, stored)) sound++
+      // A docked load drops the old job board's offers; a job taken on is kept (#179).
+      // In flight or mid-encounter they go when the ship docks.
+      const taken = save.journey || save.pendingEncounter ? save.contracts : save.contracts.filter((c) => c.status === 'accepted')
+      if (stored.version === GAME_VERSION && alike(kept, { ...save, contracts: taken, revision: 0 }) && alike(b.game, stored)) sound++
     }
     const total = Object.keys(fixtures.saves).length
     check(sound === total, `saves: every v7 career goes to PocketBase and back as v${GAME_VERSION} whole (${sound}/${total})`)

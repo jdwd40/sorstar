@@ -40,7 +40,7 @@ import {
 } from '../data/gameData'
 import { cargoFree, quoteBuy, quoteSell } from '../services/marketService'
 import { commodityEventScale, eventsAt } from '../services/marketEventService'
-import { contractDests } from '../services/contractService'
+import { activeContracts, contractDests } from '../services/contractService'
 import { cargoSaleValue, goalProgress, netWorth } from '../services/gameService'
 import { fmt, fmtMoney, fmtPct } from '../utils/format'
 import { sound } from '../utils/sound'
@@ -215,7 +215,7 @@ export default function GamePage() {
     cancelInsurance,
     applyRemedy,
     tradeShip,
-    acceptContract,
+    dropContract,
     deliverContract,
     resetGame,
     dismissVictory,
@@ -298,6 +298,9 @@ export default function GamePage() {
   const upkeep = dailyUpkeep(game.ship)
   const canPayUpkeep = game.credits >= upkeep
   const dueHere = contractDests(game).get(game.planetId) ?? 0
+  // The job board is gone: the tab stays only while an old contract is open.
+  const openContracts = activeContracts(game).length > 0
+  const tabs = TABS.filter((t) => t.id !== 'contracts' || openContracts)
   const eventsHere = eventsAt(game.activeEvents, game.planetId, game.day).length
 
   const flashMessage = (message: string, kind: Flash['kind']) => {
@@ -631,10 +634,10 @@ export default function GamePage() {
         )}
 
         <nav
-          className="grid grid-cols-5 gap-1 rounded-xl border border-slate-700/60 bg-slate-950/60 p-1 backdrop-blur-sm sm:flex sm:w-fit"
+          className={`grid ${openContracts ? 'grid-cols-5' : 'grid-cols-4'} gap-1 rounded-xl border border-slate-700/60 bg-slate-950/60 p-1 backdrop-blur-sm sm:flex sm:w-fit`}
           aria-label="Game sections"
         >
-          {TABS.map((t) => {
+          {tabs.map((t) => {
             const Icon = t.icon
             const on = tab === t.id
             // A dot for "something here wants you": a delivery to hand over, or
@@ -688,10 +691,10 @@ export default function GamePage() {
               onArrival={showArrival}
             />
           )}
-          {tab === 'contracts' && (
+          {tab === 'contracts' && openContracts && (
             <ContractsPanel
               game={game}
-              acceptContract={(id) => runAction(() => acceptContract(id), 'buy')}
+              dropContract={(id) => runAction(() => dropContract(id))}
               deliverContract={(id) => runAction(() => deliverContract(id), 'sell')}
             />
           )}
@@ -748,7 +751,7 @@ export default function GamePage() {
           scene={<OrbitView planet={planet} />}
           receipt={flownIn && <ArrivalReceipt game={game} info={journeyArrival} note={journeyArrival.notes?.join(' ')} />}
           onMarket={() => leaveOverview('market')}
-          onContracts={() => leaveOverview('contracts')}
+          onContracts={openContracts ? () => leaveOverview('contracts') : undefined}
           onBack={lookBack}
         />
       )}
