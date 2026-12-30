@@ -5,7 +5,7 @@ import { journeyEnforcement, journeyPatrols } from '../../../services/patrolServ
 import { stationsOn } from '../../../services/stationService'
 import { routeConditions } from '../../../flight'
 import { blinkAt } from '../blink'
-import { crashCones, crashPicture } from '../recoveryScene'
+import { crashAngle, crashCones, crashPicture } from '../recoveryScene'
 import { yardsNear } from '../yard'
 import { rigOf } from '../../hangar/hulls'
 import { goneInside } from './bay'
@@ -25,9 +25,6 @@ const TURN: Record<string, [number, number]> = {
   ArrowUp: [0, 0.08],
   ArrowDown: [0, -0.08],
 }
-
-/** Far enough round after a collision for the ship not to hide the other one. */
-const ASIDE = [0.7, 0.4] as const
 
 /**
  * The 3D view of a flight. Its camera controls stand with the rest of the cab's.
@@ -158,7 +155,7 @@ export default function HighwayView({ journey, route, look, load, readout, traff
           // From behind the ship the other one hides everything. The player can still look round.
           looked = true
           road.resetCamera()
-          road.turnView(...ASIDE)
+          road.turnView(...crashAngle(route, crash))
           road.clearNames(hazardBoards(route, [crashCones(route, crash).event]).map(({ at }) => at))
         }
         // The flight's clock stands still after a collision; the time since does not.
@@ -214,7 +211,8 @@ export default function HighwayView({ journey, route, look, load, readout, traff
   // After the scene is made, and again whenever a setting changes.
   useEffect(() => {
     scene.current?.setCamera(camera)
-    if (readout.current?.crash) scene.current?.turnView(...ASIDE)
+    const crash = readout.current?.crash
+    if (crash) scene.current?.turnView(...crashAngle(route, crash))
   }, [camera, route, readout])
   useEffect(() => {
     scene.current?.resetCamera()

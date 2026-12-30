@@ -1,4 +1,4 @@
-import { RECOVERY_MS, WRECK_ID, closureFor, crewAt, heightAt, recoveryAt, type CrashScene, type FlightRoute, type RoadEvent, type TrafficVehicle } from '../../flight'
+import { RECOVERY_MS, WRECK_ID, closureFor, crewAt, fastLane, heightAt, laneCentre, recoveryAt, type CrashScene, type FlightRoute, type RoadEvent, type TrafficVehicle } from '../../flight'
 import { conesOf, type Cone } from './hazards'
 
 /**
@@ -55,6 +55,18 @@ export function crashPicture(route: FlightRoute, crash: CrashScene, vehicles: re
   const wreck = vehicles.find((v) => v.id === WRECK_ID)
   const over = wreck && wreck.distance > crash.distance && wreck.lane === crash.lane ? wreck : null
   return { actors, towedBy, over, coned: stage !== 'impact' }
+}
+
+/** Far enough round for the ship not to hide the one in front or beside it, and from the side for one that ran into the back of it. */
+const ASIDE = [0.7, 0.4] as const
+const SIDE_ON = [1.45, 0.2] as const
+
+/** How far to turn a view from behind the ship so that both vehicles are in it. */
+export function crashAngle(route: FlightRoute, { distance, lateral, other }: CrashScene): readonly [yaw: number, pitch: number] {
+  if (other.distance + other.length / 2 > distance) return ASIDE
+  // From over the road, not from beyond its edge, where a town or a wall may stand.
+  const middle = (laneCentre(route.road, route.road.slow) + laneCentre(route.road, fastLane(route.road, distance))) / 2
+  return [lateral >= middle ? SIDE_ON[0] : -SIDE_ON[0], SIDE_ON[1]]
 }
 
 /** The shut lanes as the roadworks code wants them. */

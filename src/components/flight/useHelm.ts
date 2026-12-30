@@ -8,6 +8,7 @@ import {
   type Road,
   type TrafficVehicle,
 } from '../../flight'
+import { whoIsBeside } from './cockpit/rear'
 import {
   NOTHING_HELD,
   canFlyManually,
@@ -38,6 +39,8 @@ export interface HelmStatus {
   /** The speed kept with hands off, in whole m/s. */
   speed: number
   /** Somebody beside the ship, or about to be, on that side. */
+  /** What is alongside, by name, when it is on one side only. */
+  beside: string | null
   blindLeft: boolean
   blindRight: boolean
   /** Closing on the one ahead at this many m/s, soon enough to matter; else null. */
@@ -54,6 +57,7 @@ const HANDS_OFF: HelmStatus = {
   easing: false,
   speedHold: true,
   speed: 0,
+  beside: null,
   blindLeft: false,
   blindRight: false,
   closing: null,
@@ -196,6 +200,7 @@ export function useHelm(
         easing: step.easing,
         speedHold: step.helm.speedHold,
         speed: Math.round(step.helm.speed),
+        beside: warned && step.blindSpot.left !== step.blindSpot.right ? whoIsBeside(ship, neighbours, step.blindSpot.right ? 1 : -1) : null,
         blindLeft: warned && step.blindSpot.left,
         blindRight: warned && step.blindSpot.right,
         closing: !warned || step.closing === null ? null : Math.round(step.closing / 10) * 10,

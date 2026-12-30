@@ -83,8 +83,11 @@ const SHARED_ROOM = 128
  * Headlights, seen from in front: by whoever looks back, or in a mirror. The
  * light carries further through the air than the vehicle does, and hardly gets
  * smaller with distance, so that it is there well before there is a shape.
+ * The small fast ones have warmer and larger ones: the one to look out for is
+ * told from the white lights of everyone else, and grows as it comes.
  */
-const BEAM = { reach: 1100, small: 2200, size: 3, spread: 0.013, air: 0.45, flash: 1.8, between: 0.3 } as const
+const WARM = new Color('#ffc04d')
+const BEAM = { reach: 1100, small: 2200, size: 3, near: 5, spread: 0.013, air: 0.45, flash: 1.8, between: 0.3 } as const
 
 /** Vehicles of one design at a time. Trailers get as much for each one pulled. */
 const ROOM = 64
@@ -491,13 +494,16 @@ export class ModelFleet {
     const seen = vehicle.cutUp ? 1 : Math.min(1, Math.max(0, ahead / Math.max(1, away) - 0.15) * 2)
     if (seen <= 0) return
     const flash = vehicle.cutUp ? (blink ? BEAM.flash : BEAM.between) : 1
-    const size = (BEAM.size + away * BEAM.spread) * (small ? 1 : 0.8) * Math.max(0.8, flash)
-    const share = seen * Math.min(1.6, flash) * (small ? 0.9 : 0.6) * Math.exp(-((away * AIR * BEAM.air) ** 2))
+    // Not close to, where the shape says it all and the light would hide it.
+    const near = small ? BEAM.near * Math.min(1, away / 150) : 0
+    const size = (BEAM.size + near + away * BEAM.spread) * (small ? 1 : 0.8) * Math.max(0.8, flash)
+    const share = seen * Math.min(1.6, flash) * (small ? 1.2 : 0.6) * Math.exp(-((away * AIR * BEAM.air) ** 2))
+    const tone = small ? WARM : this.burns.get(beam)!
     for (const { x, y } of heads) {
       if (this.glowing >= HALOS) return
       // Lifted a little as it spreads, or the road would cut the foot off it.
       this.halos.setMatrixAt(this.glowing, this.at(x, y + away * BEAM.spread * 0.3, -length / 2 - 0.5, size, size, 1))
-      this.halos.setColorAt(this.glowing++, this.tone.copy(this.burns.get(beam)!).multiplyScalar(share))
+      this.halos.setColorAt(this.glowing++, this.tone.copy(tone).multiplyScalar(share))
       if (vehicle.cutUp && blink) this.lamp(this.burns.get(beam)!, 1, x, y, -length / 2 - 0.2, 1.1, 0.8, 0.3)
     }
   }
