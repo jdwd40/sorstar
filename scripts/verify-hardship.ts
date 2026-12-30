@@ -1,3 +1,4 @@
+import { oldJob } from './fixtures/oldJob'
 import { engineSpec } from '../src/services/shipService'
 /**
  * Checks for the way back from being broke or in debt (#56, #180). Run as part of `npm run verify`, or
@@ -59,7 +60,7 @@ export function verifyHardship(check: Check): void {
     `hardship: selling cargo through the market clears a bill (${offer.proceeds} cr, ${offer.toYou} to you)`,
   )
   check(sellForDebt(sold, offer).error !== undefined && sellForDebt(laden, { ...offer, proceeds: offer.proceeds + 1 }).error !== undefined, 'hardship: a repeated or changed sale is refused')
-  const promised = { ...laden, contracts: [{ ...laden.contracts[0], commodityId: 'food' as const, quantity: 6, status: 'accepted' as const }] }
+  const promised = { ...laden, contracts: [oldJob(laden, { quantity: 6 })] }
   check(quoteCargoSale(promised, 'food', 12)!.warnings.length === 1, 'hardship: selling delivery cargo is warned about before it is confirmed')
 
   // --- Downgrading ----------------------------------------------------------

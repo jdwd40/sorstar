@@ -16,7 +16,7 @@ import { confirmOutfit, type OutfitOffer } from '../services/outfittingService'
 import { buyStep, buyUpgrade, describeUpgrade } from '../services/playerService'
 import { createNewGame } from '../services/gameService'
 import {
-  acceptContract as acceptContractService,
+  dropContract as dropContractService,
   deliverContract as deliverContractService,
   describeAcceptance,
   describeContract,
@@ -61,7 +61,7 @@ interface GameContextValue {
   applyRemedy: (change: (state: GameState) => { state: GameState; error?: string }, done: string) => ActionResult
   /** Trades the ship in on the one the player was shown. See `shipyardService`. */
   tradeShip: (offer: RigOffer) => ActionResult
-  acceptContract: (contractId: string) => ActionResult
+  dropContract: (contractId: string) => ActionResult
   deliverContract: (contractId: string) => ActionResult
   /**
    * Highway flights. `game.journey` is the flight as last saved, which is enough
@@ -412,28 +412,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
-  const acceptContract = useCallback(
+  const dropContract = useCallback(
     (contractId: string): ActionResult =>
-      session.act(
-        (state) => acceptContractService(state, contractId),
-        (_before, after) => {
-          // Read from after: a long-haul job is not on the books until taken.
-          const contract = after.contracts.find((c) => c.id === contractId)
-          if (!contract) return { icon: '📜', text: 'Accepted a contract.' }
-          return {
-            icon: '📜',
-            text: `Accepted ${describeContract(contract).title}: ${describeAcceptance(contract)}.`,
-          }
-        },
-        (_after, r) => {
-          // The accepted contract is still on the book, so the summary reads off
-          // the result rather than being threaded through the call.
-          const taken = r.state.contracts.find((c) => c.id === contractId)
-          return {
-            message: taken ? `On the books: ${describeAcceptance(taken)}` : 'Contract accepted.',
-          }
-        },
-      ),
+      session.act((state) => dropContractService(state, contractId), () => [], () => ({ message: 'Contract dropped.' })),
     [session],
   )
 
@@ -522,7 +503,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       cancelInsurance,
       applyRemedy,
       tradeShip,
-      acceptContract,
+      dropContract,
       deliverContract,
       bookJourney,
       tickJourney,
@@ -575,7 +556,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       cancelInsurance,
       applyRemedy,
       tradeShip,
-      acceptContract,
+      dropContract,
       deliverContract,
       bookJourney,
       tickJourney,

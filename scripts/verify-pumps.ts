@@ -277,10 +277,8 @@ function verifyVisits(check: Check): void {
 
   // Specials and notices turn up at some stops and not at others.
   let specials = 0
-  let notices = 0
   let stops = 0
   let expired = true
-  let jobs = true
   for (let trips = 0; trips < 12; trips++) {
     const there = visit({ ...worn, stats: { ...worn.stats, tripsMade: trips } }, trips % 2 ? 'telos' : 'aurelia')
     stops++
@@ -293,23 +291,11 @@ function verifyVisits(check: Check): void {
       const intime = buyCounterOffer(there.state, there.stopId, special.id)
       expired &&= refused.state === late && /ended/.test(refused.error ?? '') && !intime.error && intime.state.ship.engineCondition === 100 && special.cost < special.usual!
     }
-    const notice = offers.find((o) => o.kind === 'freight')
-    if (notice) {
-      notices++
-      const taken = buyCounterOffer(there.state, there.stopId, notice.id)
-      const twice = buyCounterOffer(reload(taken.state), there.stopId, notice.id)
-      const end = fly({ ...leaveStation(taken.state).state, journey: { ...leaveStation(taken.state).state.journey!, checkpointAt: START } }).state
-      const contract = end.contracts.find((c) => c.id === notice.id)
-      jobs &&=
-        !taken.error && twice.error !== undefined && taken.state.credits === there.state.credits && contract?.status === 'accepted' &&
-        contract.originPlanetId === end.planetId && contract.deadlineDay > end.day && contract.reward === notice.contract!.reward
-    }
   }
   check(
     specials > 0 && specials < stops && expired,
     `pumps: ${specials} of ${stops} stops have a special, and it cannot be had once its minute is up`,
   )
-  check(notices > 0 && notices < stops && jobs, `pumps: ${notices} of ${stops} stops have a freight notice, taken once and still good at the port`)
 
   // Staying at a stop the plan makes anyway.
   const low = lowRange('eden', 'telos', 0.7, { credits: 200 })
@@ -330,7 +316,7 @@ function verifyVisits(check: Check): void {
   const before = { ...tight, voyage: { ...tight.voyage!, reserved: tight.credits } }
   const stopId = manoeuvreStopId({ owner: 'service', refId: stationsOn(journeyRoute(tight.journey!))[0].exitId })
   check(
-    isManoeuvreStop(stopId) && counterOffers(before, stopId).filter((o) => o.kind !== 'freight').every((o) => o.refusal !== null) &&
+    isManoeuvreStop(stopId) && counterOffers(before, stopId).every((o) => o.refusal !== null) &&
       repairOffer(before, stopId)!.refusal !== null,
     'pumps: credits set aside for a planned stop cannot be spent at a counter',
   )
