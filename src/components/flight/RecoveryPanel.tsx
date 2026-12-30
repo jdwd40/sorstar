@@ -31,11 +31,12 @@ export default function RecoveryPanel({ game, remainingMs, paused, skip }: Recov
   const record = incidentUnderWay(game)?.record
   if (!record || !report) return null
   const { text, progress } = recoveryAt(recoveryAt(0).remainingMs - remainingMs)
+  const other = record.otherVehicle.name.toLowerCase()
   const cost = report.paid + report.owed - report.claim.reimbursement
   return (
     <section aria-labelledby="recovery-title" className="rounded-lg border border-amber-400/40 bg-amber-950/40 p-3 text-sm text-slate-100">
       <h2 id="recovery-title" className="text-base font-bold text-white">
-        Collision with a {record.otherVehicle.name.toLowerCase()}
+        Collision with {/^[aeiou]/.test(other) ? 'an' : 'a'} {other}
       </h2>
       <p>{record.reason}</p>
       <p role="status" className="mt-2 font-semibold text-amber-100">
