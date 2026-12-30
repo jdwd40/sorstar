@@ -1,3 +1,4 @@
+import { oldJob } from './fixtures/oldJob'
 import { engineSpec } from '../src/services/shipService'
 /**
  * Checks for the way back from debt (#56). Run as part of `npm run verify`, or
@@ -59,7 +60,7 @@ export function verifyHardship(check: Check): void {
     `hardship: selling cargo through the market clears a bill (${offer.proceeds} cr, ${offer.toYou} to you)`,
   )
   check(sellForDebt(sold, offer).error !== undefined && sellForDebt(laden, { ...offer, proceeds: offer.proceeds + 1 }).error !== undefined, 'hardship: a repeated or changed sale is refused')
-  const promised = { ...laden, contracts: [{ ...laden.contracts[0], commodityId: 'food' as const, quantity: 6, status: 'accepted' as const }] }
+  const promised = { ...laden, contracts: [oldJob(laden, { quantity: 6 })] }
   check(quoteCargoSale(promised, 'food', 12)!.warnings.length === 1, 'hardship: selling delivery cargo is warned about before it is confirmed')
 
   // --- Downgrading ----------------------------------------------------------
@@ -183,7 +184,7 @@ export function verifyHardship(check: Check): void {
 
   const insured = must(buyPolicy({ ...createNewGame(), credits: 2000 }, quote({ ...createNewGame(), credits: 2000 }, 'beacon', 'third-party', false)!, 'chill'))
   const carried = must(takeLoan({ ...wait(insured, 25), debts: [bill(5_000)], credits: 1500 }, quoteLoan({ ...wait(insured, 25), debts: [bill(5_000)], credits: 1500 })!, 'chill'))
-  const promise = { ...carried.contracts[0], status: 'accepted' as const, deadlineDay: carried.day + 1 }
+  const promise = oldJob(carried, { deadlineDay: carried.day + 1 })
   const away = { ...carried, contracts: [promise], cargo: { ...carried.cargo, food: 3 } }
   const long = quoteJob(away)!
   const back = must(workJob(away, long, 'chill'))

@@ -196,9 +196,11 @@ export default function ArrivalReport({ game, info, note, onClose, onGo, onView,
 
       {onGo ? (
         <div className={`flex flex-wrap gap-[12px] ${stay}`}>
-          <button onClick={() => onGo('contracts')} className="btn-ghost min-h-11 min-w-min flex-1 !px-2">
-            {deliveries.length > 0 ? 'Deliver cargo' : 'Contracts'}
-          </button>
+          {activeContracts(game).length > 0 && (
+            <button onClick={() => onGo('contracts')} className="btn-ghost min-h-11 min-w-min flex-1 !px-2">
+              {deliveries.length > 0 ? 'Deliver cargo' : 'Contracts'}
+            </button>
+          )}
           <button onClick={() => onGo('market')} className="btn-primary min-h-11 min-w-min flex-1 !px-2">
             Open market
           </button>

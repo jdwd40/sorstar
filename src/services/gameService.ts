@@ -43,9 +43,7 @@ export function createNewGame(version = GAME_VERSION): GameState {
     // Day one is a quiet sector: the first event is drawn when the day advances,
     // so a new game opens on prices the player can reason about.
     activeEvents: [],
-    // Filled in by `settleContracts` below, which is also what tops the board
-    // back up as days pass. Day one already has a full board, so contracts are
-    // something the player finds rather than something they wait for.
+    // No jobs are offered (#179); only an older save can carry one.
     contracts: [],
     // No journey is under way in a new game. Non-null means a jump was
     // interrupted and is waiting on an encounter.

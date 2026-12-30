@@ -2,6 +2,7 @@
  * Checks for the cab and trailer yard (#43, #177). Run as part of `npm run verify`,
  * or alone: `npx tsx scripts/verify-shipyard.ts`.
  */
+import { oldJob } from './fixtures/oldJob'
 import { pathToFileURL } from 'node:url'
 import { CABS, TRAILERS } from '../src/data/rigs'
 import { createNewGame, earnedWorth, netWorth } from '../src/services/gameService'
@@ -73,7 +74,7 @@ export function verifyShipyard(check: Check): void {
   const laden = { ...longer, cargo: { ...longer.cargo, food: 50 } }
   check(rigOffer(laden, trailer('box')).refusal !== null && exchangeRig(laden, rigOffer(laden, trailer('box')), 'chill').error !== undefined, 'shipyard: a trailer too small for the cargo is refused, and nothing changes')
   check(rigOffer(laden, cab('kite')).refusal === null, 'shipyard: a new cab never minds what is in the trailer')
-  const promised = { ...trade(rich(), trailer('double')), contracts: [{ ...rich().contracts[0], status: 'accepted' as const, quantity: 20 }] }
+  const promised = { ...trade(rich(), trailer('double')), contracts: [oldJob(rich(), { quantity: 20 })] }
   check(rigOffer(promised, trailer('box')).refusal !== null, 'shipyard: a delivery the new trailer cannot take stops the sale')
 
   // Fuel the smaller tank cannot take is bought back, and said.
