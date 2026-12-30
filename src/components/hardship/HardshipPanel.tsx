@@ -125,7 +125,7 @@ export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps)
         {downgrades.map((d) => {
           const effect =
             d.part === 'cargo'
-              ? `Hold falls from ${d.before} to ${d.after} bays.`
+              ? `The trailer goes from ${d.before} to ${d.after} bays.`
               : `Fuel rises from ${d.before} to ${d.after} ${expansionOn ? 'units' : 'cr'} a light-year, on every route, and top speed falls.`
           return row(
             `down-${d.part}`,

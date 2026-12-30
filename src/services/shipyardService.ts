@@ -87,7 +87,7 @@ export function rigOffer(state: GameState, choice: RigChoice): RigOffer {
 
 /** Makes the exchange the player was shown, if it is still the one on offer. */
 export function exchangeRig(state: GameState, shown: RigOffer, rules: Rules): { state: GameState; error?: string } {
-  if (rules !== 'chill') return { state, error: 'The shipyard is closed.' }
+  if (rules !== 'chill') return { state, error: 'The truck shop is closed.' }
   const now = rigOffer(state, shown.choice)
   if (now.cashDue !== shown.cashDue || JSON.stringify(now.ship) !== JSON.stringify(shown.ship)) {
     return { state, error: 'That offer has changed. Please look again.' }

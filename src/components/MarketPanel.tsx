@@ -631,7 +631,7 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>
-            Hold: <span className="num text-slate-300">{fmt(used)}</span> of{' '}
+            Trailer: <span className="num text-slate-300">{fmt(used)}</span> of{' '}
             <span className="num text-slate-300">{fmt(capacity)}</span> bays used
             {free === 0 ? <span className="ml-1 font-semibold text-rose-300">— FULL</span> : null}
           </span>
