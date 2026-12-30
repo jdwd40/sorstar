@@ -13,7 +13,7 @@ import { CABS, MOST_SLOWED, SLOWEST_CRUISE, TRAILERS, rigClass } from '../src/da
 import { GAME_VERSION, PLANETS, SAVE_KEY } from '../src/data/gameData'
 import { createNewGame, earnedWorth, netWorth } from '../src/services/gameService'
 import { policyInForce } from '../src/services/insuranceService'
-import { loadedShip } from '../src/services/massService'
+import { flightHandling, loadedShip } from '../src/services/massService'
 import { migrate } from '../src/services/migrate'
 import { cargoFree, cargoUsed } from '../src/services/marketService'
 import { engineSpec, holdCapacity, withStep } from '../src/services/shipService'
@@ -87,6 +87,20 @@ function verifyPairs(check: Check): void {
   check(bounded, `rigs: any cab with any trailer and any load cruises between ${SLOWEST_CRUISE} m/s and the limit, at worst ${MOST_SLOWED.cruise * 100}% down`)
   check(falls, 'rigs: a load slows a cab only past its pull rating, and more weight never makes it faster')
   check(climbs, 'rigs: no step makes any pair worse')
+  // A bigger trailer, hold or shield weighs more, so the same load must never make the truck quicker for it.
+  let quicker = ''
+  for (const cab of cabs) for (const tonnes of [0, 10, 40, 200]) {
+    const all = trailers.flatMap((trailer) => [0, 10, 50].flatMap((step) => [0, 2].map((shielding) => {
+      const game = laden(cab, trailer, 0, null)
+      return loadedShip({ ship: { ...withStep(game.ship, 'cargo', step), shielding }, cargo: { ...game.cargo, food: tonnes } })
+    })))
+    all.forEach((heavy) => all.forEach((light) => {
+      if (heavy.empty <= light.empty || heavy.pulled < light.pulled) return
+      const speed = (l: typeof heavy) => l.handling.acceleration * l.pullShare
+      if (speed(heavy) > speed(light) + 1e-9 || heavy.handling.braking > light.handling.braking || heavy.handling.slide > light.handling.slide) quicker ||= `${cab} with ${tonnes} t, ${light.empty} to ${heavy.empty} t empty`
+    }))
+  }
+  check(quicker === '', `rigs: with the same load, no heavier trailer, hold or shield makes a truck gather speed, brake or turn better ${quicker}`)
   const pulls = (cab: CabId) => loadedShip(laden(cab, 'double', 50, 'metals')).pullShare === 1
   check(pulls('atlas') && pulls('meridian') && !pulls('hopper') && !pulls('kite'), 'rigs: the Atlas and the Meridian pull everything there is, the Hopper and the Kite do not')
   check(new Set(cabs.flatMap((c) => trailers.map((t) => rigClass(c, t)))).size === cabs.length * trailers.length, 'rigs: every pair has a name of its own, which is what insurers go by')
@@ -124,7 +138,7 @@ async function verifyConversion(check: Check): Promise<void> {
       `rigs: ... worth the same to the credit (${Math.round(was.netWorth)})`,
     )
     const loaded = loadedShip(moved)
-    check(near(loaded.empty, was.empty) && same(loaded.handling, was.handling), 'rigs: ... and handles as it did')
+    check(near(loaded.empty, was.empty) && (!moved.journey || same(flightHandling(moved), was.handling)), `rigs: ... and weighs what it did${moved.journey ? ', and handles as it did until it docks' : ''}`)
     check(same(migrate(copy(moved)), moved), 'rigs: ... once: loading it again changes nothing')
     if (save.insurance) {
       check(policyInForce(moved)?.hull === ship.className, 'rigs: ... with its insurance still good for it')
