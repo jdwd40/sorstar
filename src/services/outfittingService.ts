@@ -13,6 +13,7 @@ import type { EngineMake, GameState, Rules, Ship } from '../types/game'
 import { NAV_UPGRADES, withLog } from '../data/gameData'
 import { trailerOf } from '../data/rigs'
 import { fuelBill, portPrice } from './fuelService'
+import { lenderHold } from './hardshipService'
 import { ledgerId, settle } from './ledgerService'
 import { cargoUsed } from './marketService'
 import {
@@ -84,6 +85,7 @@ export function outfitOffers(state: GameState): OutfitOffer[] {
 
   const add = (offer: Omit<OutfitOffer, 'refusal'>, refusal: string | null = null) => {
     let why = refusal
+    if (!why && offer.price > 0) why = lenderHold(state)
     if (!why && offer.price > state.credits) why = `Needs ${offer.price} cr.`
     if (!why && cargoUsed(state) > holdCapacity(offer.ship)) why = `Your cargo would not fit in ${holdCapacity(offer.ship)} bays. Sell some first.`
     if (!docked) why = 'The truck shop is in port.'

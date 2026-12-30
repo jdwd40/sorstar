@@ -29,7 +29,7 @@ The cash and cargo strip, the market's cards, terminal and trends, and the 3D ha
 | Insurance | Truck tab. Compare, confirm and cancel renewal. Flying uninsured is allowed. |
 | Outfitting and ship sales | Ship tab: parts, shields, reserve tank, and two other ships with a shown trade-in. The Atlas has double the hold; the Kite is smaller and quicker, with 0.6 of it. |
 | Hypergates | Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), plus 30 cr a loaded bay. One day, a few seconds, no fuel. |
-| Debt | If you owe money, the Truck tab lists ways to pay: resale, a loan or a company job. |
+| Debt | If you owe money, the Truck tab lists ways to pay it, and half of each sale goes to it. If you cannot afford a small load and the fuel to sell it, a lender makes up the difference, at a painful rate. |
 
 How the numbers were chosen: [chill-balance.md](chill-balance.md).
 
@@ -121,6 +121,44 @@ Eden Prime to Ironreach Colony, Nextera to Ironreach Colony and Nextera to Strat
 
 - The six roads of 8.6 km: the exit's clearances alone (7.9 km) are longer than the open road.
 - Nine of 15.8 km, where the one 560 m window has a tunnel in it or the road loses a lane just beyond it: Eden Prime to Drax-7 and back (one lane), Korbant Reach to Aurelia Prime and back, Aurelia Prime to Vorgon Foundry and back, Ironreach Colony to Eden Prime, Ironreach Colony to Nextera, Straton Core to Nextera.
+
+## The truck's own cruise (#178)
+
+What the autopilot holds on open road comes from the cab, its engine and what is behind it. It is
+worked out once, when the trip is booked, and kept to the dock: in the save it is `journey.cruise`
+and `voyage.cruise`, left out where it is the standard 240 m/s. A trip under way at the update, and
+every trip on the old rules, has none and flies as before.
+
+- **Cab and engine.** Each cab has a cruise new and with the engine at step 50 (`CABS` in
+  `src/data/rigs.ts`): Hopper 240 to 270, Kite 258 to 288, Atlas 246 to 276, Meridian 264 to 290.
+  The first ten engine steps give 37.5% of the gain. Never over the 300 limit.
+- **Load.** Trailer and load over the cab's pull take up to 15% off, never below 200 m/s
+  (`pulling`). A Hopper at step 20 with 300 t of metals goes from 259 to 232 m/s; a starter Hopper
+  with a full double holds 210.
+- **The same road.** `withCruise` changes only the clock: lanes, exits, stops and fuel are where
+  they were, so a quicker truck gets there sooner on the same fuel. Nextera to Telos is quoted at
+  600 s at 240 m/s, 558 s at 259 and 505 s at 288.
+- **The booking screen** quotes the truck as it stands, load included. Its delay forecast is eased
+  for a truck slower than 240 (it loses little behind haulers it cannot catch) and widened a little
+  at the top for a quicker one.
+
+A truck quicker than the standard one passes what is at least `KEEP_LEFT_PASS_MARGIN` = 40 m/s
+below its cruise, then comes back left: bulk haulers (205 m/s) from 245, freighters (218) from 258,
+liners (230) from 270. The starter cab passes nothing, as before. It starts no pass within
+`NO_PASS_LOOK` = 2,500 m of a shut lane, a lost lane, a junction or a patrol's range (plus the
+1,000 m at which a patrol is announced), within 5,000 m of a stop it has asked for, or with
+anything under `QUEUE_SPEED` = 180 m/s ahead. Already out, it comes back at the first gap, and
+within 150 m as a change the road demands.
+
+Measured, 72 roads at each speed, autopilot alone: all dock, nothing is moved out of the way.
+
+| Cruise | Late on the timetable, mean | Inside the quoted range |
+|---|---|---|
+| 210 m/s | 3.7 s | 67 of 72, one over by 4 s |
+| 240 | 23.0 s | 69 of 72, none over |
+| 258 | 20.5 s | 69 of 72, none over |
+| 276 | 22.0 s | 69 of 72, none over |
+| 290 | 22.2 s | 70 of 72, none over |
 
 ## When things go wrong
 

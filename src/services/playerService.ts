@@ -1,6 +1,7 @@
 import type { GameState, ShipUpgradeType } from '../types/game'
 import { NAV_UPGRADES } from '../data/gameData'
 import { trailerOf } from '../data/rigs'
+import { lenderHold } from './hardshipService'
 import {
   MAX_STEP,
   holdCapacity,
@@ -81,6 +82,7 @@ export function stepOffer(state: GameState, part: SteppedPart): StepOffer {
   const cost = costBetweenSteps(part, from, to)
   let refusal: string | null = null
   if (from >= MAX_STEP) refusal = 'Already fully upgraded.'
+  else if (lenderHold(state)) refusal = lenderHold(state)
   else if (state.credits < cost) refusal = `Not enough credits (${cost} cr required).`
   return {
     part,
@@ -120,6 +122,8 @@ export function buyUpgrade(state: GameState, type: ShipUpgradeType): UpgradeResu
   }
   const cost = nextUpgradeCost(state, type)
   if (cost <= 0) return { state, error: 'No further upgrades available.' }
+  const held = lenderHold(state)
+  if (held) return { state, error: held }
   if (state.credits < cost) {
     return { state, error: `Not enough credits (${cost} cr required).` }
   }

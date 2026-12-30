@@ -5,7 +5,8 @@ import type { FlightReadout } from './progress'
 import { placeCameras } from './enforcement'
 import { placePatrols } from './patrol'
 import { crossingAt, sectionAt, type LaneClosure, type Road } from './road'
-import { editionOf, standardMsAtDistance, type FlightRoute } from './route'
+import { CRUISE_SPEED } from './constants'
+import { cruiseOf, editionOf, standardMsAtDistance, type FlightRoute } from './route'
 
 /**
  * What a road is like on the day (#46): the hour, how much traffic that hour
@@ -206,6 +207,8 @@ const CLEAR_AFTER_MS: Record<Exclude<RoadEventKind, 'congestion'>, number> = {
  * usually and at worst. Measured over 216 autopilot journeys at the keep-left traffic speeds
  * (`KEEP_LEFT_SPEED`): median 0.14, 0.35 at most.
  */
+/** The slowest thing on a keep-left road, in m/s: a bulk hauler. See `KEEP_LEFT_SPEED`. */
+export const SLOWEST_HAULER = 205
 const FOLLOWING_USUALLY = 0.14
 const FOLLOWING_AT_WORST = 0.4
 /**
@@ -429,6 +432,12 @@ export function routeConditions(route: FlightRoute, seed: number, options: Condi
   const level = demandStep(peak) > 0 ? 'busy' : demandStep(Math.min(origin, destination)) < 0 && demandStep(peak) <= 0 && peak < 0.8 ? 'quiet' : 'usual'
   const traffic = level === 'busy' ? 4 : level === 'usual' ? 2 : 1
   const period = periodAt(hour)
+  // A truck on its own timetable (#178). An overloaded one, down near the haulers' own speed, loses
+  // next to nothing behind them or in works; a quick one has a little more to lose behind what it
+  // may not pass. Measured over 72 journeys at each of 210, 258, 276 and 290 m/s.
+  const cruise = cruiseOf(route)
+  const eased = cruise < CRUISE_SPEED ? Math.max(0.25, (cruise - SLOWEST_HAULER) / (CRUISE_SPEED - SLOWEST_HAULER)) : 1
+  const keen = Math.max(1, cruise / CRUISE_SPEED) ** 2
   const things = events.map((event) => event.label.toLowerCase())
   return {
     departureHour: hour,
@@ -439,8 +448,8 @@ export function routeConditions(route: FlightRoute, seed: number, options: Condi
     scenes: options.scenes ? fitScenes(route, seed, events, options.scenes) : options.events ? [] : placeScenes(route, seed, events),
     // The autopilot keeps left behind whatever is there (#49): with nothing ahead it is on time, behind
     // the slowest hauler all the way it takes most of the open road again.
-    delayS: [Math.round(cost * 0.5), Math.round(cost * 1.5 + traffic + openS * FOLLOWING_AT_WORST)],
-    usualDelayS: Math.round(cost + openS * FOLLOWING_USUALLY),
+    delayS: [Math.round(cost * eased * 0.5), Math.round(cost * eased * 1.5 + traffic + openS * FOLLOWING_AT_WORST * eased * keen)],
+    usualDelayS: Math.round((cost + openS * FOLLOWING_USUALLY) * eased),
     headline: `${PERIOD_NAME[period]}, ${level === 'busy' ? 'busy roads' : level === 'quiet' ? 'quiet roads' : 'the usual traffic'}${things.length ? `; ${things.join(' and ')} on the way` : ''}`,
   }
 }

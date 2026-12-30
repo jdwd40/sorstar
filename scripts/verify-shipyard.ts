@@ -36,7 +36,6 @@ export function verifyShipyard(check: Check): void {
     }
     check(sold, `shipyard: every hold step sold for the ${id} adds a bay`)
   }
-
   // A fitted starter, given a longer trailer and then a stronger cab.
   let built = rich()
   built = { ...built, ship: withStep(withStep(built.ship, 'engine', 20), 'cargo', 20), stats: { ...built.stats, upgradesInvested: 5000 } }

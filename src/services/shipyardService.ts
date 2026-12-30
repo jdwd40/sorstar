@@ -13,6 +13,7 @@ import { PLANET_MAP, withLog } from '../data/gameData'
 import { CABS, TRAILERS, cabOf, rigClass, trailerOf } from '../data/rigs'
 import { activeContracts } from './contractService'
 import { portPrice, tankCapacity, tankOf, withTank } from './fuelService'
+import { lenderHold } from './hardshipService'
 import { ledgerId, settle } from './ledgerService'
 import { cargoUsed } from './marketService'
 import { RESALE_SHARE } from './outfittingService'
@@ -79,6 +80,7 @@ export function rigOffer(state: GameState, choice: RigChoice): RigOffer {
   else if (from.id === to.id) refusal = `This is your ${choice.part}.`
   else if (cargoUsed(state) > bays) refusal = `Your ${cargoUsed(state)} units of cargo would not fit in ${bays} bays. Sell some first.`
   else if (short) refusal = `Your delivery to ${PLANET_MAP[short.destinationPlanetId]?.name ?? short.destinationPlanetId} needs ${short.quantity} bays and this trailer has ${bays}.`
+  else if (cashDue > 0 && lenderHold(state)) refusal = lenderHold(state)
   else if (cashDue > state.credits) refusal = `Needs ${cashDue} cr.`
   return { choice, name: to.name, price: to.price, allowance, buyBack, cashDue, ship, invested: counts - paid, refusal }
 }

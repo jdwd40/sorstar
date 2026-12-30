@@ -258,8 +258,7 @@ export function billPremiums(
   port = state.planetId,
   when: Billing = port === state.planetId ? 'port' : 'flight',
 ): GameState {
-  // Nothing falls due while the pilot is away on a company job.
-  if (!state.insurance || state.hardship?.working || when === 'flight') return state
+  if (!state.insurance || when === 'flight') return state
   let next = state
   for (const { id } of state.insurance.policies) {
     for (;;) {
