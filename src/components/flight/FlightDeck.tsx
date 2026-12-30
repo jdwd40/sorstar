@@ -182,7 +182,7 @@ function useBareDeck(): [boolean, (bare: boolean) => void] {
  */
 export default function FlightDeck({
   journey,
-  ship: { cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull },
+  ship: { cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull, cab, trailer },
   cargo,
   capacity,
   tank,
@@ -201,8 +201,8 @@ export default function FlightDeck({
 }: FlightDeckProps) {
   const route = journeyRoute(journey)
   const look = useMemo(
-    () => shipLook({ cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull }),
-    [cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull],
+    () => shipLook({ cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull, cab, trailer }),
+    [cargoLevel, engineLevel, navLevel, shielding, reserveUnits, hull, cab, trailer],
   )
   // The hold may be a new object at every save: only what is in it counts.
   const aboard = JSON.stringify(cargo)

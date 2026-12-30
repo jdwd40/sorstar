@@ -1,5 +1,6 @@
-import type { Cargo, CommodityId, Ship } from '../../types/game'
+import type { CabId, Cargo, CommodityId, Ship, TrailerId } from '../../types/game'
 import { COMMODITIES } from '../../data/gameData'
+import { STARTER_CAB, STARTER_TRAILER } from '../../data/rigs'
 
 /**
  * What a truck is made of, as plain data: the hangar, the chase view and the
@@ -13,8 +14,6 @@ export type Spot = readonly [x: number, y: number, z: number]
 /** A point of a side view, seen from the right. */
 export type Point = readonly [z: number, y: number]
 
-export type CabId = 'hopper' | 'kite' | 'atlas' | 'meridian'
-export type TrailerId = 'box' | 'long' | 'double'
 export const CAB_IDS: readonly CabId[] = ['hopper', 'kite', 'atlas', 'meridian']
 export const TRAILER_IDS: readonly TrailerId[] = ['box', 'long', 'double']
 
@@ -36,7 +35,7 @@ export interface ShipLook {
   reserve?: boolean
 }
 
-export const STARTER_LOOK: ShipLook = { cab: 'hopper', trailer: 'box', engineStage: 0, cargoStage: 0, nav: false }
+export const STARTER_LOOK: ShipLook = { cab: STARTER_CAB, trailer: STARTER_TRAILER, engineStage: 0, cargoStage: 0, nav: false }
 
 /** The room the road, the traffic and the docks allow for: half to each side of the middle. */
 export const ROOM: Spot = [20, 18, 40]
@@ -218,13 +217,13 @@ export function rigOf(look: ShipLook): Rig {
 
 const stage = (level: number) => Math.min(5, Math.max(0, Math.floor(level) || 0))
 
-/** What a ship from before the trucks is drawn as. */
+/** What a ship from before the trucks is drawn as, if one is still about. */
 const FORMERLY: Record<string, readonly [CabId, TrailerId]> = { kite: ['kite', 'box'], atlas: ['atlas', 'double'] }
 
-export type LookOf = Pick<Ship, 'cargoLevel' | 'engineLevel' | 'navLevel' | 'shielding' | 'reserveUnits' | 'hull'> & { cab?: string; trailer?: string }
+type LookOf = Pick<Ship, 'cargoLevel' | 'engineLevel' | 'navLevel' | 'shielding' | 'reserveUnits' | 'cab' | 'trailer'> & { hull?: string }
 
 export function shipLook(ship: LookOf): ShipLook {
-  const [cab, trailer] = FORMERLY[ship.hull ?? ''] ?? ['hopper', 'box']
+  const [cab, trailer] = FORMERLY[ship.hull ?? ''] ?? [STARTER_CAB, STARTER_TRAILER]
   return {
     cab: CAB_IDS.find((id) => id === ship.cab) ?? cab,
     trailer: TRAILER_IDS.find((id) => id === ship.trailer) ?? trailer,
