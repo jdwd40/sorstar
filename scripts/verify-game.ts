@@ -62,6 +62,7 @@ import { verifyContact } from './verify-contact'
 import { verifyMerge } from './verify-merge'
 import { verifyWorks } from './verify-works'
 import { verifyRoadside } from './verify-roadside'
+import { verifyCruise } from './verify-cruise'
 import { verifyRescue } from './verify-rescue'
 import { verifyRecovery } from './verify-recovery'
 import { verifyManual } from './verify-manual'
@@ -924,7 +925,7 @@ check(
         `cargo Lv${res.state.ship.cargoLevel} reports "${to} units (+${to - from})" (got ${JSON.stringify(res.upgradeDetail)})`,
       )
       check(
-        line === `Installed Cargo Hold Lv${res.state.ship.cargoLevel} — ${to} units (+${to - from}).`,
+        line === `Installed Trailer Lv${res.state.ship.cargoLevel} — ${to} units (+${to - from}).`,
         `the cargo log line states the increment, not the total: ${line}`,
       )
     }
@@ -2069,6 +2070,7 @@ verifyWorks(check)
 
 // The works edition of the road: more in the way, and scenes beside it (#158).
 verifyRoadside(check)
+verifyCruise(check)
 
 // Radio calls and the cargo papers, read and answered in flight.
 await verifyRadio(check)

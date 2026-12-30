@@ -1,4 +1,4 @@
-import { engineSpec } from '../services/shipService'
+import { engineSpec, holdCapacity } from '../services/shipService'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState, Planet } from '../types/game'
 import { PLANET_MAP, PLANETS, distanceBetween } from '../data/gameData'
@@ -22,6 +22,7 @@ import SectorMap, { type SectorRoute } from './ui/SectorMap'
 import { fliesHighway } from './flight/pilot'
 import BookingModal from './flight/BookingModal'
 import GateTransit from './gate/GateTransit'
+import { holdBays, shipLook } from './hangar/hulls'
 import { gateBetween, gateToll } from '../services/gateService'
 import PlanetVisual from './ui/PlanetVisual'
 import GameBadge from './ui/GameBadge'
@@ -321,7 +322,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
           <h3 className="panel-heading text-indigo-300/90">Market intelligence</h3>
           {!intelEnabled && (
             <span className="text-[11px] text-slate-500">
-              Install the Navigation Array (Ship tab) to unlock trade leads.
+              Install the Navigation Array (Truck tab) to unlock trade leads.
             </span>
           )}
         </div>
@@ -329,7 +330,7 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
         {!intelEnabled ? (
           <p className="text-sm text-slate-400">
             Without a Navigation Array your astrogation charts only plot routes, not
-            prices. Upgrade your ship to see the best buy-to-sell runs.
+            prices. Upgrade your truck to see the best buy-to-sell runs.
           </p>
         ) : (
           <div className="space-y-4">
@@ -505,6 +506,8 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
         <GateTransit
           from={crossing.from}
           to={crossing.to}
+          look={shipLook(game.ship)}
+          load={holdBays(shipLook(game.ship), holdCapacity(game.ship), game.cargo)}
           onDone={() => {
             setCrossing(null)
             onArrival(crossing.info)

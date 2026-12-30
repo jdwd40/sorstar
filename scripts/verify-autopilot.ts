@@ -3,7 +3,7 @@
  * Run as part of `npm run verify`.
  */
 import { PLANETS } from '../src/data/gameData'
-import { CRUISE_LIMIT, HighwayDirector, laneEnd, laneOpen, readFlight, routeConditions, type FlightReadout, type TrafficVehicle } from '../src/flight'
+import { CRUISE_LIMIT, CRUISE_SPEED, HighwayDirector, cruiseOf, laneEnd, laneOpen, readFlight, routeConditions, type FlightReadout, type TrafficVehicle } from '../src/flight'
 import {
   NOTHING_HELD,
   PILOT_KEYS,
@@ -32,6 +32,8 @@ const START = 1_700_000_000_000
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 const reload = (s: GameState): GameState => migrate(copy(s))
 const FULL = { metals: 12 }
+/** The engine a cab comes with: its autopilot passes nothing by itself, so a pass by hand is the pilot's own (#178). */
+const PLAIN_ENGINE = 0
 
 /** Whether anything that shuts a lane is near enough to explain the ship being out of the left lane. */
 const atEvent = (h: Highway, distance: number): boolean =>
@@ -51,13 +53,15 @@ interface Trip {
   peak: boolean
   events: number
   loaded: boolean
+  /** Whether its cruise is above the standard ship's, so that it passes what is well below it (#178). */
+  quick: boolean
 }
 
 type Mode = 'plain' | 'reload' | 'hidden' | 'coarse'
 
 /** One booked trip left to the autopilot. */
-function trip(from: string, to: string, seed: number, mode: Mode, loaded: boolean, fitted: Partial<GameState['ship']> = {}): Trip & { h: Highway } {
-  const h = new Highway(from, to, seed, seed, 2, {}, 'chill', fitted)
+function trip(from: string, to: string, seed: number, mode: Mode, loaded: boolean, fitted: Partial<GameState['ship']> = {}, engine = 2): Trip & { h: Highway } {
+  const h = new Highway(from, to, seed, seed, engine, {}, 'chill', fitted)
   if (loaded) h.state = { ...h.state, cargo: { ...h.state.cargo, ...FULL } }
   const paid = h.state.credits
   const conditions = routeConditions(h.road, h.state.journey!.seed)
@@ -107,7 +111,7 @@ function trip(from: string, to: string, seed: number, mode: Mode, loaded: boolea
   const docked = !h.state.journey && h.state.planetId === to && h.overlaps === 0 && h.jumps === 0 && h.director.traffic!.nudges === 0 && h.fined === 0 && h.state.credits === paid
   return {
     h, docked, ratio: timed ? t / h.road.scheduledMs : 1, overBoard: timed ? late - conditions.delayS[1] : -Infinity, passes, decisions, offences, outOfLeft,
-    peak: conditions.period.includes('peak'), events: conditions.events.filter((e) => e.clearsAtMs !== null).length, loaded,
+    peak: conditions.period.includes('peak'), events: conditions.events.filter((e) => e.clearsAtMs !== null).length, loaded, quick: cruiseOf(h.road) > CRUISE_SPEED,
   }
 }
 
@@ -119,7 +123,9 @@ export function verifyEveryRoad(check: Check): void {
     for (const b of PLANETS) {
       if (a === b) continue
       for (const seed of [1, 2]) {
-        const { h: _h, ...t } = trip(a.id, b.id, seed, modes[i % 4], i % 3 === 0)
+        // Every other road in the cab as it comes, the rest with a better engine: one that passes bulk haulers and freighters, and the best.
+        const engine = Math.floor(i / 2) % 2 === 0 ? PLAIN_ENGINE : seed === 1 ? 2 : 5
+        const { h: _h, ...t } = trip(a.id, b.id, seed, modes[i % 4], i % 3 === 0, {}, engine)
         void _h
         trips.push(t)
         i++
@@ -134,9 +140,16 @@ export function verifyEveryRoad(check: Check): void {
     trips.length === 144 && clean === trips.length && sum((t) => t.offences) === 0 && sum((t) => t.decisions) === 0,
     `autopilot: all 72 directions twice from a booked departure, by fine and coarse clocks, reloaded as they go, with the tab hidden and with a full hold: ${clean}/${trips.length} dock with no contact, no shove, no jump, no fine, no charge and nothing to decide`,
   )
+  const plain = trips.filter((t) => !t.quick)
+  const quick = trips.filter((t) => t.quick)
+  const passed = (list: Trip[]) => list.reduce((total, t) => total + t.passes, 0)
   check(
-    sum((t) => t.passes) === 0 && most(trips, (t) => t.outOfLeft) < 20,
-    `autopilot: it stays behind whatever it catches up with: ${sum((t) => t.passes)} vehicles passed away from a shut lane, and at most ${most(trips, (t) => t.outOfLeft).toFixed(0)} s out of the left lane with no shut lane near`,
+    plain.length === 72 && passed(plain) === 0 && most(plain, (t) => t.outOfLeft) < 20,
+    `autopilot: in the cab as it comes it stays behind whatever it catches up with: ${passed(plain)} vehicles passed away from a shut lane on ${plain.length} trips, and at most ${most(plain, (t) => t.outOfLeft).toFixed(0)} s out of the left lane with no shut lane near`,
+  )
+  check(
+    quick.length === 72 && passed(quick) > 72,
+    `autopilot: with a better engine it passes what is well below its cruise: ${passed(quick)} vehicles on ${quick.length} trips, with no contact and no fine`,
   )
   const ordinary = trips.filter((t) => !t.peak && t.events === 0)
   const peak = trips.filter((t) => t.peak && t.events === 0)
@@ -241,10 +254,11 @@ function verifyLookingAway(check: Check): void {
   let agree = true
   let clean = true
   for (const [from, to, seed] of [['nextera', 'korbant', 3], ['eden', 'telos', 1], ['telos', 'drax', 2], ['aurelia', 'ironreach', 4]] as const) {
-    const watched = new Highway(from, to, seed, seed, 2, {}, 'chill')
+    // All four in the cab as it comes: the heartbeat trips below start from a new game.
+    const watched = new Highway(from, to, seed, seed, PLAIN_ENGINE, {}, 'chill')
     while (watched.state.journey) watched.step(100)
     // Reloaded every 10 s: the flight deck lays its traffic again each time.
-    const reloaded = new Highway(from, to, seed, seed, 2, {}, 'chill')
+    const reloaded = new Highway(from, to, seed, seed, PLAIN_ENGINE, {}, 'chill')
     for (let n = 0; reloaded.state.journey; n++) {
       if (n % 100 === 99) {
         ;(reloaded as { director: HighwayDirector }).director = new HighwayDirector(reloaded.road, reloaded.state.journey.seed)
@@ -308,8 +322,8 @@ function verifyMergeBack(check: Check): void {
 
 function verifyNavigation(check: Check): void {
   // Whatever navigation computer is fitted flies the road the same way. What a better one saves is fuel and planning (#42), never safety.
-  const basic = trip('telos', 'ironreach', 2, 'plain', false, { navLevel: 0 })
-  const better = trip('telos', 'ironreach', 2, 'plain', false, { navLevel: 1 })
+  const basic = trip('telos', 'ironreach', 2, 'plain', false, { navLevel: 0 }, PLAIN_ENGINE)
+  const better = trip('telos', 'ironreach', 2, 'plain', false, { navLevel: 1 }, PLAIN_ENGINE)
   check(
     basic.docked && better.docked && basic.ratio === better.ratio && basic.passes + better.passes === 0 && basic.h.closest === better.h.closest &&
       better.h.arrival!.fuel!.used <= basic.h.arrival!.fuel!.used,
@@ -414,7 +428,7 @@ interface Pass {
 
 /** The same trip left alone, or with one clean pass by hand: take over, pull out, go by, come back, give it back. */
 export function passing(from: string, to: string, seed: number, byHand: boolean, loaded: boolean, takeWith: 'ArrowRight' | 'touch' = 'ArrowRight'): Pass | null {
-  const h = new Highway(from, to, seed, seed, 2, {}, 'chill', {}, true)
+  const h = new Highway(from, to, seed, seed, PLAIN_ENGINE, {}, 'chill', {}, true)
   if (loaded) h.state = { ...h.state, cargo: { ...h.state.cargo, ...FULL } }
   const lead = untilFollowing(h)
   if (!lead) return null
@@ -467,7 +481,7 @@ export function passing(from: string, to: string, seed: number, byHand: boolean,
 
 /** A pilot who keeps the ship all the way: out to pass whatever holds it up, back left when there is room, never over the limit. */
 function byHand(from: string, to: string, seed: number): { ok: boolean; seconds: number; fuel: number; fined: number; changes: number } {
-  const h = new Highway(from, to, seed, seed, 2, {}, 'chill', {}, true)
+  const h = new Highway(from, to, seed, seed, PLAIN_ENGINE, {}, 'chill', {}, true)
   let changes = 0
   for (let n = 0; n < 20_000 && h.state.journey; n++) {
     const now = readFlight(h.road, h.flight)
@@ -505,7 +519,7 @@ export function verifyPass(check: Check): void {
   search: for (const a of PLANETS) {
     for (const b of PLANETS) {
       if (a === b) continue
-      const probe = new Highway(a.id, b.id, 1, 1, 2, {}, 'chill', {}, true)
+      const probe = new Highway(a.id, b.id, 1, 1, PLAIN_ENGINE, {}, 'chill', {}, true)
       if (probe.road.scheduledMs < 200_000 || !untilFollowing(probe) || probe.flight.distance > probe.road.length * 0.4) continue
       const hand = passing(a.id, b.id, 1, true, false)
       if (!hand?.ok || !hand.backLeft) continue

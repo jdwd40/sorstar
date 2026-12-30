@@ -192,7 +192,7 @@ async function verifyTwoLegs(check: Check): Promise<void> {
   check(
     lines.some((t) => t.includes('(18 cr fuel, 3 days)')) &&
       lines.some((t) => t.includes('(8 cr fuel and 10 units from the tank, 3 days)')) &&
-      lines.filter((t) => t.startsWith('Topped up 10 units of ship fuel for 9 cr')).length === 1,
+      lines.filter((t) => t.startsWith('Topped up 10 units of truck fuel for 9 cr')).length === 1,
     'fuel: the log has the pack once, and each trip with what was paid',
   )
   check(

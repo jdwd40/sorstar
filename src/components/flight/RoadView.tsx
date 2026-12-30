@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { PLANET_MAP } from '../../data/gameData'
 import { routeConditions, segmentAt } from '../../flight'
+import { TOP_SCALE, TruckTop } from '../hangar/TruckArt'
+import { rigOf } from '../hangar/hulls'
 import PlanetVisual from '../ui/PlanetVisual'
 import type { FlightViewProps } from './flightView'
 import { journeyEnforcement, journeyPatrols } from '../../services/patrolService'
@@ -27,7 +29,7 @@ const KEEP_LEFT_FOLLOW = 0.75
  * so the port arrives when the ship does. Decoration: the instruments say it all
  * in words.
  */
-export default function RoadView({ journey, route, readout, traffic }: Pick<FlightViewProps, 'journey' | 'route' | 'readout' | 'traffic'>) {
+export default function RoadView({ journey, route, look, load, readout, traffic }: Pick<FlightViewProps, 'journey' | 'route' | 'look' | 'load' | 'readout' | 'traffic'>) {
   const lights = useRef<HTMLDivElement>(null)
   const camera = useRef<HTMLDivElement>(null)
   const road = useRef<HTMLDivElement>(null)
@@ -36,6 +38,7 @@ export default function RoadView({ journey, route, readout, traffic }: Pick<Flig
   const from = useRef<HTMLDivElement>(null)
   const to = useRef<HTMLDivElement>(null)
   const keepLeft = route.rules === 'keep-left'
+  const half = (rigOf(look).length / 2) * TOP_SCALE
   const conditions = useMemo(() => routeConditions(route, journey.seed), [route, journey.seed])
 
   useEffect(() => {
@@ -79,7 +82,7 @@ export default function RoadView({ journey, route, readout, traffic }: Pick<Flig
       </div>
       <div ref={camera} className="absolute inset-0">
         {keepLeft ? (
-          <RoadPlan route={route} readout={readout} traffic={traffic} conditions={conditions} layer="under" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
+          <RoadPlan route={route} readout={readout} traffic={traffic} conditions={conditions} layer="under" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} half={half} />
         ) : (
           <div ref={road} className="flight-road absolute inset-x-0 top-1/2 -translate-y-1/2">
             <div ref={lights} className="flight-lights absolute inset-0" style={{ backgroundSize: `${LIGHT_GAP}px 100%` }} />
@@ -96,13 +99,10 @@ export default function RoadView({ journey, route, readout, traffic }: Pick<Flig
         {!keepLeft && <RoadTraffic readout={readout} traffic={traffic} roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />}
         <div ref={ship} className="absolute left-[32%] top-1/2">
           <span ref={flame} className="flight-flame absolute right-full top-1/2 -mt-1 h-2 w-10 origin-right" />
-          <svg viewBox="0 0 48 24" className="h-6 w-12 drop-shadow-[0_0_8px_rgba(165,180,252,0.9)]">
-            <path d="M2 5h12l8 3h12l12 4-12 4H22l-8 3H2l4-7z" fill="#c7d2fe" stroke="#eef2ff" strokeWidth="1" />
-            <path d="M31 10.2 38 12l-7 1.8z" fill="#1e1b4b" />
-          </svg>
+          <TruckTop look={look} load={load} />
         </div>
         {keepLeft && (
-          <RoadPlan route={route} readout={readout} traffic={traffic} conditions={conditions} layer="over" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} />
+          <RoadPlan route={route} readout={readout} traffic={traffic} conditions={conditions} layer="over" roadScale={ROAD_SCALE} laneScale={LANE_SCALE} half={half} />
         )}
       </div>
     </div>

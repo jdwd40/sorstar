@@ -58,10 +58,12 @@ import {
   widestLanes,
   type Road,
 } from './road'
+import { PATROL_NOTICE, placePatrols, type Patrol } from './patrol'
 import {
   editionOf,
   standardMsAtDistance,
   standardSpeedAtMs,
+  cruiseOf,
   type FlightRoute,
   type RouteStage,
   type StageKind,
@@ -350,6 +352,8 @@ export interface Traffic {
   shutKey?: string
   /** Roadside scenes taken away on this flight because the ship needed the shoulder there. See `scenesStanding`. */
   scenesGone?: Set<string>
+  /** Where the patrols stand on this flight, once the autopilot has had to ask. They follow from the seed. */
+  patrols?: Patrol[]
   /** True while the pilot has the ship. Only then does anyone drive carelessly near it. */
   manual?: boolean
   /** True while the pilot has the ship and can collide (#53). Nothing is then moved out of its way by force. */
@@ -401,6 +405,22 @@ const SHIP_REACTION = 0.5
 /** It starts a pass when it would catch the ship ahead within this many seconds. */
 const PASS_SECONDS = 6
 const PASS_MARGIN = 8
+/**
+ * On a keep-left road the autopilot leaves the left lane only for something this much slower than
+ * its own cruise, in m/s. The slowest hauler is 35 below the standard ship, so that ship passes
+ * nothing, as before; a better engine passes bulk haulers from 245 m/s, freighters from 258 and
+ * liners from 270 (engine steps 3, 10 and 20).
+ */
+export const KEEP_LEFT_PASS_MARGIN = 40
+/** A quicker ship on a keep-left road does not pass with any of these this near ahead, in metres. */
+export const NO_PASS_LOOK = 2500
+/** With one this near it comes back in as a change the road demands, signalling and slowing for a gap. */
+const NO_PASS_NEAR = 150
+const NO_PASS_BEHIND = 200
+/** Nor with a stop it has asked for this near. */
+export const NO_PASS_BEFORE_STOP = 5000
+/** Anything slower than this is a queue, not a slow hauler: the slowest hauler holds 205 m/s. */
+export const QUEUE_SPEED = 180
 /** No pass is started, and any pass is ended, this close to the approach. */
 const EXIT_PREP = 1500
 /** How far behind the timetable earns the full legal cruise speed. */
@@ -552,9 +572,12 @@ function layRails(
 
   const blocks = Math.max(1, Math.floor((m.openEnd - m.openStart) / BLOCK))
   const half = (m.openStart + m.openEnd) / 2
+  // Spacing is worked out for a ship no slower than the standard one: an overloaded truck is caught by
+  // the haulers, and nothing here may divide by the little or nothing between its speed and theirs.
+  const laidFor = Math.max(CRUISE_SPEED, cruiseOf(route))
   // A ship laid `behind` metres back of another is met this much sooner by a ship on the timetable.
   const sooner = (kind: VehicleKind, behind: number): number =>
-    (behind * CRUISE_SPEED) / (CRUISE_SPEED - roadSpeed(kind, road))
+    (behind * laidFor) / (laidFor - roadSpeed(kind, road))
   // Nothing may trail back into a quiet stage: a group whose tail would be met there starts further on.
   const clearOfQuiet = (at: number, kind: VehicleKind, behind: number): number => {
     const back = at - sooner(kind, behind)
@@ -1607,6 +1630,42 @@ export function followTraffic(
  *
  * It never asks for more than the cruise limit, so it cannot earn a fine.
  */
+/**
+ * Whether a quicker ship on a keep-left road may be out passing here (#178). Never where a lane is
+ * shut or lost, at a junction, in a queue, at a patrol check, or with its own stop coming up: there
+ * it keeps left behind whatever is in front, as the standard ship does everywhere. It looks far
+ * enough ahead that a pass begun before any of them is over by the time it gets there.
+ */
+function clearToPass(
+  road: Road,
+  readout: FlightReadout,
+  patrols: readonly Patrol[],
+  ahead: (lane: number) => { gap: number; speed: number } | null,
+  look: number,
+): boolean {
+  const starting = look > NO_PASS_NEAR
+  const from = readout.distance - NO_PASS_BEHIND
+  const to = readout.distance + look
+  const here = sectionAt(road, readout.distance).lanes
+  for (const s of road.sections) {
+    if (s.end <= from || s.start >= to) continue
+    if (s.shut || s.lanes < here || s.feature === 'narrowing' || s.feature === 'interchange') return false
+  }
+  for (const patrol of patrols) {
+    // Back on the left before the patrol is announced; inside its range, at once.
+    if (patrol.to > from && patrol.from - (starting ? PATROL_NOTICE : 0) < to) return false
+  }
+  const roadside = readout.roadside
+  if (roadside?.warning || roadside?.offence || (starting && roadside?.patrolAhead)) return false
+  if (roadside?.exit?.requested && roadside.exit.distanceAhead < NO_PASS_BEFORE_STOP - NO_PASS_LOOK + look) return false
+  // A queue: something crawling in its own lane or the one beside it.
+  for (const lane of [readout.lane, readout.lane - 1, readout.lane + 1]) {
+    const lead = ahead(lane)
+    if (lead && lead.speed < QUEUE_SPEED && lead.gap < look) return false
+  }
+  return true
+}
+
 export function autopilot(
   route: FlightRoute,
   traffic: Traffic,
@@ -1629,7 +1688,12 @@ export function autopilot(
   const steady = road.rules !== 'v7'
   const cruiseSpeed =
     !steady && readout.delayMs > 200 ? Math.min(CRUISE_LIMIT, CRUISE_SPEED * (1 + readout.delayMs / CATCH_UP_MS)) : undefined
-  const free = cruiseSpeed ?? CRUISE_SPEED
+  const free = cruiseSpeed ?? cruiseOf(route)
+  // A ship whose engine cruises faster than the standard one passes what would hold it well below
+  // that speed (#145), and comes back to the left as the rules of the road ask. The standard ship
+  // cruises less than `KEEP_LEFT_PASS_MARGIN` above everything here, so for it nothing changes.
+  const quick = steady && free > CRUISE_SPEED
+  const passMargin = quick ? KEEP_LEFT_PASS_MARGIN : PASS_MARGIN
 
   // The nearest vehicle ahead in a lane, and how much clear road there is to it.
   const ahead = (inLane: number): { gap: number; speed: number } | null => {
@@ -1642,7 +1706,7 @@ export function autopilot(
   }
   const slowAhead = (inLane: number): boolean => {
     const lead = ahead(inLane)
-    return !!lead && lead.speed < free - PASS_MARGIN && lead.gap < Math.max(300, (free - lead.speed) * PASS_SECONDS)
+    return !!lead && lead.speed <= free - passMargin && lead.gap < Math.max(300, (free - lead.speed) * PASS_SECONDS)
   }
 
   // Where the road wants the ship: the slip at a port, the cruising lane between.
@@ -1660,7 +1724,11 @@ export function autopilot(
       : steadyLane(road, Math.max(cruiseLane(readout.distance), cruiseLane(lookTo)), readout.distance, lookTo)
   // The fastest lane that stays open for the length of a pass.
   const fastest = fastLaneBetween(road, readout.distance, Math.min(route.length, readout.distance + NARROWING_LOOK))
-  const passing = !steady && phase === 'cruise' && toApproach > EXIT_PREP
+  // A quicker truck starts no pass with something ahead it may not pass at, and from then on comes
+  // back in at the first gap; nearer still, coming back is something the road demands.
+  const clear = (look: number): boolean => clearToPass(road, readout, (traffic.patrols ??= placePatrols(route, traffic.seed)), ahead, look)
+  const mayStart = !quick || clear(NO_PASS_LOOK)
+  const passing = (!steady || (quick && (mayStart || clear(NO_PASS_NEAR)))) && phase === 'cruise' && toApproach > EXIT_PREP
   const base =
     phase === 'departure' || phase === 'approach' || phase === 'docking' ? slip : toApproach < 400 ? slow : cruising
   let want = lane
@@ -1676,9 +1744,9 @@ export function autopilot(
       required = true
     } else if (lane < base) {
       // Out passing. On past the next slow one if there is a lane for it, else back once the pass is done.
-      if (slowAhead(lane) && lane - 1 >= fastest) want = lane - 1
-      else if (!slowAhead(lane + 1)) want = lane + 1
-    } else if (passing && base === cruising && lane - 1 >= fastest && slowAhead(lane)) {
+      if (mayStart && slowAhead(lane) && lane - 1 >= fastest) want = lane - 1
+      else if (!mayStart || !slowAhead(lane + 1)) want = lane + 1
+    } else if (passing && mayStart && base === cruising && lane - 1 >= fastest && slowAhead(lane)) {
       want = lane - 1
     }
   }

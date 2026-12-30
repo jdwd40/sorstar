@@ -87,7 +87,7 @@ const TABS: { id: Tab; label: string; icon: typeof IconTrade }[] = [
   { id: 'market', label: 'Trade', icon: IconTrade },
   { id: 'travel', label: 'Travel', icon: IconTravel },
   { id: 'contracts', label: 'Contracts', icon: IconContract },
-  { id: 'ship', label: 'Ship', icon: IconShip },
+  { id: 'ship', label: 'Truck', icon: IconShip },
   { id: 'log', label: 'Log', icon: IconLog },
 ]
 
@@ -566,7 +566,7 @@ export default function GamePage() {
                 {hasOverview && <ViewPlanetButton name={planet.name} onClick={lookOut} className="flex-1 !px-3 !text-xs sm:flex-none" />}
                 {expansionOn && (
                   <button onClick={() => setTab('ship')} className="btn-ghost btn-sm flex-1 py-2 sm:flex-none">
-                    Outfit ship
+                    Outfit truck
                   </button>
                 )}
                 <button
@@ -626,7 +626,7 @@ export default function GamePage() {
               {/* Net worth counts cargo at cost, so this market figure is
                   informational only and is labelled to say so. */}
               <StatTile
-                label="Hold sells for"
+                label="Load sells for"
                 value={fmtMoney(holdValue)}
                 tone="text-cyan-100"
                 hint="here, today"

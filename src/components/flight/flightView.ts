@@ -1,7 +1,7 @@
 import type { ComponentType, RefObject } from 'react'
 import type { FlightReadout, FlightRoute, TrafficVehicle } from '../../flight'
 import type { Journey } from '../../types/game'
-import type { ShipLook } from '../hangar/hulls'
+import type { Bay, ShipLook } from '../hangar/hulls'
 import type { CameraMode } from './highway/scene'
 
 /** What a view of the flight is given. It draws; it never moves the ship. */
@@ -10,6 +10,8 @@ export interface FlightViewProps {
   route: FlightRoute
   /** What the player's ship looks like. Keep it the same object while the ship is unchanged. */
   look: ShipLook
+  /** What is aboard, bay by bay. The same object while the load is unchanged. */
+  load: readonly Bay[]
   /** Where the ship is now. Kept current every frame, so read it from a frame loop. */
   readout: RefObject<FlightReadout>
   /**

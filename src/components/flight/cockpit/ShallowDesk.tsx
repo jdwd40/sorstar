@@ -25,11 +25,11 @@ export default function ShallowDesk({ now, journey, eta, held, cargo, capacity, 
     <dl className="cab-shallow grid gap-1" aria-label="Instruments">
       {cell('Speed', fmt(speed.speed), speed.over > 0 ? `▲ over ${fmt(speed.limit)}` : `Limit ${fmt(speed.limit)}`, speed.over > 0)}
       {cell('To dock', clock, `Day ${fmt(journey.departureDay + journey.gameDays)}`)}
-      {cell('Ship fuel', fuel ? fmtUnits(fuel.aboard) : 'Paid', fuel ? `of ${fmt(fuel.capacity)}` : 'at the gate', fuel?.state === 'short' || fuel?.state === 'dry')}
+      {cell('Truck fuel', fuel ? fmtUnits(fuel.aboard) : 'Paid', fuel ? `of ${fmt(fuel.capacity)}` : 'at the gate', fuel?.state === 'short' || fuel?.state === 'dry')}
       {cell(
         manual ? '◆ Manual' : '● Autopilot',
         status,
-        hold.lines.length === 0 ? 'Hold empty' : `${load}${hold.more > 0 ? `, +${fmt(hold.more)}` : ''} · ${fmt(hold.used)}/${fmt(hold.capacity)}`,
+        hold.lines.length === 0 ? 'Trailer empty' : `${load}${hold.more > 0 ? `, +${fmt(hold.more)}` : ''} · ${fmt(hold.used)}/${fmt(hold.capacity)}`,
       )}
     </dl>
   )

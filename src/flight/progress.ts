@@ -15,6 +15,7 @@ import { UNLADEN, type Handling } from './handling'
 import type { RoadsideReadout } from './manoeuvre'
 import type { CrashScene } from './recovery'
 import {
+  cruiseOf,
   distanceAtStandardMs,
   defaultLaneAt,
   segmentAt,
@@ -221,17 +222,25 @@ export function addStop(
 const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value))
 
-function wantedPace(input: FlightInput, maxPace: number): number {
+/** `cruise` is what pace 1 holds on this road's open stretch: the standard speed, or a better engine's. */
+function wantedPace(input: FlightInput, maxPace: number, cruise: number): number {
   if (input.cruiseSpeed === undefined || !Number.isFinite(input.cruiseSpeed)) return Math.min(1, maxPace)
-  return clamp(input.cruiseSpeed / CRUISE_SPEED, Math.min(MIN_PACE, maxPace), maxPace)
+  return clamp(input.cruiseSpeed / cruise, Math.min(MIN_PACE, maxPace), maxPace)
 }
 
 /** Fuel a metre takes at this pace, as a multiple of cruise. Going slower saves nothing. */
 export const burnAt = (pace: number): number => Math.max(1, pace) ** 2
 
 /** Effort still to be spent easing back to cruise from this pace, at worst. */
-const effortToEase = (pace: number, shedPerSecond: number): number =>
-  pace <= 1 ? 0 : (CRUISE_SPEED * (pace * pace - 1) ** 2) / (4 * shedPerSecond)
+const effortToEase = (pace: number, shedPerSecond: number, cruise: number): number =>
+  pace <= 1 ? 0 : (cruise * (pace * pace - 1) ** 2) / (4 * shedPerSecond)
+
+/**
+ * A ceiling this near what the autopilot wants anyway is for something far ahead: speed above cruise is
+ * let go of gently on the way down to it, as with nothing ahead at all. A quicker truck handed back at
+ * the limit meets this, with a hauler half a kilometre on. The standard ship is left as it always was.
+ */
+const MILD_CAP = 0.9
 
 /** One tick. Mutates the working copy advanceFlight made. */
 function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: FlightEvent[]): void {
@@ -240,7 +249,8 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   const before = segmentAt(route, s.distance)
   const standardSpeed = standardSpeedAtMs(route, s.standardMs)
 
-  let target = wantedPace(input, before.maxPace)
+  const cruise = cruiseOf(route)
+  let target = wantedPace(input, before.maxPace, cruise)
   const uncapped = target
   if (input.speedCap !== undefined && Number.isFinite(input.speedCap) && standardSpeed > 0) {
     target = Math.min(target, Math.max(0, input.speedCap) / standardSpeed)
@@ -249,13 +259,13 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   if (input.effortLimit !== undefined && target > 1) {
     // Allowing for this tick and the next, at the pace it could reach by then.
     const soon = Math.max(1, s.pace) + 2 * (input.paceGain ?? PACE_GAIN_PER_SECOND) * dt
-    const left = input.effortLimit - (s.effort ?? 0) - 2 * (burnAt(soon) - 1) * soon * CRUISE_SPEED * dt
-    if (left <= effortToEase(soon, shed)) target = 1
+    const left = input.effortLimit - (s.effort ?? 0) - 2 * (burnAt(soon) - 1) * soon * cruise * dt
+    if (left <= effortToEase(soon, shed, cruise)) target = 1
   }
   s.pace =
     s.pace < target
       ? Math.min(target, s.pace + (input.paceGain ?? PACE_GAIN_PER_SECOND) * acceleration * dt)
-      : Math.max(target, s.pace - (input.easeDown && target === uncapped && s.pace > 1 ? Math.min(shed, PACE_EASE_PER_SECOND) : shed) * dt)
+      : Math.max(target, s.pace - (input.easeDown && s.pace > 1 && (target === uncapped || (cruise !== CRUISE_SPEED && target >= MILD_CAP * uncapped)) ? Math.min(shed, PACE_EASE_PER_SECOND) : shed) * dt)
 
   // The ship moves along the standard profile at `pace` times its rate, so it
   // slows where the profile slows and stops where the profile stops. Flying
@@ -383,14 +393,14 @@ export function readFlight(route: FlightRoute, state: FlightState, input: Flight
   let remainingMs = 0
   for (const piece of route.profile) {
     const left = piece.endMs - Math.max(piece.startMs, state.standardMs)
-    if (left > 0) remainingMs += left / wantedPace(input, MAX_PACE[piece.phase])
+    if (left > 0) remainingMs += left / wantedPace(input, MAX_PACE[piece.phase], cruiseOf(route))
   }
   // A slower ship ahead costs time too, but nobody follows one all the way to
   // the port. The estimate assumes the hold-up lasts HOLD_UP_MS more and no
   // longer, so it moves by seconds when traffic closes in, not by minutes.
   const standardSpeed = standardSpeedAtMs(route, state.standardMs)
   if (input.speedCap !== undefined && Number.isFinite(input.speedCap) && standardSpeed > 0 && !state.docked) {
-    const wanted = wantedPace(input, segment.maxPace)
+    const wanted = wantedPace(input, segment.maxPace, cruiseOf(route))
     const held = Math.min(wanted, Math.max(0, input.speedCap) / standardSpeed)
     if (held < wanted) remainingMs += Math.min(HOLD_UP_MS, remainingMs) * (1 - held / wanted)
   }

@@ -3,7 +3,7 @@ import type { GameState, Planet } from '../../types/game'
 import { COMMODITY_MAP, PLANET_MAP } from '../../data/gameData'
 import { activeContracts, describeContract } from '../../services/contractService'
 import { routeConditions } from '../../flight'
-import { bookJourney, journeyRoute } from '../../services/journeyService'
+import { bookJourney, journeyRoute, routeFrom } from '../../services/journeyService'
 import { tripPlan, type FuelChoice } from '../../services/fuelService'
 import { PLANNED_STOP_MS } from '../../services/pumpService'
 import { tripFuel } from '../../services/travelService'
@@ -51,7 +51,8 @@ export default function BookingModal({ game: shown, dest, onCancel, onLaunch, on
   const game = useMemo(() => billBeforeLeaving(shown), [shown])
   const owed = premiumOwed(shown)
   const lapses = owed !== null && policyInForce(game) === null
-  const route = journeyRoute({ originPlanetId: game.planetId, destinationPlanetId: dest.id, rules: rulesNow })
+  // The timetable this truck would fly, loaded as it is: a better cab or engine cruises faster on the new roads.
+  const route = routeFrom(game, dest.id, rulesNow)
   const trip = tripFuel(game, dest.id)
   // On the new rules the player says how much to take. Until they do, the plan does.
   const [choice, setChoice] = useState<FuelChoice>()
