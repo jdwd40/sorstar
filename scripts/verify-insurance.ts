@@ -123,7 +123,7 @@ export function verifyInsurance(check: Check): void {
   const moved = claim({ ...insured, ship: { ...insured.ship, className: 'Other hull' } })
   check(
     moved.lines.ownRepairs.covered === 0 && moved.lines.recovery.covered === 0 && moved.payout === 220,
-    'insurance: on a hull that was not quoted, only the other ship is covered',
+    'insurance: on a cab or trailer that was not quoted, only the other ship is covered',
   )
 
   // Never more than the loss, whatever the figures.
@@ -211,7 +211,7 @@ export function verifyInsurance(check: Check): void {
     'insurance: cancelled cover runs to the payment day and is not billed again',
   )
   const hull = wait({ ...start, ship: { ...start.ship, className: 'Other hull' } }, 30)
-  check(policyInForce(hull) === null && premiums(hull).length === 1 && hull.insurance!.policies[0].ended === 'requote', 'insurance: a changed hull ends the cover at renewal and asks for a new quote')
+  check(policyInForce(hull) === null && premiums(hull).length === 1 && hull.insurance!.policies[0].ended === 'requote', 'insurance: a changed cab or trailer ends the cover at renewal and asks for a new quote')
   const broke = wait({ ...start, credits: 40 }, 30)
   check(
     broke.credits >= 0 && premiums(broke).length === 1 && broke.debts.length === 0 && broke.insurance!.policies[0].ended === 'lapsed' && /lapsed/.test(broke.log.map((l) => l.text).join()),

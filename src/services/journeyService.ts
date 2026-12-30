@@ -37,7 +37,7 @@ import { canFlyManually, throughEngine, timeLeftByHand } from '../flight/manual'
 import { hashString } from '../utils/hash'
 import { engineLoad, paceGain, wearEngine } from './engineConditionService'
 import { journeyEnforcement, journeyPatrols, logFines, measured } from './patrolService'
-import { flightHandling } from './massService'
+import { flightHandling, loadedShip } from './massService'
 import { summariseTripFuel, type TripFuelSummary } from './propulsionService'
 import {
   cheapestWayOut,
@@ -174,9 +174,11 @@ function departMetered(state: GameState, destId: string, choice?: FuelChoice): R
   if (plan.refusal) return { error: plan.refusal }
   const tripId = journeyId(from.id, to.id, state.day, state.stats.tripsMade)
   const fuel: VoyageFuel = { need: plan.need, filled: plan.aboard + plan.buy, effort: 0, spare: 0, stops: plan.stops }
+  // What the load does to the cab is settled here, for the whole trip.
+  const { pullShare } = loadedShip(state)
   const leave = (s: GameState): GameState =>
     withFuel(
-      { ...s, voyage: { tripId, rules: 'chill', edition: ROAD_EDITION }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
+      { ...s, voyage: { tripId, rules: 'chill', edition: ROAD_EDITION, ...(pullShare < 1 ? { pullShare } : {}) }, stats: { ...s.stats, tripsMade: s.stats.tripsMade + 1 } },
       fuel,
       journeyRoute({ originPlanetId: from.id, destinationPlanetId: to.id, rules: 'chill' }),
       0,
@@ -251,8 +253,9 @@ function journeyRoadworks(route: FlightRoute, { seed }: Journey): NonNullable<ty
 }
 
 /** What the ship's engine, in the condition it is in, makes of what the pilot asked for. */
-function throughWorn(input: FlightInput, ship: Ship, pace: number): FlightInput {
-  const asked = throughEngine(input, engineSpec(ship))
+function throughWorn(input: FlightInput, ship: Ship, pace: number, pullShare = 1): FlightInput {
+  const engine = engineSpec(ship)
+  const asked = throughEngine(input, { ...engine, acceleration: engine.acceleration * pullShare })
   return { ...asked, paceGain: paceGain(asked.paceGain!, pace, ship.engineCondition) }
 }
 
@@ -274,7 +277,7 @@ export const rulesOf = (journey: Pick<Journey, 'rules'> | null): Rules => journe
 export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | null {
   if (!journeyId || !raw || typeof raw !== 'object') return null
   // Fields this build does not know are a later one's, and are handed on.
-  const { tripId, rules, edition, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
+  const { tripId, rules, edition, pullShare, reserved, fuel, incident, ...later } = raw as Partial<Record<keyof Voyage, unknown>>
   if (tripId !== journeyId || rules !== 'chill') return null
   const planned = whole(reserved, 1, Number.MAX_SAFE_INTEGER)
   const metered = cleanVoyageFuel(fuel)
@@ -284,6 +287,7 @@ export function cleanVoyage(raw: unknown, journeyId: string | null): Voyage | nu
     tripId,
     rules,
     ...(cleanEdition(edition) > 1 ? { edition: cleanEdition(edition) } : {}),
+    ...(typeof pullShare === 'number' && pullShare > 0 && pullShare < 1 ? { pullShare } : {}),
     ...(planned === undefined ? {} : { reserved: planned }),
     ...(metered ? { fuel: metered } : {}),
     ...(crash ? { incident: crash } : {}),
@@ -340,7 +344,7 @@ export function syncJourney(
   // Traffic steers the autopilot too, but only while something is watching it:
   // a lane, a ceiling on speed, and a cruise speed never above the limit.
   const watched = elapsed <= MANUAL_GAP_MS
-  const pilot = manual ? throughWorn({ ...input, lane }, state.ship, journey.flight.pace) : undefined
+  const pilot = manual ? throughWorn({ ...input, lane }, state.ship, journey.flight.pace, state.voyage?.pullShare) : undefined
   const autopilot: FlightInput = watched
     ? {
         speedCap: input?.speedCap,

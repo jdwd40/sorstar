@@ -77,11 +77,11 @@ export function verifyHardship(check: Check): void {
   check(downgrade({ ...fitted, debts: [] }, down).error !== undefined, 'hardship: no downgrading for cash when nothing is owed')
   check(debtTotal(must(downgrade(cut, quoteDowngrade(cut, 'engine')))) === 0, 'hardship: cargo and engine between them clear the bill')
 
-  const kite = { ...fitted, ship: { ...fitted.ship, hull: 'kite' as const } }
+  const kite = { ...fitted, ship: { ...fitted.ship, cab: 'kite' as const, trailer: 'long' as const } }
   const quoted = quoteDowngrade(kite, 'engine')
   check(
     quoted.before === engineSpec(kite.ship).fuelPerLy && quoted.after === engineSpec(must(downgrade(kite, quoted)).ship).fuelPerLy,
-    `hardship: the fuel quoted is what this hull gets (${quoted.before} to ${quoted.after} a light year)`,
+    `hardship: the fuel quoted is what this cab and trailer get (${quoted.before} to ${quoted.after} a light year)`,
   )
   check(quoteDowngrade({ ...fitted, ship: { ...fitted.ship, engineMake: 'orlov' as const } }, 'engine').refusal !== null, 'hardship: an engine is not stripped from under a maker’s fittings')
 

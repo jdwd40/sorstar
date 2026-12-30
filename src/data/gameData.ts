@@ -10,9 +10,10 @@ import type {
   ShipUpgradeType,
   TravelEncounterType,
 } from '../types/game'
+import { CABS, STARTER_CAB, STARTER_TRAILER, rigClass } from './rigs'
 
 export const GAME_TARGET_NET_WORTH = 100_000
-export const GAME_VERSION = 8
+export const GAME_VERSION = 9
 export const STARTING_CREDITS = 1200
 export const STARTING_PLANET = 'eden'
 // Deliberately still "v2": the key names the *save*, not the schema, and
@@ -500,8 +501,10 @@ export function dailyUpkeep(
 }
 
 export const STARTING_SHIP = {
-  name: 'Starhopper',
-  className: 'Light Freighter Mark I',
+  name: CABS[STARTER_CAB].name,
+  className: rigClass(STARTER_CAB, STARTER_TRAILER),
+  cab: STARTER_CAB,
+  trailer: STARTER_TRAILER,
   cargoLevel: 0,
   engineLevel: 0,
   navLevel: 0,
