@@ -3,6 +3,7 @@ import type { FlightReadout, FlightRoute, TrafficVehicle } from '../../flight'
 import type { Journey } from '../../types/game'
 import type { Bay, ShipLook } from '../hangar/hulls'
 import type { CameraMode } from './highway/scene'
+import type { MirrorQuality } from './highway/viewPrefs'
 
 /** What a view of the flight is given. It draws; it never moves the ship. */
 export interface FlightViewProps {
@@ -25,6 +26,12 @@ export interface FlightViewProps {
   calm: boolean
   /** Look straight ahead again each time this changes. */
   resets: number
+  mirrors: MirrorQuality
+  /** Straight behind, for as long as this is set. */
+  lookBack: boolean
+  /** Somebody is right beside the truck on that side. */
+  besideLeft: boolean
+  besideRight: boolean
   /** Call if the view cannot carry on, e.g. a lost WebGL context. The road view takes over. */
   onFail: () => void
   /** Call after drawing each frame, with its time, so a view too slow to fly on can be noticed. */
