@@ -3,6 +3,7 @@ import type { FineReceipt } from '../flight'
 import { PLANET_MAP, distanceBetween } from '../data/gameData'
 import { advanceDay } from './marketService'
 import { settleContracts } from './contractService'
+import { billBeforeLeaving, billPremiums } from './insuranceService'
 import { chooseEncounter, encounterDaysFlown, rollEncounter } from './encounterService'
 import type { RepairReceipt } from './engineConditionService'
 import { fuelBill, tripPlan } from './fuelService'
@@ -193,7 +194,8 @@ export function arrive(state: GameState, destId: string, daysLeft: number): Game
   for (let i = 0; i < daysLeft; i++) next = advanceDay(next, destId)
   // A marked port has served its purpose once the ship is there.
   const markedPlanetId = next.markedPlanetId === destId ? null : next.markedPlanetId
-  return settleContracts({ ...next, planetId: destId, markedPlanetId })
+  // A premium that fell due on the way is asked for here, with the delivery paid: until now the money was in the hold.
+  return billPremiums(settleContracts({ ...next, planetId: destId, markedPlanetId }))
 }
 
 /**
@@ -215,7 +217,7 @@ export function travel(
   state: GameState,
   destId: string,
 ): TravelResult {
-  const departure = depart(state, destId)
+  const departure = depart(billBeforeLeaving(state), destId)
   if ('error' in departure) return { state, error: departure.error }
   const { state: departed, from, to, days, cost, fuel } = departure
 

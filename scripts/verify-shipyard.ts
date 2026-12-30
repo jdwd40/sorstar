@@ -2,6 +2,7 @@
  * Checks for the shipyard (#43). Run as part of `npm run verify`, or alone:
  * `npx tsx scripts/verify-shipyard.ts`.
  */
+import { oldJob } from './fixtures/oldJob'
 import { pathToFileURL } from 'node:url'
 import { createNewGame, earnedWorth, netWorth } from '../src/services/gameService'
 import { buyCommodity, cargoUsed } from '../src/services/marketService'
@@ -64,7 +65,7 @@ export function verifyShipyard(check: Check): void {
 
   const laden = buyCommodity({ ...built, cargo: built.cargo }, 'food', 5).state
   check(shipOffer(laden, 'kite').refusal !== null && exchangeShip(laden, shipOffer(laden, 'kite'), 'chill').error !== undefined, 'shipyard: an overloaded exchange is refused, and nothing changes')
-  const promised = { ...rich(), contracts: [{ ...rich().contracts[0], status: 'accepted' as const, quantity: 10 }] }
+  const promised = { ...rich(), contracts: [oldJob(rich(), { quantity: 10 })] }
   check(shipOffer(promised, 'kite').refusal !== null, 'shipyard: a delivery the new hold cannot take stops the sale')
 
   // Full tank and parts the hull cannot take are bought back, and said.

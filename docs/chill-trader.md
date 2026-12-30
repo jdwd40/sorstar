@@ -30,7 +30,6 @@ The cash and cargo strip, the market's cards, terminal and trends, and the 3D ha
 | Outfitting and ship sales | Ship tab: parts, shields, reserve tank, and two other ships with a shown trade-in. The Atlas has double the hold; the Kite is smaller and quicker, with 0.6 of it. |
 | Hypergates | Nextera and Telos (150 cr), Straton Core and Aurelia Prime (100 cr), plus 30 cr a loaded bay. One day, a few seconds, no fuel. |
 | Debt | If you owe money, the Ship tab lists ways to pay: resale, a loan or a company job. |
-| Long-haul jobs | Contracts tab at ports with a road of 6 ly or more. One at a time; no gate takes the load. |
 
 How the numbers were chosen: [chill-balance.md](chill-balance.md).
 

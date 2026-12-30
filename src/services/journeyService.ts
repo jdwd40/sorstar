@@ -59,6 +59,7 @@ import {
 } from './fuelService'
 import { cleanIncident, incidentUnderWay, sceneOf } from './incidentService'
 import { recover, skipRecovery } from './recoveryService'
+import { billBeforeLeaving } from './insuranceService'
 import { ledgerId, settle, tripEntries } from './ledgerService'
 import { PLANNED_STOP_MS, itineraryOf, servePlan, stopsLeft } from './pumpService'
 import { engineRating, engineSpec } from './shipService'
@@ -141,14 +142,16 @@ const journeyId = (from: string, to: string, day: number, trip: number): string 
  * in the economy moves until it docks. No encounter is rolled.
  */
 export function bookJourney(
-  state: GameState,
+  shown: GameState,
   destId: string,
   now: number,
   rules: Rules = 'classic',
   fuel?: FuelChoice,
 ): { state: GameState; error?: string } {
+  // A premium still owed is asked for before the fuel: nobody leaves on cover that is not paid for.
+  const state = cannotLeave(shown, destId) ? shown : billBeforeLeaving(shown)
   const departure = rules === 'chill' ? departMetered(state, destId, fuel) : depart(state, destId)
-  if ('error' in departure) return { state, error: departure.error }
+  if ('error' in departure) return { state: shown, error: departure.error }
   const { from, to, days, cost } = departure
   // The save's word for it is the voyage's, which an older build passes on whole.
   const edition = rules === 'chill' ? cleanEdition(departure.state.voyage?.edition ?? ROAD_EDITION) : 1

@@ -19,7 +19,8 @@ interface PlanetOverviewProps {
   receipt?: ReactNode
   /** These only leave the screen. Nothing is bought, sold or delivered here. */
   onMarket: () => void
-  onContracts: () => void
+  /** Absent unless an old contract is still open. */
+  onContracts?: () => void
   /** Back and Escape: to the arrival report, for a ship that has just docked. */
   onBack: () => void
 }
@@ -187,9 +188,11 @@ export default function PlanetOverview({ facts, credits, freeBays, scene, receip
       </div>
 
       <div className="planet-actions">
-        <button type="button" onClick={onContracts} className="btn-ghost min-h-11 !px-1">
-          Contracts
-        </button>
+        {onContracts && (
+          <button type="button" onClick={onContracts} className="btn-ghost min-h-11 !px-1">
+            Contracts
+          </button>
+        )}
         <button type="button" onClick={onMarket} className="btn-primary min-h-11 !px-1">
           Open market
         </button>
