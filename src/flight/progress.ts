@@ -1,4 +1,5 @@
 import {
+  CRUISE_SPEED,
   HOLD_UP_MS,
   LATERAL_SPEED,
   MAX_CATCH_UP_MS,
@@ -237,7 +238,7 @@ const effortToEase = (pace: number, shedPerSecond: number, cruise: number): numb
 /**
  * A ceiling this near what the autopilot wants anyway is for something far ahead: speed above cruise is
  * let go of gently on the way down to it, as with nothing ahead at all. A quicker truck handed back at
- * the limit meets this, with a hauler half a kilometre on; the standard ship's cruise is under any such ceiling.
+ * the limit meets this, with a hauler half a kilometre on. The standard ship is left as it always was.
  */
 const MILD_CAP = 0.9
 
@@ -264,7 +265,7 @@ function tick(route: FlightRoute, s: FlightState, input: FlightInput, events: Fl
   s.pace =
     s.pace < target
       ? Math.min(target, s.pace + (input.paceGain ?? PACE_GAIN_PER_SECOND) * acceleration * dt)
-      : Math.max(target, s.pace - (input.easeDown && s.pace > 1 && (target === uncapped || target >= MILD_CAP * uncapped) ? Math.min(shed, PACE_EASE_PER_SECOND) : shed) * dt)
+      : Math.max(target, s.pace - (input.easeDown && s.pace > 1 && (target === uncapped || (cruise !== CRUISE_SPEED && target >= MILD_CAP * uncapped)) ? Math.min(shed, PACE_EASE_PER_SECOND) : shed) * dt)
 
   // The ship moves along the standard profile at `pace` times its rate, so it
   // slows where the profile slows and stops where the profile stops. Flying
