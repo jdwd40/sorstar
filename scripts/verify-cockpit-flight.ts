@@ -93,7 +93,7 @@ export async function verifyCockpitFlight(check: Check): Promise<void> {
   }
   const at = (name: keyof CockpitFlight['points'], change: (r: Reading) => void) => bent((f) => change(f.points[name]))
   check(at('cruise', (r) => (r.food = 5)).length === 1, 'cockpit: a changed cargo count is noticed')
-  check(at('cruise', (r) => (r.tank = r.fuelCargo)).length === 1, 'cockpit: Fuel in the hold shown as ship fuel is noticed')
+  check(at('cruise', (r) => (r.tank = r.fuelCargo)).length === 1, 'cockpit: Fuel in the trailer shown as truck fuel is noticed')
   check(
     bent((f) => {
       f.end.credits -= f.booking.fuelPaid

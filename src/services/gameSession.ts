@@ -454,7 +454,7 @@ export class GameSession {
       this.land(before, step.state, step.arrival)
       return { ok: false, message: 'Already docked.' }
     }
-    if (!afterCrash && incidentUnderWay(step.state)) return { ok: false, message: 'The ship is waiting for recovery.' }
+    if (!afterCrash && incidentUnderWay(step.state)) return { ok: false, message: 'Your truck is waiting for recovery.' }
     const result = change(step.state)
     if (result.error) return { ok: false, message: result.error }
     this.commit(result.state)

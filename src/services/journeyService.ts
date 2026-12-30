@@ -550,10 +550,10 @@ export function recoveryAhead(state: GameState): RecoveryReport | null {
 export function releaseStop(state: GameState, stopId: string): { state: GameState; error?: string } {
   const journey = state.journey
   if (!journey || journey.flight.holdingStopId !== stopId) {
-    return { state, error: 'The ship is not waiting there.' }
+    return { state, error: 'Your truck is not waiting there.' }
   }
   // A patrol lets the ship go when it is done, into a gap.
-  if (isManoeuvreStop(stopId)) return { state, error: 'The ship leaves this stop by itself.' }
+  if (isManoeuvreStop(stopId)) return { state, error: 'Your truck leaves this stop by itself.' }
   const step = advanceFlight(journeyRoute(journey), journey.flight, 0, { releaseStopId: stopId })
   return { state: { ...state, journey: { ...journey, flight: step.state } } }
 }

@@ -57,7 +57,7 @@ export function flightReserve(
   return Math.max(trip.fuelPaid, routeFuelUnits(trip.originPlanetId, trip.destinationPlanetId, engineRating(state.ship)))
 }
 
-export const IN_FLIGHT = 'The ship is in flight. Wait until it docks.'
+export const IN_FLIGHT = 'Your truck is in flight. Wait until it docks.'
 
 export function canTravel(
   state: GameState,

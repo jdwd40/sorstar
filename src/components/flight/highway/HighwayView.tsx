@@ -247,7 +247,7 @@ export default function HighwayView({ journey, route, look, load, readout, traff
       ref={box}
       tabIndex={0}
       role="img"
-      aria-label="View from the ship. Drag or use the arrow keys to look around."
+      aria-label="View from the cab. Drag or use the arrow keys to look around."
       className={`${STAGE_BOX} cursor-grab touch-pan-y focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300 active:cursor-grabbing`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

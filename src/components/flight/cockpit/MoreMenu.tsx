@@ -38,7 +38,7 @@ export default function MoreMenu({ view, outside, bare, setBare, soundOn, setSou
       <div role="group" aria-label="View" className="grid grid-cols-3 gap-1.5">
         {VIEWS.map((name) => toggle(VIEW_LABEL[name], view.view === name, () => view.pick(name)))}
       </div>
-      {outside && view.view !== 'simple' && <p className="text-xs text-slate-300">Seen from outside until the ship is recovered.</p>}
+      {outside && view.view !== 'simple' && <p className="text-xs text-slate-300">Seen from outside until your truck is recovered.</p>}
       <div className="grid grid-cols-2 gap-1.5">
         <button
           type="button"

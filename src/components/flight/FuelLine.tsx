@@ -8,7 +8,7 @@ export default function FuelLine({ tank, to }: { tank: TankReading; to: string }
     <div>
       <div className="num flex flex-wrap justify-between gap-x-3 text-sm text-slate-200">
         <span>
-          Ship fuel <strong className="text-white">{fmtUnits(tank.aboard)}</strong> of {fmt(tank.capacity)} units
+          Truck fuel <strong className="text-white">{fmtUnits(tank.aboard)}</strong> of {fmt(tank.capacity)} units
         </span>
         <span className="text-slate-300">
           {fmtUnits(tank.committed)} to reach {to}, {fmtUnits(tank.stored)} spare

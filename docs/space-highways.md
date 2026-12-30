@@ -11,8 +11,8 @@ A trip can be flown in real time along a highway instead of made in one jump. Th
 - **Space Patrol.** Flying by hand more than 5% over the limit within sight of a patrol starts a three-second warning. Slow down in time and it costs nothing. Otherwise you are pulled over and fined 5 to 25 credits. The autopilot never speeds.
 - **Safety strip.** Under the view, one fixed strip shows the patrol (**No patrol in sight**, **Patrol ahead**, **Patrol watching**) and any signed camera, with the next thing to act on beneath: a lane to move out of now, then a fuel shortage, then other road works, then a change of limit. A quiet strip is no promise that nobody is checking: hidden radar is never shown.
 - **Service stop.** Roads of three light years or more have one, with a fuel depot and a garage. Press **Stop here** to call in. The flight waits at the berth as long as you like, no days pass, and leaving is free.
-- **Ship.** Fuel can be bought in advance (a 60-unit tank). Holding the ship well above cruise by hand wears the engine after 20 seconds; the garage repairs it.
-- **Radio calls and cargo papers.** Optional calls show their cost before you answer, and can be ignored for free. **Cargo papers** lists the hold, the arrival day and your deliveries. Nothing can be traded until you dock.
+- **Truck.** Fuel can be bought in advance (a 60-unit tank). Holding the truck well above cruise by hand wears the engine after 20 seconds; the garage repairs it.
+- **Radio calls and cargo papers.** Optional calls show their cost before you answer, and can be ignored for free. **Cargo papers** lists the load, the arrival day and your deliveries. Nothing can be traded until you dock.
 
 ## Settings
 
@@ -60,7 +60,7 @@ If old code must go back, revert on `main` and let the normal deploy run. Re-run
 
 An old build can load a newer save, so know what it does with one:
 
-- **A build from before the highway** shows the ship docked at the port it left, with the flight's fuel already paid. It keeps the stored flight without showing it. If the newer build returns before the player travels, the flight resumes. If the player has jumped to another port in the meantime and is still away, the newer build drops the flight, and the fuel paid for it is not returned.
+- **A build from before the highway** shows the truck docked at the port it left, with the flight's fuel already paid. It keeps the stored flight without showing it. If the newer build returns before the player travels, the flight resumes. If the player has jumped to another port in the meantime and is still away, the newer build drops the flight, and the fuel paid for it is not returned.
 - **The same old build** rounds each cargo cost down to a whole number when it loads, so a later sale can report slightly more trading profit than was made.
 - **An earlier highway build** keeps only the flight details it knows. Anything added later, such as a service visit or a patrol pull-over in progress, can be lost from that flight. Credits and cargo stay.
 
@@ -72,7 +72,7 @@ Automated checks cannot settle these:
 
 - Frame rate on a mid-range phone and an integrated-graphics laptop (aim: 30 fps) and on a desktop (aim: 60 fps), with device and frame times recorded.
 - Memory and GPU use over repeated flights on real hardware.
-- Listening on headphones and a phone speaker: the engine through acceleration, cruise, braking and approach, and passing ships.
+- Listening on headphones and a phone speaker: the engine through acceleration, cruise, braking and approach, and passing trucks.
 - Touch with real fingers, orientation changes, and sound blocked by a real phone's autoplay rules. Safari and iOS have not been run.
 - Whether **Less motion** actually feels calmer.
 - Watching the 90-second trip in each direction and the ten-minute Nextera Station to Telos Outpost run: are the two directions distinct, and where does a long trip lose interest?

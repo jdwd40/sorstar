@@ -79,15 +79,15 @@ export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
     : status.laneEnds !== null
       ? `This lane ends in ${fmt(status.laneEnds)} m. Move over.`
       : status.closing !== null
-        ? `Closing on the ship ahead at ${fmt(status.closing)} m/s.`
+        ? `Closing on the truck ahead at ${fmt(status.closing)} m/s.`
         : blind
-          ? `Ship on ${blind}.`
+          ? `Truck on ${blind}.`
           : ''
 
   // Read out only when something happened. The speed changes all the time, and
   // saying so would talk over the calls that matter.
   const said = !manual
-    ? 'Autopilot has the ship.'
+    ? 'Autopilot is driving.'
     : status.waiting
       ? `Waiting for a gap on the ${status.waiting}.`
       : status.edge
@@ -95,22 +95,22 @@ export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
         : warning
           ? warning
           : status.handBackIn !== null
-            ? 'Autopilot is about to take the ship back.'
+            ? 'Autopilot is about to take over again.'
             : ''
 
   let note: string
   if (!manual) {
     note = open
       ? paused
-        ? 'Resume to take the ship.'
+        ? 'Resume to take the wheel.'
         : oneKey
-          ? 'Any arrow takes the ship. Right pulls out to pass.'
+          ? 'Any arrow takes the wheel. Right pulls out to pass.'
           : 'Switch it off to steer and overtake.'
       : owned
         ? now.roadside?.stage === 'to-port'
           ? now.roadside.owner === 'fuel'
-            ? 'Out of fuel. The ship coasts into port.'
-            : 'The patrol has the ship until it docks.'
+            ? 'Out of fuel. Your truck coasts into port.'
+            : 'The patrol has your truck until it docks.'
           : 'Yours to take once back on the highway.'
         : now.phase === 'departure' || now.phase === 'merge'
           ? 'Yours to take once on the open highway.'
@@ -119,8 +119,8 @@ export function HelmNote({ helm, route, now, paused }: ManualControlsProps) {
             : 'It flies the approach and docks.'
   } else if (status.waiting || status.edge) note = said
   else if (warning) note = warning
-  else if (status.handBackIn !== null) note = `Autopilot takes over in ${status.handBackIn} s. Touch anything to keep the ship.`
-  else if (status.easing) note = 'Easing off behind the ship ahead.'
+  else if (status.handBackIn !== null) note = `Autopilot takes over in ${status.handBackIn} s. Touch anything to keep the wheel.`
+  else if (status.easing) note = 'Easing off behind the truck ahead.'
   else note = status.speedHold ? `Holding ${fmt(status.speed)} m/s.` : 'Coasts to cruising speed when you let go.'
 
   const urgent = over > 0 || (manual && warning !== '' && !status.waiting && !status.edge)
@@ -195,7 +195,7 @@ export function HelmButtons({ helm, route, now, paused }: ManualControlsProps) {
   return (
     <div
       role="group"
-      aria-label={manual ? 'Flight controls' : 'Flight controls: any of them takes the ship'}
+      aria-label={manual ? 'Flight controls' : 'Flight controls: any of them takes the wheel'}
       className="cab-helm grid grid-cols-4 gap-1.5"
     >
       {button('left', 'Move one lane left', '◀', 'Left')}

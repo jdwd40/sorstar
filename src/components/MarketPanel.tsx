@@ -154,7 +154,7 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
       let buyTooltip = `Buy ${qty} for ${fmtMoney(buyCost)}`
       if (!canBuy) {
         if (!listing || listing.stock < qty) buyTooltip = 'Not enough stock on this market'
-        else if (free <= 0) buyTooltip = 'Cargo hold is full'
+        else if (free <= 0) buyTooltip = 'The trailer is full'
         else if (game.credits < buyCost) buyTooltip = `Need ${fmtMoney(buyCost - game.credits)} more credits`
         else buyTooltip = 'Cannot buy that quantity'
       }
@@ -241,7 +241,7 @@ export default function MarketPanel({ game, planet, buy, sell }: MarketPanelProp
             ? 'not enough stock'
             : free < row.qty
               ? free === 0
-                ? 'hold full'
+                ? 'trailer full'
                 : `only ${fmt(free)} bays`
               : `${fmtMoney(row.buyCost - game.credits)} short`}
       </span>
