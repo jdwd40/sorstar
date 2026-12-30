@@ -3,19 +3,21 @@
  * `npx tsx scripts/verify-trade.ts`. The full tables are `npx tsx scripts/trade-tables.ts`.
  */
 import { pathToFileURL } from 'node:url'
-import { COMMODITY_MAP, EVENT_MAX_DAYS, EVENT_MIN_DAYS, EVENT_NOTICE_DAYS, MARKET_EVENTS, MAX_ACTIVE_EVENTS, PLANETS } from '../src/data/gameData'
+import { COMMODITY_MAP, EVENT_MAX_DAYS, EVENT_MIN_DAYS, EVENT_NOTICE_DAYS, MARKET_EVENTS, MAX_ACTIVE_EVENTS, PLANETS, PLANET_MAP } from '../src/data/gameData'
 import { createNewGame } from '../src/services/gameService'
 import {
   commodityEventScale,
   eventTiming,
   isEventActive,
   isEventForecast,
+  marketEventLogEntries,
   newsLine,
   sectorForecasts,
   sectorEvents,
   sectorNews,
 } from '../src/services/marketEventService'
-import { MAKES_AT, STOCK_RECOVERY, WANTS_AT, advanceDay, planetTrade } from '../src/services/marketService'
+import { MAKES_AT, STOCK_RECOVERY, WANTS_AT, advanceDay, planetTrade, quoteBuy } from '../src/services/marketService'
+import { migrate } from '../src/services/migrate'
 import { PLANET_PROFILES } from '../src/planets/profiles'
 import type { CommodityId, GameState } from '../src/types/game'
 import { LATE, MID, STARTER, career, median, repeated, roads, type Rig } from './trade-runner'
@@ -123,6 +125,55 @@ export function verifyTrade(check: Check): void {
     sectorNews(s.activeEvents, s.day).length === s.activeEvents.length && sectorEvents(s.activeEvents, s.day).every((e) => isEventActive(e, s.day)) &&
       (!coming || /^in \d+ days?, for \d+$/.test(eventTiming(coming, s.day))) && (!running || /^\d+ days? left$/.test(eventTiming(running, s.day))),
     'trade: what is running and what is coming each say their days',
+  )
+
+  // An announced event says so in the log when it starts where the trader is; one already running does not say it twice.
+  const known = { id: 'x', eventType: 'crop-failure', planetId: 'eden', startDay: 5, endDay: 12 }
+  const begun = marketEventLogEntries([known], [known], 'eden', 5, 4)
+  const arrived = marketEventLogEntries([known], [known], 'eden', 7, 2)
+  check(
+    begun.length === 1 && /^Crop Failure at Eden Prime: .* for 7 days\.$/.test(begun[0].text) && arrived.length === 1 &&
+      marketEventLogEntries([known], [known], 'eden', 6, 5).length === 0 && marketEventLogEntries([known], [known], 'eden', 4, 3).length === 0 &&
+      marketEventLogEntries([known], [known], 'korbant', 5, 4).length === 0,
+    `trade: an event that was news is logged once when it starts at the trader's port, or on arriving after it has (${begun[0]?.text ?? 'nothing'})`,
+  )
+
+  // --- A save from before markets were deepened ----------------------------
+  const fresh: GameState = { ...createNewGame(), contracts: [] }
+  const shallow = structuredClone(fresh)
+  for (const record of Object.values(shallow.markets)) {
+    for (const listing of Object.values(record)) {
+      // Half as deep, and half drained.
+      listing.baseStock = Math.round(listing.baseStock / 2)
+      listing.stockMax = Math.round(listing.baseStock * 1.5)
+      listing.stock = Math.round(listing.baseStock / 2)
+    }
+  }
+  const once = migrate(shallow)
+  const twice = migrate(structuredClone(once))
+  let deep = true
+  let kept = true
+  for (const [planetId, record] of Object.entries(once.markets)) {
+    for (const [good, listing] of Object.entries(record)) {
+      const now = fresh.markets[planetId][good as CommodityId]
+      deep &&= listing.baseStock === now.baseStock && listing.stockMax === now.stockMax
+      kept &&= Math.abs(listing.stock - now.baseStock / 2) <= 1 && listing.price > now.price
+    }
+  }
+  check(
+    deep && kept && JSON.stringify(twice.markets) === JSON.stringify(once.markets) && migrate(structuredClone(fresh)).markets.eden.food.stock === fresh.markets.eden.food.stock,
+    'trade: a save from before comes to the depth markets have today, each stock keeping its share, and loading it twice changes nothing more',
+  )
+  // Depth is part of what a price is remembered by: the same stock in a shallow and a deep market is two prices.
+  const food = COMMODITY_MAP.food
+  const deepOne = { ...fresh.markets.eden.food, stock: 100 }
+  const thinOne = { ...deepOne, baseStock: 117 }
+  const costOf = (listing: typeof deepOne) => quoteBuy(PLANET_MAP.eden, food, listing, 1, 3, 1).cost
+  const a1 = costOf(thinOne)
+  const b1 = costOf(deepOne)
+  check(
+    a1 !== b1 && costOf(thinOne) === a1 && costOf(deepOne) === b1,
+    `trade: a shallow market and a deep one with the same stock are priced apart in one session (${a1} and ${b1} cr)`,
   )
 
   // --- The pace of a career ------------------------------------------------

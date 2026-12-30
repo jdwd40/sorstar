@@ -231,8 +231,12 @@ export function marketEventLogEntries(
   after: readonly MarketEvent[],
   planetId: string,
   day: number,
+  /** The day `before` was true of. One that was only news then and is running now is logged as begun. */
+  dayBefore: number = day,
 ): LogEntry[] {
-  const previousIds = new Set(before.filter((e) => e.planetId === planetId).map((e) => e.id))
+  const previousIds = new Set(
+    before.filter((e) => e.planetId === planetId && !(isEventForecast(e, dayBefore) && isEventActive(e, day))).map((e) => e.id),
+  )
   const entries: LogEntry[] = []
 
   for (const event of after) {

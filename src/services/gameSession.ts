@@ -92,7 +92,7 @@ function withActionLog(before: GameState, after: GameState, lines: LogLine[]): G
   let next = after
   for (const line of [
     ...lines,
-    ...marketEventLogEntries(before.activeEvents, after.activeEvents, after.planetId, after.day),
+    ...marketEventLogEntries(before.activeEvents, after.activeEvents, after.planetId, after.day, before.day),
   ]) {
     next = withLog(next, line.icon, line.text)
   }

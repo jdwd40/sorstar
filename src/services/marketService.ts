@@ -149,7 +149,8 @@ function marketPrice(
   day: number,
   eventScale: number,
 ): number {
-  const key = `${planet.id}|${commodity.id}|${day}|${listing.stock}|${eventScale}`
+  // The market's depth too: a save from before #183 and a new game in one session differ in it.
+  const key = `${planet.id}|${commodity.id}|${day}|${listing.stock}|${listing.baseStock}|${eventScale}`
   const hit = priceCache.get(key)
   if (hit !== undefined) return hit
   const price = Math.max(1, Math.round(rawPrice(planet, commodity, listing, day, eventScale)))
@@ -172,6 +173,47 @@ export function priceDirection(listing: MarketListing): 'up' | 'down' | 'flat' {
   return 'flat'
 }
 
+/** How deep a world's market in a good is today: what its stock settles at, and the most it holds. */
+function depthOf(planet: Planet, commodityId: CommodityId): { baseStock: number; stockMax: number } {
+  const mod = Math.max(0.4, planet.priceMods[commodityId])
+  // A world that makes a good holds more of it, one that wants it less: by the root of its appetite.
+  const baseStock = Math.max(40, Math.round(baseStockFor(commodityId) / Math.sqrt(mod)))
+  return { baseStock, stockMax: Math.min(2000, Math.round(baseStock * 1.5)) }
+}
+
+/**
+ * Brings a save's markets to the depth worlds have today (#183). A listing keeps the depth it was
+ * saved with, and nothing else ever changes it: without this a career begun before markets were
+ * deepened would trade in shallow ones for good. Stock keeps its share of the depth, so a market the
+ * player has drained is still drained, and the price is worked out again. A listing already at
+ * today's depth is returned as it is, so doing this twice changes nothing.
+ */
+export function deepenMarkets(
+  markets: GameState['markets'],
+  day: number,
+  events: readonly MarketEvent[],
+): GameState['markets'] {
+  let changed = false
+  const out: GameState['markets'] = {}
+  for (const [planetId, record] of Object.entries(markets)) {
+    const planet = PLANET_MAP[planetId]
+    const next = { ...record }
+    for (const commodity of Object.values(COMMODITY_MAP)) {
+      const listing = planet ? record[commodity.id] : undefined
+      if (!planet || !listing) continue
+      const { baseStock, stockMax } = depthOf(planet, commodity.id)
+      if (listing.baseStock === baseStock && listing.stockMax === stockMax) continue
+      const share = listing.baseStock > 0 && Number.isFinite(listing.stock / listing.baseStock) ? listing.stock / listing.baseStock : 1
+      const deeper: MarketListing = { ...listing, baseStock, stockMax, stock: Math.max(0, Math.min(stockMax, Math.round(share * baseStock))) }
+      deeper.price = marketPrice(planet, commodity, deeper, day, commodityEventScale(events, planetId, commodity.id, day))
+      next[commodity.id] = deeper
+      changed = true
+    }
+    out[planetId] = next
+  }
+  return changed ? out : markets
+}
+
 function createPlanetMarket(
   planet: Planet,
   day: number,
@@ -179,10 +221,7 @@ function createPlanetMarket(
 ): Record<CommodityId, MarketListing> {
   const result = {} as Record<CommodityId, MarketListing>
   for (const commodity of Object.values(COMMODITY_MAP)) {
-    const mod = Math.max(0.4, planet.priceMods[commodity.id])
-    // A world that makes a good holds more of it, one that wants it less: by the root of its appetite.
-    const baseStock = Math.max(40, Math.round(baseStockFor(commodity.id) / Math.sqrt(mod)))
-    const stockMax = Math.min(2000, Math.round(baseStock * 1.5))
+    const { baseStock, stockMax } = depthOf(planet, commodity.id)
     const stock = stockMax
     const listing: MarketListing = { price: 0, prevPrice: 0, stock, stockMax, baseStock }
     listing.price = marketPrice(

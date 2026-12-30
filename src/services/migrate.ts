@@ -18,6 +18,7 @@ import {
   TRAVEL_ENCOUNTER_MAP,
 } from '../data/gameData'
 import { marketEventId } from './marketEventService'
+import { deepenMarkets } from './marketService'
 import { contractId } from './contractService'
 import { encounterId } from './encounterService'
 import { cleanJourney, cleanVoyage } from './journeyService'
@@ -305,7 +306,8 @@ export function migrate(raw: GameState): GameState {
     // The market panel draws its day-over-day arrow from `prevPrice`. A
     // listing missing it (or holding a non-number) renders "NaN%" next to a
     // price, so fall back to treating the price as unchanged.
-    markets: repairPrevPrices(state.markets),
+    // And every market at the depth worlds have today, whatever it was saved with (#183).
+    markets: deepenMarkets(repairPrevPrices(state.markets), state.day, cleanEvents(state.activeEvents, state.day)),
     activeEvents: cleanEvents(state.activeEvents, state.day),
     contracts: cleanContracts(state.contracts),
     pendingEncounter,

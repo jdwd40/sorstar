@@ -192,6 +192,22 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
 
   return (
     <div className="space-y-4">
+      {/* News of what is still to come is for every trader (#183): it is announced days ahead so
+          there is time to load for it, and it sits above the chart because it is a reason to pick a
+          destination. What is already running stays with the array, below. */}
+      {news.length > 0 && (
+        <section className="card px-4 py-3 sm:px-5" aria-labelledby="sector-news">
+          <h3 id="sector-news" className="panel-heading mb-1.5 text-amber-300/90">News</h3>
+          <ul className="space-y-1 text-[13px] leading-snug text-slate-200">
+            {news.map((event) => (
+              <li key={event.id} className="border-l-2 border-amber-400/40 pl-2.5">
+                {newsLine(event, game.day)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="card p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="panel-heading text-indigo-300/90">
@@ -319,21 +335,6 @@ export default function TravelPanel({ game, travel, crossGate, bookJourney, onAr
           </table>
         </div>
       </section>
-
-      {/* News of what is still to come is for every trader (#183): it is announced days ahead so
-          there is time to load for it. What is already running stays with the array, below. */}
-      {news.length > 0 && (
-        <section className="card p-4 sm:p-5" aria-labelledby="sector-news">
-          <h3 id="sector-news" className="panel-heading mb-2 text-amber-300/90">News</h3>
-          <ul className="space-y-1.5 text-sm text-slate-200">
-            {news.map((event) => (
-              <li key={event.id} className="rounded-lg border border-amber-400/20 bg-amber-500/5 px-3 py-2">
-                {newsLine(event, game.day)}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       <section className="card p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
