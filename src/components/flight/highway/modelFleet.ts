@@ -27,6 +27,7 @@ import { tint, type Kit } from './kit'
 import type { RoadShape } from './roadShape'
 import { GLASS, KEEL, LAYERS, buildUnit, type UnitShape } from './vehicleShapes'
 import type { Place, Way } from './vehicles'
+import { AIR } from './veil'
 
 /**
  * The vehicles of a keep-left road: each its own design, in its owner's
@@ -303,7 +304,7 @@ export class ModelFleet {
   private halo(color: Color, share: number, x: number, y: number, z: number, size: number, away: number): void {
     if (!this.glow || this.glowing >= HALOS || away > this.detail) return
     this.halos.setMatrixAt(this.glowing, this.at(x, y, z, size, size, 1))
-    this.halos.setColorAt(this.glowing++, this.tone.copy(color).multiplyScalar(share * HALO * Math.exp(-((away * 0.00085) ** 2))))
+    this.halos.setColorAt(this.glowing++, this.tone.copy(color).multiplyScalar(share * HALO * Math.exp(-((away * AIR) ** 2))))
   }
 
   private put(painted: Painted, room: number, [hull, stripe]: [Color, Color]): boolean {

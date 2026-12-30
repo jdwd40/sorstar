@@ -4,7 +4,7 @@
  * ship clears every port, bridge, tunnel and sign on all 72 directions. Run as
  * part of `npm run verify`.
  */
-import { Box3, Color, Euler, Group, InstancedMesh, Matrix4, Mesh, Object3D, Triangle, Vector3 } from 'three'
+import { Box3, Color, Euler, Group, InstancedMesh, type Material, Matrix4, Mesh, type MeshBasicMaterial, Object3D, Triangle, Vector3 } from 'three'
 import { Horizon, NIGHT, lightOf } from '../src/components/flight/highway/horizon'
 import { Kit } from '../src/components/flight/highway/kit'
 import { buildPort } from '../src/components/flight/highway/ports'
@@ -13,7 +13,7 @@ import { createRoadPath } from '../src/components/flight/highway/roadPath'
 import { RoadSections, SECTION, SURFACE } from '../src/components/flight/highway/roadSections'
 import { OTHER_ROAD, OWN_ROAD } from '../src/components/flight/highway/roadSurface'
 import { hazardBoards } from '../src/components/flight/highway/roadHazards'
-import { roadWorks, routeBoards, routeBoardSpots } from '../src/components/flight/highway/roadWorks'
+import { roadWorks, routeBoards, routeBoardSpots, type RoadWork } from '../src/components/flight/highway/roadWorks'
 import { safetyBoards } from '../src/components/flight/highway/safetyBoards'
 import { approachPlaces } from '../src/components/flight/highway/stationYard'
 import { townsWithTowers, type Part } from '../src/components/flight/highway/skylines'
@@ -149,6 +149,9 @@ export function verifyRoadDrawing(check: Check): void {
   let crossingHits = 0
   let bridges = 0
   let mouths = 0
+  let painted = 0
+  let pops = 0
+  const solid = new Set<Material>()
   let boards = 0
   const seen = new Set<string>()
   for (const route of routes) {
@@ -158,12 +161,28 @@ export function verifyRoadDrawing(check: Check): void {
       laneCentre(road, outerLane(road, s)) - HALF,
       laneCentre(road, fastLane(road, s)) + HALF,
     ]
-    for (const { distance, model } of [...roadWorks(kit, route, path), ...routeBoards(kit, route, path, [])]) {
+    for (const { distance, model, range, approach } of [...roadWorks(kit, route, path), ...routeBoards(kit, route, path, [])] as RoadWork[]) {
       const crossing = road.crossings.find((c) => c.distance === distance)
       const mouth = road.sections.some((s) => s.tunnel && (s.start === distance || s.end === distance))
       if (crossing) bridges++
       else if (mouth) mouths++
       else boards++
+      const skins: Material[] = []
+      model.traverse((part) => part instanceof Mesh && skins.push(part.material as Material))
+      if (!mouth) for (const skin of skins) solid.add(skin)
+      else {
+        // The air must not colour them, nor may they be there all at once, from ahead or looking back.
+        for (const skin of skins) if ((skin as MeshBasicMaterial).fog || solid.has(skin)) painted++
+        for (const side of [1, -1]) {
+          let before = 0
+          for (let away = range; away >= 0; away -= 20) {
+            approach?.(away * side)
+            for (const skin of skins) if (Math.abs(skin.opacity - before) > 0.03 || (skin.opacity < 1 && !skin.transparent)) pops++
+            before = skins[0].opacity
+          }
+          if (before !== 1) pops++
+        }
+      }
       // Near enough that the road is still straight.
       const hits = blocked(model, lanesAt(distance), [LOW, crossing || mouth ? 22 : 25], 200, -200)
       works += hits
@@ -191,6 +210,10 @@ export function verifyRoadDrawing(check: Check): void {
     }
   }
   check(works === 0, `road drawing: the largest hull clears ${bridges} crossings, ${mouths} tunnel mouths and ${boards} boards (${works} blocked)`)
+  check(
+    mouths > 0 && painted === 0 && pops === 0,
+    `road drawing: ${mouths} tunnel mouths come out of the air by letting through what is behind them, a little at a time (${painted}, ${pops})`,
+  )
   check(crossingHits === 0, `road drawing: nothing stands in a crossing road's own lanes (${crossingHits} blocked)`)
   check(props === 0, `road drawing: roadside scenery leaves both roads and the berths clear (${props} blocked)`)
 
@@ -476,7 +499,7 @@ function strikes(world: { at: Vector3; radius: number }, eye: Spot, foot: Spot, 
 function solid(model: Object3D, across: [number, number], from: number, to: number): number {
   let hits = 0
   for (const part of model.children) {
-    if (part instanceof Mesh && !(part.material as { transparent?: boolean }).transparent) hits += blocked(part, across, [-60, 700], from, to)
+    if (part instanceof Mesh && !(part.material as { transparent?: boolean }).transparent) hits += blocked(part, across, [-900, 1200], from, to)
   }
   return hits
 }
@@ -541,7 +564,7 @@ function verifyBesideScenery(check: Check, kit: Kit, keepLeft: readonly FlightRo
         stood.rotation.set(there.pitch, -there.heading, 0, 'YXZ')
         const turned = new Group().add(stood)
         turned.rotation.y = at.heading
-        struck += blocked(turned, [-block.deep / 2, block.deep / 2], [-120, 200], block.long / 2, -block.long / 2)
+        struck += blocked(turned, [-block.deep / 2, block.deep / 2], [-900, 1200], block.long / 2, -block.long / 2)
       }
     }
   }

@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  DoubleSide,
   Euler,
   Group,
   InstancedMesh,
@@ -22,6 +23,7 @@ import type { SkyLight } from './horizon'
 import { OTHER_ROAD, OWN_ROAD, PLAIN, VERGE, groundAttributes, groundChanged, roadSurface, type Ground, type RoadSurface } from './roadSurface'
 import type { RoadPath, RoadPoint } from './roadPath'
 import { SHOULDER_WIDTH, smooth } from './roadShape'
+import { setVeil, veiled } from './veil'
 import type { Scatter } from './worlds/look'
 
 /** Metres of road in one section, and how many are laid at a time. */
@@ -136,6 +138,8 @@ export class RoadSections {
   private readonly seed: number
   private readonly steps: number
   private readonly surface: RoadSurface
+  /** The rock inside tunnels. */
+  private readonly walls: MeshBasicMaterial
 
   constructor(
     kit: Kit,
@@ -199,6 +203,7 @@ export class RoadSections {
 
     this.surface = roadSurface(kit, sky)
     const surface = this.surface.material
+    this.walls = kit.own(veiled(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })))
     const glow = kit.own(
       new PointsMaterial({
         map: kit.glow,
@@ -253,7 +258,7 @@ export class RoadSections {
       if (tunnels) {
         const walls = buffer((BORE_STEPS + 1) * around)
         walls.setIndex(boreIndex)
-        bore = new Mesh(walls, surface)
+        bore = new Mesh(walls, this.walls)
         model.add(bore)
       }
       // Always near the ship, and their bounds change under them.
@@ -298,6 +303,10 @@ export class RoadSections {
    * is well behind the ship is drawn only for a view that is `turned`.
    */
   update(distance: number, centre: RoadPoint, turned: boolean): void {
+    // Seen from outside, a tunnel's walls come and go with the rock they are in. From inside they are whole, however far on.
+    let away = Infinity
+    for (const { tunnel, start, end } of this.route.road.sections) if (tunnel) away = Math.min(away, Math.max(start - distance, distance - end, 0))
+    setVeil(this.walls, away)
     const first = Math.floor(distance / SECTION) - BEHIND
     for (let index = first; index < first + COUNT; index++) {
       const section = this.sections[((index % COUNT) + COUNT) % COUNT]
