@@ -1,4 +1,4 @@
-import { SHIP_LENGTH, fastLane, outerLane, segmentAt, type FlightReadout, type FlightRoute, type TrafficVehicle } from '../../../flight'
+import { SHIP_LENGTH, VEHICLE_MODELS, fastLane, outerLane, segmentAt, type FlightReadout, type FlightRoute, type TrafficVehicle } from '../../../flight'
 
 /** What is behind in one lane: the first that will come up beside the truck. */
 export interface RearLane {
@@ -39,6 +39,18 @@ export function rearLanes(route: FlightRoute, now: FlightReadout, traffic: reado
     lanes.push(seen)
   }
   return lanes.sort((a, b) => a.over - b.over)
+}
+
+/** What the one alongside in the next lane is, by name. `hand` is 1 for the driver's right, -1 for the left. */
+export function whoIsBeside(now: { distance: number; lateral: number }, traffic: readonly TrafficVehicle[], hand: 1 | -1): string {
+  let nearest: TrafficVehicle | null = null
+  const off = (v: TrafficVehicle) => Math.abs(v.distance - now.distance) - v.length / 2
+  for (const v of traffic) {
+    const across = (v.lateral - now.lateral) * hand
+    if (v.opposing || v.across || across < HALF_LANE || across > HALF_LANE * 3) continue
+    if (!nearest || off(v) < off(nearest)) nearest = v
+  }
+  return nearest?.model ? VEHICLE_MODELS[nearest.model].name : 'Someone'
 }
 
 /** Nearer than this, in seconds, pulling out in front of it is asking for it. */

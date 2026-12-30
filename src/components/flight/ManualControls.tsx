@@ -73,7 +73,7 @@ export function HelmNote({ helm, route, now, paused, mirrors }: ManualControlsPr
 
   // What the pilot should know before the next press. Nothing here stops the press.
   const blind =
-    status.blindLeft && status.blindRight ? 'both sides' : status.blindLeft ? 'your left' : status.blindRight ? 'your right' : null
+    status.blindLeft && status.blindRight ? 'Traffic on both sides.' : status.blindLeft || status.blindRight ? `${status.beside ?? 'Someone'} on your ${status.blindLeft ? 'left' : 'right'}.` : ''
   const warning = !manual
     ? ''
     : status.laneEnds !== null
@@ -81,8 +81,6 @@ export function HelmNote({ helm, route, now, paused, mirrors }: ManualControlsPr
       : status.closing !== null
         ? `Closing on the truck ahead at ${fmt(status.closing)} m/s.`
         : blind
-          ? `Truck on ${blind}.`
-          : ''
 
   // Read out only when something happened. The speed changes all the time, and
   // saying so would talk over the calls that matter.

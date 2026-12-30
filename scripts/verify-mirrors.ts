@@ -1,8 +1,9 @@
 /** What is behind, in words, and where the mirrors hang (#203). No browser and no 3D in here. */
 import { pathToFileURL } from 'node:url'
 import '../src/services/journeyService'
-import { createFlight, laneCentre, planFlight, readFlight, type FlightReadout, type TrafficVehicle } from '../src/flight'
-import { SOON_S, laneName, rearLanes } from '../src/components/flight/cockpit/rear'
+import { createFlight, laneCentre, planFlight, readFlight, type CrashScene, type FlightReadout, type TrafficVehicle } from '../src/flight'
+import { crashAngle } from '../src/components/flight/recoveryScene'
+import { SOON_S, laneName, rearLanes, whoIsBeside } from '../src/components/flight/cockpit/rear'
 import { mirrorSpots } from '../src/components/flight/highway/mirrorSpots'
 
 type Check = (cond: boolean, label: string) => void
@@ -27,6 +28,14 @@ export function verifyMirrors(check: Check): void {
   check(passing([car(0, 240)]).gap === 0 && passing([car(-20, 240)]).seconds === 0, 'mirrors: anything level with the truck is beside it')
   check(passing([car(-40, 240)]).gap === null, 'mirrors: once past, it is no longer behind')
   check(passing([{ ...car(100, 300), opposing: true }]).gap === null, 'mirrors: the other road is not behind')
+
+  const bike = { ...car(0, 240), model: 'space-bike' as const }
+  const sports = { ...car(60, 240), model: 'sports-car' as const }
+  check(whoIsBeside(now, [sports, bike], 1) === 'Space bike', 'mirrors: the warning names the nearest one alongside')
+  check(whoIsBeside(now, [bike], -1) === 'Someone', 'mirrors: and not one on the other side')
+
+  const hit = (back: number): CrashScene => ({ id: 'x', distance: now.distance, lane: now.lane, lateral: now.lateral, speed: 200, ms: 0, other: { ...bike, class: 'courier', name: 'Space bike', width: 3, speed: 240, distance: now.distance - back } })
+  check(Math.abs(crashAngle(route, hit(24))[0]) > 1.2 && crashAngle(route, hit(-40))[0] < 1, 'mirrors: after a crash from behind the view is from the side')
 
   for (const [width, height] of [[1118, 374], [642, 230], [372, 232], [302, 128], [640, 150]]) {
     for (const seat of [true, false]) {
