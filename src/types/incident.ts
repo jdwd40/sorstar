@@ -1,6 +1,6 @@
 /**
  * The incident record shared by crashes (#53), recovery (#54), insurance (#55)
- * and company work (#56). Change it only by agreement on the team board. All
+ * and the way back from debt (#56). Change it only by agreement on the team board. All
  * money is whole credits.
  */
 import type { CommodityId } from './game'

@@ -510,17 +510,14 @@ export interface Debt {
   /** Interest added so far. Never passes its cap. */
   interest?: number
   missed?: number
+  /** Owed to the lender: repaid from sales, with no instalments. */
+  fromSales?: boolean
 }
 
 /** What the way back from debt remembers. See `hardshipService`. */
 export interface Hardship {
-  /** Company jobs taken and loans ever given: keeps ids apart. */
-  jobs: number
+  /** Loans ever given: keeps ids apart. */
   loans: number
-  /** Set only while a company job's days pass, so that no bill falls due in them. */
-  working?: boolean
-  /** The debt when the pilot signed on, which sets the least each job clears. */
-  signedOn?: number
 }
 
 /** Recent daily prices by planet and commodity, oldest first. See `priceHistoryService`. */
@@ -585,7 +582,7 @@ export interface GameState {
   debts: Debt[]
   /** Policies and claims. Absent until the first policy is bought. See `insuranceService`. */
   insurance?: Insurance
-  /** Absent until a loan or a company job is taken. */
+  /** Absent until a loan is taken. */
   hardship?: Hardship
   /** Collisions recovered from, latest last. */
   recoveries?: RecoveryReport[]

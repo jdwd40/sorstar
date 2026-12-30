@@ -15,7 +15,7 @@ import {
   type Contact,
   type TrafficVehicle,
 } from '../src/flight'
-import { quoteJob, debtTotal, workJob } from '../src/services/hardshipService'
+import { broke as isBroke, debtTotal, quoteLender, takeLender } from '../src/services/hardshipService'
 import { buyPolicy, fareOut, quote } from '../src/services/insuranceService'
 import { incidentUnderWay, recordContact } from '../src/services/incidentService'
 import { journeyRoute, recoveryAhead, syncJourney } from '../src/services/journeyService'
@@ -223,13 +223,8 @@ function verifyCosts(check: Check): void {
   )
   const rich = finish(crashed(0.3, 'player', () => ({ credits: 400 })))
   check(rich.state.credits >= Math.min(400, fareOut(rich.state, 'eden')) && rich.report.owed > 0, `recovery: a bill too big leaves the fare out of port (${rich.state.credits} cr, with the tank it has)`)
-  let worked = broke.state
-  for (let i = 0; i < 20 && worked.debts.length > 0; i++) {
-    const offer = quoteJob(worked)
-    if (!offer) break
-    worked = workJob(worked, offer, 'chill').state
-  }
-  check(worked.debts.length === 0 && worked.credits > 0, 'recovery: and company work clears it')
+  const lent = takeLender(broke.state, quoteLender(broke.state)!, 'chill')
+  check(!lent.error && !isBroke(lent.state), 'recovery: and the lender makes it up to a load and the fuel to sell it')
   const drained = finish(crashed(0.95, 'player', () => ({ credits: 0 })))
   check(sound(drained.state) && drained.state.credits === 0, 'recovery: nor does no money at all go below nothing')
 }
