@@ -494,7 +494,7 @@ export class HighwayScene {
     this.centre = path.at(now.distance)
     const turned = Math.abs(this.look.yaw) > 0.2
     this.sections.update(now.distance, this.centre, turned)
-    this.towers.update(now.distance, this.centre, turned, this.thin)
+    this.towers.update(now.distance, this.centre, turned, this.thin, this.calm ? undefined : now.elapsedMs)
     for (const { distance, model, range, lateral, scenery } of this.landmarks) {
       model.visible = Math.abs(distance - now.distance) < (scenery && this.thin ? (range > CLOUDS ? 0 : range * LATER) : range)
       if (model.visible) this.place(model, distance, lateral, 0)
