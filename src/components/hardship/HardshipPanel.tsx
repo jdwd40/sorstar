@@ -129,7 +129,7 @@ export default function HardshipPanel({ game, applyRemedy }: HardshipPanelProps)
               : `Fuel rises from ${d.before} to ${d.after} ${expansionOn ? 'units' : 'cr'} a light-year, on every route, and top speed falls.`
           return row(
             `down-${d.part}`,
-            d.part === 'cargo' ? 'Downgrade the cargo hold' : 'Downgrade the engine',
+            d.part === 'cargo' ? 'Take the trailer down a level' : 'Take the engine down a level',
             d.refusal ?? `${effect} The yard pays ${fmtMoney(d.value)}.`,
             d.refusal
               ? null
