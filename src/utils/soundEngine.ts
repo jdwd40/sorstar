@@ -20,6 +20,8 @@ export interface PassingShip {
   across: number
   /** Metres per second we are gaining on it; negative if it is pulling away. */
   closingSpeed: number
+  /** The pitch of its horn in hertz, while its driver is leaning on it. */
+  horn?: number
 }
 
 /** A vehicle placed on the road, on the same axes as the flight readout. */
@@ -30,7 +32,14 @@ export interface RoadVehicle {
   lateral: number
   /** Metres per second; negative if it is coming the other way. */
   speed: number
+  /** Metres. The longer it is, the deeper its horn. */
+  length?: number
+  /** True while its driver has been cut up, and says so. */
+  cutUp?: boolean
 }
+
+/** A bike's horn is about 600 Hz, a car's 480 and a long truck's 220. */
+const hornPitch = (length = 15): number => 480 * (12 / Math.max(4, length)) ** 0.34
 
 /** The road's vehicles as heard from our own ship. */
 export function passingShips(
@@ -42,12 +51,22 @@ export function passingShips(
     ahead: vehicle.distance - own.distance,
     across: vehicle.lateral - own.lateral,
     closingSpeed: own.speed - vehicle.speed,
+    ...(vehicle.cutUp ? { horn: hornPitch(vehicle.length) } : {}),
   }))
 }
 
 export const MAX_PASSING_VOICES = 3
 /** Beyond this many metres a ship is not heard. */
 export const PASSING_RANGE = 200
+
+/** A horn carries further. */
+export const HORN_RANGE = 700
+/** Seconds before the same driver sounds it again, if still cut up. */
+export const HORN_EVERY = 3
+export const MAX_HORNS = 2
+/** Two short and one long: start and length of each, in seconds. */
+const HORN_CALL = [[0, 0.13], [0.2, 0.13], [0.4, 0.62]] as const
+const HORN_LEVEL = 0.16
 
 /** The speed the pitch is scaled against: the autopilot's cruise. */
 const REFERENCE_SPEED = 240
@@ -272,6 +291,63 @@ function buildEngine(
     }
   }
 
+  /** When each driver last sounded a horn, and how many are sounding. */
+  const called = new Map<string, number>()
+  let sounding = 0
+
+  /** One call, made whole when it starts: two notes a third apart, softened. */
+  const blow = ({ ahead, across, closingSpeed }: PassingShip, pitch: number, range: number, at: number): void => {
+    const loud = HORN_LEVEL * (1 - range / HORN_RANGE) ** 1.5
+    const made: AudioNode[] = []
+    const level = ac.createGain()
+    made.push(level)
+    level.gain.value = 0
+    if (typeof ac.createStereoPanner === 'function') {
+      const pan = ac.createStereoPanner()
+      made.push(pan)
+      pan.pan.value = clamp(across / 40, -0.8, 0.8)
+      level.connect(pan).connect(master)
+    } else level.connect(master)
+    const soft = ac.createBiquadFilter()
+    made.push(soft)
+    soft.type = 'lowpass'
+    soft.frequency.value = pitch * 4
+    soft.connect(level)
+    // Higher coming, lower going, as the engines are.
+    const heard = pitch * 2 ** clamp((closingSpeed * Math.sign(ahead)) / 1200, -0.2, 0.2)
+    const end = at + HORN_CALL[2][0] + HORN_CALL[2][1] + 0.1
+    for (const [begun, long] of HORN_CALL) {
+      level.gain.setTargetAtTime(loud, at + begun, 0.012)
+      level.gain.setTargetAtTime(0, at + begun + long, 0.02)
+    }
+    const reeds = [1, 1.26].map((share) => {
+      const reed = ac.createOscillator()
+      made.push(reed)
+      reed.type = 'sawtooth'
+      reed.frequency.value = heard * share
+      reed.connect(soft)
+      reed.start(at)
+      reed.stop(end)
+      return reed
+    })
+    sounding++
+    reeds[0].onended = () => {
+      made.forEach((node) => node.disconnect())
+      sounding--
+    }
+  }
+
+  const horns = (ships: readonly PassingShip[], at: number): void => {
+    for (const [id, when] of called) if (at - when >= HORN_EVERY) called.delete(id)
+    for (const ship of ships) {
+      if (ship.horn === undefined || called.has(ship.id) || sounding >= MAX_HORNS) continue
+      const range = Math.hypot(ship.ahead, ship.across)
+      if (range >= HORN_RANGE) continue
+      called.set(ship.id, at)
+      blow(ship, ship.horn, range, at)
+    }
+  }
+
   let last: { speed: number; at: number } | null = null
   let thrust = 0
   let stopped = false
@@ -299,6 +375,7 @@ function buildEngine(
       glide(brakeLevel.gain, mix.brake)
       glide(berthLevel.gain, mix.berth)
       passing(ships, at)
+      horns(ships, at)
     },
 
     stop(at = ac.currentTime) {

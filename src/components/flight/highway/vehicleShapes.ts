@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferAttribute, ConeGeometry, CylinderGeometry, SphereGeometry, type BufferGeometry } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { VEHICLE_MODELS, type UnitSize, type VehicleModelId } from '../../../flight'
+import { VEHICLE_MODELS, isSmallFast, type SmallFast, type UnitSize, type VehicleModelId } from '../../../flight'
 import { tint } from './kit'
 
 /**
@@ -40,6 +40,9 @@ export interface UnitShape {
   /** The engines, if this part has any, and the colour they burn. */
   jets: readonly SternPart[]
   burn: string
+  /** Where its headlights shine from, on the nose, and their colour. */
+  heads: readonly { x: number; y: number }[]
+  beam: string
 }
 
 /** The underside of everything on the road, in metres from the ship's own line. The road itself is at -4.2. */
@@ -127,14 +130,20 @@ class Builder {
     return this
   }
 
+  /** A round plate standing on edge along the road, as a wheel does. */
+  disc(layer: Layer, at: At, radius: number, thick: number, color = '#ffffff'): this {
+    this.put(layer, new CylinderGeometry(radius, radius, thick, 10).rotateZ(Math.PI / 2), at, color)
+    return this
+  }
+
   /** A pointed nose. */
   point(layer: Layer, at: At, radius: number, length: number, color = '#ffffff', tall = radius): this {
     this.put(layer, new ConeGeometry(1, length, 12).rotateX(-Math.PI / 2).scale(radius, tall, 1), at, color)
     return this
   }
 
-  ball(layer: Layer, at: At, radius: number, color = '#ffffff', long = radius): this {
-    this.put(layer, new SphereGeometry(1, 12, 8).scale(radius, radius, long), at, color)
+  ball(layer: Layer, at: At, radius: number, color = '#ffffff', long = radius, round = 12): this {
+    this.put(layer, new SphereGeometry(1, round, Math.round((round * 2) / 3)).scale(radius, radius, long), at, color)
     return this
   }
 
@@ -153,11 +162,47 @@ class Builder {
 }
 
 /** What stands on a stern, by the kind of vehicle. Heavy ones are framed and stacked; light ones have one low bar of lamps. */
-type Stern = 'heavy' | 'light' | 'coach'
+type Stern = 'heavy' | 'light' | 'coach' | 'bare'
 
 interface SternPlan {
   lamps: SternPart[]
   jets: SternPart[]
+}
+
+/**
+ * The small fast ones each have lamps of their own, as different from behind as
+ * they are from the side: one lamp, one long line, a lamp under each end of a
+ * wing, two tall pillars.
+ */
+const SMALL_STERNS: Readonly<Record<SmallFast, (size: UnitSize) => SternPlan>> = {
+  'space-bike': ({ width: w, height: h }) => ({
+    lamps: [{ x: 0, y: h * 0.52, width: w * 0.42, height: h * 0.12 }],
+    jets: [{ x: 0, y: h * 0.27, width: w * 0.3, height: h * 0.2 }],
+  }),
+  'sports-car': ({ width: w, height: h }) => ({
+    lamps: [
+      { x: -w * 0.36, y: h * 0.52, width: w * 0.2, height: h * 0.13 },
+      { x: w * 0.36, y: h * 0.52, width: w * 0.2, height: h * 0.13 },
+      { x: 0, y: h * 0.52, width: w * 0.54, height: h * 0.07 },
+    ],
+    jets: [-1, 1].map((side) => ({ x: side * w * 0.12, y: h * 0.24, width: w * 0.16, height: h * 0.2 })),
+  }),
+  racer: ({ width: w, height: h }) => ({
+    lamps: [
+      { x: -w * 0.45, y: h * 0.72, width: w * 0.07, height: h * 0.3 },
+      { x: w * 0.45, y: h * 0.72, width: w * 0.07, height: h * 0.3 },
+      { x: 0, y: h * 0.56, width: w * 0.1, height: h * 0.1 },
+    ],
+    jets: [{ x: 0, y: h * 0.34, width: w * 0.2, height: h * 0.32 }],
+  }),
+  'express-van': ({ width: w, height: h }) => ({
+    lamps: [
+      { x: -w * 0.44, y: h * 0.62, width: w * 0.09, height: h * 0.42 },
+      { x: w * 0.44, y: h * 0.62, width: w * 0.09, height: h * 0.42 },
+      { x: 0, y: h * 0.95, width: w * 0.4, height: h * 0.05 },
+    ],
+    jets: [-1, 1].map((side) => ({ x: side * w * 0.28, y: h * 0.13, width: w * 0.2, height: h * 0.1 })),
+  }),
 }
 
 /** Tail lamps, brakes and engines across a stern. `y` here is up from the keel. */
@@ -205,6 +250,7 @@ function stern(b: Builder, kind: Stern, size: UnitSize, plan: SternPlan, tone: s
     b.box('fixed', [x, y - height / 2 - 0.2, back - 0.18], [width + 0.4, height + 0.4, 0.3], SOOT)
     near.box('fixed', [x, y + height / 2 + 0.2, back - 0.05], [width + 0.5, 0.18, 0.3], STEEL)
   }
+  if (kind === 'bare') return
   if (kind === 'light') {
     // A plate, a lip under the lamps and a line round the boot.
     near.box('fixed', [0, h * 0.24, back - 0.03], [w * 0.22, h * 0.09, 0.12], '#cbd5e1')
@@ -673,6 +719,120 @@ const spaceCar: Design = (b, size) => {
   return { ...sidePanel(size, 0.34, 0.14, l * 0.1, l * 0.35), stern: { y: h * 0.2 + KEEL, height: h * 0.12, width: w * 0.36 } }
 }
 
+/** A rider lying along a spine between two standing rings, with nothing round them. */
+const spaceBike: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  // The rings it rides on: what makes it a bike from the side.
+  for (const z of [-l * 0.29, l * 0.27]) {
+    b.disc('fixed', [0, h * 0.3, z], h * 0.3, w * 0.24, SOOT)
+    b.disc('lamp', [0, h * 0.3, z], h * 0.19, w * 0.25, '#38bdf8')
+    b.disc('fixed', [0, h * 0.3, z], h * 0.12, w * 0.27, SOOT)
+  }
+  b.box('hull', [0, h * 0.34, 0], [w * 0.26, h * 0.16, l * 0.56])
+  // A fairing over the front ring, its screen, and the bars either side.
+  b.cabin('hull', [0, h * 0.4, -l * 0.3], [w * 0.5, h * 0.32, l * 0.34], [0.5, l * 0.12, l * 0.02])
+  b.cabin('fixed', [0, h * 0.7, -l * 0.2], [w * 0.3, h * 0.14, l * 0.12], [0.5, l * 0.07, 0], '#a5e8ff')
+  b.box('hull', [0, h * 0.42, -l * 0.46], [w * 0.36, h * 0.14, l * 0.06])
+  b.box('fixed', [0, h * 0.64, -l * 0.16], [w * 0.94, h * 0.04, l * 0.04], STEEL)
+  // The tail, kicked up, over the pipe the engine blows from.
+  b.box('stripe', [0, h * 0.5, l * 0.32], [w * 0.36, h * 0.14, l * 0.32])
+  b.tube('fixed', [0, h * 0.27, l * 0.42], w * 0.18, l * 0.14, SOOT, h * 0.13)
+  for (const side of [-1, 1]) {
+    b.box('stripe', [side * w * 0.3, h * 0.16, l * 0.02], [w * 0.2, h * 0.14, l * 0.3])
+    b.box('fixed', [side * w * 0.45, h * 0.61, -l * 0.14], [w * 0.1, h * 0.09, l * 0.07], SOOT)
+    // Legs, and arms to the bars.
+    b.box('fixed', [side * w * 0.24, h * 0.3, l * 0.08], [w * 0.14, h * 0.24, l * 0.12], '#334155')
+    b.box('fixed', [side * w * 0.32, h * 0.62, -l * 0.06], [w * 0.12, h * 0.1, l * 0.2], '#334155')
+  }
+  b.cabin('fixed', [0, h * 0.54, l * 0.07], [w * 0.46, h * 0.28, l * 0.26], [0.8, l * -0.05, l * 0.08], '#334155')
+  b.ball('stripe', [0, h * 0.88, -l * 0.02], h * 0.12, '#ffffff', h * 0.14, 8)
+  b.ball('fixed', [0, h * 0.88, -l * 0.045], h * 0.095, GLASS, h * 0.12, 8)
+  b.box('lamp', [0, h * 0.44, -l / 2 + 0.06], [w * 0.26, h * 0.1, 0.12], HEAD)
+  // No side to put a name on.
+  return { side: { y: h * 0.42 + KEEL, z: 0, height: 0, length: 0 }, stern: { y: h * 0.42 + KEEL, height: h * 0.05, width: w * 0.24 } }
+}
+
+/** A blade: a nose down on the road, shoulders over the back, two stripes from end to end. */
+const sportsCar: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  b.box('fixed', [0, 0, l * 0.02], [w * 0.86, h * 0.16, l * 0.9], SOOT)
+  b.box('hull', [0, h * 0.1, -l * 0.27], [w * 0.98, h * 0.52, l * 0.46], '#ffffff', 0.62)
+  b.box('hull', [0, h * 0.1, l * 0.22], [w * 0.98, h * 0.52, l * 0.52])
+  // Haunches, open at the front for air.
+  for (const side of [-1, 1]) {
+    b.box('hull', [side * w * 0.4, h * 0.56, l * 0.26], [w * 0.18, h * 0.16, l * 0.4], '#ffffff', 0.5)
+    b.box('fixed', [side * w * 0.485, h * 0.22, l * 0.02], [w * 0.05, h * 0.28, l * 0.13], SOOT)
+    b.box('stripe', [side * w * 0.09, h * 0.6, l * 0.36], [w * 0.08, h * 0.05, l * 0.22])
+    b.box('stripe', [side * w * 0.09, h * 0.94, l * 0.08], [w * 0.08, h * 0.06, l * 0.1])
+    b.box('lamp', [side * w * 0.27, h * 0.24, -l / 2 + 0.06], [w * 0.14, h * 0.08, 0.3], HEAD)
+    b.near.box('fixed', [side * w * 0.493, h * 0.16, l * 0.12], [0.06, h * 0.4, 0.1], SOOT)
+    b.near.box('fixed', [side * w * 0.3, h * 0.12, l / 2 - 0.02], [w * 0.03, h * 0.16, 0.2], SOOT)
+  }
+  b.cabin('fixed', [0, h * 0.6, l * 0.06], [w * 0.7, h * 0.36, l * 0.46], [0.6, l * 0.2, l * 0.14], GLASS)
+  b.box('hull', [0, h * 0.94, l * 0.08], [w * 0.4, h * 0.04, l * 0.1])
+  for (let i = 0; i < 4; i++) b.near.box('fixed', [0, h * 0.63, l * (0.33 + i * 0.035)], [w * 0.44, h * 0.03, l * 0.014], SOOT)
+  b.near.box('fixed', [0, h * 0.06, l / 2 - 0.1], [w * 0.8, h * 0.08, 0.3], SOOT)
+  return { ...sidePanel(size, 0.4, 0.18, l * 0.28, l * 0.3), stern: { y: h * 0.36 + KEEL, height: h * 0.09, width: w * 0.3 } }
+}
+
+/** A needle slung between four pods, with a wing on its tail and another on its nose. */
+const racer: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  b.point('hull', [0, h * 0.3, -l * 0.3], w * 0.13, l * 0.4, '#ffffff', h * 0.16)
+  b.tube('hull', [0, h * 0.34, l * 0.14], w * 0.15, l * 0.5, '#ffffff', h * 0.2)
+  b.tube('fixed', [0, h * 0.34, l * 0.44], w * 0.12, l * 0.11, SOOT, h * 0.18)
+  // Side tanks, the pilot between them, and the scoop behind.
+  for (const side of [-1, 1]) {
+    b.box('stripe', [side * w * 0.2, h * 0.12, l * 0.1], [w * 0.16, h * 0.26, l * 0.3], '#ffffff', 0.8)
+    for (const [z, r] of [[-l * 0.29, 0.25], [l * 0.31, 0.31]] as const) {
+      b.disc('fixed', [side * w * 0.42, h * r, z], h * r, w * 0.14, SOOT)
+      b.disc('stripe', [side * w * 0.425, h * r, z], h * r * 0.5, w * 0.146)
+      b.box('fixed', [side * w * 0.24, h * r, z], [w * 0.26, h * 0.05, l * 0.03], STEEL)
+    }
+    b.box('stripe', [side * w * 0.485, h * 0.52, l * 0.44], [w * 0.03, h * 0.48, l * 0.11])
+    b.box('lamp', [side * w * 0.3, h * 0.15, -l / 2 + 0.1], [w * 0.1, h * 0.08, 0.3], '#fde68a')
+  }
+  b.ball('fixed', [0, h * 0.54, -l * 0.03], h * 0.13, '#a5e8ff', l * 0.06, 8)
+  b.ball('stripe', [0, h * 0.62, l * 0.01], h * 0.1, '#ffffff', h * 0.1, 8)
+  b.cabin('hull', [0, h * 0.5, l * 0.16], [w * 0.13, h * 0.28, l * 0.26], [0.6, l * 0.04, l * 0.16])
+  b.box('stripe', [0, h * 0.06, -l * 0.46], [w * 0.92, h * 0.05, l * 0.07])
+  b.box('stripe', [0, h * 0.92, l * 0.44], [w * 0.97, h * 0.07, l * 0.1])
+  b.box('fixed', [0, h * 0.5, l * 0.45], [w * 0.05, h * 0.42, l * 0.05], SOOT)
+  b.near.box('fixed', [0, h * 0.8, l * 0.46], [w * 0.92, h * 0.03, l * 0.04], SOOT)
+  for (let i = 0; i < 3; i++) b.near.box('fixed', [0, h * 0.52, l * (0.26 + i * 0.03)], [w * 0.2, h * 0.02, l * 0.012], SOOT)
+  return { side: { y: h * 0.25 + KEEL, z: l * 0.1, height: 0, length: 0 }, stern: { y: h * 0.955 + KEEL, height: h * 0.06, width: w * 0.5 } }
+}
+
+/** One smooth box from its raked screen to its tail, with arrows down its sides and a lit sign on the roof. */
+const expressVan: Design = (b, size) => {
+  const { width: w, height: h, length: l } = size
+  b.box('fixed', [0, 0, 0], [w * 0.8, h * 0.1, l - 0.6], SOOT)
+  b.box('hull', [0, h * 0.06, l * 0.14], [w * 0.98, h * 0.84, l * 0.7])
+  // The screen carries on the line of the bonnet.
+  b.box('hull', [0, h * 0.06, -l * 0.35], [w * 0.98, h * 0.34, l * 0.29], '#ffffff', 0.8)
+  b.cabin('fixed', [0, h * 0.38, -l * 0.28], [w * 0.92, h * 0.5, l * 0.32], [0.86, l * 0.2, 0], GLASS)
+  b.box('hull', [0, h * 0.87, -l * 0.12], [w * 0.78, h * 0.035, l * 0.18])
+  // The sign: a fin of light that shows over anything it is behind.
+  b.box('stripe', [0, h * 0.9, l * 0.02], [w * 0.6, h * 0.1, l * 0.12], '#ffffff', 0.8)
+  b.box('lamp', [0, h * 0.915, l * 0.02 - l * 0.062], [w * 0.4, h * 0.05, 0.12], '#fde68a')
+  b.box('stripe', [0, h * 0.08, l * 0.14], [w + 0.04, h * 0.1, l * 0.69])
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const z = -l * 0.08 + i * l * 0.06
+      b.box('stripe', [side * w * 0.492, h * 0.24, z], [w * 0.02, h * 0.2, l * 0.03])
+      b.box('stripe', [side * w * 0.492, h * 0.44, z + l * 0.022], [w * 0.02, h * 0.2, l * 0.03])
+      b.box('stripe', [side * w * 0.492, h * 0.64, z + l * 0.044], [w * 0.02, h * 0.16, l * 0.03])
+    }
+    b.box('lamp', [side * w * 0.36, h * 0.24, -l / 2 + 0.06], [w * 0.13, h * 0.12, 0.3], HEAD)
+    b.near.box('fixed', [side * w * 0.02, h * 0.18, l / 2 - 0.02], [0.1, h * 0.66, 0.12], SOOT)
+    b.near.box('fixed', [side * w * 0.08, h * 0.46, l / 2 + 0.02], [0.24, h * 0.06, 0.16], '#cbd5e1')
+    b.near.box('fixed', [side * w * 0.493, h * 0.14, -l * 0.2], [0.08, h * 0.46, 0.12], SOOT)
+  }
+  b.box('fixed', [0, h * 0.62, l / 2 - 0.1], [w * 0.62, h * 0.16, 0.2], GLASS)
+  b.box('fixed', [0, h * 0.9, l * 0.46], [w * 0.5, h * 0.1, l * 0.05], SOOT)
+  return { ...sidePanel(size, 0.46, 0.26, l * 0.3, l * 0.32), stern: { y: h * 0.32 + KEEL, height: h * 0.16, width: w * 0.66 } }
+}
+
 const DESIGNS: Record<VehicleModelId, Design> = {
   'car-transporter': carTransporter,
   tipper,
@@ -683,11 +843,10 @@ const DESIGNS: Record<VehicleModelId, Design> = {
   'city-truck': cityTruck,
   pickup,
   'space-car': spaceCar,
-  // Stand-ins of the right size, until each has its own shape (#205).
-  'space-bike': car(0.5, 0.3, false),
-  'sports-car': car(0.4, 0.3, false),
-  racer: car(0.3, 0.2, true),
-  'express-van': car(0.7, 0.5, false),
+  'space-bike': spaceBike,
+  'sports-car': sportsCar,
+  racer,
+  'express-van': expressVan,
   runabout: car(0.7, 0.42, false),
   coupe: car(0.5, 0.36, true),
   shuttle: (b, size) => {
@@ -827,13 +986,22 @@ const DESIGNS: Record<VehicleModelId, Design> = {
   'pilot-boat': car(0.6, 0.5, false),
 }
 
-const LIGHT: ReadonlySet<VehicleModelId> = new Set(['runabout', 'coupe', 'shuttle', 'courier', 'patrol-cruiser', 'van', 'yacht', 'pilot-boat', 'pickup', 'space-car', 'space-bike', 'sports-car', 'racer', 'express-van'])
+const LIGHT: ReadonlySet<VehicleModelId> = new Set(['runabout', 'coupe', 'shuttle', 'courier', 'patrol-cruiser', 'van', 'yacht', 'pilot-boat', 'pickup', 'space-car'])
 /** How high the back of it is, as a share of its height, for those that are not built up to the top there. */
 const LOW_BACK: Partial<Record<VehicleModelId, number>> = {
   flatbed: 0.3, 'rescue-tender': 0.8, 'bulk-carrier': 0.76, tanker: 0.2, 'oversize-load': 0.3, 'maintenance-rig': 0.48, 'armoured-transport': 0.8, tug: 0.6,
   'car-transporter': 0.62, tipper: 0.8, 'twin-tanker': 0.2, 'pipe-carrier': 0.2, 'curtain-sider': 0.84,
 }
 const COACHES: ReadonlySet<VehicleModelId> = new Set(['liner', 'coach', 'commuter-bus'])
+
+/** Headlights as shares of its width and height: one, a wide low pair, a close pair, a high pair. */
+const HEADS: Readonly<Record<SmallFast, { at: readonly [number, number][]; beam: string }>> = {
+  'space-bike': { at: [[0, 0.49]], beam: '#eaf4ff' },
+  'sports-car': { at: [[-0.27, 0.28], [0.27, 0.28]], beam: '#cfe6ff' },
+  racer: { at: [[-0.3, 0.19], [0.3, 0.19]], beam: '#ffe9a8' },
+  'express-van': { at: [[-0.36, 0.3], [0.36, 0.3]], beam: '#ffffff' },
+}
+const HEADS_OF_REST = { at: [[-0.3, 0.225], [0.3, 0.225]], beam: '#fff4dc' } as const
 
 /** One part of a design: 0 is what drives it, 1 and on what it pulls. Trailers of one design are all alike. */
 export function buildUnit(id: VehicleModelId, trailer: boolean): UnitShape {
@@ -853,12 +1021,15 @@ export function buildUnit(id: VehicleModelId, trailer: boolean): UnitShape {
   } else {
     panel = DESIGNS[id](b, size)
   }
-  const kind: Stern = LIGHT.has(id) ? 'light' : COACHES.has(id) ? 'coach' : 'heavy'
-  const plan = sternPlan(kind, size, !trailer)
+  const small = isSmallFast(id)
+  const kind: Stern = small ? 'bare' : LIGHT.has(id) ? 'light' : COACHES.has(id) ? 'coach' : 'heavy'
+  const plan = small ? SMALL_STERNS[id](size) : sternPlan(kind, size, !trailer)
   const burn = EXHAUST[maker] ?? '#67e8f9'
   // A tractor has a low deck behind its cab, and an ore wagon is heaped in the middle.
   const top = trailer ? (cargo === 'ore' ? 0.76 : cargo === 'gas' ? 0.2 : 1) : trailers.length > 0 ? 0.44 : (LOW_BACK[id] ?? 1)
   stern(b, kind, size, plan, burn, top)
   const up = (part: SternPart): SternPart => ({ ...part, y: part.y + KEEL })
-  return { size, layers: b.weld(), near: b.near.weld(), panel, brakes: plan.lamps.map(up), jets: plan.jets.map(up), burn }
+  const { at, beam } = small ? HEADS[id] : HEADS_OF_REST
+  const heads = at.map(([x, y]) => ({ x: x * size.width, y: y * size.height + KEEL }))
+  return { size, layers: b.weld(), near: b.near.weld(), panel, brakes: plan.lamps.map(up), jets: plan.jets.map(up), burn, heads, beam }
 }
