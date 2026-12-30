@@ -1,4 +1,4 @@
-import { RECOVERY_MS, WRECK_ID, closureFor, crewAt, fastLane, heightAt, laneCentre, recoveryAt, type CrashScene, type FlightRoute, type RoadEvent, type TrafficVehicle } from '../../flight'
+import { RECOVERY_MS, WRECK_ID, closureFor, crewAt, fastLane, heightAt, laneCentre, recoveryAt, slideAt, SLIDE_MS, type CrashScene, type FlightRoute, type RoadEvent, type TrafficVehicle } from '../../flight'
 import { conesOf, type Cone } from './hazards'
 
 /**
@@ -67,8 +67,10 @@ const TUNNEL_NEAR = 60
 const AT_THE_BACK = -12
 
 /** How far to turn a view from behind the ship so that both vehicles are in it, and where along the road to look if not ahead. */
-export function crashAngle(route: FlightRoute, { distance, lateral, other }: CrashScene): readonly [yaw: number, pitch: number, ahead?: number] {
-  const tunnel = route.road.sections.some((s) => s.tunnel && s.start < distance + TUNNEL_NEAR && s.end > distance - TUNNEL_NEAR)
+export function crashAngle(route: FlightRoute, { distance, lateral, speed, other }: CrashScene): readonly [yaw: number, pitch: number, ahead?: number] {
+  // It slides on after the hit, and may come to rest in one.
+  const rest = distance + slideAt(speed, SLIDE_MS)
+  const tunnel = route.road.sections.some((s) => s.tunnel && s.start < rest + TUNNEL_NEAR && s.end > distance - TUNNEL_NEAR)
   const behind = other.distance + other.length / 2 <= distance
   if (!tunnel && !behind) return ASIDE
   const [yaw, pitch] = tunnel ? IN_TUNNEL : SIDE_ON
