@@ -67,7 +67,7 @@ export const INSURERS: readonly Insurer[] = [
 export const EXCLUSIONS: readonly string[] = [
   'Fines are never covered.',
   'No cover for anything before the policy starts or after it lapses.',
-  'Own repairs and recovery are not covered on a different hull from the one quoted.',
+  'Own repairs and recovery are not covered on a different cab or trailer from the ones quoted.',
   'No payout is ever more than the loss, and the same loss is never paid twice.',
 ]
 
@@ -271,7 +271,7 @@ export function billPremiums(
       }
       const insurer = INSURERS.find((i) => i.id === policy.insurerId)
       if (!insurer || policy.hull !== next.ship.className) {
-        end('requote', `${insurerName(policy.insurerId)} cover ended: a changed hull needs a new quote.`)
+        end('requote', `${insurerName(policy.insurerId)} cover ended: a changed cab or trailer needs a new quote.`)
         break
       }
       const noClaims = policy.claimed ? of(next).noClaims : Math.min(MAX_NO_CLAIMS, of(next).noClaims + 1)
@@ -332,7 +332,7 @@ export function claimFor(
       return limit - lines[name].covered
     }
     share('thirdParty', policy.terms.thirdPartyLimit)
-    // Own damage is covered on the hull that was quoted, and no other.
+    // Own damage is covered on the cab and trailer that were quoted, and no others.
     share('recovery', share('ownRepairs', policy.hull === state.ship.className ? policy.terms.hullLimit : 0))
     share('cargoLoss', policy.terms.cargoLimit)
   }

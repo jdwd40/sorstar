@@ -96,7 +96,7 @@ export interface Policy {
   cover: Cover
   cargo: boolean
   terms: PolicyTerms
-  /** The hull it was quoted on. */
+  /** The cab and trailer it was quoted on: the ship's `className`. */
   hull: string
   startDay: number
   /** The first day not paid for: the next payment falls due then. */

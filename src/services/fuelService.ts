@@ -1,7 +1,7 @@
 import type { FuelStop, GameState, Journey, Ship, VoyageFuel } from '../types/game'
 import { PLANETS, PLANET_MAP, distanceBetween } from '../data/gameData'
+import { cabOf, trailerOf } from '../data/rigs'
 import type { FlightRoute } from '../flight'
-import { TANK_CAPACITY } from './propulsionService'
 import { journeyRoute } from './journeyService'
 import { engineSpec } from './shipService'
 import { stationsOn, type Station } from './stationService'
@@ -60,9 +60,9 @@ export const fuelBill = (units: number, price: number): number =>
 
 // --- The tank ------------------------------------------------------------------
 
-/** What this hull holds. A ship that does not say has the Starhopper's tank. */
-export const tankCapacity = (ship: Pick<Ship, 'tankUnits'>): number =>
-  typeof ship.tankUnits === 'number' && ship.tankUnits >= 1 ? Math.floor(ship.tankUnits) : TANK_CAPACITY
+/** What the cab and trailer hold between them. */
+export const tankCapacity = (ship: Pick<Ship, 'tankUnits' | 'cab' | 'trailer'>): number =>
+  typeof ship.tankUnits === 'number' && ship.tankUnits >= 1 ? Math.floor(ship.tankUnits) : cabOf(ship).tank + trailerOf(ship).tank
 
 const clamp = (v: number, low: number, high: number): number => Math.min(high, Math.max(low, v))
 

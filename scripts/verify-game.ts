@@ -87,6 +87,7 @@ import { verifyCameraDrawing } from './verify-camera-drawing'
 import { verifyOutfitting } from './verify-outfitting'
 import { verifyHardship } from './verify-hardship'
 import { verifyShipyard } from './verify-shipyard'
+import { verifyRigs } from './verify-rigs'
 import { verifyCockpitFlight } from './verify-cockpit-flight'
 import { buyUpgrade, describeUpgrade } from '../src/services/playerService'
 import type {
@@ -2107,6 +2108,7 @@ verifyBalance(check)
 verifyRunningCosts(check)
 verifyLongCareers(check)
 verifyShipyard(check)
+await verifyRigs(check)
 await verifyCockpitFlight(check)
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECKS FAILED`)
